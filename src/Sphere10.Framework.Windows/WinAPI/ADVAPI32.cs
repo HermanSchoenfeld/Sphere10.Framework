@@ -41,6 +41,8 @@ public static partial class WinAPI {
 			public SID_AND_ATTRIBUTES FirstGroup;
 		}
 
+		public const uint ERROR_MORE_DATA = 234;
+		public const uint EVENT_TRACE_FILE_MODE_CIRCULAR = 0x00000002;
 		public const uint EVENT_TRACE_REAL_TIME_MODE = 0x00000100;
 		public const uint EVENT_TRACE_SYSTEM_LOGGER_MODE = 0x02000000;
 		public const uint EVENT_TRACE_FLAG_PROFILE = 0x01000000;
