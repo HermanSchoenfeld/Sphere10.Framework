@@ -864,6 +864,7 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					"pdf",
 					new RenderTokens(block) {
 						["caption"] = Render(block.Caption),
+						["caption_text"] = GetCaptionText(block),
 						["url"] = GetFileUrl(block, out _)
 					}
 				);
@@ -915,24 +916,28 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				"embed_youtube",
 				new RenderTokens(block) {
 					["caption"] = caption,
+					["caption_text"] = GetCaptionText(block),
 					["video_id"] = Encode(videoID, true, false, false),
 				}),
 			EmbedProvider.Rumble => RenderTemplate(
 				"embed_rumble",
 				new RenderTokens(block) {
 					["caption"] = caption,
+					["caption_text"] = GetCaptionText(block),
 					["video_id"] = Encode(videoID, true, false, false),
 				}),
 			EmbedProvider.BitChute => RenderTemplate(
 				"embed_bitchute",
 				new RenderTokens(block) {
 					["caption"] = caption,
+					["caption_text"] = GetCaptionText(block),
 					["video_id"] = Encode(videoID, true, false, false),
 				}),
 			EmbedProvider.Vimeo => RenderTemplate(
 				"embed_vimeo",
 				new RenderTokens(block) {
 					["caption"] = caption,
+					["caption_text"] = GetCaptionText(block),
 					["video_id"] = Encode(videoID, true, false, false),
 				}),
 			_ => throw new NotSupportedException(platform.ToString())
@@ -956,6 +961,16 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		filename = file.FileName;
 		return Encode(file.Url, true, false, false);
 	}
+
+	/// <summary>Returns the caption as plain text for an attribute, because a rendered caption is markup. A media's own plain text comes first.</summary>
+	/// <param name="media">The media.</param>
+	protected virtual string GetCaptionText(MediaBlock media)
+		=> Encode(
+			!string.IsNullOrEmpty(media.AltText) ? media.AltText : new TextRenderer().RenderSnippet(new ParagraphBlock { Text = media.Caption }).Trim(),
+			true,
+			false,
+			false
+		);
 
 	protected virtual string RenderTemplate(string widgetType)
 		=> RenderTemplate(widgetType, new RenderTokens());

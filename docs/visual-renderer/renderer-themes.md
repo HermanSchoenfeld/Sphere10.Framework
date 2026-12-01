@@ -55,6 +55,20 @@ files are emitted as assets and do not need this template escaping.
 
 Full-document root Page and database wrappers begin with `<!DOCTYPE html>` so HTML parsers select standards mode. Fragments (`RenderFrame = false` or `RenderSnippet`) do not receive that document preamble. Existing extracted wrappers may predate this correction and continue to select quirks mode. A selected modifier can override `readonly/page.online.html` or `readonly/page.offline.html` through the normal template cascade while retaining the matching `{include://page.online.html}` or `{include://page.offline.html}` for the existing inner head/body composition; changing a shared `.root` override affects all documents using it.
 
+## Editable mode
+
+`RenderMode.Editable` renders the same page with its entities marked, so that a script on the page can find them. Each template is taken from the theme's `editable` folder. A block's mark is a wrapper with the identifier `editor-{object_id}` and the classes `ln-logical-entity`, `ln-logical-object`, `ln-logical-{object_type}` and `ln-logical-{type}`; text, icons and the parts of a page header or a property carry `ln-logical-entity` and a class of their own kind. The library supplies no editor script and does not save edits.
+
+Every template of `.root` and `default` has a variant in `.root/editable`, and `EditableRenderingTests` fails for a new template without one. Before 29 November 2026 a missing variant rendered read-only without a message. The marks change neither the structure nor the text of the read-only page:
+
+- Most variants put the mark around an include of the ordinary template, so a Theme's override of that template still applies.
+- A wrapper cannot stand between a table, a list, a flex row or a tab group and its children, and some styles and scripts find an element through its parent. `table`, `table_row`, `table_header_row`, `table_cell`, `table_header_cell`, `database_row`, `database_row_cell`, `database_header_cell`, `breadcrumb_item`, `breadcrumb_item_disabled`, `tab`, `bookmark_image` and `icon_emoji` carry the mark on the element itself. A Theme that overrides one of these supplies its own `editable/` variant, or Editable mode renders the stock one.
+- An inline's mark closes up to it. A line break or a space inside or after the wrapper shows as a gap in the text.
+- `embedded_page` is a presentation slot around a reference. Its variant adds nothing, because the reference carries the mark.
+- `header_cover` owns the variants of its title group and subtitle, because the group must stay a direct child of the cover.
+
+Attributes take plain text, never a rendered caption, because a rendered caption is markup. Frames use `{caption_text}` for their `title`: the media's `AltText`, or its caption as plain text. An extracted override that still writes `title="{caption}"` keeps the old behavior until it is refreshed.
+
 ## Page covers and header heights
 
 The default cover keeps its existing `35vh` height, `200px` minimum, centered background image and full-height Bootstrap title wrapper. Its native document subtitle retains the normal outside `page_subtitle.html` location. Cover presentation can be changed through the same ordered Theme composition used by other native headers; it does not require rewriting the shared cover stylesheet.

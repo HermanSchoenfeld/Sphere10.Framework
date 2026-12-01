@@ -220,7 +220,7 @@ The specialized renderers use their respective inline payloads; inheriting `Styl
 
 `EmbedProvider` is `None`, `YouTube`, `Rumble`, `BitChute`, `Vimeo` or `Twitter`. Use `MediaType.Video` with `None` for a native video URL. YouTube, Rumble, BitChute and Vimeo use `ProviderId` with either `Video` or `Embed`; Twitter uses `MediaType.Embed` and the prepared `Url`. The HTML embed branch uses unsupported rendering when both `Url` and `ProviderId` are blank, or when its provider is `None`. Other unsupported provider combinations can throw `NotSupportedException`, including Twitter in the video-provider branch.
 
-The media `AltText` field is retained by the model but is not forwarded by the current built-in image renderer. The default image template emits an empty `alt`; the CMS image template uses the rendered caption. Supplying `AltText` alone therefore does not change built-in image alternative text. Image icons use their separate `Icon.AltText` field.
+The media `AltText` field is the plain text of a media for attributes. The default image template emits an empty `alt`, and the CMS image template writes `AltText` into it. The `title` of a video frame or a PDF frame is `AltText`, or the caption as plain text when `AltText` is empty. Image icons use their separate `Icon.AltText` field.
 
 `ReferenceBlock`, `ReferenceInline`, `ReferenceValue`, `BreadcrumbItem` and `TocEntry` reuse the same `Reference` descriptor. Preparing links once keeps rendering independent of repository paths and source identifiers. A breadcrumb's ancestry and availability are caller decisions, not a traversal of linked source pages.
 
