@@ -205,6 +205,7 @@ partial class VisualGrid {
 		this._titleLabel.TabIndex = 3;
 		this._titleLabel.Text = "label5";
 		this._titleLabel.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+		this._titleLabel.UseMnemonic = false;
 		//
 		// _createButton
 		//

@@ -37,6 +37,9 @@ public partial class MainForm : LiteMainForm, IMainForm {
 
 	public MainForm() {
 		InitializeComponent();
+		// The designer's status text is a placeholder for the design surface. A running window shows no status until its application sets one.
+		if (!Tools.Runtime.IsDesignMode)
+			_statusLabel.Text = string.Empty;
 		// A screen's File commands merge above Exit, which always ends the menu.
 		ToolStripVisualInheritanceFixer.KeepLastWhenMerging(exitToolStripMenuItem);
 		_toolStripHeight = new ToolStripStableHeightBehavior(ToolStrip, ToolStripStableHeightBehavior.StandardLogicalHeight);

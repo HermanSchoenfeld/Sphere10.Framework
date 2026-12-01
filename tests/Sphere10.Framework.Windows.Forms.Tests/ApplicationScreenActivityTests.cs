@@ -169,6 +169,28 @@ public class ApplicationScreenActivityTests {
 		Assert.That(screen.ScreenToolBar.Items["copy"].Overflow, Is.EqualTo(ToolStripItemOverflow.Always));
 	}
 
+	/// <summary>An ampersand in a screen's title is shown in the name of its own menu, where a single one would be read as an access key.</summary>
+	[Test]
+	public void AnAmpersandInTheTitleIsShownInTheMenuName() {
+		// A screen whose title holds an ampersand.
+		using var screen = new ProbeScreen { Title = "Files & Folders" };
+		_ = screen.Menus;
+
+		// A menu shows a doubled ampersand as one.
+		var menus = screen.ScreenMenuStrip.Items.OfType<ToolStripCommandMenu>().ToArray();
+		Assert.That(menus.Select(menu => menu.Text), Is.EqualTo(new[] { "File", "View", "Files && Folders" }));
+	}
+
+	/// <summary>A running window starts with no status, where it used to show the placeholder text of its designer.</summary>
+	[Test]
+	public void ARunningWindowStartsWithoutTheDesignersStatusText() {
+		// A main window as an application creates it.
+		using var form = CreateForm(out _);
+
+		// Nothing is shown until the application sets a status.
+		Assert.That(form.Status, Is.Empty);
+	}
+
 	// A main window off screen with the probe screen's block registered.
 	private static BlockMainForm CreateForm(out ApplicationBlock block) {
 		var form = new BlockMainForm {

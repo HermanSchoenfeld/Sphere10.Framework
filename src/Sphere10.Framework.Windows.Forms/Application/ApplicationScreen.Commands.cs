@@ -95,8 +95,9 @@ public partial class ApplicationScreen {
 		: ScreenToolBar?.Items.Cast<ToolStripItem>().ToArray() ?? Array.Empty<ToolStripItem>();
 
 	/// <summary>The top-level menu for the toolbar commands that a screen using <see cref="UseCommandMenus"/> has not placed under another
-	/// menu. It defaults to the screen's title.</summary>
-	protected virtual string CommandMenuText => Title;
+	/// menu. It defaults to the screen's title, whose ampersands are doubled so that the menu shows them instead of reading an access key.
+	/// A screen that overrides it writes an access key with a single ampersand, as in any menu text.</summary>
+	protected virtual string CommandMenuText => Title?.Replace("&", "&&");
 
 	// The legacy registration API owns its source strip just as a designer-authored screen does.
 	internal MenuStrip CommandMenuStrip {

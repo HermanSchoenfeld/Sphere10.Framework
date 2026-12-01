@@ -75,6 +75,18 @@ public class VisualGridRefreshTests {
 		Assert.That(Find<Label>(crud, "_titleLabel").Text, Is.Empty);
 	}
 
+	/// <summary>A grid's title is shown as written, so an ampersand in it is not read as an access key.</summary>
+	[Test]
+	public void AnAmpersandInTheGridTitleIsShownAsItself() {
+		// A grid whose title holds an ampersand.
+		using var crud = new VisualGrid { GridTitle = "Files & Folders" };
+
+		// The label keeps the text and reads no access key from it.
+		var caption = Find<Label>(crud, "_titleLabel");
+		Assert.That(caption.Text, Is.EqualTo("Files & Folders"));
+		Assert.That(caption.UseMnemonic, Is.False);
+	}
+
 	[Test]
 	public void GridTitleUpdatesSynchronouslyAndRemainsVisibleForReadOnlySnapshots() => RunWithMessageLoop(async owner => {
 		using var crud = NewGrid(owner, true);
