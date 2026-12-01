@@ -22,7 +22,6 @@ Every folder of `Sphere10.Framework.Application` is a domain with its own README
 | Domain | What it provides | Source |
 |---|---|---|
 | [Attributes](Attributes/README.md) | Assembly attributes that declare a product's identity, links, distribution, help resources and settings secret, and class attributes that declare screen settings and user-editable values. | [source](Attributes/) |
-| [CommandLine](CommandLine/README.md) | A bundled copy of the CommandLineParser library, which maps command-line arguments onto attributed option classes, reports parse errors and builds help screens. | [source](CommandLine/) |
 | [Core](Core/README.md) | Running-instance detection, the automatic-start scope enumeration and the default product-services aggregate. | [source](Core/) |
 | [Encryption](Encryption/README.md) | Attribute-driven encryption of string fields and properties with the application secret, used by encrypted settings. | [source](Encryption/) |
 | [Environment](Environment/README.md) | The running processes as a read-only, searchable and sortable data source. | [source](Environment/) |
@@ -783,69 +782,6 @@ var usage = usageServices.ProductUsageInformation;
 SystemLog.Info($"Times launched: {usage.NumberOfUsesByUser}");
 SystemLog.Info($"First used (UTC): {usage.FirstUsedDateByUserUTC}");
 SystemLog.Info($"Days used: {usage.DaysUsedByUser}");
-```
-
-## 📝 Command-Line Parsing
-
-Built-in command-line parser with attribute-based configuration:
-
-### Defining Options
-
-```csharp
-using CommandLine;
-
-public class Options {
-	[Option('v', "verbose", HelpText = "Enable verbose output")]
-	public bool Verbose { get; set; }
-
-	[Option('i', "input", Required = true, HelpText = "Input file path")]
-	public string InputFile { get; set; }
-
-	[Option('o', "output", Default = "output.txt", HelpText = "Output file path")]
-	public string OutputFile { get; set; }
-
-	[Option('n', "count", Default = 10, HelpText = "Number of items to process")]
-	public int Count { get; set; }
-}
-```
-
-### Parsing Arguments
-
-```csharp
-var result = Parser.Default.ParseArguments<Options>(args);
-
-result.WithParsed(options => {
-	Console.WriteLine($"Input: {options.InputFile}");
-	Console.WriteLine($"Output: {options.OutputFile}");
-	Console.WriteLine($"Verbose: {options.Verbose}");
-});
-
-result.WithNotParsed(errors => {
-	foreach (var error in errors) {
-		Console.WriteLine($"Error: {error}");
-	}
-});
-```
-
-### Verb Commands
-
-```csharp
-[Verb("add", HelpText = "Add items to the list")]
-public class AddOptions {
-	[Value(0, Required = true, HelpText = "Item to add")]
-	public string Item { get; set; }
-}
-
-[Verb("remove", HelpText = "Remove items from the list")]
-public class RemoveOptions {
-	[Value(0, Required = true, HelpText = "Item to remove")]
-	public string Item { get; set; }
-}
-
-// Parse with verbs
-Parser.Default.ParseArguments<AddOptions, RemoveOptions>(args)
-	.WithParsed<AddOptions>(opts => AddItem(opts.Item))
-	.WithParsed<RemoveOptions>(opts => RemoveItem(opts.Item));
 ```
 
 ## 🌐 Token Resolution

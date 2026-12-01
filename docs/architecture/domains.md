@@ -61,7 +61,6 @@ Application lifecycle, DI, configuration, plugin management, and UI-independent 
 | **Dependency Injection** | Service registrations, scopes and provider resolution | Microsoft.Extensions.DependencyInjection |
 | **Configuration** | Settings management, environment-aware configuration | Tools.Config / SettingsObject |
 | **Plugin System** | Named startup contributors, block contributions and application lifecycle tasks | ApplicationPluginBuilderBase |
-| **Command-Line** | CLI argument parsing, command execution, help text generation | CommandLineParser |
 | **Encryption** | `[EncryptedString]` members encrypted with the application secret | ObjectEncryptor |
 | **Environment** | Running processes as a data source, and process-tree helpers | ProcessDataSource, ProcessExtensions |
 | **UI** | Application ownership, menus, definition-owned activation, screen hosts, lifecycle and guarded exit | ApplicationBase / IApplicationScreenHost |

@@ -389,7 +389,7 @@ Tests for the [encoding domain](../../src/Sphere10.Framework/Encoding).
 
 ### Environment
 
-Tests for the [environment domain](../../src/Sphere10.Framework/Environment). `CommandLineArgsTests.cs` is commented out.
+Tests for the [environment domain](../../src/Sphere10.Framework/Environment).
 
 | Fixture | Purpose |
 |---|---|

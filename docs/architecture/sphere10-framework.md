@@ -133,7 +133,6 @@ Application lifecycle and configuration:
 
 - **Dependency Injection**: Integration with Microsoft.Extensions.DependencyInjection
 - **Settings Management**: Type-safe settings with persistence
-- **Command-Line Parsing**: Attribute-based CLI with validation
 - **Application Root**: `IApplication` coordinates initialization, finalization, confirmed exit, logging and owned resources, with synchronous and asynchronous APIs
 - **Shared UI**: Application/block/menu ownership, screen definitions and activators, typed builders, command composition and screen-host guards, reused by WinForms and Blazor
 

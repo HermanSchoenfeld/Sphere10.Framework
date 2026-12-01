@@ -149,7 +149,7 @@ Each topic records one implementation practice. The [task index](guidelines/patt
 | Project | Description | README |
 |---------|-------------|--------|
 | **Sphere10.Framework** | Collections, serialization, streams, ObjectSpaces, caches, cryptography and extensions | [View](../src/Sphere10.Framework/README.md) |
-| **Sphere10.Framework.Application** | Application model, dependency injection, settings, lifecycle, command-line parsing and the UI contracts shared by WinForms and Blazor | [View](../src/Sphere10.Framework.Application/README.md) |
+| **Sphere10.Framework.Application** | Application model, dependency injection, settings, lifecycle and the UI contracts shared by WinForms and Blazor | [View](../src/Sphere10.Framework.Application/README.md) |
 | **Sphere10.Framework.Generators** | `AutoDirty` source generator, which sets a dirty flag when a partial property changes | [View](../src/Sphere10.Framework.Generators/README.md) |
 | **Sphere10.Framework.Runtime** | Internal math-expression compiler and C# code builders (not packed, no README) | [Source](../src/Sphere10.Framework.Runtime/) |
 | **Sphere10.HashLib4CSharp** | Hash and checksum algorithms, including MD5, SHA, BLAKE2 and CRC | [View](../src/Sphere10.HashLib4CSharp/README.md) |
@@ -157,7 +157,7 @@ Each topic records one implementation practice. The [task index](guidelines/patt
 Folder guides inside these projects:
 
 - [ObjectSpaces](../src/Sphere10.Framework/ObjectSpaces/README.md), [caches](../src/Sphere10.Framework/Cache/README.md) and [BufferedStream](../src/Sphere10.Framework/Streams/README.md) in `Sphere10.Framework`
-- [Settings](../src/Sphere10.Framework.Application/Settings/README.md) and the bundled [command-line parser](../src/Sphere10.Framework.Application/CommandLine/README.md) in `Sphere10.Framework.Application`
+- [Settings](../src/Sphere10.Framework.Application/Settings/README.md) in `Sphere10.Framework.Application`
 
 ### Data Access
 

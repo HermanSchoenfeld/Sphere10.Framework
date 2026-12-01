@@ -28,7 +28,7 @@ Compose modular applications from **plugins, application blocks, menus, toolbars
 
 - **Windows Forms:** native application shells, detachable tabs, CRUD grids, data-bound editors, validation, splash screens and chart controls.
 - **Blazor:** Interactive Server workspaces with tabbed navigation, typed CRUD columns, buffered editing, reference pickers, custom commands, dialogs, wizards and theme switching.
-- **Application infrastructure:** startup and shutdown tasks, persisted settings, command-line parsing, logging, screen lifetime policies and unsaved-change handling.
+- **Application infrastructure:** startup and shutdown tasks, persisted settings, logging, screen lifetime policies and unsaved-change handling.
 
 [Application framework](src/Sphere10.Framework.Application/README.md) · [Windows Forms](src/Sphere10.Framework.Windows.Forms/README.md) · [Blazor](src/Sphere10.Framework.Web.AspNetCore.Blazor/README.md) · [Screen Options](docs/usage/screen-options.md)
 
@@ -291,7 +291,7 @@ Please follow the [Code Styling Guidelines](docs/guidelines/code-styling.md), an
 
 Sphere10 Framework is distributed under the **MIT License**. See [LICENSE](LICENSE) for the terms.
 
-Some projects keep third-party code under its original license, such as the [command-line parser](src/Sphere10.Framework.Application/CommandLine/License.md) and [Sphere10.Framework.Windows.Forms.DataVisualization](src/Sphere10.Framework.Windows.Forms.DataVisualization/README.md).
+Some projects keep third-party code under its original license, such as [Sphere10.Framework.Windows.Forms.DataVisualization](src/Sphere10.Framework.Windows.Forms.DataVisualization/README.md).
 
 ## Installation
 
