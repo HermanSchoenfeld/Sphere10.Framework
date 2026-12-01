@@ -95,7 +95,7 @@ public class RollingFileLogger : LoggerBase, IDisposable {
 		var messageSize = Encoding.GetByteCount(message);
 		if (messageSize > _effectiveMaxSize) {
 			// Clip to a whole-character prefix using the actual encoding's byte count.
-			message = ClipMessage(message);
+			message = message.TruncateToByteCount(Encoding, _effectiveMaxSize);
 			messageSize = Encoding.GetByteCount(message);
 		}
 
@@ -119,24 +119,6 @@ public class RollingFileLogger : LoggerBase, IDisposable {
 		if (_currentFileSizeBytes > MaxFileSize)
 			ArchiveLogFile();
 	}
-
-	private string ClipMessage(string message) {
-		// Search without allocating an encoding-sized buffer or cutting a surrogate pair.
-		var lower = 0;
-		var upper = message.Length;
-		while (lower < upper) {
-			var candidate = lower + (upper - lower + 1) / 2;
-			var length = WholeCharacterPrefixLength(message, candidate);
-			if (Encoding.GetByteCount(message.AsSpan(0, length)) <= _effectiveMaxSize)
-				lower = candidate;
-			else
-				upper = candidate - 1;
-		}
-		return message.Substring(0, WholeCharacterPrefixLength(message, lower));
-	}
-
-	private static int WholeCharacterPrefixLength(string message, int length)
-		=> length > 0 && length < message.Length && char.IsHighSurrogate(message[length - 1]) && char.IsLowSurrogate(message[length]) ? length - 1 : length;
 
 	private void ArchiveLogFile() {
 		// Keep names unique and sortable even when several files roll in one clock tick.

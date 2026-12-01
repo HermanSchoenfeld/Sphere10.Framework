@@ -52,6 +52,38 @@ public class FileSystemTests {
 		}
 	}
 
+	[Test]
+	public void MoveFile_MovesAFileAndReplacesAnExistingOneOnlyWhenAsked() {
+		var folder = Tools.FileSystem.GetTempEmptyDirectory(true);
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectory(folder));
+		var source = Path.Combine(folder, "source.bin");
+		var destination = Path.Combine(folder, "destination.bin");
+		File.WriteAllText(source, "new");
+		Tools.FileSystem.MoveFile(source, destination);
+		Assert.That(File.Exists(source), Is.False);
+		Assert.That(File.ReadAllText(destination), Is.EqualTo("new"));
+
+		// A file already there is kept unless the caller asks for it to be replaced
+		File.WriteAllText(source, "newer");
+		Assert.That(() => Tools.FileSystem.MoveFile(source, destination), Throws.InstanceOf<IOException>());
+		Assert.That(File.ReadAllText(destination), Is.EqualTo("new"));
+		Assert.That(File.Exists(source), Is.True);
+		Tools.FileSystem.MoveFile(source, destination, true);
+		Assert.That(File.Exists(source), Is.False);
+		Assert.That(File.ReadAllText(destination), Is.EqualTo("newer"));
+	}
+
+	[Test]
+	public void MoveFile_CreatesTheDestinationFolderOnlyWhenAsked() {
+		var folder = Tools.FileSystem.GetTempEmptyDirectory(true);
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectory(folder));
+		var source = Path.Combine(folder, "source.bin");
+		var destination = Path.Combine(folder, "missing", "destination.bin");
+		File.WriteAllText(source, "content");
+		Assert.That(() => Tools.FileSystem.MoveFile(source, destination), Throws.InstanceOf<DirectoryNotFoundException>());
+		Tools.FileSystem.MoveFile(source, destination, createDirectories: true);
+		Assert.That(File.ReadAllText(destination), Is.EqualTo("content"));
+	}
 
 }
 

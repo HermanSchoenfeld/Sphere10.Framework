@@ -315,6 +315,17 @@ public static class FileSystem {
 		fileInfo.MoveTo(Path.Combine(fileInfo.Directory.FullName, newName));
 	}
 
+	/// <summary>Moves a file to another path, in the same folder or another. A file already at <paramref name="destPath"/> is replaced
+	/// when <paramref name="overwrite"/> is set, and makes the move fail otherwise.</summary>
+	public static void MoveFile(string sourcePath, string destPath, bool overwrite = false, bool createDirectories = false) {
+		var dir = Path.GetDirectoryName(destPath);
+		if (createDirectories)
+			if (!Directory.Exists(dir))
+				Directory.CreateDirectory(dir);
+
+		File.Move(sourcePath, destPath, overwrite);
+	}
+
 	public static void CreateDirectory(string directory)
 		=> Directory.CreateDirectory(directory);
 

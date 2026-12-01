@@ -29,6 +29,32 @@ public static class StringExtensions {
 			? value.Substring(0, maxLength) + truncationSuffix
 			: value;
 	}
+
+	/// <summary>
+	/// The longest prefix of <paramref name="value"/> whose bytes in <paramref name="encoding"/> number at most
+	/// <paramref name="maxByteCount"/>. The cut never falls between the two halves of a surrogate pair, and a value that already fits
+	/// is returned as it is.
+	/// </summary>
+	public static string TruncateToByteCount(this string value, Encoding encoding, int maxByteCount) {
+		Guard.ArgumentNotNull(encoding, nameof(encoding));
+		Guard.ArgumentGTE(maxByteCount, 0, nameof(maxByteCount));
+		if (string.IsNullOrEmpty(value) || encoding.GetByteCount(value) <= maxByteCount)
+			return value;
+
+		// Search without allocating an encoding-sized buffer or cutting a surrogate pair.
+		var lower = 0;
+		var upper = value.Length;
+		while (lower < upper) {
+			var candidate = lower + (upper - lower + 1) / 2;
+			var length = WholeCharacterPrefixLength(value, candidate);
+			if (encoding.GetByteCount(value.AsSpan(0, length)) <= maxByteCount)
+				lower = candidate;
+			else
+				upper = candidate - 1;
+		}
+		return value.Substring(0, WholeCharacterPrefixLength(value, lower));
+	}
+
 	public static int CountSubstring(this string text, string value, StringComparison comparison = StringComparison.Ordinal) {
 		var count = 0;
 		var minIndex = text.IndexOf(value, 0, comparison);
@@ -354,6 +380,10 @@ public static class StringExtensions {
 		var match = Regex.Match(input, pattern, RegexOptions.IgnoreCase);
 		return match.Groups[@group].Success ? match.Groups[@group].Value : null;
 	}
+
+	// A prefix of this length, shortened by one character when it would end between the two halves of a surrogate pair.
+	private static int WholeCharacterPrefixLength(string value, int length)
+		=> length > 0 && length < value.Length && char.IsHighSurrogate(value[length - 1]) && char.IsLowSurrogate(value[length]) ? length - 1 : length;
 
 	#endregion
 
