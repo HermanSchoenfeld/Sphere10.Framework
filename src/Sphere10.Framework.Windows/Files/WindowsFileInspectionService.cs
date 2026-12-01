@@ -19,14 +19,8 @@ namespace Sphere10.Framework.Windows.Files;
 
 /// <summary>On-demand local file version, hash and embedded Authenticode inspection without UI or network retrieval.</summary>
 public class WindowsFileInspectionService {
-	public virtual Task<WindowsFileInspection> InspectAsync(string path, CancellationToken cancellationToken = default) {
+	public virtual WindowsFileInspection Inspect(string path, Action checkpoint = null) {
 		Guard.ArgumentNotNullOrWhitespace(path, nameof(path));
-		return Task.Run(() => Inspect(path, () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
-	}
-
-	public WindowsFileInspection Inspect(string path) => Inspect(path, null);
-
-	private WindowsFileInspection Inspect(string path, Action checkpoint) {
 		checkpoint?.Invoke();
 		path = Path.GetFullPath(path);
 		using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);

@@ -85,7 +85,7 @@ public abstract class EnvironmentVariableDataSourceBase : PollingDataSource<Envi
 				var entity = entities[index];
 				EnsureOwned(entity, true);
 				var original = entity.Origin ?? entity;
-				var value = await Tools.Windows.Environment.ReadAsync(original.OriginalName, original.OriginalScope, _lifetime).ConfigureAwait(false);
+				var value = await Task.Run(() => Tools.Windows.Environment.Read(original.OriginalName, original.OriginalScope), _lifetime).ConfigureAwait(false);
 				Guard.Ensure(value != null, "The selected variable was removed. Refresh the environment list.");
 				original.Value = original.OriginalValue = value;
 				entities[index] = original;
@@ -114,7 +114,7 @@ public abstract class EnvironmentVariableDataSourceBase : PollingDataSource<Envi
 			foreach (var entity in entities) {
 				EnsureOwned(entity, true);
 				var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
-					var note = await Tools.Windows.Environment.DeleteAsync(entity.Name, entity.Scope, entity.OriginalValue, _lifetime).ConfigureAwait(false);
+					var note = await Task.Run(() => Tools.Windows.Environment.Delete(entity.Name, entity.Scope, entity.OriginalValue, _lifetime.ThrowIfCancellationRequested), _lifetime).ConfigureAwait(false);
 					var original = entity.Origin ?? entity;
 					List.Remove(original);
 					NotifyChanged();
@@ -136,7 +136,8 @@ public abstract class EnvironmentVariableDataSourceBase : PollingDataSource<Envi
 				cancellationToken.ThrowIfCancellationRequested();
 				var captured = new List<EnvironmentVariableEntry>();
 				var scopeError = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
-					foreach (var variable in await Tools.Windows.Environment.ReadAllAsync(scope, cancellationToken).ConfigureAwait(false))
+					foreach (var variable in await Task.Run(() => Tools.Windows.Environment.ReadAll(scope, cancellationToken.ThrowIfCancellationRequested),
+						cancellationToken).ConfigureAwait(false))
 						captured.Add(new EnvironmentVariableEntry { Owner = Owner, Name = variable.Key?.ToString() ?? string.Empty, Value = variable.Value?.ToString() ?? string.Empty, Scope = scope });
 				}, capturedException => capturedException is not OperationCanceledException).ConfigureAwait(false);
 				if (scopeError != null) {
@@ -151,7 +152,7 @@ public abstract class EnvironmentVariableDataSourceBase : PollingDataSource<Envi
 					if (string.IsNullOrEmpty(row.Availability) && Tools.Windows.Environment.Validate(row.Name, string.Empty, scope).IsSuccess) {
 						var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
 							// Inventory strings can be expanded; editors and stale checks require the exact stored value.
-							row.Value = await Tools.Windows.Environment.ReadAsync(row.Name, scope, cancellationToken).ConfigureAwait(false);
+							row.Value = await Task.Run(() => Tools.Windows.Environment.Read(row.Name, scope), cancellationToken).ConfigureAwait(false);
 							if (row.Value != null)
 								row.Accept(row);
 						}, exception => exception is UnauthorizedAccessException or SecurityException).ConfigureAwait(false);
@@ -174,7 +175,7 @@ public abstract class EnvironmentVariableDataSourceBase : PollingDataSource<Envi
 				return validation;
 			var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
 				EnsureOwned(entity, action != CrudAction.Create);
-				var current = await Tools.Windows.Environment.ReadAsync(entity.Name, entity.Scope, _lifetime).ConfigureAwait(false);
+				var current = await Task.Run(() => Tools.Windows.Environment.Read(entity.Name, entity.Scope), _lifetime).ConfigureAwait(false);
 				if (action == CrudAction.Create && current != null)
 					validation.AddError("A variable with this name already exists in that scope. Refresh and edit that variable instead.");
 				else if (action != CrudAction.Create && !string.Equals(current, entity.OriginalValue, StringComparison.Ordinal))
@@ -191,7 +192,7 @@ public abstract class EnvironmentVariableDataSourceBase : PollingDataSource<Envi
 		private async Task SaveAsync(EnvironmentVariableEntry entity, bool existing) {
 			EnsureOwned(entity, existing);
 			var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
-				var note = await Tools.Windows.Environment.SetAsync(entity.Name, entity.Value, entity.Scope, existing ? entity.OriginalValue : null, _lifetime).ConfigureAwait(false);
+				var note = await Task.Run(() => Tools.Windows.Environment.Set(entity.Name, entity.Value, entity.Scope, existing ? entity.OriginalValue : null, _lifetime.ThrowIfCancellationRequested), _lifetime).ConfigureAwait(false);
 				var original = entity.Origin ?? entity;
 				original.Accept(entity);
 				if (!existing)

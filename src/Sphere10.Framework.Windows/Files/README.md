@@ -26,7 +26,7 @@ Provides Windows file operations beyond the BCL: alternate data streams, stream-
 
 ### AlternateDataStreams
 
-`AlternateDataStreamDataSource` is a [`PollingDataSource`](../../Sphere10.Framework/DataSource/README.md) over the named streams of one file, with create, update, delete, preview and export. Call `LoadFileAsync` to select the file, and the previous inventory stays readable until the new one is listed. Native stream operations go through `Tools.Windows.Files`. A subclass can route them elsewhere by overriding the protected `GetAlternateStreamsAsync`, `OpenAlternateStream`, `ReadAlternateStreamAsync`, `WriteAlternateStreamAsync` and `DeleteAlternateStreamAsync` hooks. Override `Logger` to record committed changes.
+`AlternateDataStreamDataSource` is a [`PollingDataSource`](../../Sphere10.Framework/DataSource/README.md) over the named streams of one file, with create, update, delete, preview and export. Call `LoadFileAsync` to select the file, and the previous inventory stays readable until the new one is listed. Native stream operations go through `Tools.Windows.Files`. A subclass can route them elsewhere by overriding the protected `GetAlternateStreams`, `OpenAlternateStream`, `ReadAlternateStreamAsync`, `WriteAlternateStreamAsync` and `DeleteAlternateStream` hooks. Override `Logger` to record committed changes.
 
 | Type | Kind | Purpose |
 |---|---|---|

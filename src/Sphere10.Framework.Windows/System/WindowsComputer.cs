@@ -29,75 +29,39 @@ public static class WindowsComputer {
 		"WeekOfManufacture,YearOfManufacture FROM WmiMonitorID";
 	private const string PrintersQuery = "SELECT DeviceID,Name,DriverName,PortName,Status,Default,Network,Local,Shared,WorkOffline,PrinterStatus FROM Win32_Printer";
 
-	public static Task<WindowsComputerInfo> QueryAsync(CancellationToken cancellationToken = default) => Task.Run(() => QueryCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsComputerInfo Query(Action checkpoint = null) => QueryCore(checkpoint);
 
-	public static WindowsComputerInfo Query() => QueryCore(null);
+	public static void Rename(string expectedCurrentName, string newName, Action checkpoint = null) => RenameCore(expectedCurrentName, newName, checkpoint);
 
-	public static Task RenameAsync(string expectedCurrentName, string newName, CancellationToken cancellationToken = default)
-		=> Task.Run(() => RenameCore(expectedCurrentName, newName, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsSystemProductInfo[] GetSystemProducts(Action checkpoint = null)
+		=> ReadResources("SELECT Name,Vendor,Version,IdentifyingNumber,UUID FROM Win32_ComputerSystemProduct", item => new WindowsSystemProductInfo(Text(item, "Name"), Text(item, "Vendor"), Text(item, "Version"), Text(item, "IdentifyingNumber"), Text(item, "UUID")), checkpoint);
 
-	public static void Rename(string expectedCurrentName, string newName) => RenameCore(expectedCurrentName, newName, null);
+	public static WindowsBiosInfo[] GetBios(Action checkpoint = null)
+		=> ReadResources("SELECT Manufacturer,SMBIOSBIOSVersion,SerialNumber,ReleaseDate FROM Win32_BIOS", item => new WindowsBiosInfo(Text(item, "Manufacturer"), Text(item, "SMBIOSBIOSVersion"), Text(item, "SerialNumber"), Date(item, "ReleaseDate")), checkpoint);
 
-	public static WindowsSystemProductInfo[] GetSystemProducts() => ReadResources("SELECT Name,Vendor,Version,IdentifyingNumber,UUID FROM Win32_ComputerSystemProduct", item => new WindowsSystemProductInfo(Text(item, "Name"), Text(item, "Vendor"), Text(item, "Version"), Text(item, "IdentifyingNumber"), Text(item, "UUID")), null);
+	public static WindowsBaseboardInfo[] GetBaseboards(Action checkpoint = null)
+		=> ReadResources("SELECT Manufacturer,Product,Version,SerialNumber FROM Win32_BaseBoard", item => new WindowsBaseboardInfo(Text(item, "Manufacturer"), Text(item, "Product"), Text(item, "Version"), Text(item, "SerialNumber")), checkpoint);
 
-	public static Task<WindowsSystemProductInfo[]> GetSystemProductsAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources("SELECT Name,Vendor,Version,IdentifyingNumber,UUID FROM Win32_ComputerSystemProduct", item => new WindowsSystemProductInfo(Text(item, "Name"), Text(item, "Vendor"), Text(item, "Version"), Text(item, "IdentifyingNumber"), Text(item, "UUID")), cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsProcessorInfo[] GetProcessors(Action checkpoint = null)
+		=> ReadResources("SELECT DeviceID,Name,Manufacturer,ProcessorId,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed FROM Win32_Processor", item => new WindowsProcessorInfo(Text(item, "DeviceID"), Text(item, "Name"), Text(item, "Manufacturer"), Text(item, "ProcessorId"), Number(item, "NumberOfCores"), Number(item, "NumberOfLogicalProcessors"), Number(item, "MaxClockSpeed")), checkpoint);
 
-	public static WindowsBiosInfo[] GetBios() => ReadResources("SELECT Manufacturer,SMBIOSBIOSVersion,SerialNumber,ReleaseDate FROM Win32_BIOS", item => new WindowsBiosInfo(Text(item, "Manufacturer"), Text(item, "SMBIOSBIOSVersion"), Text(item, "SerialNumber"), Date(item, "ReleaseDate")), null);
+	public static WindowsOperatingSystemInfo[] GetOperatingSystems(Action checkpoint = null)
+		=> ReadResources("SELECT Caption,Version,BuildNumber,OSArchitecture,SerialNumber,InstallDate,LastBootUpTime,WindowsDirectory,SystemDirectory FROM Win32_OperatingSystem", item => new WindowsOperatingSystemInfo(Text(item, "Caption"), Text(item, "Version"), Text(item, "BuildNumber"), Text(item, "OSArchitecture"), Text(item, "SerialNumber"), Date(item, "InstallDate"), Date(item, "LastBootUpTime"), Text(item, "WindowsDirectory"), Text(item, "SystemDirectory")), checkpoint);
 
-	public static Task<WindowsBiosInfo[]> GetBiosAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources("SELECT Manufacturer,SMBIOSBIOSVersion,SerialNumber,ReleaseDate FROM Win32_BIOS", item => new WindowsBiosInfo(Text(item, "Manufacturer"), Text(item, "SMBIOSBIOSVersion"), Text(item, "SerialNumber"), Date(item, "ReleaseDate")), cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsMemoryModuleInfo[] GetMemoryModules(Action checkpoint = null) => ReadResources(MemoryModulesQuery, ReadMemoryModule, checkpoint);
 
-	public static WindowsBaseboardInfo[] GetBaseboards() => ReadResources("SELECT Manufacturer,Product,Version,SerialNumber FROM Win32_BaseBoard", item => new WindowsBaseboardInfo(Text(item, "Manufacturer"), Text(item, "Product"), Text(item, "Version"), Text(item, "SerialNumber")), null);
+	public static WindowsMemoryArrayInfo[] GetMemoryArrays(Action checkpoint = null) => ReadResources(MemoryArraysQuery, ReadMemoryArray, checkpoint);
 
-	public static Task<WindowsBaseboardInfo[]> GetBaseboardsAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources("SELECT Manufacturer,Product,Version,SerialNumber FROM Win32_BaseBoard", item => new WindowsBaseboardInfo(Text(item, "Manufacturer"), Text(item, "Product"), Text(item, "Version"), Text(item, "SerialNumber")), cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsEnclosureInfo[] GetEnclosures(Action checkpoint = null) => ReadResources(EnclosuresQuery, ReadEnclosure, checkpoint);
 
-	public static WindowsProcessorInfo[] GetProcessors() => ReadResources("SELECT DeviceID,Name,Manufacturer,ProcessorId,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed FROM Win32_Processor", item => new WindowsProcessorInfo(Text(item, "DeviceID"), Text(item, "Name"), Text(item, "Manufacturer"), Text(item, "ProcessorId"), Number(item, "NumberOfCores"), Number(item, "NumberOfLogicalProcessors"), Number(item, "MaxClockSpeed")), null);
-
-	public static Task<WindowsProcessorInfo[]> GetProcessorsAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources("SELECT DeviceID,Name,Manufacturer,ProcessorId,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed FROM Win32_Processor", item => new WindowsProcessorInfo(Text(item, "DeviceID"), Text(item, "Name"), Text(item, "Manufacturer"), Text(item, "ProcessorId"), Number(item, "NumberOfCores"), Number(item, "NumberOfLogicalProcessors"), Number(item, "MaxClockSpeed")), cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public static WindowsOperatingSystemInfo[] GetOperatingSystems() => ReadResources("SELECT Caption,Version,BuildNumber,OSArchitecture,SerialNumber,InstallDate,LastBootUpTime,WindowsDirectory,SystemDirectory FROM Win32_OperatingSystem", item => new WindowsOperatingSystemInfo(Text(item, "Caption"), Text(item, "Version"), Text(item, "BuildNumber"), Text(item, "OSArchitecture"), Text(item, "SerialNumber"), Date(item, "InstallDate"), Date(item, "LastBootUpTime"), Text(item, "WindowsDirectory"), Text(item, "SystemDirectory")), null);
-
-	public static Task<WindowsOperatingSystemInfo[]> GetOperatingSystemsAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources("SELECT Caption,Version,BuildNumber,OSArchitecture,SerialNumber,InstallDate,LastBootUpTime,WindowsDirectory,SystemDirectory FROM Win32_OperatingSystem", item => new WindowsOperatingSystemInfo(Text(item, "Caption"), Text(item, "Version"), Text(item, "BuildNumber"), Text(item, "OSArchitecture"), Text(item, "SerialNumber"), Date(item, "InstallDate"), Date(item, "LastBootUpTime"), Text(item, "WindowsDirectory"), Text(item, "SystemDirectory")), cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public static WindowsMemoryModuleInfo[] GetMemoryModules() => ReadResources(MemoryModulesQuery, ReadMemoryModule, null);
-
-	public static Task<WindowsMemoryModuleInfo[]> GetMemoryModulesAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources(MemoryModulesQuery, ReadMemoryModule, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public static WindowsMemoryArrayInfo[] GetMemoryArrays() => ReadResources(MemoryArraysQuery, ReadMemoryArray, null);
-
-	public static Task<WindowsMemoryArrayInfo[]> GetMemoryArraysAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources(MemoryArraysQuery, ReadMemoryArray, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public static WindowsEnclosureInfo[] GetEnclosures() => ReadResources(EnclosuresQuery, ReadEnclosure, null);
-
-	public static Task<WindowsEnclosureInfo[]> GetEnclosuresAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources(EnclosuresQuery, ReadEnclosure, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public static WindowsVideoControllerInfo[] GetVideoControllers() => ReadResources(VideoControllersQuery, ReadVideoController, null);
-
-	public static Task<WindowsVideoControllerInfo[]> GetVideoControllersAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources(VideoControllersQuery, ReadVideoController, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsVideoControllerInfo[] GetVideoControllers(Action checkpoint = null) => ReadResources(VideoControllersQuery, ReadVideoController, checkpoint);
 
 	/// <summary>Lists present PnP entities, including physical, virtual and software devices. This does not open or change the devices.</summary>
-	public static WindowsPlugAndPlayDeviceInfo[] GetDevices() => ReadResources(DevicesQuery, ReadDevice, null);
+	public static WindowsPlugAndPlayDeviceInfo[] GetDevices(Action checkpoint = null) => ReadResources(DevicesQuery, ReadDevice, checkpoint);
 
-	public static Task<WindowsPlugAndPlayDeviceInfo[]> GetDevicesAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources(DevicesQuery, ReadDevice, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsMonitorInfo[] GetMonitors(Action checkpoint = null) => ReadResources(MonitorsQuery, ReadMonitor, checkpoint, @"\\.\root\wmi");
 
-	public static WindowsMonitorInfo[] GetMonitors() => ReadResources(MonitorsQuery, ReadMonitor, null, @"\\.\root\wmi");
-
-	public static Task<WindowsMonitorInfo[]> GetMonitorsAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources(MonitorsQuery, ReadMonitor, cancellationToken.ThrowIfCancellationRequested, @"\\.\root\wmi"), cancellationToken);
-
-	public static WindowsPrinterInfo[] GetPrinters() => ReadResources(PrintersQuery, ReadPrinter, null);
-
-	public static Task<WindowsPrinterInfo[]> GetPrintersAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadResources(PrintersQuery, ReadPrinter, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsPrinterInfo[] GetPrinters(Action checkpoint = null) => ReadResources(PrintersQuery, ReadPrinter, checkpoint);
 
 	internal static ulong? ConvertMemoryCapacity(ulong? extendedKilobytes, uint? legacyKilobytes) {
 		// Both provider properties use kilobytes. Zero means unknown; avoid overflowing bytes for a malformed provider value.

@@ -65,8 +65,6 @@ public static partial class Windows {
 		/// <summary>Creates a data source whose first load reads the neighbour table, as <see cref="GetNeighbors"/> does.</summary>
 		public static WindowsNetworkNeighborDataSource CreateNeighborDataSource() => new();
 
-		public static Task<WindowsNetworkNeighbor[]> GetNeighborsAsync(CancellationToken cancellationToken = default) => Task.Run(GetNeighbors, cancellationToken);
-
 		/// <summary>Asks the local network which hardware (MAC) address answers for an IPv4 address, by sending an ARP request.
 		/// It returns null when nothing answers, which is what an address on another network or a switched-off device gives.</summary>
 		public static byte[] ResolvePhysicalAddress(IPAddress address) {
@@ -84,9 +82,6 @@ public static partial class Windows {
 			return physical.Take((int)length).ToArray();
 		}
 
-		public static Task<byte[]> ResolvePhysicalAddressAsync(IPAddress address, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ResolvePhysicalAddress(address), cancellationToken);
-
 		/// <summary>Removes one entry from Windows' neighbour cache, identified by the address and interface of a neighbour that was read
 		/// with <see cref="GetNeighbors"/>. Windows learns a dynamic entry again the next time the address is used. This needs administrator rights.</summary>
 		public static void DeleteNeighbor(WindowsNetworkNeighbor neighbor) {
@@ -97,9 +92,6 @@ public static partial class Windows {
 			var row = BuildNeighborRow(neighbor.Address, System.Array.Empty<byte>(), neighbor.InterfaceIndex, 0);
 			ThrowOnNetworkChangeError(WinAPI.IPHLPAPI.DeleteIpNetEntry2(row), "delete the neighbour entry");
 		}
-
-		public static Task DeleteNeighborAsync(WindowsNetworkNeighbor neighbor, CancellationToken cancellationToken = default)
-			=> Task.Run(() => DeleteNeighbor(neighbor), cancellationToken);
 
 		/// <summary>Clears Windows' neighbour cache for one interface, or for every interface present in the cache when no index is given.
 		/// Permanent entries such as broadcast addresses remain. This needs administrator rights.</summary>
@@ -117,9 +109,6 @@ public static partial class Windows {
 			}
 		}
 
-		public static Task FlushNeighborsAsync(int? interfaceIndex = null, CancellationToken cancellationToken = default)
-			=> Task.Run(() => FlushNeighbors(interfaceIndex), cancellationToken);
-
 		/// <summary>Adds a permanent (static) entry to Windows' neighbour cache, so the IPv4 or IPv6 address resolves to the given
 		/// hardware address on that interface without ARP or neighbour discovery. This needs administrator rights.</summary>
 		public static void AddStaticNeighbor(IPAddress address, PhysicalAddress physicalAddress, int interfaceIndex) {
@@ -133,9 +122,6 @@ public static partial class Windows {
 			var row = BuildNeighborRow(address, physical, interfaceIndex, WinAPI.IPHLPAPI.NlnsPermanent);
 			ThrowOnNetworkChangeError(WinAPI.IPHLPAPI.CreateIpNetEntry2(row), "add the neighbour entry");
 		}
-
-		public static Task AddStaticNeighborAsync(IPAddress address, PhysicalAddress physicalAddress, int interfaceIndex, CancellationToken cancellationToken = default)
-			=> Task.Run(() => AddStaticNeighbor(address, physicalAddress, interfaceIndex), cancellationToken);
 
 		/// <summary>Builds a MIB_IPNET_ROW2 that selects its interface by index (the LUID is left zero).</summary>
 		internal static byte[] BuildNeighborRow(IPAddress address, byte[] physical, int interfaceIndex, uint state) {

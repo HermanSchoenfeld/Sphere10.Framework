@@ -29,13 +29,13 @@ public class ComputerHardwareInventoryTests {
 		Array result;
 		try {
 			result = query switch {
-				"memory-modules" => await Tools.Windows.Computer.GetMemoryModulesAsync(),
-				"memory-arrays" => await Tools.Windows.Computer.GetMemoryArraysAsync(),
-				"enclosures" => await Tools.Windows.Computer.GetEnclosuresAsync(),
-				"video-controllers" => await Tools.Windows.Computer.GetVideoControllersAsync(),
-				"devices" => await Tools.Windows.Computer.GetDevicesAsync(),
-				"monitors" => await Tools.Windows.Computer.GetMonitorsAsync(),
-				_ => await Tools.Windows.Computer.GetPrintersAsync()
+				"memory-modules" => await Task.Run(() => Tools.Windows.Computer.GetMemoryModules()),
+				"memory-arrays" => await Task.Run(() => Tools.Windows.Computer.GetMemoryArrays()),
+				"enclosures" => await Task.Run(() => Tools.Windows.Computer.GetEnclosures()),
+				"video-controllers" => await Task.Run(() => Tools.Windows.Computer.GetVideoControllers()),
+				"devices" => await Task.Run(() => Tools.Windows.Computer.GetDevices()),
+				"monitors" => await Task.Run(() => Tools.Windows.Computer.GetMonitors()),
+				_ => await Task.Run(() => Tools.Windows.Computer.GetPrinters())
 			};
 		} catch (ManagementException error) when (error.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace or ManagementStatus.AccessDenied) {
 			Assert.Ignore($"Windows provider unavailable for {query}: {error.ErrorCode}. No inventory was manufactured.");
@@ -88,13 +88,13 @@ public class ComputerHardwareInventoryTests {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
 		var pending = query switch {
-			"memory-modules" => (Task)Tools.Windows.Computer.GetMemoryModulesAsync(cancellation.Token),
-			"memory-arrays" => Tools.Windows.Computer.GetMemoryArraysAsync(cancellation.Token),
-			"enclosures" => Tools.Windows.Computer.GetEnclosuresAsync(cancellation.Token),
-			"video-controllers" => Tools.Windows.Computer.GetVideoControllersAsync(cancellation.Token),
-			"devices" => Tools.Windows.Computer.GetDevicesAsync(cancellation.Token),
-			"monitors" => Tools.Windows.Computer.GetMonitorsAsync(cancellation.Token),
-			_ => Tools.Windows.Computer.GetPrintersAsync(cancellation.Token)
+			"memory-modules" => (Task)Task.Run(() => Tools.Windows.Computer.GetMemoryModules(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"memory-arrays" => Task.Run(() => Tools.Windows.Computer.GetMemoryArrays(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"enclosures" => Task.Run(() => Tools.Windows.Computer.GetEnclosures(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"video-controllers" => Task.Run(() => Tools.Windows.Computer.GetVideoControllers(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"devices" => Task.Run(() => Tools.Windows.Computer.GetDevices(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"monitors" => Task.Run(() => Tools.Windows.Computer.GetMonitors(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			_ => Task.Run(() => Tools.Windows.Computer.GetPrinters(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token)
 		};
 		await Assert.ThatAsync(async () => await pending, Throws.InstanceOf<OperationCanceledException>());
 		Assert.That(pending.IsCanceled, Is.True);

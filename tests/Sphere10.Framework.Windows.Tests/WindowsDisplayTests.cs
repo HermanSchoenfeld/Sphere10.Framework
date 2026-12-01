@@ -104,7 +104,7 @@ public class WindowsDisplayTests {
 	[Test, Category("Integration")]
 	public async Task CurrentDesktopReportsRealTargetPathsAndSaneNativeModes() {
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-		var displays = await Tools.Windows.Display.GetDisplaysAsync(timeout.Token);
+		var displays = await Task.Run(() => Tools.Windows.Display.GetDisplays(timeout.Token.ThrowIfCancellationRequested), timeout.Token);
 		Assert.That(displays.Select(display => display.Id).Distinct().Count(), Is.EqualTo(displays.Length));
 		foreach (var display in displays) {
 			Assert.That(display.Id, Is.Not.Empty);
@@ -120,8 +120,8 @@ public class WindowsDisplayTests {
 	[Test, Category("Integration")]
 	public async Task DisplayNamesAgreeWithTheFullInventoryForEveryNamedSource() {
 		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-		var names = await Tools.Windows.Display.GetDisplayNamesAsync(timeout.Token);
-		var displays = await Tools.Windows.Display.GetDisplaysAsync(timeout.Token);
+		var names = await Task.Run(() => Tools.Windows.Display.GetDisplayNames(timeout.Token.ThrowIfCancellationRequested), timeout.Token);
+		var displays = await Task.Run(() => Tools.Windows.Display.GetDisplays(timeout.Token.ThrowIfCancellationRequested), timeout.Token);
 		Assert.That(names.Keys, Is.SubsetOf(displays.Select(display => display.GdiDeviceName)).Using((IEqualityComparer<string>)StringComparer.OrdinalIgnoreCase));
 		foreach (var (deviceName, name) in names) {
 			Assert.That(deviceName, Does.StartWith(@"\\.\DISPLAY"));

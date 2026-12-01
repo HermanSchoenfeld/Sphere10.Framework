@@ -14,7 +14,7 @@ namespace Sphere10.Framework;
 
 /// <summary>Owns an array rental and returns it to its originating pool.</summary>
 /// <remarks>Keep one concrete owner and dispose it once. The rented array may be larger than Length;
-/// Span exposes only the requested logical range. Pool misses and asynchronous scheduling can allocate.</remarks>
+/// Span exposes only the requested logical range. A pool miss can allocate.</remarks>
 public readonly struct BorrowArrayScope<T> : IScope<T[]> {
 
 	private readonly ArrayPool<T> _pool;
@@ -41,8 +41,8 @@ public readonly struct BorrowArrayScope<T> : IScope<T[]> {
 
 	public void Dispose() => _pool.Return(Item, _clearArray);
 
-	public ValueTask DisposeAsync() => ReturnAsync(_pool, Item, _clearArray);
-
-	private static ValueTask ReturnAsync(ArrayPool<T> pool, T[] item, bool clearArray)
-		=> new(Task.Run(() => pool.Return(item, clearArray)));
+	public ValueTask DisposeAsync() {
+		_pool.Return(Item, _clearArray);
+		return ValueTask.CompletedTask;
+	}
 }

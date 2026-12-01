@@ -19,36 +19,33 @@ namespace Sphere10.Framework.Windows;
 
 /// <summary>Explicit retained-handle scheduling operations. CPU Sets are soft placement preferences; affinity remains a hard primary-group restriction.</summary>
 public static class ProcessSchedulingService {
-	public static WindowsProcessScheduling Read(ProcessIdentity identity) => ProcessCommandService.ExecuteNative(identity, 0, handle => ReadCore(identity, handle), null);
+	public static WindowsProcessScheduling Read(ProcessIdentity identity, Action checkpoint = null)
+		=> ProcessCommandService.ExecuteNative(identity, 0, handle => ReadCore(identity, handle), checkpoint);
 
-	public static Task<WindowsProcessScheduling> ReadAsync(ProcessIdentity identity, CancellationToken cancellationToken = default)
-		=> Task.Run(() => ProcessCommandService.ExecuteNative(identity, 0, handle => ReadCore(identity, handle), cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public static Task SetAffinityAsync(ProcessIdentity identity, ulong affinityMask, CancellationToken cancellationToken = default) {
-		return Task.Run(() => ProcessCommandService.ExecuteNative(identity, WinAPI.KERNEL32.ProcessSetInformation, handle => {
+	public static void SetAffinity(ProcessIdentity identity, ulong affinityMask, Action checkpoint = null)
+		=> ProcessCommandService.ExecuteNative(identity, WinAPI.KERNEL32.ProcessSetInformation, handle => {
 			Guard.Argument(affinityMask > 0 && (IntPtr.Size == 8 || affinityMask <= uint.MaxValue), nameof(affinityMask), "Select a nonempty mask representable by this host.");
 			if (!WinAPI.KERNEL32.GetProcessAffinityMask(handle, out var current, out var system))
 				throw new Win32Exception(Marshal.GetLastPInvokeError());
 			Guard.Ensure(current != UIntPtr.Zero && system != UIntPtr.Zero, "This process spans unsupported processor groups. Use CPU Sets instead of a primary-group mask.");
 			Guard.Argument((affinityMask & ~system.ToUInt64()) == 0, nameof(affinityMask), "The affinity requests a logical processor outside the current system mask.");
-			cancellationToken.ThrowIfCancellationRequested();
+			checkpoint?.Invoke();
 			if (!WinAPI.KERNEL32.SetProcessAffinityMask(handle, (UIntPtr)affinityMask))
 				throw new Win32Exception(Marshal.GetLastPInvokeError(), "Windows rejected the process affinity.");
 			return true;
-		}, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-	}
+		}, checkpoint);
 
-	public static Task SetDefaultCpuSetsAsync(ProcessIdentity identity, uint[] ids, CancellationToken cancellationToken = default) {
+	public static void SetDefaultCpuSets(ProcessIdentity identity, uint[] ids, Action checkpoint = null) {
 		Guard.ArgumentNotNull(ids, nameof(ids));
 		var requested = ids.Distinct().ToArray();
-		return Task.Run(() => ProcessCommandService.ExecuteNative(identity, WinAPI.KERNEL32.ProcessSetLimitedInformation, handle => {
+		ProcessCommandService.ExecuteNative(identity, WinAPI.KERNEL32.ProcessSetLimitedInformation, handle => {
 			var allowed = ReadSystemCpuSets(handle).Where(set => !set.Allocated || set.AllocatedToTargetProcess).Select(set => set.Id).ToHashSet();
 			Guard.Argument(requested.All(allowed.Contains), nameof(ids), "One or more CPU Set IDs are unavailable or exclusively reserved for another process.");
-			cancellationToken.ThrowIfCancellationRequested();
+			checkpoint?.Invoke();
 			if (!WinAPI.KERNEL32.SetProcessDefaultCpuSets(handle, requested.Length == 0 ? null : requested, (uint)requested.Length))
 				throw new Win32Exception(Marshal.GetLastPInvokeError(), "Windows rejected the process default CPU Sets.");
 			return true;
-		}, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		}, checkpoint);
 	}
 
 	private static WindowsProcessScheduling ReadCore(ProcessIdentity identity, WinAPI.KERNEL32.KernelHandle handle) {

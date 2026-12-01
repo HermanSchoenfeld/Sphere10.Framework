@@ -23,7 +23,7 @@ public class WindowsNetworkNeighborTests {
 	[Test]
 	[Category("Integration")]
 	public async Task TheNeighbourTableIsReadWithAddressesStatesAndHardwareAddressLengths() {
-		var neighbors = await Tools.Windows.Network.GetNeighborsAsync();
+		var neighbors = await Task.Run(Tools.Windows.Network.GetNeighbors);
 		Assert.That(neighbors, Is.Not.Null);
 		if (neighbors.Length == 0)
 			Assert.Inconclusive("This computer's neighbour table is empty.");
@@ -39,7 +39,8 @@ public class WindowsNetworkNeighborTests {
 
 	[Test]
 	public void AnArpLookupOfAnIPv6AddressOrNoAddressIsRefusedBeforeAnythingIsSent() {
-		Assert.That(() => Tools.Windows.Network.ResolvePhysicalAddressAsync(IPAddress.IPv6Loopback), Throws.InstanceOf<ArgumentException>().With.Message.Contains("IPv4"));
-		Assert.That(() => Tools.Windows.Network.ResolvePhysicalAddressAsync(null), Throws.InstanceOf<ArgumentException>());
+		Assert.That(() => Task.Run(() =>
+			Tools.Windows.Network.ResolvePhysicalAddress(IPAddress.IPv6Loopback)), Throws.InstanceOf<ArgumentException>().With.Message.Contains("IPv4"));
+		Assert.That(() => Task.Run(() => Tools.Windows.Network.ResolvePhysicalAddress(null)), Throws.InstanceOf<ArgumentException>());
 	}
 }

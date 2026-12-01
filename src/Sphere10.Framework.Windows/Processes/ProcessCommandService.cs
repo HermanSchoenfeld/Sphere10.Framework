@@ -17,18 +17,16 @@ using Sphere10.Framework.Windows;
 namespace Sphere10.Framework.Windows;
 
 public static class ProcessCommandService {
-	public static Task ExecuteAsync(ProcessIdentity identity, Action<Process> action, CancellationToken cancellationToken = default) {
+	public static void Execute(ProcessIdentity identity, Action<Process> action, Action checkpoint = null) {
 		Guard.ArgumentNotNull(action, nameof(action));
 		Guard.ArgumentGT(identity.ProcessId, 0, nameof(identity));
 		Guard.Ensure(identity.StartTimeUtc.HasValue, "The process start time must be available before applying a process command.");
-		return Task.Run(() => {
-			ExecuteNative(identity, 0, _ => {
-				using var process = Process.GetProcessById(identity.ProcessId);
-				Guard.Ensure(!process.HasExited && process.StartTime.ToUniversalTime() == identity.StartTimeUtc.Value, "The process exited or its PID was reused.");
-				action(process);
-				return true;
-			}, cancellationToken.ThrowIfCancellationRequested);
-		}, cancellationToken);
+		ExecuteNative(identity, 0, _ => {
+			using var process = Process.GetProcessById(identity.ProcessId);
+			Guard.Ensure(!process.HasExited && process.StartTime.ToUniversalTime() == identity.StartTimeUtc.Value, "The process exited or its PID was reused.");
+			action(process);
+			return true;
+		}, checkpoint);
 	}
 
 	public static bool IsCurrent(ProcessIdentity identity) {

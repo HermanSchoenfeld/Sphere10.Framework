@@ -40,28 +40,21 @@ public static partial class Windows {
 		/// <summary>Creates a fresh lazy display snapshot; acquiring the utility or data source does not enumerate devices.</summary>
 		public static WindowsDisplayDataSource CreateDataSource() => new WindowsDisplayDataSource();
 
-		public static Task<WindowsDisplayInfo[]> GetDisplaysAsync(CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetDisplaysCore(cancellationToken), cancellationToken);
-
-		public static WindowsDisplayInfo[] GetDisplays() => GetDisplaysCore(CancellationToken.None);
+		public static WindowsDisplayInfo[] GetDisplays(Action checkpoint = null) => GetDisplaysCore(checkpoint);
 
 		/// <summary>
 		/// The monitor name Windows Settings shows for each active desktop source, keyed by its GDI device name (for example
 		/// <c>\\.\DISPLAY1</c>, as <c>Screen.DeviceName</c> reports it). It reads the display configuration only, without the
-		/// registry and WMI work of <see cref="GetDisplaysAsync"/>, and omits sources whose monitor reports no name.
+		/// registry and WMI work of <see cref="GetDisplays"/>, and omits sources whose monitor reports no name.
 		/// </summary>
-		public static Task<IReadOnlyDictionary<string, string>> GetDisplayNamesAsync(CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetDisplayNamesCore(cancellationToken), cancellationToken);
+		public static IReadOnlyDictionary<string, string> GetDisplayNames(Action checkpoint = null) => GetDisplayNamesCore(checkpoint);
 
-		/// <inheritdoc cref="GetDisplayNamesAsync"/>
-		public static IReadOnlyDictionary<string, string> GetDisplayNames() => GetDisplayNamesCore(CancellationToken.None);
-
-		private static IReadOnlyDictionary<string, string> GetDisplayNamesCore(CancellationToken cancellationToken) {
+		private static IReadOnlyDictionary<string, string> GetDisplayNamesCore(Action checkpoint) {
 			Debug.AssertNotMainThread();
-			var (paths, _) = QueryActivePaths(cancellationToken);
+			var (paths, _) = QueryActivePaths(checkpoint);
 			var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 			foreach (var path in paths) {
-				cancellationToken.ThrowIfCancellationRequested();
+				checkpoint?.Invoke();
 				var source = new WinAPI.USER32.DISPLAYCONFIG_SOURCE_DEVICE_NAME { Header = Header<WinAPI.USER32.DISPLAYCONFIG_SOURCE_DEVICE_NAME>(1, path.Source.AdapterId, path.Source.Id) };
 				var target = new WinAPI.USER32.DISPLAYCONFIG_TARGET_DEVICE_NAME { Header = Header<WinAPI.USER32.DISPLAYCONFIG_TARGET_DEVICE_NAME>(2, path.Target.AdapterId, path.Target.Id) };
 				if (WinAPI.USER32.DisplayConfigGetDeviceInfo(ref source) != 0 || WinAPI.USER32.DisplayConfigGetDeviceInfo(ref target) != 0
@@ -75,11 +68,11 @@ public static partial class Windows {
 			return names;
 		}
 
-		private static (WinAPI.USER32.DISPLAYCONFIG_PATH_INFO[] Paths, WinAPI.USER32.DISPLAYCONFIG_MODE_INFO[] Modes) QueryActivePaths(CancellationToken cancellationToken) {
-			cancellationToken.ThrowIfCancellationRequested();
+		private static (WinAPI.USER32.DISPLAYCONFIG_PATH_INFO[] Paths, WinAPI.USER32.DISPLAYCONFIG_MODE_INFO[] Modes) QueryActivePaths(Action checkpoint) {
+			checkpoint?.Invoke();
 			const uint activePaths = 2;
 			for (var attempt = 0; attempt < 5; attempt++) {
-				cancellationToken.ThrowIfCancellationRequested();
+				checkpoint?.Invoke();
 				Check(WinAPI.USER32.GetDisplayConfigBufferSizes(activePaths, out var pathCount, out var modeCount), "Size display paths");
 				Guard.Ensure(pathCount <= 4096 && modeCount <= 16384, "Windows returned an excessive display configuration.");
 				var paths = new WinAPI.USER32.DISPLAYCONFIG_PATH_INFO[pathCount];
@@ -95,18 +88,18 @@ public static partial class Windows {
 			throw new InvalidOperationException("Display topology kept changing; refresh again.");
 		}
 
-		private static WindowsDisplayInfo[] GetDisplaysCore(CancellationToken cancellationToken) {
+		private static WindowsDisplayInfo[] GetDisplaysCore(Action checkpoint) {
 			Debug.AssertNotMainThread();
-			var (paths, modes) = QueryActivePaths(cancellationToken);
+			var (paths, modes) = QueryActivePaths(checkpoint);
 			var sharedAvailability = new List<string>();
 			var identities = System.Array.Empty<WindowsMonitorInfo>();
 			var adapters = System.Array.Empty<WindowsVideoControllerInfo>();
 			CaptureOptional(() => identities = WindowsComputer.GetMonitors(), "Monitor identity", sharedAvailability);
-			cancellationToken.ThrowIfCancellationRequested();
+			checkpoint?.Invoke();
 			CaptureOptional(() => adapters = WindowsComputer.GetVideoControllers(), "Video driver", sharedAvailability);
 			var displays = new List<WindowsDisplayInfo>();
 			foreach (var path in paths) {
-				cancellationToken.ThrowIfCancellationRequested();
+				checkpoint?.Invoke();
 				var availability = new List<string>(sharedAvailability);
 				var target = new WinAPI.USER32.DISPLAYCONFIG_TARGET_DEVICE_NAME { Header = Header<WinAPI.USER32.DISPLAYCONFIG_TARGET_DEVICE_NAME>(2, path.Target.AdapterId, path.Target.Id) };
 				Record(WinAPI.USER32.DisplayConfigGetDeviceInfo(ref target), "Monitor name/path", availability);
@@ -136,7 +129,7 @@ public static partial class Windows {
 				var supported = new List<WindowsDisplayMode>();
 				if (!string.IsNullOrEmpty(source.Name))
 					for (var index = 0; index < 8192; index++) {
-						cancellationToken.ThrowIfCancellationRequested();
+						checkpoint?.Invoke();
 						var mode = NewDevMode();
 						if (!WinAPI.USER32.EnumDisplaySettingsExW(source.Name, index, ref mode, 0))
 							break;

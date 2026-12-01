@@ -5,10 +5,10 @@ Reads this computer's classic Bluetooth radios, the devices they remember and th
 `Tools.Windows.Bluetooth` calls the classic Bluetooth API of `bthprops.cpl`. `GetRadios` returns a `WindowsBluetoothRadio` for each radio: its name and address, the `BluetoothClassOfDevice` it announces, its maker's company identifier, whether other devices can find it and connect to it, and from its driver (`IOCTL_BTH_GET_LOCAL_INFO`) the LMP and HCI versions and the `BluetoothLmpFeatures` the controller supports. A driver that does not answer leaves those three null. `GetDevices` returns a `WindowsBluetoothDevice` for each device the radios remember, have paired or are connected to, with its class, flags, last-seen and last-used times and the radio that knows it. Neither sends anything over the air. A computer without a radio, or with Bluetooth switched off, has no radios and no devices. `GetRadioDrivers` reads the radio's installed driver from Windows' Bluetooth device class and leaves out Windows' own Bluetooth enumerators.
 
 ```csharp
-var radios = await Tools.Windows.Bluetooth.GetRadiosAsync();
+var radios = await Task.Run(() => Tools.Windows.Bluetooth.GetRadios());
 foreach (var radio in radios)
 	Console.WriteLine($"{radio.Name} {radio.Address} LMP {radio.LmpVersion} discoverable {radio.IsDiscoverable}");
-foreach (var device in await Tools.Windows.Bluetooth.GetDevicesAsync())
+foreach (var device in await Task.Run(() => Tools.Windows.Bluetooth.GetDevices()))
 	Console.WriteLine($"{device.Name} {device.Address} {device.ClassOfDevice.MajorClass} paired {device.IsAuthenticated}");
 ```
 

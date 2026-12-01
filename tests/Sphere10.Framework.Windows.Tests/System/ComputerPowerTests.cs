@@ -21,8 +21,8 @@ public class ComputerPowerTests {
 		// Reason zero is rejected by the synchronous primitive, so nothing can reach Windows even if admission were to change
 		using var canceled = new CancellationTokenSource();
 		canceled.Cancel();
-		await Assert.ThatAsync(() => Tools.Windows.Computer.ShutdownAsync(0, cancellationToken: canceled.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(() => Tools.Windows.Computer.RestartAsync(0, cancellationToken: canceled.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(() => Task.Run(() => Tools.Windows.Computer.Shutdown(0), canceled.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(() => Task.Run(() => Tools.Windows.Computer.Restart(0), canceled.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[Test]

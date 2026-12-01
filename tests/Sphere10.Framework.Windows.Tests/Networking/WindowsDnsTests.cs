@@ -26,7 +26,7 @@ public class WindowsDnsTests {
 
 	[Test]
 	public async Task LocalhostResolvesToTheLoopbackAddress() {
-		var records = await Tools.Windows.Network.QueryDnsAsync("localhost", WindowsDnsRecordType.A);
+		var records = await Task.Run(() => Tools.Windows.Network.QueryDns("localhost", WindowsDnsRecordType.A));
 		Assert.That(records, Is.Not.Empty);
 		Assert.That(records.Select(record => record.Type), Is.All.EqualTo(WindowsDnsRecordType.A));
 		Assert.That(records.Select(record => record.Data), Does.Contain("127.0.0.1"));
@@ -35,7 +35,7 @@ public class WindowsDnsTests {
 
 	[Test]
 	public async Task ANameUnderInvalidGivesNoRecords()
-		=> Assert.That(await Tools.Windows.Network.QueryDnsAsync("sphere10-framework-test.invalid", WindowsDnsRecordType.A), Is.Empty);
+		=> Assert.That(await Task.Run(() => Tools.Windows.Network.QueryDns("sphere10-framework-test.invalid", WindowsDnsRecordType.A)), Is.Empty);
 
 	[Test]
 	public void ReverseLookupNamesAreBuiltForIPv4AndIPv6() {
@@ -48,8 +48,9 @@ public class WindowsDnsTests {
 
 	[Test]
 	public void AnIPv6ServerOrAMissingNameIsRefusedBeforeAnythingIsSent() {
-		Assert.That(() => Tools.Windows.Network.QueryDnsAsync("localhost", WindowsDnsRecordType.A, IPAddress.IPv6Loopback), Throws.InstanceOf<NotSupportedException>());
-		Assert.That(() => Tools.Windows.Network.QueryDnsAsync(" ", WindowsDnsRecordType.A), Throws.InstanceOf<ArgumentException>());
+		Assert.That(() => Task.Run(() =>
+			Tools.Windows.Network.QueryDns("localhost", WindowsDnsRecordType.A, IPAddress.IPv6Loopback)), Throws.InstanceOf<NotSupportedException>());
+		Assert.That(() => Task.Run(() => Tools.Windows.Network.QueryDns(" ", WindowsDnsRecordType.A)), Throws.InstanceOf<ArgumentException>());
 	}
 
 	[Test]
@@ -59,7 +60,7 @@ public class WindowsDnsTests {
 			.SelectMany(item => item.GetIPProperties().DnsAddresses).FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork);
 		if (server == null)
 			Assert.Ignore("No IPv4 DNS server is configured.");
-		var records = await Tools.Windows.Network.QueryDnsAsync("microsoft.com", WindowsDnsRecordType.A, server);
+		var records = await Task.Run(() => Tools.Windows.Network.QueryDns("microsoft.com", WindowsDnsRecordType.A, server));
 		if (records.Length == 0)
 			Assert.Inconclusive($"{server} returned no A records for microsoft.com.");
 		Assert.That(records.Where(record => record.Type == WindowsDnsRecordType.A).Select(record => IPAddress.Parse(record.Data).AddressFamily), Is.All.EqualTo(AddressFamily.InterNetwork));
@@ -69,7 +70,7 @@ public class WindowsDnsTests {
 	[Test]
 	[Category("Integration")]
 	public async Task TheDnsCacheIsReadWithNamesOnEveryRow() {
-		var entries = await Tools.Windows.Network.GetDnsCacheAsync();
+		var entries = await Task.Run(Tools.Windows.Network.GetDnsCache);
 		Assert.That(entries, Is.Not.Null);
 		Assert.That(entries.Select(entry => entry.Name), Is.All.Not.Null.And.Not.Empty);
 		Assert.That(entries.Where(entry => entry.TimeToLive == null).Select(entry => entry.Data), Is.All.Empty);
@@ -167,17 +168,17 @@ public class WindowsDnsTests {
 	[Test]
 	[Explicit("Empties this computer's DNS client cache.")]
 	public async Task TheDnsCacheIsFlushed() {
-		await Tools.Windows.Network.FlushDnsCacheAsync();
-		await Tools.Windows.Network.QueryDnsAsync("localhost", WindowsDnsRecordType.A);
-		Assert.That(await Tools.Windows.Network.GetDnsCacheAsync(), Is.Not.Null);
+		await Task.Run(Tools.Windows.Network.FlushDnsCache);
+		await Task.Run(() => Tools.Windows.Network.QueryDns("localhost", WindowsDnsRecordType.A));
+		Assert.That(await Task.Run(Tools.Windows.Network.GetDnsCache), Is.Not.Null);
 	}
 
 	[Test]
 	[Explicit("Removes a name from this computer's DNS client cache.")]
 	public async Task OneNameIsFlushedFromTheDnsCache() {
-		await Tools.Windows.Network.QueryDnsAsync("microsoft.com", WindowsDnsRecordType.A);
-		await Tools.Windows.Network.FlushDnsCacheEntryAsync("microsoft.com");
-		var entries = await Tools.Windows.Network.GetDnsCacheAsync();
+		await Task.Run(() => Tools.Windows.Network.QueryDns("microsoft.com", WindowsDnsRecordType.A));
+		await Task.Run(() => Tools.Windows.Network.FlushDnsCacheEntry("microsoft.com"));
+		var entries = await Task.Run(Tools.Windows.Network.GetDnsCache);
 		Assert.That(entries.Where(entry => entry.TimeToLive != null).Select(entry => entry.Name), Has.None.EqualTo("microsoft.com").IgnoreCase);
 	}
 

@@ -68,12 +68,4 @@ public class ReleaseServerProductUpdate : ProductUpdate {
 			? Result.Success
 			: Result.Error("The downloaded file does not match the update's SHA-256 hash.");
 	}
-
-	/// <summary>Runs <see cref="VerifyFile(string)"/> on a worker, so a caller on a UI thread does not wait for the file to be hashed.</summary>
-	public Task<Result> VerifyFileAsync(string path, CancellationToken cancellationToken = default)
-		=> Task.Run(() => VerifyFile(path), cancellationToken);
-
-	/// <summary>Runs <see cref="VerifyFile(Stream)"/> on a worker. The caller keeps the stream open and does not use it until the task completes.</summary>
-	public Task<Result> VerifyFileAsync(Stream file, CancellationToken cancellationToken = default)
-		=> Task.Run(() => VerifyFile(file), cancellationToken);
 }

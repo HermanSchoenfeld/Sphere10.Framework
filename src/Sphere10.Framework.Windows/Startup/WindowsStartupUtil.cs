@@ -92,10 +92,8 @@ public static partial class Windows {
 			return roots.ToArray();
 		}
 
-		public static RegistryValue[] ReadRunValues(RegistryAddress location) => new RegistryUtil().ReadValues(location, throwIfMissing: false);
-
-		public static Task<RegistryValue[]> ReadRunValuesAsync(RegistryAddress location, CancellationToken cancellationToken = default)
-			=> new RegistryUtil().ReadValuesAsync(location, throwIfMissing: false, cancellationToken: cancellationToken);
+		public static RegistryValue[] ReadRunValues(RegistryAddress location, Action checkpoint = null)
+			=> new RegistryUtil().ReadValues(location, throwIfMissing: false, checkpoint: checkpoint);
 
 		public static string GetApprovalCategory(RegistryAddress location) {
 			var name = location.SubKeyPath[(location.SubKeyPath.LastIndexOf('\\') + 1)..];
@@ -114,10 +112,7 @@ public static partial class Windows {
 		public static string GetStartupDirectory(bool allUsers)
 			=> System.Environment.GetFolderPath(allUsers ? System.Environment.SpecialFolder.CommonStartup : System.Environment.SpecialFolder.Startup);
 
-		public static string[] GetStartupFiles(bool allUsers) => GetStartupFilesCore(allUsers, null);
-
-		public static Task<string[]> GetStartupFilesAsync(bool allUsers, CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetStartupFilesCore(allUsers, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static string[] GetStartupFiles(bool allUsers, Action checkpoint = null) => GetStartupFilesCore(allUsers, checkpoint);
 
 		private static string[] GetStartupFilesCore(bool allUsers, Action checkpoint) {
 			checkpoint?.Invoke();

@@ -34,10 +34,5 @@ public readonly record struct ProcessIdentity(
 		return new ProcessIdentity(processId, started);
 	}
 
-	public static Task<ProcessIdentity> CaptureAsync(int processId, CancellationToken cancellationToken = default) => Task.Run(() => {
-		cancellationToken.ThrowIfCancellationRequested();
-		return Capture(processId);
-	}, cancellationToken);
-
 	public override string ToString() => StartTimeUtc.HasValue ? $"{ProcessId} / {StartTimeUtc:O}" : $"{ProcessId} / start time unavailable";
 }

@@ -20,13 +20,13 @@ namespace Sphere10.Framework.UnitTests;
 public class WindowsComputerTests {
 	[Test]
 	public async Task ReadOnlyIdentityProcessorsAndOperatingSystemReturnTypedDetachedData() {
-		var identity = await Tools.Windows.Computer.QueryAsync();
+		var identity = await Task.Run(() => Tools.Windows.Computer.Query());
 		Assert.That(identity.Name, Is.EqualTo(Environment.MachineName).IgnoreCase);
 		Assert.That(identity.TotalPhysicalMemory, Is.GreaterThan(0));
-		var processors = await Tools.Windows.Computer.GetProcessorsAsync();
+		var processors = await Task.Run(() => Tools.Windows.Computer.GetProcessors());
 		Assert.That(processors, Is.Not.Empty);
 		Assert.That(processors.All(processor => !string.IsNullOrEmpty(processor.DeviceId)), Is.True);
-		var systems = await Tools.Windows.Computer.GetOperatingSystemsAsync();
+		var systems = await Task.Run(() => Tools.Windows.Computer.GetOperatingSystems());
 		Assert.That(systems, Is.Not.Empty);
 		Assert.That(systems.All(system => !string.IsNullOrEmpty(system.Name) && !string.IsNullOrEmpty(system.Version)), Is.True);
 		Assert.That(systems.Any(system => string.Equals(system.SystemDirectory, Environment.SystemDirectory, StringComparison.OrdinalIgnoreCase)), Is.True);
@@ -35,9 +35,9 @@ public class WindowsComputerTests {
 
 	[Test]
 	public async Task FirmwareAndProductQueriesReturnDetachedArraysWithoutRequiringOptionalHardwareFields() {
-		var bios = await Tools.Windows.Computer.GetBiosAsync();
-		var boards = await Tools.Windows.Computer.GetBaseboardsAsync();
-		var products = await Tools.Windows.Computer.GetSystemProductsAsync();
+		var bios = await Task.Run(() => Tools.Windows.Computer.GetBios());
+		var boards = await Task.Run(() => Tools.Windows.Computer.GetBaseboards());
+		var products = await Task.Run(() => Tools.Windows.Computer.GetSystemProducts());
 		Assert.That(bios, Is.Not.Null);
 		Assert.That(boards, Is.Not.Null);
 		Assert.That(products, Is.Not.Null);
@@ -68,12 +68,12 @@ public class WindowsComputerTests {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
 		var pending = query switch {
-			"identity" => (Task)Tools.Windows.Computer.QueryAsync(cancellation.Token),
-			"products" => Tools.Windows.Computer.GetSystemProductsAsync(cancellation.Token),
-			"bios" => Tools.Windows.Computer.GetBiosAsync(cancellation.Token),
-			"baseboards" => Tools.Windows.Computer.GetBaseboardsAsync(cancellation.Token),
-			"processors" => Tools.Windows.Computer.GetProcessorsAsync(cancellation.Token),
-			_ => Tools.Windows.Computer.GetOperatingSystemsAsync(cancellation.Token)
+			"identity" => (Task)Task.Run(() => Tools.Windows.Computer.Query(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"products" => Task.Run(() => Tools.Windows.Computer.GetSystemProducts(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"bios" => Task.Run(() => Tools.Windows.Computer.GetBios(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"baseboards" => Task.Run(() => Tools.Windows.Computer.GetBaseboards(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"processors" => Task.Run(() => Tools.Windows.Computer.GetProcessors(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			_ => Task.Run(() => Tools.Windows.Computer.GetOperatingSystems(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token)
 		};
 		await Assert.ThatAsync(async () => await pending, Throws.InstanceOf<OperationCanceledException>());
 	}

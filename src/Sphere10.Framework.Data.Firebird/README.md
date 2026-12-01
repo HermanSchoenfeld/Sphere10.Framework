@@ -315,8 +315,8 @@ The user needs permission to create databases on the server, and the path is res
 
 ## 🚧 Implementation boundaries
 
-- `BulkInsert` throws `NotImplementedException`, and the shared `BulkInsertAsync` wrapper reaches the same method.
-- The shared `IDACAsyncExtensions` run the synchronous DAC methods through `Task.Run`, so they do not use the driver's asynchronous I/O.
+- `BulkInsert` throws `NotImplementedException`.
+- The DAC methods are synchronous and do not use the driver's asynchronous I/O. A caller that needs one off its own thread schedules it with `Task.Run`.
 - The package supplies no ORM, schema generator or migration system.
 
 ## 🔗 Related projects and source

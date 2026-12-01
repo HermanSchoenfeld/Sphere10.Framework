@@ -78,7 +78,7 @@ public class WindowHighlightScopeTests {
 	public void PhysicalPointReadUsesTheOwnedWindowAndRejectsRecycledIdentity() => RunWithMessageLoop(async owner => {
 		owner.Location = new Point(40, 40);
 		var point = owner.PointToScreen(new Point(owner.ClientSize.Width / 2, owner.ClientSize.Height / 2));
-		var captured = await WindowsWindow.ReadAtPhysicalPointAsync(point);
+		var captured = await Task.Run(() => WindowsWindow.ReadAtPhysicalPoint(point));
 		Assert.That(captured, Is.Not.Null);
 		Assert.That(captured.Window.ProcessId, Is.EqualTo(Environment.ProcessId));
 		Assert.That(captured.Window.ProcessStartTimeUtc, Is.Not.Null);

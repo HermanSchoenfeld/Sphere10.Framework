@@ -73,7 +73,7 @@ public class WindowsBluetoothDiscoveryDataSource : SteppedDataSourceBase<Windows
 				_elapsed.Start();
 
 		// Windows' round runs to its end; a cancellation meanwhile discards what it found.
-		var answered = await SearchRoundAsync(cancellationToken).ConfigureAwait(false);
+		var answered = await Task.Run(SearchRound, cancellationToken).ConfigureAwait(false);
 		cancellationToken.ThrowIfCancellationRequested();
 		var foundUtc = DateTime.UtcNow;
 		using (_state.EnterWriteScope())
@@ -81,6 +81,6 @@ public class WindowsBluetoothDiscoveryDataSource : SteppedDataSourceBase<Windows
 	}
 
 	/// <summary>Runs one round of the search on the chosen radio. A test overrides it to search without a radio.</summary>
-	protected virtual Task<WindowsBluetoothDevice[]> SearchRoundAsync(CancellationToken cancellationToken)
-		=> Tools.Windows.Bluetooth.SearchDevicesAsync(RadioAddress, RoundTime, cancellationToken);
+	protected virtual WindowsBluetoothDevice[] SearchRound()
+		=> Tools.Windows.Bluetooth.SearchDevices(RadioAddress, RoundTime);
 }

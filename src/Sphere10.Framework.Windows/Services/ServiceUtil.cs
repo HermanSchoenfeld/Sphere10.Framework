@@ -59,23 +59,13 @@ public static partial class Windows {
 			}
 		}
 
-		public static WindowsServiceInfo[] GetServices() => ReadControllers(ServiceController.GetServices());
-		public static WindowsServiceInfo[] GetDrivers() => ReadControllers(ServiceController.GetDevices());
-		public static Task<WindowsServiceInfo[]> GetServicesAsync(CancellationToken cancellationToken = default) => Task.Run(() => ReadControllers(ServiceController.GetServices(), () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
-		public static Task<WindowsServiceInfo[]> GetDriversAsync(CancellationToken cancellationToken = default) => Task.Run(() => ReadControllers(ServiceController.GetDevices(), () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
-		public static Task<WindowsServiceInfo> ReadServiceAsync(string name, CancellationToken cancellationToken = default) => Task.Run(() => ReadService(name, () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
-		public static Task<WindowsServiceConfiguration> ReadConfigurationAsync(string name, CancellationToken cancellationToken = default) => Task.Run(() => {
-			cancellationToken.ThrowIfCancellationRequested();
-			return ReadConfiguration(name);
-		}, cancellationToken);
-
-		public static WindowsServiceInfo ReadService(string name) => ReadService(name, null);
+		public static WindowsServiceInfo[] GetServices(Action checkpoint = null) => ReadControllers(ServiceController.GetServices(), checkpoint);
+		public static WindowsServiceInfo[] GetDrivers(Action checkpoint = null) => ReadControllers(ServiceController.GetDevices(), checkpoint);
+		public static WindowsServiceInfo ReadService(string name, Action checkpoint = null) => ReadServiceCore(name, checkpoint);
 
 		/// <summary>Reads optional service configuration without changing the service or enabling privileges.</summary>
-		public static Task<WindowsServiceAdvancedConfiguration> ReadAdvancedConfigurationAsync(string name, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ReadAdvancedConfigurationCore(name, () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
-
-		public static WindowsServiceAdvancedConfiguration ReadAdvancedConfiguration(string name) => ReadAdvancedConfigurationCore(name, null);
+		public static WindowsServiceAdvancedConfiguration ReadAdvancedConfiguration(string name, Action checkpoint = null)
+			=> ReadAdvancedConfigurationCore(name, checkpoint);
 
 		public static WindowsServiceConfiguration ReadConfiguration(string name) {
 			Guard.ArgumentNotNullOrWhitespace(name, nameof(name));
@@ -117,11 +107,6 @@ public static partial class Windows {
 				WinAPI.ADVAPI32.SERVICE_NO_CHANGE, null, null, IntPtr.Zero, null, null, null, null))
 				throw new Win32Exception(Marshal.GetLastWin32Error());
 		}
-
-		public static Task SetStartModeAsync(string name, ServiceStartMode mode, CancellationToken cancellationToken = default) => Task.Run(() => {
-			cancellationToken.ThrowIfCancellationRequested();
-			SetStartMode(name, mode);
-		}, cancellationToken);
 
 		public static void StartService(string name, TimeSpan timeout) => ControlService(name, timeout, ServiceControllerStatus.Running, controller => controller.Start());
 
@@ -260,7 +245,7 @@ public static partial class Windows {
 				"The native optional service data is outside its owning buffer.");
 		}
 
-		private static WindowsServiceInfo ReadService(string name, Action checkpoint) {
+		private static WindowsServiceInfo ReadServiceCore(string name, Action checkpoint) {
 			Guard.ArgumentNotNullOrWhitespace(name, nameof(name));
 			checkpoint?.Invoke();
 			WindowsServiceConfiguration configuration = null;

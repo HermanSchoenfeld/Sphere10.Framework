@@ -44,9 +44,9 @@ public sealed class WindowsTcpCloseTests {
 		await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, deadline.Token);
 		using var peer = await listener.AcceptTcpClientAsync(deadline.Token);
 		var local = (IPEndPoint)client.Client.LocalEndPoint;
-		var identity = await ProcessIdentity.CaptureAsync(Environment.ProcessId, deadline.Token);
+		var identity = await Task.Run(() => ProcessIdentity.Capture(Environment.ProcessId), deadline.Token);
 		var endpoint = (await Tools.Windows.Network.GetEndpointsAsync(true, AddressFamily.InterNetwork, deadline.Token)).Single(row => row.LocalPort == local.Port && row.State == TcpState.Established);
-		var plan = await Tools.Windows.Network.PrepareTcpCloseAsync(endpoint, identity, deadline.Token);
+		var plan = await Task.Run(() => Tools.Windows.Network.PrepareTcpClose(endpoint, identity, deadline.Token.ThrowIfCancellationRequested), deadline.Token);
 		Assert.That(plan.Process, Is.EqualTo(identity));
 		Assert.That(plan.BoundAtUtc.Kind, Is.EqualTo(DateTimeKind.Utc));
 		Assert.That(plan.BoundAtUtc, Is.GreaterThanOrEqualTo(identity.StartTimeUtc.Value));
@@ -58,6 +58,7 @@ public sealed class WindowsTcpCloseTests {
 			await Task.Delay(10, deadline.Token);
 		}
 		Assert.That(stateChanged, Is.True, "This test must prove state invalidation before exercising the guarded no-delete path.");
-		Assert.That(async () => await Tools.Windows.Network.CloseTcpConnectionAsync(plan, deadline.Token), Throws.InvalidOperationException.With.Message.Contains("changed"));
+		Assert.That(async () => await Task.Run(() => Tools.Windows.Network.CloseTcpConnection(plan, deadline.Token.ThrowIfCancellationRequested),
+			deadline.Token), Throws.InvalidOperationException.With.Message.Contains("changed"));
 	}
 }

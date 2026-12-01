@@ -21,16 +21,18 @@ public class SessionUtilTests {
 	[Test]
 	public async Task CurrentSessionQueriesReportThisProcessSession() {
 		using var process = System.Diagnostics.Process.GetCurrentProcess();
-		Assert.That(await Tools.Windows.Sessions.GetCurrentSessionIdAsync(), Is.EqualTo((uint)process.SessionId));
-		Assert.That(await Tools.Windows.Sessions.IsCurrentSessionRemoteAsync(), Is.EqualTo(Tools.Windows.Sessions.IsCurrentSessionRemote));
+		Assert.That(await Task.Run(() => Tools.Windows.Sessions.CurrentSessionId), Is.EqualTo((uint)process.SessionId));
+		Assert.That(await Task.Run(() => Tools.Windows.Sessions.IsCurrentSessionRemote), Is.EqualTo(Tools.Windows.Sessions.IsCurrentSessionRemote));
 	}
 
 	[Test]
 	public async Task CanceledCurrentSessionQueriesAreRejected() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Sessions.GetCurrentSessionIdAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await Tools.Windows.Sessions.IsCurrentSessionRemoteAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() =>
+			Tools.Windows.Sessions.CurrentSessionId, cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() =>
+			Tools.Windows.Sessions.IsCurrentSessionRemote, cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[Test]
@@ -71,12 +73,12 @@ public class SessionUtilTests {
 	public async Task CanceledInventoryDoesNotOpenOrQueryAWindowsServer() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Sessions.GetSessionsAsync("not-an-existing-server", cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Sessions.GetSessions("not-an-existing-server", cancellation.Token.ThrowIfCancellationRequested), cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[Test]
 	public async Task ReadOnlyLocalInventoryReturnsDetachedRowsAndTheCurrentSession() {
-		var rows = await Tools.Windows.Sessions.GetSessionsAsync();
+		var rows = await Task.Run(() => Tools.Windows.Sessions.GetSessions());
 		Assert.That(rows, Is.Not.Empty);
 		Assert.That(rows, Has.Some.Property(nameof(WindowsSessionInfo.SessionId)).EqualTo(Tools.Windows.Sessions.CurrentSessionId));
 		Assert.That(Array.TrueForAll(rows, row => row.ServerName == Environment.MachineName), Is.True);

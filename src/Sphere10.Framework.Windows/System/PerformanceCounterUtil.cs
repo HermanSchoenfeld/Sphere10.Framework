@@ -18,12 +18,6 @@ public static partial class Windows {
 	/// <summary>Creates caller-owned PDH queries. Sampling, counter selection and aggregation belong to the consumer.</summary>
 	public static class PerformanceCounters {
 		public static WindowsPerformanceQuery OpenQuery(string[] englishCounterPaths) => new(englishCounterPaths);
-
-		public static Task<WindowsPerformanceQuery> OpenQueryAsync(string[] englishCounterPaths, CancellationToken cancellationToken = default) {
-			Guard.ArgumentNotNull(englishCounterPaths, nameof(englishCounterPaths));
-			var paths = (string[])englishCounterPaths.Clone();
-			return Task.Run(() => OpenQuery(paths), cancellationToken);
-		}
 	}
 }
 

@@ -22,38 +22,20 @@ public static partial class Windows {
 	/// <summary>Queries and controls a captured native thread instance, retaining its process and thread handles throughout each operation.</summary>
 	public static class Threads {
 
-		public static WindowsThreadInfo Read(ThreadIdentity identity) => ReadCore(identity, null);
+		public static WindowsThreadInfo Read(ThreadIdentity identity, Action checkpoint = null) => ReadCore(identity, checkpoint);
 
-		public static Task<WindowsThreadInfo> ReadAsync(ThreadIdentity identity, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ReadCore(identity, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static WindowsThreadWaitChain ReadWaitChain(ThreadIdentity identity, Action checkpoint = null) => ReadWaitChainCore(identity, checkpoint);
 
-		public static WindowsThreadWaitChain ReadWaitChain(ThreadIdentity identity) => ReadWaitChainCore(identity, null);
+		public static void SetPriority(ThreadIdentity identity, ThreadPriorityLevel priority, Action checkpoint = null)
+			=> SetPriorityCore(identity, priority, checkpoint);
 
-		public static Task<WindowsThreadWaitChain> ReadWaitChainAsync(ThreadIdentity identity, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ReadWaitChainCore(identity, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-		public static void SetPriority(ThreadIdentity identity, ThreadPriorityLevel priority) => SetPriorityCore(identity, priority, null);
-
-		public static Task SetPriorityAsync(ThreadIdentity identity, ThreadPriorityLevel priority, CancellationToken cancellationToken = default)
-			=> Task.Run(() => SetPriorityCore(identity, priority, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-		public static void SetPriorityBoost(ThreadIdentity identity, bool enabled) => SetPriorityBoostCore(identity, enabled, null);
-
-		public static Task SetPriorityBoostAsync(ThreadIdentity identity, bool enabled, CancellationToken cancellationToken = default)
-			=> Task.Run(() => SetPriorityBoostCore(identity, enabled, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static void SetPriorityBoost(ThreadIdentity identity, bool enabled, Action checkpoint = null) => SetPriorityBoostCore(identity, enabled, checkpoint);
 
 		/// <summary>Increments the native suspend count and returns its previous value. The caller owns the corresponding resume operation.</summary>
-		public static uint Suspend(ThreadIdentity identity) => SuspendCore(identity, null);
-
-		/// <summary>Cancellation is accepted before native dispatch; cancellation after dispatch does not hide an accepted suspension.</summary>
-		public static Task<uint> SuspendAsync(ThreadIdentity identity, CancellationToken cancellationToken = default)
-			=> Task.Run(() => SuspendCore(identity, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static uint Suspend(ThreadIdentity identity, Action checkpoint = null) => SuspendCore(identity, checkpoint);
 
 		/// <summary>Decrements the native suspend count once and returns its previous value. A value greater than one means the thread remains suspended.</summary>
-		public static uint Resume(ThreadIdentity identity) => ResumeCore(identity, null);
-
-		public static Task<uint> ResumeAsync(ThreadIdentity identity, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ResumeCore(identity, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static uint Resume(ThreadIdentity identity, Action checkpoint = null) => ResumeCore(identity, checkpoint);
 
 		/// <summary>
 		/// Runs a native operation on a verified thread through one handle, opened with the access the operation adds. The handle that was

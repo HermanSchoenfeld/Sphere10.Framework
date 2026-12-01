@@ -22,5 +22,5 @@ public sealed class WindowsPartitionDataSource : AsyncListDataSource<WindowsPart
 	public override DataSourceCapabilities Capabilities => DataSourceCapabilities.ReadOnly | DataSourceCapabilities.CanNotify;
 
 	protected override async Task<IEnumerable<WindowsPartitionInfo>> FetchAsync(CancellationToken cancellationToken)
-		=> await Tools.Windows.Drives.GetPartitionsAsync(cancellationToken, _timeout).ConfigureAwait(false);
+		=> await Task.Run(() => Tools.Windows.Drives.GetPartitions(_timeout, cancellationToken.ThrowIfCancellationRequested), cancellationToken).ConfigureAwait(false);
 }

@@ -361,7 +361,7 @@ public class WindowTitleBarButtons : WinFormsSyncDisposableBase {
 				// The inventory lists visible windows only, which leaves minimized ones out. Which attached windows were
 				// minimized is read on both sides of it, so one that is minimized or restored meanwhile is not taken for closed.
 				minimized.UnionWith(attached.Where(WinAPI.USER32.IsIconic));
-				windows = (await Tools.Windows.Windowing.EnumerateAsync(true, false, true, cancellation).ConfigureAwait(false))
+				windows = (Tools.Windows.Windowing.Enumerate(true, false, true, cancellation.ThrowIfCancellationRequested))
 					.Where(window => IsApplicationWindow(window, includeOwnWindows)).ToArray();
 				minimized.UnionWith(attached.Where(WinAPI.USER32.IsIconic));
 			} catch (Exception error) {

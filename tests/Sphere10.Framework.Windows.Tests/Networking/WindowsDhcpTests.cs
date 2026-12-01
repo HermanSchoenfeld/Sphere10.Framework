@@ -46,9 +46,11 @@ public class WindowsDhcpTests {
 
 	[Test]
 	public void AnInterfaceThatDoesNotExistIsRefusedBeforeAnythingIsSent() {
-		Assert.That(() => Tools.Windows.Network.ReleaseDhcpAddressAsync(int.MaxValue), Throws.InvalidOperationException.With.Message.Contains("No IPv4 network adapter"));
-		Assert.That(() => Tools.Windows.Network.RenewDhcpAddressAsync(int.MaxValue), Throws.InvalidOperationException.With.Message.Contains("No IPv4 network adapter"));
-		Assert.That(() => Tools.Windows.Network.ReleaseDhcpAddressAsync(0), Throws.InstanceOf<ArgumentException>());
+		Assert.That(() => Task.Run(() =>
+			Tools.Windows.Network.ReleaseDhcpAddress(int.MaxValue)), Throws.InvalidOperationException.With.Message.Contains("No IPv4 network adapter"));
+		Assert.That(() => Task.Run(() =>
+			Tools.Windows.Network.RenewDhcpAddress(int.MaxValue)), Throws.InvalidOperationException.With.Message.Contains("No IPv4 network adapter"));
+		Assert.That(() => Task.Run(() => Tools.Windows.Network.ReleaseDhcpAddress(0)), Throws.InstanceOf<ArgumentException>());
 	}
 
 	[Test]
@@ -56,8 +58,8 @@ public class WindowsDhcpTests {
 	public async Task ALeaseIsReleasedAndRenewed() {
 		if (!int.TryParse(Environment.GetEnvironmentVariable(InterfaceVariable), out var interfaceIndex))
 			Assert.Ignore($"Set {InterfaceVariable} to the index of a DHCP interface that may lose its address.");
-		await Tools.Windows.Network.ReleaseDhcpAddressAsync(interfaceIndex);
-		await Tools.Windows.Network.RenewDhcpAddressAsync(interfaceIndex);
+		await Task.Run(() => Tools.Windows.Network.ReleaseDhcpAddress(interfaceIndex));
+		await Task.Run(() => Tools.Windows.Network.RenewDhcpAddress(interfaceIndex));
 	}
 
 	private static void WriteRow(IntPtr buffer, int offset, int index, string name) {

@@ -45,7 +45,7 @@ public class WindowsAlternateStreamTests {
 		var first = new byte[] { 0, 255, 0, 128, 1, 2 };
 		var updated = new byte[] { 255, 0, 253 };
 		await Tools.Windows.Files.WriteAlternateStreamAsync(_path, name, first, true);
-		var streams = await Tools.Windows.Files.GetAlternateStreamsAsync(_path);
+		var streams = await Task.Run(() => Tools.Windows.Files.GetAlternateStreams(_path));
 		Assert.That(streams, Has.Length.EqualTo(1), "The unnamed primary $DATA stream is excluded.");
 		Assert.That(streams[0].Name, Is.EqualTo(name));
 		Assert.That(streams[0].FilePath, Is.EqualTo(_path));
@@ -54,7 +54,7 @@ public class WindowsAlternateStreamTests {
 		Assert.That(await File.ReadAllBytesAsync(_path), Is.EqualTo(_primary));
 		await Tools.Windows.Files.WriteAlternateStreamAsync(_path, name, updated, false);
 		Assert.That(await Tools.Windows.Files.ReadAlternateStreamAsync(_path, name, updated.Length), Is.EqualTo(updated), "Updating truncates the named stream, not the primary file.");
-		await Tools.Windows.Files.DeleteAlternateStreamAsync(_path, name);
+		await Task.Run(() => Tools.Windows.Files.DeleteAlternateStream(_path, name));
 		Assert.That(Tools.Windows.Files.GetAlternateStreams(_path), Is.Empty);
 		Assert.That(File.ReadAllBytes(_path), Is.EqualTo(_primary));
 		using var exclusive = new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -90,7 +90,7 @@ public class WindowsAlternateStreamTests {
 		await Tools.Windows.Files.WriteAlternateStreamAsync(_path, "bounded", new byte[] { 1, 2, 3, 4 }, true);
 		await Assert.ThatAsync(async () => await Tools.Windows.Files.ReadAlternateStreamAsync(_path, "bounded", 3), Throws.InstanceOf<InvalidOperationException>());
 		await Assert.ThatAsync(async () => await Tools.Windows.Files.ReadAlternateStreamAsync(_path, "bounded", 0), Throws.InstanceOf<ArgumentException>());
-		await Tools.Windows.Files.DeleteAlternateStreamAsync(_path, "bounded");
+		await Task.Run(() => Tools.Windows.Files.DeleteAlternateStream(_path, "bounded"));
 		Assert.That(Tools.Windows.Files.GetAlternateStreams(_path), Is.Empty);
 		Assert.That(File.ReadAllBytes(_path), Is.EqualTo(_primary));
 	}
@@ -135,10 +135,10 @@ public class WindowsAlternateStreamTests {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
 		var task = operation switch {
-			"enumerate" => (Task)Tools.Windows.Files.GetAlternateStreamsAsync(_path, cancellation.Token),
+			"enumerate" => (Task)Task.Run(() => Tools.Windows.Files.GetAlternateStreams(_path, cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
 			"read" => Tools.Windows.Files.ReadAlternateStreamAsync(_path, "missing", 100, cancellation.Token),
 			"write" => Tools.Windows.Files.WriteAlternateStreamAsync(_path, "new", new byte[] { 1 }, true, cancellation.Token),
-			_ => Tools.Windows.Files.DeleteAlternateStreamAsync(_path, "missing", cancellation.Token)
+			_ => Task.Run(() => Tools.Windows.Files.DeleteAlternateStream(_path, "missing"), cancellation.Token)
 		};
 		await Assert.ThatAsync(async () => await task, Throws.InstanceOf<OperationCanceledException>());
 		Assert.That(Tools.Windows.Files.GetAlternateStreams(_path), Is.Empty);

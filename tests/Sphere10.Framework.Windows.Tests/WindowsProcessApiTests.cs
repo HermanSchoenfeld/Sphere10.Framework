@@ -59,7 +59,8 @@ public class WindowsProcessApiTests {
 	public async Task CanceledEnumerationDoesNotEnterNativeEnumeration() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Processes.GetProcessesAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Processes.GetProcesses(cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[Test]
@@ -67,9 +68,12 @@ public class WindowsProcessApiTests {
 		using var process = WindowsProcess.Open(Environment.ProcessId);
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await process.GetThreadsAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await process.GetModulesAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await process.GetCommandLineAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => process.GetThreads(cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => process.GetModules(cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => process.GetCommandLine(cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 		Assert.That(process.HasExited, Is.False);
 	}
 

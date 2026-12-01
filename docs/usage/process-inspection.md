@@ -7,19 +7,19 @@ with the current occupant of a recycled PID.
 
 ## Tokens and mitigations
 
-GetTokenInformationAsync preserves user/owner/groups/privileges and adds
+GetTokenInformation preserves user/owner/groups/privileges and adds
 restricted SIDs, capabilities, AppContainer/LPAC, UI access, mandatory policy,
 virtualization and sandbox indicators. Optional classes are queried independently;
 unsupported fields stay unavailable with per-field issues.
 
-GetMitigationsAsync exposes raw policy flags, DEP permanence and per-policy
+GetMitigations exposes raw policy flags, DEP permanence and per-policy
 errors. Optional process metadata reuses this implementation. These are native
 flags, not a combined security score.
 
 ## Modules
 
-GetModulesAsync keeps inexpensive loader inventory behavior.
-GetModulesWithDetailsAsync explicitly reads mapped PE headers, capped at 32,768
+GetModules keeps inexpensive loader inventory behavior.
+GetModulesWithDetails explicitly reads mapped PE headers, capped at 32,768
 modules, 64 KiB per image and 16 MiB aggregate reads. PEReader consumes bounded
 native memory; no target assembly is loaded. Per-module failures preserve
 independent rows and availability.

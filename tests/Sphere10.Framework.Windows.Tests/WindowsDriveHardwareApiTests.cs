@@ -23,9 +23,11 @@ public class WindowsDriveHardwareApiTests {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
 		if (partitions)
-			await Assert.ThatAsync(async () => await Tools.Windows.Drives.GetPartitionsAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+			await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Drives.GetPartitions(checkpoint: cancellation.Token.ThrowIfCancellationRequested),
+				cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 		else
-			await Assert.ThatAsync(async () => await Tools.Windows.Drives.GetPhysicalDisksAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+			await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Drives.GetPhysicalDisks(checkpoint: cancellation.Token.ThrowIfCancellationRequested),
+				cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[TestCase(false)]

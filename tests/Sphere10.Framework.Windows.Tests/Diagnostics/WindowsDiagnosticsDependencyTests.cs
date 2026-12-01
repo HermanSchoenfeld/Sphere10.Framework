@@ -78,8 +78,8 @@ public class WindowsDiagnosticsDependencyTests {
 		Assert.That(new ServiceControlManagerSentry().ExecutableFileName, Is.EqualTo("sc.exe"));
 		Assert.That(typeof(ProcessSentry).IsAssignableFrom(typeof(Tools.Windows.Services)), Is.False);
 		Assert.That(typeof(Tools.Windows).GetNestedType(nameof(Tools.Windows.Services)), Is.EqualTo(typeof(Tools.Windows.Services)));
-		var nativeMethods = new[] { "GetServices", "GetServicesAsync", "GetDrivers", "GetDriversAsync", "ReadService", "ReadServiceAsync", "ReadConfiguration",
-			"ReadConfigurationAsync", "SetStartMode", "SetStartModeAsync", "StartService", "StopService", "PauseService", "ResumeService" };
+		var nativeMethods = new[] { "GetServices", "GetDrivers", "ReadService", "ReadConfiguration",
+			"SetStartMode", "StartService", "StopService", "PauseService", "ResumeService" };
 		Assert.That(typeof(ServiceControlManagerSentry).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
 			.Select(method => method.Name).Where(nativeMethods.Contains), Is.Empty, "sc.exe commands and native SCM operations must have distinct owners.");
 	}

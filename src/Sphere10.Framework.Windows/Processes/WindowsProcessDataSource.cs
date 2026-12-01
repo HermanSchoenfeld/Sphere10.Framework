@@ -24,7 +24,7 @@ public sealed class WindowsProcessDataSource : AsyncListDataSource<WindowsProces
 
 	protected override async Task<IEnumerable<WindowsProcessInventoryEntry>> FetchAsync(CancellationToken cancellationToken) {
 		var startedUtc = DateTime.UtcNow;
-		var entries = await Tools.Windows.Processes.GetProcessesAsync(cancellationToken).ConfigureAwait(false);
+		var entries = await Task.Run(() => Tools.Windows.Processes.GetProcesses(cancellationToken.ThrowIfCancellationRequested), cancellationToken).ConfigureAwait(false);
 		var rows = new List<WindowsProcessInventoryEntry>(entries.Length);
 		foreach (var entry in entries) {
 			cancellationToken.ThrowIfCancellationRequested();

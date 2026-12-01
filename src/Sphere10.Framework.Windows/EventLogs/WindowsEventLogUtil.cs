@@ -26,20 +26,16 @@ public static partial class Windows {
 	/// <summary>Enumerates and disposes native event records under caller-supplied count, read and time limits.</summary>
 	public static class EventLogs {
 		public static IEnumerable<WindowsEventLogEntry> ReadEvents(string logName, int maximumEntries, TimeSpan readTimeout, TimeSpan timeLimit,
-			bool reverseDirection = true) => ReadEventsCore(logName, maximumEntries, readTimeout, timeLimit, reverseDirection, null);
+			bool reverseDirection = true, Action checkpoint = null) => ReadEventsCore(logName, maximumEntries, readTimeout, timeLimit, reverseDirection, checkpoint);
 
-		public static Task<WindowsEventLogEntry[]> ReadEventsAsync(string logName, int maximumEntries, TimeSpan readTimeout, TimeSpan timeLimit,
-			bool reverseDirection = true, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ReadEventsCore(logName, maximumEntries, readTimeout, timeLimit, reverseDirection, cancellationToken.ThrowIfCancellationRequested).ToArray(), cancellationToken);
-
-		public static Task<WindowsEventLogEntry[]> ReadEventsAsync(WindowsEventLogQuery query, WindowsEventLogReadOptions options, int maximumEntries,
-			TimeSpan readTimeout, TimeSpan timeLimit, bool reverseDirection = true, CancellationToken cancellationToken = default) {
+		public static WindowsEventLogEntry[] ReadEvents(WindowsEventLogQuery query, WindowsEventLogReadOptions options, int maximumEntries,
+			TimeSpan readTimeout, TimeSpan timeLimit, bool reverseDirection = true, Action checkpoint = null) {
 			Guard.ArgumentNotNull(query, nameof(query));
 			Guard.ArgumentNotNull(options, nameof(options));
 			var selected = query.Copy();
 			var evidence = new WindowsEventLogReadOptions { CaptureXml = options.CaptureXml, CaptureProperties = options.CaptureProperties };
-			return Task.Run(() => ReadEventsCore(selected.LogName, maximumEntries, readTimeout, timeLimit, reverseDirection,
-				cancellationToken.ThrowIfCancellationRequested, selected.ToNativeQuery(), evidence).ToArray(), cancellationToken);
+			return ReadEventsCore(selected.LogName, maximumEntries, readTimeout, timeLimit, reverseDirection,
+				checkpoint, selected.ToNativeQuery(), evidence).ToArray();
 		}
 
 		/// <summary>Owns an explicit incoming-events-only subscription until cancellation; callbacks receive detached evidence on workers.</summary>

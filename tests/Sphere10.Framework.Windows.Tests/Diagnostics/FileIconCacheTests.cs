@@ -28,7 +28,7 @@ public class FileIconCacheTests {
 		var first = new FileIconLocation(Path.Combine(Environment.SystemDirectory, "shell32.dll"));
 		var second = new FileIconLocation(Path.Combine(Environment.SystemDirectory, "imageres.dll"));
 		Assert.That(cache.GetImage(null).Width, Is.EqualTo(32));
-		await cache.LoadAsync(new[] { first, second });
+		await Task.Run(() => cache.Load(new[] { first, second }));
 		Assert.That(cache.GetImage(first), Is.Not.SameAs(cache.GetImage(null)));
 		Assert.That(cache.GetImage(first).Width, Is.EqualTo(32));
 		Assert.That(cache.GetImage(second), Is.SameAs(cache.GetImage(null)), "A cache at capacity must not allocate another owned image.");
@@ -38,16 +38,16 @@ public class FileIconCacheTests {
 		using var cache = new FileIconCache();
 		var location = new FileIconLocation(Path.Combine(Environment.SystemDirectory, "shell32.dll"));
 		var fallback = cache.GetImage(null);
-		await cache.LoadAsync(new[] { location });
+		await Task.Run(() => cache.Load(new[] { location }));
 		var image = cache.GetImage(location);
 		Assert.That(image, Is.Not.Null.And.Not.SameAs(fallback), "The Windows shell library must provide a real small icon.");
 		Assert.That(image.Width, Is.EqualTo(16));
 		Assert.That(image.Height, Is.EqualTo(16));
-		await cache.LoadAsync(new[] { location with { FilePath = location.FilePath.ToUpperInvariant() } });
+		await Task.Run(() => cache.Load(new[] { location with { FilePath = location.FilePath.ToUpperInvariant() } }));
 		Assert.That(cache.GetImage(location), Is.SameAs(image), "Windows path casing must not allocate another icon.");
 		cache.Dispose();
 		Assert.That(cache.GetImage(location), Is.Null);
-		await cache.LoadAsync(new[] { location });
+		await Task.Run(() => cache.Load(new[] { location }));
 		Assert.That(cache.GetImage(location), Is.Null, "Late collection must not recreate images after disposal.");
 	}
 
@@ -55,11 +55,12 @@ public class FileIconCacheTests {
 	public async Task UnavailableIconsShareTheOwnedFallbackAndCancellationIsObserved() {
 		using var cache = new FileIconCache();
 		var location = new FileIconLocation(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".dll"));
-		await cache.LoadAsync(new[] { location });
+		await Task.Run(() => cache.Load(new[] { location }));
 		Assert.That(cache.GetImage(location), Is.SameAs(cache.GetImage(null)));
 		using var cancelled = new CancellationTokenSource();
 		cancelled.Cancel();
-		await Assert.ThatAsync(async () => await cache.LoadAsync(new[] { location }, cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => cache.Load(new[] { location }, cancelled.Token.ThrowIfCancellationRequested),
+			cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[Test]
@@ -73,7 +74,7 @@ public class FileIconCacheTests {
 		}
 		using var cache = new FileIconCache();
 		var location = new FileIconLocation(path);
-		await cache.LoadAsync(new[] { location });
+		await Task.Run(() => cache.Load(new[] { location }));
 		var image = cache.GetImage(location);
 		Assert.That(image, Is.Not.SameAs(cache.GetImage(null)));
 		Assert.That(image.Width, Is.EqualTo(16));
@@ -89,7 +90,7 @@ public class FileIconCacheTests {
 		await File.WriteAllTextAsync(path, "not image pixels");
 		using var cache = new FileIconCache();
 		var location = new FileIconLocation(path);
-		await cache.LoadAsync(new[] { location });
+		await Task.Run(() => cache.Load(new[] { location }));
 		Assert.That(cache.GetImage(location), Is.SameAs(cache.GetImage(null)));
 	}
 
@@ -105,7 +106,7 @@ public class FileIconCacheTests {
 		}
 		using var cache = new FileIconCache(imageSize: 32);
 		var location = new FileIconLocation(path);
-		await cache.LoadAsync(new[] { location });
+		await Task.Run(() => cache.Load(new[] { location }));
 		var image = (Bitmap)cache.GetImage(location);
 		Assert.That(image, Is.Not.SameAs(cache.GetImage(null)));
 		Assert.That(image.Size, Is.EqualTo(new Size(32, 32)));
@@ -115,7 +116,7 @@ public class FileIconCacheTests {
 		Assert.That(image.GetPixel(width > height ? 16 : 28, width > height ? 28 : 16).A, Is.Zero, "Padding must also remain on the opposite side rather than moving the logo to an edge.");
 		using (var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
 			Assert.That(exclusive.Length, Is.GreaterThan(0), "A cached resize must not retain its source file handle.");
-		await cache.LoadAsync(new[] { location });
+		await Task.Run(() => cache.Load(new[] { location }));
 		Assert.That(cache.GetImage(location), Is.SameAs(image));
 		File.Delete(path);
 		Assert.That(cache.GetImage(location).Size, Is.EqualTo(new Size(32, 32)));

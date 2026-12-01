@@ -96,14 +96,14 @@ Use `ExecuteOnDisposeAsync` for asynchronous finalization. Wrap an existing `Tas
 
 ```csharp
 await using var cleanup = Tools.Scope.ExecuteOnDisposeAsync<string>(
-	static path => new ValueTask(Tools.FileSystem.DeleteFileAsync(path)),
+	static path => new ValueTask(Task.Run(() => Tools.FileSystem.DeleteFile(path))),
 	filePath
 );
 ```
 
 The generic scope's `Item` remains the supplied item. Use the async factory for a task-returning callback: an expression lambda passed to the synchronous factory can bind to `Action<T>` and discard its returned task. Async factories accept `Func<ValueTask>` or `Func<T, ValueTask>`; wrapping a task once avoids competing `Task`/`ValueTask` overloads for async lambdas.
 
-A static callback plus item can avoid a captured closure on the synchronous path. Creating a capturing callback still allocates; returning a struct does not eliminate allocations in the callback, resource or pool. The asynchronous adapter can allocate its worker task and queued argument capture.
+A static callback plus item can avoid a captured closure on the synchronous path. Creating a capturing callback still allocates; returning a struct does not eliminate allocations in the callback, resource or pool. Asynchronous disposal of these scopes runs the callback in the calling thread and allocates nothing of its own.
 
 ### Array rentals
 
@@ -115,7 +115,7 @@ stream.ReadExactly(rental.Span);
 Consume(rental.Span);
 ```
 
-`Dispose()` directly calls the originating pool's `Return(Item, clearArray)`, including when a `using` body throws. Clearing is requested on return; newly rented contents are unspecified. `DisposeAsync()` schedules the pool return on a worker and represents its completion and failure. Shared-pool synchronous rent/return can avoid allocation after warmup, while a pool miss may allocate an array and async scheduling has its ordinary task/closure costs. The factories also accept an explicit pool as the first argument.
+`Dispose()` directly calls the originating pool's `Return(Item, clearArray)`, including when a `using` body throws. Clearing is requested on return; newly rented contents are unspecified. `DisposeAsync()` returns the array in the calling thread and returns a completed task. Shared-pool rent and return can avoid allocation after warmup, while a pool miss may allocate an array. The factories also accept an explicit pool as the first argument.
 
 Keep one owner and return each rental once. Arrays and spans must not be used after return; scope copies or an escaping view do not make duplicate return or reuse safe. A consumer that exposes an array/span can require its existing retirement policy instead of returning that storage while the view survives. When ownership is genuinely optional, a nullable `BorrowArrayScope<T>` can represent its absence; a default required rental is invalid. The scope owns the rental it acquires; retain the consumer's actual ownership policy without adding generic lifecycle flags.
 
@@ -155,21 +155,21 @@ Preserve the chosen scope's actual execution contract rather than applying one a
 
 | Scope | `DisposeAsync()` behavior |
 |---|---|
-| `ActionScope` / `ActionScope<T>` | Schedules the finalizer with `Task.Run` and returns its completion. Callback failures fault that operation. |
+| `ActionScope` / `ActionScope<T>` | Runs the finalizer in the calling thread and returns a completed task. Callback failures are thrown by the call. |
 | `TaskScope` / `TaskScope<T>` | Awaits the supplied `ValueTask`. A callback that throws before returning also faults the returned operation. |
 | `SyncScope` / `SyncScope<T>` | Rejects async disposal with `NotSupportedException` without starting cleanup. |
 | `AsyncScope` / `AsyncScope<T>` | Awaits the supplied `ValueTask`; synchronous disposal is unsupported. |
 | `NoOpScope` / `NoOpScope<T>` | Completes immediately without finalizing an item. |
 | `AccessScope`, `ReadScope`, `WriteScope`, including typed read/write wrappers | Rejects async disposal with `NotSupportedException` without starting cleanup. Use synchronous `using` on the acquiring thread. |
-| `Hashers.HasherScope`, `PageScope<TItem>` | Retains the worker-based cleanup of the original action scope. Prefer synchronous `using` when the surrounding owner requires its thread. |
-| `BorrowArrayScope<T>` | Schedules return to its originating pool on a worker and returns that completion. |
-| `RestorePositionScope` | Its added async member offloads the position setter. The original type exposed synchronous disposal only. |
+| `Hashers.HasherScope`, `PageScope<TItem>` | Cleans up in the calling thread and returns a completed task. |
+| `BorrowArrayScope<T>` | Returns the array to its originating pool in the calling thread and returns a completed task. |
+| `RestorePositionScope` | Sets the position in the calling thread and returns a completed task. |
 | `ThreadDpiAwarenessScope`, `TokenPrivilegeScope`, `AlwaysOnScope` | Reports `NotSupportedException`: restoration belongs to the acquiring thread. |
 | Control-backed rendering/update scopes | Queue cleanup to the owning UI dispatcher and return its completion. They require a live dispatcher. |
 
 `ActionScope.Dispose()` calls its callback directly. `TaskScope.Dispose()` starts the callback on a worker outside the caller's synchronization context, then waits for the complete operation and propagates its failure. It consumes the returned `ValueTask` once, including a pending source-backed operation. Prefer `await using` for asynchronous cleanup. `SyncScope.Dispose()` invokes its callback directly; `AsyncScope.Dispose()` rejects synchronous disposal.
 
-Monitor/read/write acquisitions belong to their acquiring thread. Use synchronous `using` for these locks and other synchronous-only scopes. An async member must not conceal blocking cleanup behind `async` without an await, or call `Dispose()` inline and return a completed task. Offload thread-neutral synchronous cleanup; use the resource's real async API when available. If cleanup requires the original thread and no dispatcher is available, explicitly reject async disposal before changing the resource. Do not move a native lock release to a worker or await a custom inner finalizer while retaining a thread-affine lock.
+Monitor/read/write acquisitions belong to their acquiring thread. Use synchronous `using` for these locks and other synchronous-only scopes. An async member must not schedule synchronous cleanup on a worker, which only hides that the cleanup is synchronous: a small cleanup struct runs it in the calling thread and returns a completed task, and a caller that must not wait for it schedules the disposal itself. Use the resource's real async API when available. If cleanup requires the original thread and no dispatcher is available, explicitly reject async disposal before changing the resource. Do not move a native lock release to a worker or await a custom inner finalizer while retaining a thread-affine lock.
 
 `AsyncSynchronizedGate.EnterScopeAsync()` returns `Task<ActionScope<AsyncSynchronizedGate>>`. Await acquisition once and retain one owner of its result. Its semaphore admission can span an `await`; a thread-affine monitor/read/write acquisition cannot.
 
@@ -189,7 +189,7 @@ Context, transaction and serialization scopes retain their own domain rules, wit
 
 Implement a small finalizer for the actual resource and return its concrete struct when identity is unnecessary. Use the `ExecuteOnDispose` / `ExecuteOnDisposeAsync` factories for delegate cleanup, or `SyncScope` / `AsyncScope` when the opposite direction is unsupported. Validate required constructor inputs before acquisition or mutation. Retain a class when the domain itself requires identity, nesting or a shared session; do not add a lifecycle protocol merely to make a scope.
 
-Review acquisition failure, ownership transfer, copies, allocator pairing, nesting, exception paths, callback ordering, execution thread and awaited completion. Test async adapters with deliberately pending or blocked cleanup: the call must return before cleanup completes, completion must wait for the resource, and faults must propagate through that operation. Merely returning a task or marking a method `async` does not establish this. Keep one normal disposal per acquisition. Do not assume a failed finalizer can safely repeat: it might have released the resource before a later notification failed. Preserve the original error and the backend's actual recovery behavior.
+Review acquisition failure, ownership transfer, copies, allocator pairing, nesting, exception paths, callback ordering, execution thread and awaited completion. Test the asynchronous disposal of a class owner, and of a scope with an asynchronous callback, with deliberately pending cleanup: the call must return before cleanup completes, completion must wait for the resource, and faults must propagate through that operation. Merely returning a task or marking a method `async` does not establish this. A cleanup struct with a synchronous callback has run it, or thrown its failure, when the call returns. Keep one normal disposal per acquisition. Do not assume a failed finalizer can safely repeat: it might have released the resource before a later notification failed. Preserve the original error and the backend's actual recovery behavior.
 
 [UnmanagedMemoryScope](../../../src/Sphere10.Framework.Windows/Misc/UnmanagedMemoryScope.cs) owns `Marshal.AllocHGlobal` and `Marshal.StringToHGlobalUni`. It must not free buffers allocated by APIs requiring `NetApiBufferFree`, `LocalFree` or another allocator. Declare dependent scopes in acquisition order so disposal reverses dependencies; keep native callbacks rooted until their consumer has drained.
 

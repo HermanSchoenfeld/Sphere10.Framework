@@ -205,42 +205,44 @@ public class WindowsTaskDefinitionTests {
 		definition.Actions.Add(new WindowsTaskAction(WindowsTaskActionKind.Execute, @"%windir%\System32\cmd.exe", "/c exit 0"));
 		// A weekly schedule far in the future: the task exists, and nothing ever starts it.
 		definition.Triggers.Add(WindowsTaskTrigger.FromRecurrence(CalendarRecurrence.Weekly(new DateTime(2099, 1, 5, 3, 0, 0), CalendarDaysOfWeek.Monday | CalendarDaysOfWeek.Thursday, 2)));
-		var created = await Tools.Windows.ScheduledTasks.RegisterTaskAsync(path, definition);
+		var created = await Task.Run(() => Tools.Windows.ScheduledTasks.RegisterTask(path, definition));
 		await using var remove = Tools.Scope.ExecuteOnDisposeAsync(async () => {
-			var remaining = await Tools.Windows.ScheduledTasks.ReadTaskAsync(path);
+			var remaining = await Task.Run(() => Tools.Windows.ScheduledTasks.ReadTask(path));
 			if (remaining != null)
-				await Tools.Windows.ScheduledTasks.DeleteTaskAsync(remaining);
+				await Task.Run(() => Tools.Windows.ScheduledTasks.DeleteTask(remaining));
 		});
 		Assert.That((created.Path, created.Folder, created.Enabled, created.DefinitionError), Is.EqualTo((path, @"\", true, (string)null)));
 		Assert.That(created.Definition.Triggers.Single().ToRecurrence().Describe(), Is.EqualTo("Weekly on Monday, Thursday at 03:00, every 2 weeks"));
 		Assert.That(created.NextRunTime, Is.EqualTo(new DateTime(2099, 1, 5, 3, 0, 0)), "Task Scheduler computes the same first occurrence.");
-		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Tools.Windows.ScheduledTasks.RegisterTaskAsync(path, definition)), Is.Not.Null, "Creating does not replace an existing task.");
+		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Task.Run(() =>
+			Tools.Windows.ScheduledTasks.RegisterTask(path, definition))), Is.Not.Null, "Creating does not replace an existing task.");
 
-		var listed = (await Tools.Windows.ScheduledTasks.ReadTasksAsync(@"\", recursive: false)).Single(task => task.Path == path);
+		var listed = (await Task.Run(() => Tools.Windows.ScheduledTasks.ReadTasks(@"\", recursive: false))).Single(task => task.Path == path);
 		Assert.That(listed.Xml, Is.EqualTo(created.Xml));
 
 		// Move the schedule and register the change against the task as it was read.
 		var changed = listed.Definition.Copy();
 		changed.Triggers[0] = changed.Triggers[0].WithRecurrence(CalendarRecurrence.Monthly(new DateTime(2099, 1, 1, 22, 30, 0), new[] { 10 }, lastDayOfMonth: true));
-		var updated = await Tools.Windows.ScheduledTasks.RegisterTaskAsync(path, changed, listed);
+		var updated = await Task.Run(() => Tools.Windows.ScheduledTasks.RegisterTask(path, changed, listed));
 		Assert.That(updated.Definition.Triggers.Single().ToRecurrence().Describe(), Is.EqualTo("Monthly on day 10, the last day at 22:30"));
 		Assert.That(updated.NextRunTime, Is.EqualTo(new DateTime(2099, 1, 10, 22, 30, 0)));
-		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Tools.Windows.ScheduledTasks.SetEnabledAsync(listed, false)), Is.InstanceOf<InvalidOperationException>(),
+		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Task.Run(() =>
+			Tools.Windows.ScheduledTasks.SetEnabled(listed, false))), Is.InstanceOf<InvalidOperationException>(),
 			"A stale copy of the task changes nothing.");
 
-		var disabled = await Tools.Windows.ScheduledTasks.SetEnabledAsync(updated, false);
+		var disabled = await Task.Run(() => Tools.Windows.ScheduledTasks.SetEnabled(updated, false));
 		Assert.That((disabled.Enabled, disabled.State, disabled.Definition.Enabled), Is.EqualTo((false, WindowsTaskState.Disabled, false)));
 		// The returned task is the changed one, so it is accepted as the basis of the next change.
-		var enabled = await Tools.Windows.ScheduledTasks.SetEnabledAsync(disabled, true);
+		var enabled = await Task.Run(() => Tools.Windows.ScheduledTasks.SetEnabled(disabled, true));
 		Assert.That((enabled.Enabled, enabled.State, enabled.Definition.Enabled), Is.EqualTo((true, WindowsTaskState.Ready, true)));
-		await Tools.Windows.ScheduledTasks.DeleteTaskAsync(enabled);
-		Assert.That(await Tools.Windows.ScheduledTasks.ReadTaskAsync(path), Is.Null);
+		await Task.Run(() => Tools.Windows.ScheduledTasks.DeleteTask(enabled));
+		Assert.That(await Task.Run(() => Tools.Windows.ScheduledTasks.ReadTask(path)), Is.Null);
 	}
 
 	[Test]
 	[Category("Integration")]
 	public async Task TheComputersOwnTasksAreListedWithReadableDefinitions() {
-		var tasks = await Tools.Windows.ScheduledTasks.ReadTasksAsync();
+		var tasks = await Task.Run(() => Tools.Windows.ScheduledTasks.ReadTasks());
 		Assert.That(tasks, Is.Not.Empty, "Windows ships with scheduled tasks.");
 		Assert.That(tasks.Select(task => task.Path), Is.Unique);
 		var readable = tasks.Where(task => task.Definition != null).ToArray();

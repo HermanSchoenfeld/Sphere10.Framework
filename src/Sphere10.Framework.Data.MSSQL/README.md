@@ -352,7 +352,7 @@ if (!manager.DatabaseExists(connectionString))
 
 ## 🚧 Implementation boundaries
 
-- The shared `IDACAsyncExtensions`, including `BulkInsertAsync`, run the synchronous DAC methods through `Task.Run`, so they do not use the driver's asynchronous I/O.
+- The DAC methods are synchronous and do not use the driver's asynchronous I/O. A caller that needs one off its own thread schedules it with `Task.Run`.
 - The package supplies no ORM, schema generator or migration system.
 
 ## 🧪 Tests

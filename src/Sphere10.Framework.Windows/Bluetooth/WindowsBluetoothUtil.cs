@@ -43,8 +43,6 @@ public static partial class Windows {
 			return WithRadios(radios => radios.Select(radio => radio.Info).ToArray());
 		}
 
-		public static Task<WindowsBluetoothRadio[]> GetRadiosAsync(CancellationToken cancellationToken = default) => Task.Run(GetRadios, cancellationToken);
-
 		/// <summary>Creates a data source whose first load reads the radios, as <see cref="GetRadios"/> does.</summary>
 		public static WindowsBluetoothRadioDataSource CreateRadioDataSource() => new();
 
@@ -53,8 +51,6 @@ public static partial class Windows {
 			Debug.AssertNotMainThread();
 			return WithRadios(radios => radios.SelectMany(radio => FindDevices(radio, false, 0)).ToArray());
 		}
-
-		public static Task<WindowsBluetoothDevice[]> GetDevicesAsync(CancellationToken cancellationToken = default) => Task.Run(GetDevices, cancellationToken);
 
 		/// <summary>Creates a data source whose first load reads the remembered devices, as <see cref="GetDevices"/> does.</summary>
 		public static WindowsBluetoothDeviceDataSource CreateDeviceDataSource() => new();
@@ -79,9 +75,6 @@ public static partial class Windows {
 			});
 		}
 
-		public static Task<WindowsBluetoothDevice[]> SearchDevicesAsync(BluetoothAddress? radioAddress, TimeSpan duration, CancellationToken cancellationToken = default)
-			=> Task.Run(() => SearchDevices(radioAddress, duration), cancellationToken);
-
 		/// <summary>Creates a search that finds devices in rounds for the given time and serves each as it is found. Start it with
 		/// <see cref="SteppedDataSourceBase{TResult}.StartAsync"/>.</summary>
 		/// <param name="radioAddress">The radio to search with, or null for the first radio.</param>
@@ -97,9 +90,6 @@ public static partial class Windows {
 			if (error != 0)
 				throw new Win32Exception((int)error);
 		}
-
-		public static Task RemoveDeviceAsync(BluetoothAddress address, CancellationToken cancellationToken = default)
-			=> Task.Run(() => RemoveDevice(address), cancellationToken);
 
 		// Opens every radio, runs the work and closes the radios.
 		private static T WithRadios<T>(Func<IReadOnlyList<OpenRadio>, T> work) {

@@ -30,22 +30,12 @@ public static partial class Windows {
 		/// <summary>Opens one process instance. The caller owns the returned handle and must dispose it.</summary>
 		public static WindowsProcess Open(int processId) => WindowsProcess.Open(processId);
 
-		/// <summary>Acquires a process handle on a worker. Successful acquisition transfers disposal to the caller.</summary>
-		public static Task<WindowsProcess> OpenAsync(int processId, CancellationToken cancellationToken = default)
-			=> Task.Run(() => WindowsProcess.Open(processId), cancellationToken);
-
 		public static ProcessIdentity CaptureIdentity(int processId) => ProcessIdentity.Capture(processId);
-
-		public static Task<ProcessIdentity> CaptureIdentityAsync(int processId, CancellationToken cancellationToken = default)
-			=> ProcessIdentity.CaptureAsync(processId, cancellationToken);
 
 		public static bool IsCurrent(ProcessIdentity identity) => ProcessCommandService.IsCurrent(identity);
 
-		public static Task<bool> IsCurrentAsync(ProcessIdentity identity, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ProcessCommandService.IsCurrent(identity), cancellationToken);
-
-		public static Task ExecuteAsync(ProcessIdentity identity, Action<Process> action, CancellationToken cancellationToken = default)
-			=> ProcessCommandService.ExecuteAsync(identity, action, cancellationToken);
+		public static void Execute(ProcessIdentity identity, Action<Process> action, Action checkpoint = null)
+			=> ProcessCommandService.Execute(identity, action, checkpoint);
 
 		public static Task SendConsoleAsync(ProcessIdentity identity, uint signal, CancellationToken cancellationToken = default, WindowsProcessWorkerHost workerHost = null)
 			=> ProcessSignalService.SendConsoleAsync(identity, signal, cancellationToken, workerHost);
@@ -53,16 +43,13 @@ public static partial class Windows {
 		/// <summary>Routes the existing console-signal helper before application startup; unrelated arguments leave the process unchanged.</summary>
 		public static bool TryRunSignalWorker(string[] arguments, out int exitCode) => ProcessSignalService.TryRunWorker(arguments, out exitCode);
 
-		public static WindowsProcessScheduling ReadScheduling(ProcessIdentity identity) => ProcessSchedulingService.Read(identity);
+		public static WindowsProcessScheduling ReadScheduling(ProcessIdentity identity, Action checkpoint = null) => ProcessSchedulingService.Read(identity, checkpoint);
 
-		public static Task<WindowsProcessScheduling> ReadSchedulingAsync(ProcessIdentity identity, CancellationToken cancellationToken = default)
-			=> ProcessSchedulingService.ReadAsync(identity, cancellationToken);
+		public static void SetAffinity(ProcessIdentity identity, ulong affinityMask, Action checkpoint = null)
+			=> ProcessSchedulingService.SetAffinity(identity, affinityMask, checkpoint);
 
-		public static Task SetAffinityAsync(ProcessIdentity identity, ulong affinityMask, CancellationToken cancellationToken = default)
-			=> ProcessSchedulingService.SetAffinityAsync(identity, affinityMask, cancellationToken);
-
-		public static Task SetDefaultCpuSetsAsync(ProcessIdentity identity, uint[] ids, CancellationToken cancellationToken = default)
-			=> ProcessSchedulingService.SetDefaultCpuSetsAsync(identity, ids, cancellationToken);
+		public static void SetDefaultCpuSets(ProcessIdentity identity, uint[] ids, Action checkpoint = null)
+			=> ProcessSchedulingService.SetDefaultCpuSets(identity, ids, checkpoint);
 
 		/// <summary>Creates an independent suspension owner. Retain it for the application lifetime and finalize/dispose it to release only its own increments.</summary>
 		public static ProcessSuspensionService CreateSuspensionService() => new ProcessSuspensionService();
@@ -142,10 +129,7 @@ public static partial class Windows {
 			return process.ProcessName;
 		}
 
-		public static WindowsProcessInfo[] GetProcesses() => GetProcessesCore(null);
-
-		public static Task<WindowsProcessInfo[]> GetProcessesAsync(CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetProcessesCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static WindowsProcessInfo[] GetProcesses(Action checkpoint = null) => GetProcessesCore(checkpoint);
 
 		private static WindowsProcessInfo[] GetProcessesCore(Action checkpoint) {
 			checkpoint?.Invoke();

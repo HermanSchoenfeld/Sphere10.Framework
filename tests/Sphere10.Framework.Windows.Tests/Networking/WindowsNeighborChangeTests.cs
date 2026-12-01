@@ -57,33 +57,34 @@ public class WindowsNeighborChangeTests {
 
 	[Test]
 	public void InvalidChangesAreRefusedBeforeAnythingIsSent() {
-		Assert.That(() => Tools.Windows.Network.AddStaticNeighborAsync(null, TestPhysicalAddress, 1), Throws.InstanceOf<ArgumentException>());
-		Assert.That(() => Tools.Windows.Network.AddStaticNeighborAsync(TestAddress, PhysicalAddress.None, 1), Throws.InstanceOf<ArgumentException>());
-		Assert.That(() => Tools.Windows.Network.AddStaticNeighborAsync(TestAddress, TestPhysicalAddress, 0), Throws.InstanceOf<ArgumentException>());
-		Assert.That(() => Tools.Windows.Network.DeleteNeighborAsync(null), Throws.InstanceOf<ArgumentException>());
-		Assert.That(() => Tools.Windows.Network.DeleteNeighborAsync(new WindowsNetworkNeighbor(TestAddress, Array.Empty<byte>(), 0, null, WindowsNeighborState.Stale, false)),
+		Assert.That(() => Task.Run(() => Tools.Windows.Network.AddStaticNeighbor(null, TestPhysicalAddress, 1)), Throws.InstanceOf<ArgumentException>());
+		Assert.That(() => Task.Run(() => Tools.Windows.Network.AddStaticNeighbor(TestAddress, PhysicalAddress.None, 1)), Throws.InstanceOf<ArgumentException>());
+		Assert.That(() => Task.Run(() => Tools.Windows.Network.AddStaticNeighbor(TestAddress, TestPhysicalAddress, 0)), Throws.InstanceOf<ArgumentException>());
+		Assert.That(() => Task.Run(() => Tools.Windows.Network.DeleteNeighbor(null)), Throws.InstanceOf<ArgumentException>());
+		Assert.That(() => Task.Run(() =>
+			Tools.Windows.Network.DeleteNeighbor(new WindowsNetworkNeighbor(TestAddress, Array.Empty<byte>(), 0, null, WindowsNeighborState.Stale, false))),
 			Throws.InstanceOf<ArgumentException>());
-		Assert.That(() => Tools.Windows.Network.FlushNeighborsAsync(0), Throws.InstanceOf<ArgumentException>());
+		Assert.That(() => Task.Run(() => Tools.Windows.Network.FlushNeighbors(0)), Throws.InstanceOf<ArgumentException>());
 	}
 
 	[Test]
 	[Explicit("Adds and deletes a static neighbour entry for a TEST-NET-1 address; needs administrator rights.")]
 	public async Task AStaticNeighbourIsAddedAndDeleted() {
 		var interfaceIndex = FirstIPv4InterfaceIndex();
-		await Tools.Windows.Network.AddStaticNeighborAsync(TestAddress, TestPhysicalAddress, interfaceIndex);
-		var added = (await Tools.Windows.Network.GetNeighborsAsync()).SingleOrDefault(neighbor => neighbor.Address.Equals(TestAddress) && neighbor.InterfaceIndex == interfaceIndex);
+		await Task.Run(() => Tools.Windows.Network.AddStaticNeighbor(TestAddress, TestPhysicalAddress, interfaceIndex));
+		var added = (await Task.Run(Tools.Windows.Network.GetNeighbors)).SingleOrDefault(neighbor => neighbor.Address.Equals(TestAddress) && neighbor.InterfaceIndex == interfaceIndex);
 		Assert.That(added, Is.Not.Null);
 		Assert.That(added.State, Is.EqualTo(WindowsNeighborState.Permanent));
 		Assert.That(added.PhysicalAddress, Is.EqualTo(TestPhysicalAddress.GetAddressBytes()));
-		await Tools.Windows.Network.DeleteNeighborAsync(added);
-		Assert.That((await Tools.Windows.Network.GetNeighborsAsync()).Where(neighbor => neighbor.Address.Equals(TestAddress) && neighbor.InterfaceIndex == interfaceIndex), Is.Empty);
+		await Task.Run(() => Tools.Windows.Network.DeleteNeighbor(added));
+		Assert.That((await Task.Run(Tools.Windows.Network.GetNeighbors)).Where(neighbor => neighbor.Address.Equals(TestAddress) && neighbor.InterfaceIndex == interfaceIndex), Is.Empty);
 	}
 
 	[Test]
 	[Explicit("Clears this computer's neighbour (ARP) cache on every interface; needs administrator rights.")]
 	public async Task TheNeighbourCacheIsFlushed() {
-		await Tools.Windows.Network.FlushNeighborsAsync();
-		var remaining = await Tools.Windows.Network.GetNeighborsAsync();
+		await Task.Run(() => Tools.Windows.Network.FlushNeighbors());
+		var remaining = await Task.Run(Tools.Windows.Network.GetNeighbors);
 		TestContext.WriteLine($"{remaining.Length} entries remain, {remaining.Count(neighbor => neighbor.State == WindowsNeighborState.Permanent)} of them permanent.");
 	}
 

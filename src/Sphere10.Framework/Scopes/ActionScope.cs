@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework;
 
-/// <summary>Runs a synchronous finalizer directly or schedules it for asynchronous disposal.</summary>
+/// <summary>Runs a synchronous finalizer in the thread that disposes the scope, for synchronous and asynchronous disposal alike.</summary>
 public readonly struct ActionScope : IScope {
 	private readonly Action _finalizer;
 
@@ -22,7 +22,10 @@ public readonly struct ActionScope : IScope {
 
 	public void Dispose() => _finalizer();
 
-	public ValueTask DisposeAsync() => new(Task.Run(_finalizer));
+	public ValueTask DisposeAsync() {
+		_finalizer();
+		return ValueTask.CompletedTask;
+	}
 }
 
 /// <summary>Runs a synchronous finalizer with its original item.</summary>
@@ -40,9 +43,8 @@ public readonly struct ActionScope<T> : IScope<T> {
 	public void Dispose() => _finalizer(Item);
 
 	public ValueTask DisposeAsync() {
-		var finalizer = _finalizer;
-		var item = Item;
-		return new ValueTask(Task.Run(() => finalizer(item)));
+		_finalizer(Item);
+		return ValueTask.CompletedTask;
 	}
 }
 

@@ -155,7 +155,7 @@ public class ProductUpdateInstaller : SyncDisposable {
 			await DownloadFileAsync(Update.DownloadUrl, installerPath, cancellationToken).ConfigureAwait(false);
 			// Sharing only read access denies write and delete to every other handle from before the file is hashed.
 			verifiedFile = new FileStream(installerPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-			var verification = await Update.VerifyFileAsync(verifiedFile, cancellationToken).ConfigureAwait(false);
+			var verification = await Task.Run(() => Update.VerifyFile(verifiedFile), cancellationToken).ConfigureAwait(false);
 			verification.ThrowOnFailure();
 			_folder = folder;
 			_verifiedFile = verifiedFile;

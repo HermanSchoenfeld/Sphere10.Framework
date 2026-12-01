@@ -48,51 +48,49 @@ public class FileIconCache : SynchronizedObject, IDisposable {
 		return location.HasValue && IsLocal(location.Value.FilePath) && _images.TryGetValue(GetKey(location.Value), out var image) ? image : _fallback;
 	}
 
-	public Task LoadAsync(FileIconLocation[] locations, CancellationToken cancellationToken = default) {
+	public void Load(FileIconLocation[] locations, Action checkpoint = null) {
 		Guard.ArgumentNotNull(locations, nameof(locations));
 		var sources = locations.Where(location => IsLocal(location.FilePath)).DistinctBy(GetKey, StringComparer.OrdinalIgnoreCase).ToArray();
-		return Task.Run(() => {
-			var budget = Stopwatch.StartNew();
-			foreach (var source in sources) {
-				cancellationToken.ThrowIfCancellationRequested();
-				var key = GetKey(source);
-				using (EnterReadScope()) {
-					if (_disposed || _images.Count >= _capacity)
-						return;
-					if (_images.ContainsKey(key))
-						continue;
-				}
-				if (budget.Elapsed > _loadingBudget)
+		var budget = Stopwatch.StartNew();
+		foreach (var source in sources) {
+			checkpoint?.Invoke();
+			var key = GetKey(source);
+			using (EnterReadScope()) {
+				if (_disposed || _images.Count >= _capacity)
 					return;
-				Image image = null;
-				Tools.Exceptions.ExecuteCapturingException(() => {
-					// Mapped network drives can appear local; do not load their resources automatically.
-					if (new DriveInfo(Path.GetPathRoot(source.FilePath)).DriveType != DriveType.Network && IsRasterImage(source.FilePath)) {
-						// Package logos are ordinary image assets; detach their pixels so the cached image never locks the source file.
-						using var original = Image.FromFile(source.FilePath);
-						image = original.Resize(new Size(_imageSize, _imageSize), ResizeMethod.AspectFitPadded, ResizeAlignment.CenterCenter, newPixelFormat: PixelFormat.Format32bppArgb);
-					} else if (new DriveInfo(Path.GetPathRoot(source.FilePath)).DriveType != DriveType.Network) {
-						var handles = new IntPtr[1];
-						using var release = Tools.Scope.ExecuteOnDispose(() => { foreach (var item in handles) if (item != IntPtr.Zero) WinAPI.USER32.DestroyIcon(item); });
-						WinAPI.SHELL32.ExtractIconExW(source.FilePath, source.IconIndex, null, handles, 1);
-						var handle = handles[0];
-						if (handle != IntPtr.Zero) {
-							using var icon = Icon.FromHandle(handle);
-							image = icon.ToBitmap(_imageSize, _imageSize);
-						}
-					}
-				}, out _, error => error is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception
-					or System.Security.SecurityException or System.Runtime.InteropServices.ExternalException
-					|| error is OutOfMemoryException && IsRasterImage(source.FilePath));
-				// Cache unavailable resources as well as successful loads.
-				using (EnterWriteScope()) {
-					if (_disposed || _images.Count >= _capacity || _images.ContainsKey(key))
-						image?.Dispose();
-					else
-						_images[key] = image ?? _fallback;
-				}
+				if (_images.ContainsKey(key))
+					continue;
 			}
-		}, cancellationToken);
+			if (budget.Elapsed > _loadingBudget)
+				return;
+			Image image = null;
+			Tools.Exceptions.ExecuteCapturingException(() => {
+				// Mapped network drives can appear local; do not load their resources automatically.
+				if (new DriveInfo(Path.GetPathRoot(source.FilePath)).DriveType != DriveType.Network && IsRasterImage(source.FilePath)) {
+					// Package logos are ordinary image assets; detach their pixels so the cached image never locks the source file.
+					using var original = Image.FromFile(source.FilePath);
+					image = original.Resize(new Size(_imageSize, _imageSize), ResizeMethod.AspectFitPadded, ResizeAlignment.CenterCenter, newPixelFormat: PixelFormat.Format32bppArgb);
+				} else if (new DriveInfo(Path.GetPathRoot(source.FilePath)).DriveType != DriveType.Network) {
+					var handles = new IntPtr[1];
+					using var release = Tools.Scope.ExecuteOnDispose(() => { foreach (var item in handles) if (item != IntPtr.Zero) WinAPI.USER32.DestroyIcon(item); });
+					WinAPI.SHELL32.ExtractIconExW(source.FilePath, source.IconIndex, null, handles, 1);
+					var handle = handles[0];
+					if (handle != IntPtr.Zero) {
+						using var icon = Icon.FromHandle(handle);
+						image = icon.ToBitmap(_imageSize, _imageSize);
+					}
+				}
+			}, out _, error => error is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception
+				or System.Security.SecurityException or System.Runtime.InteropServices.ExternalException
+				|| error is OutOfMemoryException && IsRasterImage(source.FilePath));
+			// Cache unavailable resources as well as successful loads.
+			using (EnterWriteScope()) {
+				if (_disposed || _images.Count >= _capacity || _images.ContainsKey(key))
+					image?.Dispose();
+				else
+					_images[key] = image ?? _fallback;
+			}
+		}
 	}
 
 	public void Dispose() {

@@ -59,20 +59,20 @@ public static partial class Windows {
 		}
 
 		/// <summary>Captures a fresh native bind timestamp and verified process identity for an explicit IPv4 TCP close plan.</summary>
-		public static Task<WindowsTcpConnectionIdentity> PrepareTcpCloseAsync(WindowsNetworkEndpoint endpoint, ProcessIdentity process, CancellationToken cancellationToken = default)
-			=> Task.Run(() => PrepareTcpClose(endpoint, process, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static WindowsTcpConnectionIdentity PrepareTcpClose(WindowsNetworkEndpoint endpoint, ProcessIdentity process, Action checkpoint = null)
+			=> PrepareTcpCloseCore(endpoint, process, checkpoint);
 
 		/// <summary>Rechecks the full tuple, bind timestamp, process generation and state immediately before DELETE_TCB.</summary>
 		/// <remarks>Windows SetTcpEntry addresses a four-tuple; its validation and deletion are separate native calls, not an atomic compare-and-close.</remarks>
-		public static Task CloseTcpConnectionAsync(WindowsTcpConnectionIdentity expected, CancellationToken cancellationToken = default) => Task.Run(() => {
+		public static void CloseTcpConnection(WindowsTcpConnectionIdentity expected, Action checkpoint = null) {
 			Debug.AssertNotMainThread();
 			Guard.ArgumentNotNull(expected, nameof(expected));
 			using var process = WindowsProcess.Open(expected.Process.ProcessId);
 			Guard.Ensure(process.Identity == expected.Process && !process.HasExited, "The endpoint owner exited or its PID was reused.");
-			var current = PrepareTcpClose(expected.Endpoint, expected.Process, cancellationToken.ThrowIfCancellationRequested);
+			var current = PrepareTcpClose(expected.Endpoint, expected.Process, checkpoint);
 			VerifyTcpCloseIdentity(expected, current);
 			Guard.Ensure(!process.HasExited, "The endpoint owner exited before the close operation.");
-			cancellationToken.ThrowIfCancellationRequested();
+			checkpoint?.Invoke();
 			var row = new WinAPI.IPHLPAPI.MIB_TCPROW { State = 12,
 				LocalAddress = EndianBitConverter.Little.ToUInt32(expected.Endpoint.LocalAddress.GetAddressBytes(), 0),
 				RemoteAddress = EndianBitConverter.Little.ToUInt32(expected.Endpoint.RemoteAddress.GetAddressBytes(), 0),
@@ -81,7 +81,7 @@ public static partial class Windows {
 			var error = WinAPI.IPHLPAPI.SetTcpEntry(ref row);
 			if (error != 0)
 				throw new Win32Exception((int)error, "Windows could not close this IPv4 TCP connection; elevated administrator rights are required.");
-		}, cancellationToken);
+		}
 
 		internal static Task<WindowsNetworkInterface[]> GetInterfacesAsync(Func<NetworkInterface[]> readInterfaces, CancellationToken cancellationToken)
 			=> CaptureAsync(canceled => GetInterfacesCore(readInterfaces, canceled), cancellationToken);
@@ -214,7 +214,7 @@ public static partial class Windows {
 		private static IPAddress Address(byte[] address, uint scope)
 			=> new(address, unchecked((uint)IPAddress.NetworkToHostOrder((int)scope)));
 
-		private static WindowsTcpConnectionIdentity PrepareTcpClose(WindowsNetworkEndpoint endpoint, ProcessIdentity expectedProcess, Action checkpoint) {
+		private static WindowsTcpConnectionIdentity PrepareTcpCloseCore(WindowsNetworkEndpoint endpoint, ProcessIdentity expectedProcess, Action checkpoint) {
 			Debug.AssertNotMainThread();
 			Guard.ArgumentNotNull(endpoint, nameof(endpoint));
 			Guard.Argument(endpoint.IsTcp && endpoint.AddressFamily == AddressFamily.InterNetwork && endpoint.LocalAddress?.AddressFamily == AddressFamily.InterNetwork
@@ -228,7 +228,7 @@ public static partial class Windows {
 				WinAPI.IPHLPAPI.TCP_TABLE_CLASS.TCP_TABLE_OWNER_MODULE_ALL, 0);
 			if (error != 0 && error != WinAPI.IPHLPAPI.ERROR_INSUFFICIENT_BUFFER) throw new Win32Exception((int)error);
 			for (var attempt = 0; attempt < 4; attempt++) {
-				checkpoint();
+				checkpoint?.Invoke();
 				Guard.Ensure(size is >= 8 and <= 64 * 1024 * 1024, "The TCP ownership table returned an invalid bounded size.");
 				var capacity = (int)size;
 				using var memory = new UnmanagedMemoryScope(capacity);
@@ -241,7 +241,7 @@ public static partial class Windows {
 				var count = Marshal.ReadInt32(memory.Item);
 				Guard.Ensure(count >= 0 && count <= (capacity - offset) / length, "The TCP ownership table returned an invalid row count.");
 				for (var index = 0; index < count; index++) {
-					checkpoint();
+					checkpoint?.Invoke();
 					var row = Marshal.PtrToStructure<WinAPI.IPHLPAPI.MIB_TCPROW_OWNER_MODULE>(IntPtr.Add(memory.Item, offset + index * length));
 					var current = Create(true, AddressFamily.InterNetwork, row.State, row.ProcessId, Address(row.LocalAddress), row.LocalPort, Address(row.RemoteAddress), row.RemotePort);
 					if (current == endpoint) {

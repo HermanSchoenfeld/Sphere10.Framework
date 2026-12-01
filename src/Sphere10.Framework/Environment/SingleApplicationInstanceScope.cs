@@ -54,7 +54,11 @@ public struct SingleApplicationInstanceScope : IScope {
 
 	public void Dispose() => _mutex?.Dispose();
 
-	public ValueTask DisposeAsync() => new(Task.Run(Dispose));
+	/// <summary>Disposes at once in the calling thread, as <see cref="Dispose"/> does, and returns a completed task.</summary>
+	public ValueTask DisposeAsync() {
+		Dispose();
+		return ValueTask.CompletedTask;
+	}
 
 }
 

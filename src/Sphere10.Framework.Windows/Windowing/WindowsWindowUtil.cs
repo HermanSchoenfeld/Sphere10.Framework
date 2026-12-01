@@ -21,36 +21,26 @@ public static partial class Windows {
 	/// <remarks>Synchronous operations retain their worker-thread requirements. No window or native handle is retained by this utility.</remarks>
 	public static class Windowing {
 		/// <summary>Reads the window at a physical desktop point using the existing worker query.</summary>
-		public static Task<WindowsWindowTarget> ReadAtPhysicalPointAsync(Point point, CancellationToken cancellationToken = default)
-			=> WindowsWindow.ReadAtPhysicalPointAsync(point, cancellationToken);
+		public static WindowsWindowTarget ReadAtPhysicalPoint(Point point, Action checkpoint = null)
+			=> WindowsWindow.ReadAtPhysicalPoint(point, checkpoint);
 
 		/// <summary>Reads the pointer and its window in physical desktop coordinates on a worker.</summary>
-		public static Task<WindowsWindowTarget> ReadAtPointerAsync(CancellationToken cancellationToken = default) => WindowsWindow.ReadAtPointerAsync(cancellationToken);
-
-		/// <summary>Enumerates top-level windows and their available process details on a worker.</summary>
-		public static Task<WindowsWindowInfo[]> EnumerateAsync(CancellationToken cancellationToken = default) => WindowsWindow.EnumerateAsync(cancellationToken);
-
-		/// <summary>Enumerates top-level windows, optionally omitting process-detail queries.</summary>
-		public static Task<WindowsWindowInfo[]> EnumerateAsync(bool includeProcessDetails, CancellationToken cancellationToken = default)
-			=> WindowsWindow.EnumerateAsync(includeProcessDetails, cancellationToken);
+		public static WindowsWindowTarget ReadAtPointer(Action checkpoint = null) => WindowsWindow.ReadAtPointer(checkpoint);
 
 		/// <summary>Enumerates top-level windows with optional captions, process details and early hidden/minimized filtering.</summary>
 		/// <remarks>Omit titles when a worker may be joined by a UI thread; own-process caption reads otherwise send synchronous window messages.</remarks>
-		public static Task<WindowsWindowInfo[]> EnumerateAsync(bool includeProcessDetails, bool includeTitles, bool visibleOnly, CancellationToken cancellationToken = default)
-			=> WindowsWindow.EnumerateAsync(includeProcessDetails, includeTitles, visibleOnly, cancellationToken);
-
-		/// <summary>Enumerates the chosen native window families using the existing worker query.</summary>
-		public static Task<WindowsWindowInfo[]> EnumerateAsync(WindowsWindowEnumerationScope scope, bool includeProcessDetails = true, CancellationToken cancellationToken = default)
-			=> WindowsWindow.EnumerateAsync(scope, includeProcessDetails, cancellationToken);
+		public static WindowsWindowInfo[] Enumerate(bool includeProcessDetails, bool includeTitles, bool visibleOnly, Action checkpoint = null)
+			=> WindowsWindow.Enumerate(includeProcessDetails, includeTitles, visibleOnly, checkpoint);
 
 		/// <summary>Enumerates top-level windows synchronously on the calling worker.</summary>
-		public static WindowsWindowInfo[] Enumerate() => WindowsWindow.Enumerate();
+		public static WindowsWindowInfo[] Enumerate(Action checkpoint = null) => WindowsWindow.Enumerate(checkpoint);
 
 		/// <summary>Enumerates top-level windows synchronously with the chosen process-detail policy.</summary>
-		public static WindowsWindowInfo[] Enumerate(bool includeProcessDetails) => WindowsWindow.Enumerate(includeProcessDetails);
+		public static WindowsWindowInfo[] Enumerate(bool includeProcessDetails, Action checkpoint = null) => WindowsWindow.Enumerate(includeProcessDetails, checkpoint);
 
 		/// <summary>Enumerates the chosen window families synchronously on the calling worker.</summary>
-		public static WindowsWindowInfo[] Enumerate(WindowsWindowEnumerationScope scope, bool includeProcessDetails = true) => WindowsWindow.Enumerate(scope, includeProcessDetails);
+		public static WindowsWindowInfo[] Enumerate(WindowsWindowEnumerationScope scope, bool includeProcessDetails = true, Action checkpoint = null)
+			=> WindowsWindow.Enumerate(scope, includeProcessDetails, checkpoint);
 
 		/// <summary>Reads a borrowed HWND synchronously without acquiring ownership of that window.</summary>
 		public static bool TryGetInfo(IntPtr handle, out WindowsWindowInfo info) => WindowsWindow.TryGetInfo(handle, out info);
@@ -68,41 +58,31 @@ public static partial class Windows {
 		public static Rectangle GetVisiblePhysicalBounds(WindowsWindowInfo expected) => WindowsWindow.GetVisiblePhysicalBounds(expected);
 
 		/// <summary>Verifies a picked window and resolves its top-level ancestor with physical visible-frame bounds on a worker.</summary>
-		public static Task<WindowsWindowTarget> GetTopLevelTargetAsync(WindowsWindowInfo expected, CancellationToken cancellationToken = default)
-			=> WindowsWindow.GetTopLevelTargetAsync(expected, cancellationToken);
+		public static WindowsWindowTarget GetTopLevelTarget(WindowsWindowInfo expected, Action checkpoint = null)
+			=> WindowsWindow.GetTopLevelTarget(expected, checkpoint);
 
 		/// <summary>Reads the executable path after verifying the captured window owner on a worker.</summary>
-		public static Task<string> GetExecutablePathAsync(WindowsWindowInfo expected, CancellationToken cancellationToken = default)
-			=> WindowsWindow.GetExecutablePathAsync(expected, cancellationToken);
+		public static string GetExecutablePath(WindowsWindowInfo expected, Action checkpoint = null)
+			=> WindowsWindow.GetExecutablePath(expected, checkpoint);
 
 		/// <summary>Reads the executable path of the application a verified top-level window shows: a Store app's own rather than its frame host's.</summary>
-		public static Task<string> GetApplicationExecutablePathAsync(WindowsWindowInfo expected, CancellationToken cancellationToken = default)
-			=> WindowsWindow.GetApplicationExecutablePathAsync(expected, cancellationToken);
-
-		/// <summary>Posts a message to the captured exact window instance using the existing worker dispatch.</summary>
-		public static Task<NativeWindowMessageResult> PostAsync(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam, CancellationToken cancellationToken = default)
-			=> WindowMessageSender.PostAsync(target, message, wParam, lParam, cancellationToken);
+		public static string GetApplicationExecutablePath(WindowsWindowInfo expected, Action checkpoint = null)
+			=> WindowsWindow.GetApplicationExecutablePath(expected, checkpoint);
 
 		/// <summary>Posts a message synchronously after the existing process and window identity checks.</summary>
-		public static NativeWindowMessageResult Post(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam)
-			=> WindowMessageSender.Post(target, message, wParam, lParam);
-
-		/// <summary>Sends a message on a worker, preserving the existing timeout and flag behavior.</summary>
-		public static Task<NativeWindowMessageResult> SendAsync(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam,
-			WinAPI.USER32.SendMessageTimeoutFlags flags, uint timeoutMilliseconds, CancellationToken cancellationToken = default) {
-			return WindowMessageSender.SendAsync(target, message, wParam, lParam, flags, timeoutMilliseconds, cancellationToken);
-		}
+		public static NativeWindowMessageResult Post(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam, Action checkpoint = null)
+			=> WindowMessageSender.Post(target, message, wParam, lParam, checkpoint);
 
 		/// <summary>Sends a message on the calling worker after the existing identity and timeout checks.</summary>
 		public static NativeWindowMessageResult Send(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam,
-			WinAPI.USER32.SendMessageTimeoutFlags flags, uint timeoutMilliseconds) {
-			return WindowMessageSender.Send(target, message, wParam, lParam, flags, timeoutMilliseconds);
+			WinAPI.USER32.SendMessageTimeoutFlags flags, uint timeoutMilliseconds, Action checkpoint = null) {
+			return WindowMessageSender.Send(target, message, wParam, lParam, flags, timeoutMilliseconds, checkpoint);
 		}
 
 		/// <summary>Dispatches to the verified process's main window through the existing message service.</summary>
-		public static Task SendMainWindowMessageAsync(ProcessIdentity identity, uint message, UIntPtr wParam, IntPtr lParam, bool post = false,
-			CancellationToken cancellationToken = default, uint timeoutMilliseconds = 5000) {
-			return WindowMessageSender.SendMainWindowMessageAsync(identity, message, wParam, lParam, post, cancellationToken, timeoutMilliseconds);
+		public static void SendMainWindowMessage(ProcessIdentity identity, uint message, UIntPtr wParam, IntPtr lParam, bool post = false,
+			uint timeoutMilliseconds = 5000, Action checkpoint = null) {
+			WindowMessageSender.SendMainWindowMessage(identity, message, wParam, lParam, post, timeoutMilliseconds, checkpoint);
 		}
 
 		/// <summary>Passes the calling process's foreground right to another process, such as a replacement it started.</summary>

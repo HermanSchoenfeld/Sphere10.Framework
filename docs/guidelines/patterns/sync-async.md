@@ -60,6 +60,25 @@ visible and the caller controls scheduling, batching and cancellation. When
 asynchronous APIs exist for the underlying work, write the `...Async` method with
 them; do not wrap the synchronous path.
 
+A long synchronous operation lets its caller end it through a checkpoint, an optional
+`Action` that it calls between its steps. The caller passes the token's check, and the
+same token keeps work that has not started from starting:
+
+```csharp
+public WindowsDriveInfo[] GetDrives(bool probeNetworkDrives, Action checkpoint = null) {
+	// Call checkpoint?.Invoke() between the drives.
+}
+
+var drives = await Task.Run(() => Tools.Windows.Drives.GetDrives(false, token.ThrowIfCancellationRequested), token);
+```
+
+Read what belongs to the caller's thread, such as a control's value, before the work is
+scheduled. A screen or control is such a caller, and so is a data source that fetches
+from synchronous work. Asynchronous work may be started on a worker with
+`Task.Run(async () => ...)` when its first steps must not run on the caller's thread.
+`AsynchronousMethodTests` in the WinForms test project fails when a public `...Async`
+method of a library only schedules synchronous work, and lists what is exempt and why.
+
 The directional adapter described below is the one exception. A `Sync...Base`
 class implements the asynchronous half of a paired contract by scheduling its
 synchronous primitive, once per abstraction, so that an interface declaring both
@@ -226,7 +245,9 @@ or [`AsyncDisposable`](../../../src/Sphere10.Framework/Disposables/AsyncDisposab
 and override their chosen managed-cleanup primitive. Keep these adapters in the
 directional bases instead of repeating them in concrete owners or composing a
 base through a property. Small resource-cleanup structs continue to implement
-`IScope` directly; see [resource scopes](resource-scopes.md#class-owners).
+`IScope` directly; see [resource scopes](resource-scopes.md#class-owners). Their
+`DisposeAsync` runs the synchronous cleanup in the calling thread and returns a
+completed task. It never schedules the cleanup on a worker.
 
 `SyncDisposable` leaves `DisposeInternal()` abstract. Its default
 virtual async adapter schedules that work with `Task.Run` and returns its

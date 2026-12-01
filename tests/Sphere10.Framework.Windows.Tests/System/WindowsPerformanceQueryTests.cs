@@ -23,8 +23,8 @@ public class WindowsPerformanceQueryTests {
 	public async Task ScalarAndWildcardCountersKeepRawIdentityAndUseNativeCalculations() {
 		const string scalarPath = @"\System\Processes";
 		const string wildcardPath = @"\Process(*)\ID Process";
-		using var query = await Tools.Windows.PerformanceCounters.OpenQueryAsync(new[] { scalarPath, wildcardPath });
-		var samples = await query.ReadRawSamplesAsync();
+		using var query = await Task.Run(() => Tools.Windows.PerformanceCounters.OpenQuery(new[] { scalarPath, wildcardPath }));
+		var samples = await Task.Run(() => query.ReadRawSamples());
 		var scalar = samples.Single(item => item.CounterPath == scalarPath);
 		Assert.That(scalar.IsValid, Is.True, $"Native PDH status: 0x{scalar.Status:X8}");
 		Assert.That(scalar.FirstValue, Is.GreaterThan(0));
@@ -38,7 +38,8 @@ public class WindowsPerformanceQueryTests {
 		Assert.That(() => other.CalculateValue(scalar), Throws.ArgumentException);
 		using var canceled = new CancellationTokenSource();
 		canceled.Cancel();
-		await Assert.ThatAsync(() => query.ReadRawSamplesAsync(canceled.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(() => Task.Run(() => query.ReadRawSamples(canceled.Token.ThrowIfCancellationRequested),
+			canceled.Token), Throws.InstanceOf<OperationCanceledException>());
 		query.Dispose();
 		Assert.That(() => query.ReadRawSamples(), Throws.TypeOf<ObjectDisposedException>());
 	}

@@ -54,8 +54,7 @@ public sealed class WindowsEventLogQueryTests {
 	[Platform("Win")]
 	public async Task NativeHistoricalReaderRetainsXmlAndNativeVariantTypesSeparatelyFromMessage() {
 		using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-		var rows = await Tools.Windows.EventLogs.ReadEventsAsync(new WindowsEventLogQuery(), new WindowsEventLogReadOptions(), 1,
-			TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(10), cancellationToken: deadline.Token);
+		var rows = await Task.Run(() => Tools.Windows.EventLogs.ReadEvents(new WindowsEventLogQuery(), new WindowsEventLogReadOptions(), 1, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(10), checkpoint: deadline.Token.ThrowIfCancellationRequested), deadline.Token);
 		if (rows.Length == 0)
 			Assert.Inconclusive("This host has no Application events to inspect.");
 		var row = rows.Single();
@@ -63,8 +62,7 @@ public sealed class WindowsEventLogQueryTests {
 		Assert.That(XDocument.Parse(row.Xml).Root.Name.LocalName, Is.EqualTo("Event"));
 		Assert.That(row.PropertiesError, Is.Null);
 		Assert.That(row.Properties.All(field => field.ValueType == (field.Value?.GetType().FullName ?? "null")), Is.True);
-		var matching = await Tools.Windows.EventLogs.ReadEventsAsync(new WindowsEventLogQuery { Provider = row.Provider, EventIds = new[] { row.EventId } },
-			new WindowsEventLogReadOptions(), 2, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(10), cancellationToken: deadline.Token);
+		var matching = await Task.Run(() => Tools.Windows.EventLogs.ReadEvents(new WindowsEventLogQuery { Provider = row.Provider, EventIds = new[] { row.EventId } }, new WindowsEventLogReadOptions(), 2, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(10), checkpoint: deadline.Token.ThrowIfCancellationRequested), deadline.Token);
 		Assert.That(matching.All(item => item.EventId == row.EventId && item.Provider == row.Provider), Is.True);
 	}
 }

@@ -73,14 +73,15 @@ public class WindowsUtilityFactoryTests {
 
 	[Test]
 	public async Task ProcessResourceFactoryTransfersOneVerifiedHandleAndPreservesCancellation() {
-		using var acquired = await Tools.Windows.Processes.OpenAsync(Environment.ProcessId);
-		var identity = await Tools.Windows.Processes.CaptureIdentityAsync(Environment.ProcessId);
+		using var acquired = await Task.Run(() => Tools.Windows.Processes.Open(Environment.ProcessId));
+		var identity = await Task.Run(() => Tools.Windows.Processes.CaptureIdentity(Environment.ProcessId));
 		var actual = await Task.Run(() => acquired.Identity);
 		Assert.That(actual, Is.EqualTo(identity));
-		Assert.That(await Tools.Windows.Processes.IsCurrentAsync(identity), Is.True);
+		Assert.That(await Task.Run(() => Tools.Windows.Processes.IsCurrent(identity)), Is.True);
 		using var canceled = new CancellationTokenSource();
 		canceled.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Processes.OpenAsync(Environment.ProcessId, canceled.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Processes.Open(Environment.ProcessId),
+			canceled.Token), Throws.InstanceOf<OperationCanceledException>());
 		acquired.Dispose();
 		Assert.That(() => acquired.ReadCounters(), Throws.TypeOf<ObjectDisposedException>());
 	}

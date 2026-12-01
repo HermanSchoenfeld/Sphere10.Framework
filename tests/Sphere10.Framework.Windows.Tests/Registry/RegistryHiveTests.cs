@@ -21,12 +21,14 @@ public class RegistryHiveTests {
 	[Test]
 	public async Task LoadingRejectsAMissingFileAndAnInvalidKeyNameBeforeAnyNativeCall() {
 		var missing = Path.Combine(TestContext.CurrentContext.WorkDirectory, Path.GetRandomFileName(), "NTUSER.DAT");
-		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Tools.Windows.Registry.LoadHiveAsync(missing, "Sphere10_Test")), Is.Not.Null);
+		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Task.Run(() => Tools.Windows.Registry.LoadHive(missing, "Sphere10_Test"))), Is.Not.Null);
 		var file = Path.Combine(TestContext.CurrentContext.WorkDirectory, Path.GetRandomFileName() + ".dat");
 		await File.WriteAllBytesAsync(file, new byte[] { 1 });
 		using var delete = Tools.Scope.ExecuteOnDispose(() => File.Delete(file));
-		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Tools.Windows.Registry.LoadHiveAsync(file, @"Nested\Name")), Is.InstanceOf<ArgumentException>());
-		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Tools.Windows.Registry.LoadHiveAsync(file, string.Empty)), Is.InstanceOf<ArgumentException>());
+		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Task.Run(() =>
+			Tools.Windows.Registry.LoadHive(file, @"Nested\Name"))), Is.InstanceOf<ArgumentException>());
+		Assert.That(await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Task.Run(() =>
+			Tools.Windows.Registry.LoadHive(file, string.Empty))), Is.InstanceOf<ArgumentException>());
 		using var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Default);
 		Assert.That(users.GetSubKeyNames(), Has.None.StartsWith("Sphere10_Test"), "A rejected request must leave nothing loaded.");
 	}
@@ -38,7 +40,7 @@ public class RegistryHiveTests {
 		await File.WriteAllBytesAsync(file, new byte[4096]);
 		using var delete = Tools.Scope.ExecuteOnDispose(() => File.Delete(file));
 		var name = "Sphere10_Test_" + Guid.NewGuid().ToString("N");
-		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Tools.Windows.Registry.LoadHiveAsync(file, name));
+		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Task.Run(() => Tools.Windows.Registry.LoadHive(file, name)));
 		// An unelevated caller is told so; an elevated one gets Windows' refusal of the malformed file.
 		Assert.That(error, Is.InstanceOf<UnauthorizedAccessException>().Or.InstanceOf<System.ComponentModel.Win32Exception>());
 		using var users = RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Default);
@@ -49,7 +51,7 @@ public class RegistryHiveTests {
 	[Category("Integration")]
 	public async Task TheProfileListContainsTheCurrentUsersLoadedHive() {
 		var sid = WindowsIdentity.GetCurrent().User.Value;
-		var profiles = await Tools.Windows.Security.ReadUserProfilesAsync();
+		var profiles = await Task.Run(Tools.Windows.Security.ReadUserProfiles);
 		var current = profiles.SingleOrDefault(profile => profile.Sid == sid);
 		Assert.That(current, Is.Not.Null, "The signed-in user has a registered profile.");
 		Assert.That(current.IsLoaded, Is.True, "Windows holds a signed-in user's hive at HKEY_USERS\\SID.");

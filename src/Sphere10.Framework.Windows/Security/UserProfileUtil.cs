@@ -49,12 +49,6 @@ public static partial class Windows {
 			return profiles.OrderBy(profile => profile.Sid == null).ThenBy(profile => profile.IsSystemAccount).ThenBy(profile => profile.AccountName ?? profile.Sid, StringComparer.OrdinalIgnoreCase).ToArray();
 		}
 
-		public static Task<WindowsUserProfile[]> ReadUserProfilesAsync(CancellationToken cancellationToken = default)
-			=> Task.Run(() => {
-				cancellationToken.ThrowIfCancellationRequested();
-				return ReadUserProfiles();
-			}, cancellationToken);
-
 		private static WindowsUserProfile Describe(string sid, string accountName, string profilePath, bool loaded, bool systemAccount) {
 			var expanded = System.Environment.ExpandEnvironmentVariables(profilePath);
 			var hive = Path.Combine(expanded, HiveFileName);

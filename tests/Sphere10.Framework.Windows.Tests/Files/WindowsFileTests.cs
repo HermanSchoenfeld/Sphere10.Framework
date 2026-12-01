@@ -42,7 +42,7 @@ public class WindowsFileTests {
 		var samples = new List<WindowsFileCopyProgress>();
 		var checkpoints = 0;
 		if (asynchronous)
-			await WindowsFile.CopyAsync(_source, _destination, progress: samples.Add, checkpoint: () => checkpoints++);
+			await Task.Run(() => WindowsFile.Copy(_source, _destination, progress: samples.Add, checkpoint: () => checkpoints++));
 		else
 			WindowsFile.Copy(_source, _destination, progress: samples.Add, checkpoint: () => checkpoints++);
 		Assert.That(File.ReadAllBytes(_destination), Is.EqualTo(File.ReadAllBytes(_source)));
@@ -64,7 +64,8 @@ public class WindowsFileTests {
 		File.WriteAllText(_destination, "Keep existing destination");
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await WindowsFile.CopyAsync(_source, _destination, cancellationToken: cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => WindowsFile.Copy(_source, _destination, checkpoint: cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 		Assert.That(File.ReadAllText(_destination), Is.EqualTo("Keep existing destination"));
 	}
 
@@ -82,7 +83,7 @@ public class WindowsFileTests {
 				throw failure;
 		}
 		if (cancel)
-			await Assert.ThatAsync(async () => await WindowsFile.CopyAsync(_source, _destination, cancellationToken: cancellation.Token, progress: Report), Throws.InstanceOf<OperationCanceledException>());
+			await Assert.ThatAsync(async () => await Task.Run(() => WindowsFile.Copy(_source, _destination, progress: Report, checkpoint: cancellation.Token.ThrowIfCancellationRequested), cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 		else
 			Assert.That(Assert.Throws<InvalidOperationException>(() => WindowsFile.Copy(_source, _destination, progress: Report)), Is.SameAs(failure));
 		Assert.That(reports, Is.GreaterThan(0));

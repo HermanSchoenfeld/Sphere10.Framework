@@ -30,7 +30,8 @@ public sealed class ProcessNetworkEndpointDataSource : AsyncListDataSource<Netwo
 
 	public override DataSourceCapabilities Capabilities => DataSourceCapabilities.ReadOnly | DataSourceCapabilities.CanNotify;
 
-	protected override string FormatValue(object value) => DataSourceFormatting.Value(value);
+	// The kinds read as their descriptions, so a search and an export use the words that the table shows.
+	protected override string FormatValue(object value) => value is Enum choice ? Tools.Enums.GetDescription(choice) : DataSourceFormatting.Value(value);
 
 	protected override async Task<IEnumerable<NetworkEndpointInfo>> FetchAsync(CancellationToken cancellationToken) {
 		cancellationToken.ThrowIfCancellationRequested();
@@ -41,19 +42,21 @@ public sealed class ProcessNetworkEndpointDataSource : AsyncListDataSource<Netwo
 		foreach (var family in new[] { AddressFamily.InterNetwork, AddressFamily.InterNetworkV6 })
 			foreach (var tcp in new[] { true, false }) {
 				cancellationToken.ThrowIfCancellationRequested();
-				var protocol = tcp ? "TCP" : "UDP";
-				var addressFamily = family == AddressFamily.InterNetwork ? "IPv4" : "IPv6";
 				var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
 					var source = Tools.Windows.Network.CreateEndpointDataSource(tcp, family, (uint)Identity.ProcessId);
-					foreach (var endpoint in await Tools.DataSources.ReadAllAsync(source, cancellationToken).ConfigureAwait(false))
-						rows.Add(new NetworkEndpointInfo {
-							Identity = Identity, ProcessId = Identity.ProcessId, ProcessName = _processName, Protocol = protocol, AddressFamily = addressFamily,
-							LocalAddress = endpoint.LocalAddress.ToString(), LocalPort = endpoint.LocalPort, RemoteAddress = endpoint.RemoteAddress?.ToString() ?? string.Empty,
-							RemotePort = endpoint.RemotePort, State = endpoint.State?.ToString() ?? "Bound"
-						});
+					foreach (var endpoint in await Tools.DataSources.ReadAllAsync(source, cancellationToken).ConfigureAwait(false)) {
+						var row = NetworkEndpointInfo.FromEndpoint(endpoint);
+						row.Identity = Identity;
+						row.ProcessId = Identity.ProcessId;
+						row.ProcessName = _processName;
+						rows.Add(row);
+					}
 				}, capturedException => capturedException is not OperationCanceledException).ConfigureAwait(false);
-				if (error != null)
-					rows.Add(new NetworkEndpointInfo { Protocol = protocol, AddressFamily = addressFamily, Availability = error.Message });
+				if (error != null) {
+					var unavailable = NetworkEndpointInfo.FromTable(tcp, family);
+					unavailable.Availability = error.Message;
+					rows.Add(unavailable);
+				}
 			}
 		cancellationToken.ThrowIfCancellationRequested();
 		// Keep the selected process handle alive through all tables, then reject any inventory that crossed its exit.

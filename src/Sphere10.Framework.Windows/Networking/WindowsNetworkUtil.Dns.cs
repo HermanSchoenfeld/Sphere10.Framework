@@ -63,9 +63,6 @@ public static partial class Windows {
 		/// <summary>Creates a data source whose first load reads the DNS client cache, as <see cref="GetDnsCache"/> does.</summary>
 		public static WindowsDnsCacheDataSource CreateDnsCacheDataSource() => new();
 
-		public static Task<WindowsDnsRecord[]> QueryDnsAsync(string name, WindowsDnsRecordType type, IPAddress server = null, bool bypassCache = false, CancellationToken cancellationToken = default)
-			=> Task.Run(() => QueryDns(name, type, server, bypassCache), cancellationToken);
-
 		/// <summary>Reads Windows' DNS client cache, which is what <c>ipconfig /displaydns</c> lists. Each cached name and type is read back from
 		/// the cache only, without a network query, so one name can give several rows (one per record, such as an alias and its addresses).
 		/// Windows' list also keeps names whose records have expired. A name it lists without returning a record gives one row with no time to
@@ -103,8 +100,6 @@ public static partial class Windows {
 			return rows.ToArray();
 		}
 
-		public static Task<WindowsDnsCacheEntry[]> GetDnsCacheAsync(CancellationToken cancellationToken = default) => Task.Run(GetDnsCache, cancellationToken);
-
 		/// <summary>Empties Windows' DNS client cache, as <c>ipconfig /flushdns</c> does.</summary>
 		/// <exception cref="NotSupportedException">This version of Windows does not provide the cache flush.</exception>
 		public static void FlushDnsCache() {
@@ -118,8 +113,6 @@ public static partial class Windows {
 			if (!flushed)
 				throw DnsChangeError(error, "flush the DNS client cache");
 		}
-
-		public static Task FlushDnsCacheAsync(CancellationToken cancellationToken = default) => Task.Run(FlushDnsCache, cancellationToken);
 
 		/// <summary>Removes every cached record of one name from Windows' DNS client cache. A name that is not cached is left as it is.</summary>
 		/// <exception cref="NotSupportedException">This version of Windows does not provide the entry flush.</exception>
@@ -136,8 +129,6 @@ public static partial class Windows {
 			if (!flushed && error != 0)
 				throw DnsChangeError(error, "flush the DNS cache entry");
 		}
-
-		public static Task FlushDnsCacheEntryAsync(string name, CancellationToken cancellationToken = default) => Task.Run(() => FlushDnsCacheEntry(name), cancellationToken);
 
 		/// <summary>The name a reverse (PTR) lookup of an address asks for: the IPv4 octets reversed under in-addr.arpa, or the 32 IPv6
 		/// nibbles reversed under ip6.arpa.</summary>

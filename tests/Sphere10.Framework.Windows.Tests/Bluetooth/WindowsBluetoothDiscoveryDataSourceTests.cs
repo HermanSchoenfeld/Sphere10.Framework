@@ -76,10 +76,10 @@ public class WindowsBluetoothDiscoveryDataSourceTests {
 		public int RoundsRun => Volatile.Read(ref _roundsRun);
 
 		/// <summary>Answers with the next scripted round.</summary>
-		protected override Task<WindowsBluetoothDevice[]> SearchRoundAsync(CancellationToken cancellationToken) {
+		protected override WindowsBluetoothDevice[] SearchRound() {
 			// Rounds run one at a time, so the script needs no lock.
 			Interlocked.Increment(ref _roundsRun);
-			return Task.FromResult(_rounds.Count > 0 ? _rounds.Dequeue() : Array.Empty<WindowsBluetoothDevice>());
+			return _rounds.Count > 0 ? _rounds.Dequeue() : Array.Empty<WindowsBluetoothDevice>();
 		}
 	}
 

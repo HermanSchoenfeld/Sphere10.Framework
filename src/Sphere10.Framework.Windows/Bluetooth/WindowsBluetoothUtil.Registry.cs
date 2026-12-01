@@ -61,8 +61,6 @@ public static partial class Windows {
 			return ports.OrderBy(port => port.PortName, StringComparer.OrdinalIgnoreCase).ToArray();
 		}
 
-		public static Task<WindowsBluetoothComPort[]> GetComPortsAsync(CancellationToken cancellationToken = default) => Task.Run(GetComPorts, cancellationToken);
-
 		/// <summary>Creates a data source whose first load lists the Bluetooth COM ports, as <see cref="GetComPorts"/> does.</summary>
 		public static WindowsBluetoothComPortDataSource CreateComPortDataSource() => new();
 
@@ -88,9 +86,6 @@ public static partial class Windows {
 			}
 			return radios.ToArray();
 		}
-
-		public static Task<WindowsBluetoothRadioDriver[]> GetRadioDriversAsync(CancellationToken cancellationToken = default)
-			=> Task.Run(GetRadioDrivers, cancellationToken);
 
 		// The driver's date, which Windows records as month-day-year, or null when it is missing.
 		private static DateTime? ReadDriverDate(RegistryKey driver)

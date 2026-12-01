@@ -137,57 +137,35 @@ public class BorrowArrayScopeTests {
 		Assert.That(pool.Returned, Is.SameAs(scope.Item));
 	}
 
+	/// <summary>Asynchronous disposal returns the rental in the calling thread and returns a completed task.</summary>
 	[Test]
-	public async Task AsyncDisposalReturnsBeforeBlockedPoolReturnAndRepresentsItsCompletion() {
-		using var entered = new ManualResetEventSlim();
-		using var release = new ManualResetEventSlim();
-		using var returned = new ManualResetEventSlim();
+	public void AsyncDisposalReturnsTheRentalInTheCallingThread() {
+		// The pool notes the thread that returns the array.
+		var returnThread = 0;
 		var array = new byte[] { 1, 2, 3, 4 };
-		var pool = new TrackingPool<byte>(array) {
-			BeforeReturn = () => {
-				entered.Set();
-				if (!release.Wait(TimeSpan.FromSeconds(10)))
-					throw new TimeoutException("Pool return was not released.");
-			}
-		};
+		var pool = new TrackingPool<byte>(array) { BeforeReturn = () => returnThread = Environment.CurrentManagedThreadId };
 		var scope = new BorrowArrayScope<byte>(pool, 3, true);
-		var operation = ValueTask.CompletedTask;
-		Exception callFailure = null;
-		var caller = new Thread(() => {
-			try {
-				operation = scope.DisposeAsync();
-			} catch (Exception error) {
-				callFailure = error;
-			} finally {
-				returned.Set();
-			}
-		});
-		caller.Start();
-		try {
-			Assert.That(entered.Wait(TimeSpan.FromSeconds(5)), Is.True);
-			Assert.That(returned.Wait(TimeSpan.FromSeconds(5)), Is.True, "Async disposal must return while the pool callback remains blocked.");
-			Assert.That(callFailure, Is.Null);
-			Assert.That(operation.IsCompleted, Is.False);
-			Assert.That(pool.ReturnCalls, Is.Zero);
-		} finally {
-			release.Set();
-			Assert.That(caller.Join(TimeSpan.FromSeconds(5)), Is.True);
-			await operation.AsTask().WaitAsync(TimeSpan.FromSeconds(10));
-		}
+
+		// The array is back when the call returns.
+		var operation = scope.DisposeAsync();
+		Assert.That(operation.IsCompletedSuccessfully, Is.True);
+		Assert.That(returnThread, Is.EqualTo(Environment.CurrentManagedThreadId));
 		Assert.That(pool.Returned, Is.SameAs(array));
 		Assert.That(pool.ReturnCalls, Is.EqualTo(1));
 		Assert.That(pool.ClearArray, Is.True);
 		Assert.That(array, Is.EqualTo(new byte[4]));
 	}
 
+	/// <summary>A pool that fails during asynchronous disposal fails the call.</summary>
 	[Test]
-	public async Task AsyncReturnFailureFaultsTheReturnedOperation() {
+	public void AsyncReturnFailureFailsTheDisposal() {
+		// A pool that refuses the array.
 		var failure = new InvalidOperationException("Return failed.");
 		var pool = new TrackingPool<int>(new int[8]) { BeforeReturn = () => throw failure };
 		var scope = new BorrowArrayScope<int>(pool, 3);
-		var operation = ValueTask.CompletedTask;
-		Assert.That(() => { operation = scope.DisposeAsync(); }, Throws.Nothing);
-		await Assert.ThatAsync(async () => await operation, Throws.Exception.SameAs(failure));
+
+		// Awaiting the disposal meets the failure.
+		Assert.That(async () => await scope.DisposeAsync(), Throws.Exception.SameAs(failure));
 		Assert.That(pool.Returned, Is.SameAs(scope.Item));
 	}
 

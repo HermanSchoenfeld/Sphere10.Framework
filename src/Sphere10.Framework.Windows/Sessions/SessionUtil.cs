@@ -22,18 +22,12 @@ public static partial class Windows {
 
 	/// <summary>Queries and operates on Windows interactive/RDS sessions. Native permissions and remote-control consent remain Windows policy.</summary>
 	public static class Sessions {
-		public static WindowsSessionInfo[] GetSessions(string serverName = null) => GetSessionsCore(serverName, null);
-
-		public static Task<WindowsSessionInfo[]> GetSessionsAsync(string serverName = null, CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetSessionsCore(serverName, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static WindowsSessionInfo[] GetSessions(string serverName = null, Action checkpoint = null) => GetSessionsCore(serverName, checkpoint);
 
 		public static WindowsSessionInfo GetSession(uint sessionId, string serverName = null) {
 			using var server = new WtsServerScope(serverName);
 			return Query(server.Handle, sessionId, NormalizeServer(serverName));
 		}
-
-		public static Task<WindowsSessionInfo> GetSessionAsync(uint sessionId, string serverName = null, CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetSession(sessionId, serverName), cancellationToken);
 
 		public static uint CurrentSessionId {
 			get {
@@ -44,19 +38,9 @@ public static partial class Windows {
 
 		public static bool IsCurrentSessionRemote => GetSession(CurrentSessionId).ClientProtocolType == 2;
 
-		public static Task<uint> GetCurrentSessionIdAsync(CancellationToken cancellationToken = default)
-			=> Task.Run(() => CurrentSessionId, cancellationToken);
-
-		public static Task<bool> IsCurrentSessionRemoteAsync(CancellationToken cancellationToken = default)
-			=> Task.Run(() => IsCurrentSessionRemote, cancellationToken);
-
 		public static void Logoff(WindowsSessionInfo expected) => Change(expected, (server, id) => WinAPI.WTSAPI32.WTSLogoffSession(server, id, false));
 
-		public static Task LogoffAsync(WindowsSessionInfo expected, CancellationToken cancellationToken = default) => Task.Run(() => Logoff(expected), cancellationToken);
-
 		public static void Disconnect(WindowsSessionInfo expected) => Change(expected, (server, id) => WinAPI.WTSAPI32.WTSDisconnectSession(server, id, false));
-
-		public static Task DisconnectAsync(WindowsSessionInfo expected, CancellationToken cancellationToken = default) => Task.Run(() => Disconnect(expected), cancellationToken);
 
 		/// <summary>Requests an informational message without waiting for its user's response.</summary>
 		public static void SendMessage(WindowsSessionInfo expected, string title, string message, uint timeoutSeconds = 60) {
@@ -67,9 +51,6 @@ public static partial class Windows {
 				checked((uint)message.Length * 2), 0x40, timeoutSeconds, out _, false));
 		}
 
-		public static Task SendMessageAsync(WindowsSessionInfo expected, string title, string message, uint timeoutSeconds = 60, CancellationToken cancellationToken = default)
-			=> Task.Run(() => SendMessage(expected, title, message, timeoutSeconds), cancellationToken);
-
 		public static void StartRemoteControl(WindowsSessionInfo expected, byte stopHotkey = 0x7B, ushort stopModifiers = 2) {
 			Guard.ArgumentNotNull(expected, nameof(expected));
 			Guard.Argument(stopHotkey != 0 && stopModifiers is >= 1 and <= 7, nameof(stopHotkey), "Select a stop key with Shift, Control and/or Alt modifiers.");
@@ -77,9 +58,6 @@ public static partial class Windows {
 			Guard.Ensure(expected.SessionId != CurrentSessionId || !string.Equals(expected.ServerName, System.Environment.MachineName, StringComparison.OrdinalIgnoreCase), "A session cannot remote-control itself.");
 			Change(expected, (_, id) => WinAPI.WTSAPI32.WTSStartRemoteControlSessionW(expected.ServerName, id, stopHotkey, stopModifiers));
 		}
-
-		public static Task StartRemoteControlAsync(WindowsSessionInfo expected, byte stopHotkey = 0x7B, ushort stopModifiers = 2, CancellationToken cancellationToken = default)
-			=> Task.Run(() => StartRemoteControl(expected, stopHotkey, stopModifiers), cancellationToken);
 
 		internal static WindowsSessionInfo ProjectSessionInformation(uint requestedId, string serverName, WinAPI.WTSAPI32.WTSINFO info) {
 			// Windows can return a zero SessionId in successful WTSSessionInfo responses for listener stations.

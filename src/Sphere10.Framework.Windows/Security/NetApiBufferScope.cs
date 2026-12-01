@@ -24,5 +24,9 @@ public readonly struct NetApiBufferScope : IScope<IntPtr> {
 			WinAPI.NETAPI32.NetApiBufferFree(_pointer);
 	}
 
-	public ValueTask DisposeAsync() => new(Task.Run(Dispose));
+	/// <summary>Disposes at once in the calling thread, as <see cref="Dispose"/> does, and returns a completed task.</summary>
+	public ValueTask DisposeAsync() {
+		Dispose();
+		return ValueTask.CompletedTask;
+	}
 }

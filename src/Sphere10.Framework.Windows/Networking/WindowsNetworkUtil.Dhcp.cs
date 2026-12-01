@@ -29,16 +29,10 @@ public static partial class Windows {
 		/// <exception cref="InvalidOperationException">No IPv4 adapter has that index, or the adapter does not use DHCP.</exception>
 		public static void ReleaseDhcpAddress(int interfaceIndex) => ChangeDhcpLease(interfaceIndex, true);
 
-		public static Task ReleaseDhcpAddressAsync(int interfaceIndex, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ReleaseDhcpAddress(interfaceIndex), cancellationToken);
-
 		/// <summary>Asks the DHCP server to renew, or give again, an interface's IPv4 lease, as <c>ipconfig /renew</c> does for one adapter.
 		/// It blocks until the server answers or Windows gives up, which can take many seconds. This needs administrator rights.</summary>
 		/// <exception cref="InvalidOperationException">No IPv4 adapter has that index, or the adapter does not use DHCP.</exception>
 		public static void RenewDhcpAddress(int interfaceIndex) => ChangeDhcpLease(interfaceIndex, false);
-
-		public static Task RenewDhcpAddressAsync(int interfaceIndex, CancellationToken cancellationToken = default)
-			=> Task.Run(() => RenewDhcpAddress(interfaceIndex), cancellationToken);
 
 		/// <summary>Reads an IP_INTERFACE_INFO: a LONG adapter count followed by IP_ADAPTER_INDEX_MAP rows.</summary>
 		internal static WinAPI.IPHLPAPI.IP_ADAPTER_INDEX_MAP[] ReadInterfaceInfo(IntPtr buffer, int size) {

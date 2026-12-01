@@ -52,7 +52,7 @@ public class ThreadUtilTests {
 	public async Task WaitChainIsBoundedAndRejectsStaleIdentity() {
 		using var owned = new OwnedWaitingThread();
 		Assert.That(Marshal.SizeOf<WinAPI.ADVAPI32.WAITCHAIN_NODE_INFO>(), Is.EqualTo(280));
-		var chain = await Tools.Windows.Threads.ReadWaitChainAsync(owned.Identity);
+		var chain = await Task.Run(() => Tools.Windows.Threads.ReadWaitChain(owned.Identity));
 		Assert.That(chain.Identity, Is.EqualTo(owned.Identity));
 		Assert.That(chain.Nodes.Length, Is.InRange(1, 16));
 		Assert.That(chain.Nodes[0].ThreadId, Is.EqualTo((uint)owned.Identity.ThreadId));
@@ -72,11 +72,11 @@ public class ThreadUtilTests {
 		});
 		Tools.Windows.Threads.SetPriority(owned.Identity, ThreadPriorityLevel.BelowNormal);
 		Tools.Windows.Threads.SetPriorityBoost(owned.Identity, false);
-		var changed = await Tools.Windows.Threads.ReadAsync(owned.Identity);
+		var changed = await Task.Run(() => Tools.Windows.Threads.Read(owned.Identity));
 		Assert.That(changed.PriorityLevel, Is.EqualTo(ThreadPriorityLevel.BelowNormal));
 		Assert.That(changed.PriorityBoostEnabled, Is.False);
-		await Tools.Windows.Threads.SetPriorityAsync(owned.Identity, ThreadPriorityLevel.Normal);
-		await Tools.Windows.Threads.SetPriorityBoostAsync(owned.Identity, true);
+		await Task.Run(() => Tools.Windows.Threads.SetPriority(owned.Identity, ThreadPriorityLevel.Normal));
+		await Task.Run(() => Tools.Windows.Threads.SetPriorityBoost(owned.Identity, true));
 		changed = Tools.Windows.Threads.Read(owned.Identity);
 		Assert.That(changed.PriorityLevel, Is.EqualTo(ThreadPriorityLevel.Normal));
 		Assert.That(changed.PriorityBoostEnabled, Is.True);
@@ -170,11 +170,12 @@ public class ThreadUtilTests {
 	}
 
 	private static Task ExecuteAsync(string operation, ThreadIdentity identity, CancellationToken cancellationToken) => operation switch {
-		"Read" => Tools.Windows.Threads.ReadAsync(identity, cancellationToken),
-		"Priority" => Tools.Windows.Threads.SetPriorityAsync(identity, ThreadPriorityLevel.BelowNormal, cancellationToken),
-		"Boost" => Tools.Windows.Threads.SetPriorityBoostAsync(identity, false, cancellationToken),
-		"Suspend" => Tools.Windows.Threads.SuspendAsync(identity, cancellationToken),
-		"Resume" => Tools.Windows.Threads.ResumeAsync(identity, cancellationToken),
+		"Read" => Task.Run(() => Tools.Windows.Threads.Read(identity, cancellationToken.ThrowIfCancellationRequested), cancellationToken),
+		"Priority" => Task.Run(() => Tools.Windows.Threads.SetPriority(identity, ThreadPriorityLevel.BelowNormal, cancellationToken.ThrowIfCancellationRequested),
+			cancellationToken),
+		"Boost" => Task.Run(() => Tools.Windows.Threads.SetPriorityBoost(identity, false, cancellationToken.ThrowIfCancellationRequested), cancellationToken),
+		"Suspend" => Task.Run(() => Tools.Windows.Threads.Suspend(identity, cancellationToken.ThrowIfCancellationRequested), cancellationToken),
+		"Resume" => Task.Run(() => Tools.Windows.Threads.Resume(identity, cancellationToken.ThrowIfCancellationRequested), cancellationToken),
 		_ => throw new InvalidOperationException("Unknown test operation.")
 	};
 

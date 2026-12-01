@@ -23,15 +23,15 @@ namespace Sphere10.Framework.Windows.Tests;
 public class WindowsProcessInspectionTests {
 	[Test]
 	public async Task SelfTokenAndMitigationsRetainExactIdentityAndIndependentAvailability() {
-		var identity = await ProcessIdentity.CaptureAsync(Environment.ProcessId);
+		var identity = await Task.Run(() => ProcessIdentity.Capture(Environment.ProcessId));
 		using var process = WindowsProcess.Open(identity.ProcessId);
-		var token = await process.GetTokenInformationAsync();
+		var token = await Task.Run(() => process.GetTokenInformation());
 		Assert.That(token.Process, Is.EqualTo(identity));
 		using var native = WindowsIdentity.GetCurrent();
 		Assert.That(token.UserSid, Is.EqualTo(native.User.Value));
 		Assert.That(token.Groups.Select(group => group.Sid), Is.SupersetOf(new[] { token.PrimaryGroupSid }));
 		Assert.That(token.CapturedAtUtc, Is.InRange(DateTime.UtcNow.AddSeconds(-10), DateTime.UtcNow));
-		var policies = await process.GetMitigationsAsync();
+		var policies = await Task.Run(() => process.GetMitigations());
 		Assert.That(policies.Select(row => row.Name), Is.Unique);
 		Assert.That(policies, Has.Length.EqualTo(18));
 		Assert.That(policies.All(row => row.Flags.HasValue != row.Error.HasValue), Is.True);
@@ -41,9 +41,9 @@ public class WindowsProcessInspectionTests {
 	[Test]
 	public async Task ExplicitModuleHeadersUseMappedImageAndKeepOrdinaryInventoryCheap() {
 		using var process = WindowsProcess.Open(Environment.ProcessId);
-		var ordinary = await process.GetModulesAsync();
+		var ordinary = await Task.Run(() => process.GetModules());
 		Assert.That(ordinary.All(row => row.CapturedAtUtc == null && row.Machine == null), Is.True);
-		var details = await process.GetModulesWithDetailsAsync();
+		var details = await Task.Run(() => process.GetModulesWithDetails());
 		var native = details.First(row => row.Name.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase));
 		Assert.That(native.Machine, Is.EqualTo(Environment.Is64BitProcess ? 0x8664 : 0x14c), native.Availability);
 		Assert.That(native.Classification, Is.EqualTo("Native PE"), native.Availability);

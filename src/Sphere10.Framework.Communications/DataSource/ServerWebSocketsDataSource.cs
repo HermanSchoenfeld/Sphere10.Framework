@@ -101,31 +101,29 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 		return newItems;
 	}
 
-	public Task<IEnumerable<TItem>> Read(string searchTerm, int pageLength, ref int page, string sortProperty, SortDirection sortDirection, out int totalItems) {
-		var usePage = page;
+	public IEnumerable<TItem> Read(string searchTerm, int pageLength, ref int page, string sortProperty, SortDirection sortDirection, out int totalItems) {
 		var list = Items.Values.ToList();
 		totalItems = list.Count;
 
-		return Task.Run(() => {
-			var first = pageLength * usePage;
-			if (first > list.Count) {
-				first = list.Count - pageLength;
-				if (first < 0)
-					first = 0;
-			}
+		// The page is the requested one, or the last one when the list is shorter.
+		var first = pageLength * page;
+		if (first > list.Count) {
+			first = list.Count - pageLength;
+			if (first < 0)
+				first = 0;
+		}
 
-			var count = pageLength;
-			if (first + count > list.Count - 1)
-				count = list.Count - first;
+		var count = pageLength;
+		if (first + count > list.Count - 1)
+			count = list.Count - first;
 
-			var readItems = list.GetRange(first, count);
-			var message = $"{WebSocketsDataSourceVerbs.ReadReturn} {list.Count}";
-			var jsonData = JsonConvert.SerializeObject(readItems);
-			var returnPacket = new WebSocketsPacket(ReceivedId, message, jsonData);
-			SendPacket(returnPacket, false);
-			SystemLog.Info($"Read: {jsonData}");
-			return (IEnumerable<TItem>)readItems;
-		});
+		var readItems = list.GetRange(first, count);
+		var message = $"{WebSocketsDataSourceVerbs.ReadReturn} {list.Count}";
+		var jsonData = JsonConvert.SerializeObject(readItems);
+		var returnPacket = new WebSocketsPacket(ReceivedId, message, jsonData);
+		SendPacket(returnPacket, false);
+		SystemLog.Info($"Read: {jsonData}");
+		return readItems;
 	}
 
 	public override Task CreateRangeAsync(IEnumerable<TItem> entities) {

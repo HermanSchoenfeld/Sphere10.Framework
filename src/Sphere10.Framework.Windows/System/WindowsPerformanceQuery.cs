@@ -60,10 +60,7 @@ public class WindowsPerformanceQuery : SynchronizedObject, IDisposable {
 
 	public virtual string[] CounterPaths => _counters.Select(counter => counter.Path).ToArray();
 
-	public virtual WindowsPerformanceCounterSample[] ReadRawSamples() => ReadRawSamplesCore(null);
-
-	public virtual Task<WindowsPerformanceCounterSample[]> ReadRawSamplesAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadRawSamplesCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public virtual WindowsPerformanceCounterSample[] ReadRawSamples(Action checkpoint = null) => ReadRawSamplesCore(checkpoint);
 
 	/// <summary>Uses the counter provider's native formula. For rate counters, previous must be the older sample of the same instance.</summary>
 	public virtual double CalculateValue(WindowsPerformanceCounterSample current, WindowsPerformanceCounterSample previous = null) {

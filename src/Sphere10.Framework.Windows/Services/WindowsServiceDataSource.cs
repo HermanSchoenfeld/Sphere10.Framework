@@ -24,5 +24,5 @@ public sealed class WindowsServiceDataSource : AsyncListDataSource<WindowsServic
 	public override DataSourceCapabilities Capabilities => DataSourceCapabilities.ReadOnly | DataSourceCapabilities.CanNotify;
 
 	protected override async Task<IEnumerable<WindowsServiceInfo>> FetchAsync(CancellationToken cancellationToken)
-		=> await (_drivers ? Tools.Windows.Services.GetDriversAsync(cancellationToken) : Tools.Windows.Services.GetServicesAsync(cancellationToken)).ConfigureAwait(false);
+		=> await Task.Run(() => _drivers ? Tools.Windows.Services.GetDrivers(cancellationToken.ThrowIfCancellationRequested) : Tools.Windows.Services.GetServices(cancellationToken.ThrowIfCancellationRequested), cancellationToken).ConfigureAwait(false);
 }

@@ -27,13 +27,13 @@ public class ProcessSuspensionTests {
 		using var cleanup = Tools.Scope.ExecuteOnDispose(() => { if (!child.HasExited) child.Kill(); child.WaitForExit(5000); });
 		var identity = ProcessIdentity.Capture(child.Id);
 		using var native = WindowsProcess.Open(child.Id);
-		var thread = (await native.GetThreadsAsync()).First();
+		var thread = (await Task.Run(() => native.GetThreads())).First();
 		var external = new ThreadIdentity(identity, thread.ThreadId, thread.StartTimeUtc);
-		await Tools.Windows.Threads.SuspendAsync(external);
+		await Task.Run(() => Tools.Windows.Threads.Suspend(external));
 		var externalOwned = true;
 		await using var releaseExternal = Tools.Scope.ExecuteOnDisposeAsync(async () => {
 			if (externalOwned)
-				await Tools.Windows.Threads.ResumeAsync(external);
+				await Task.Run(() => Tools.Windows.Threads.Resume(external));
 		});
 		await using var owner = new ProcessSuspensionService();
 		var suspended = await owner.SuspendAsync(identity);
@@ -47,7 +47,7 @@ public class ProcessSuspensionTests {
 		Assert.That(resumed.Errors, Is.Empty);
 		Assert.That(resumed.RemainingThreads, Is.Empty);
 		Assert.That(owner.Owns(identity), Is.False);
-		var remainingCount = await Tools.Windows.Threads.ResumeAsync(external);
+		var remainingCount = await Task.Run(() => Tools.Windows.Threads.Resume(external));
 		externalOwned = false;
 		Assert.That(remainingCount, Is.EqualTo(1), "The independent owner's suspension increment must survive a process-wide owned resume.");
 		await owner.SuspendAsync(identity);

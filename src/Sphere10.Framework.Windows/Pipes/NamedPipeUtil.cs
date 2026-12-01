@@ -29,10 +29,7 @@ public static partial class Windows {
 		/// <summary>Queries an already connected, borrowed client stream. The caller retains ownership of the stream.</summary>
 		public static int GetServerProcessId(NamedPipeClientStream pipe) => NamedPipePeer.GetServerProcessId(pipe);
 
-		public static string[] GetNames() => GetNamesCore(null);
-
-		public static Task<string[]> GetNamesAsync(CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetNamesCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static string[] GetNames(Action checkpoint = null) => GetNamesCore(checkpoint);
 
 		public static string GetPath(string name) {
 			Guard.ArgumentNotNullOrWhitespace(name, nameof(name));

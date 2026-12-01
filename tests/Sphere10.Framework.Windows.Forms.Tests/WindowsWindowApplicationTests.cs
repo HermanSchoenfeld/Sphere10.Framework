@@ -9,6 +9,7 @@
 using System;
 using System.Drawing;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using NUnit.Framework;
 
@@ -27,10 +28,11 @@ public class WindowsWindowApplicationTests {
 		window.Show();
 		Assert.That(WindowsWindow.TryGetInfo(window.Handle, out var info), Is.True);
 
-		var application = Tools.Windows.Windowing.GetApplicationExecutablePathAsync(info).GetAwaiter().GetResult();
+		var application = Task.Run(() => Tools.Windows.Windowing.GetApplicationExecutablePath(info)).GetAwaiter().GetResult();
 
 		Assert.That(application, Is.EqualTo(Environment.ProcessPath).IgnoreCase);
-		Assert.That(application, Is.EqualTo(Tools.Windows.Windowing.GetExecutablePathAsync(info).GetAwaiter().GetResult()), "Only a Store app's frame shows another process's application.");
+		Assert.That(application, Is.EqualTo(Task.Run(() =>
+			Tools.Windows.Windowing.GetExecutablePath(info)).GetAwaiter().GetResult()), "Only a Store app's frame shows another process's application.");
 	}
 
 	[Test]
@@ -40,6 +42,7 @@ public class WindowsWindowApplicationTests {
 		Assert.That(WindowsWindow.TryGetInfo(window.Handle, out var info), Is.True);
 		window.Dispose();
 
-		Assert.That(() => Tools.Windows.Windowing.GetApplicationExecutablePathAsync(info).GetAwaiter().GetResult(), Throws.Exception, "A closed window's identity is not read again.");
+		Assert.That(() => Task.Run(() =>
+			Tools.Windows.Windowing.GetApplicationExecutablePath(info)).GetAwaiter().GetResult(), Throws.Exception, "A closed window's identity is not read again.");
 	}
 }

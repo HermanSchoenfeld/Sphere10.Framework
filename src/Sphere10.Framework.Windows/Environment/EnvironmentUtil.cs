@@ -29,10 +29,7 @@ public static partial class Windows {
 			return System.Environment.ExpandEnvironmentVariables(value);
 		}
 
-		public static Dictionary<string, string> ReadAll(EnvironmentVariableTarget scope) => ReadAllCore(scope, null);
-
-		public static Task<Dictionary<string, string>> ReadAllAsync(EnvironmentVariableTarget scope, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ReadAllCore(scope, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static Dictionary<string, string> ReadAll(EnvironmentVariableTarget scope, Action checkpoint = null) => ReadAllCore(scope, checkpoint);
 
 		public static Result Validate(string name, string value, EnvironmentVariableTarget scope) {
 			var result = new Result();
@@ -53,23 +50,20 @@ public static partial class Windows {
 			return result;
 		}
 
-		public static Task<string> ReadAsync(string name, EnvironmentVariableTarget scope, CancellationToken cancellationToken = default) {
+		public static string Read(string name, EnvironmentVariableTarget scope) {
 			Validate(name, string.Empty, scope).ThrowOnFailure();
-			return Task.Run(() => {
-				cancellationToken.ThrowIfCancellationRequested();
-				return Read(name, scope);
-			}, cancellationToken);
+			return ReadCore(name, scope);
 		}
 
-		public static Task<string> SetAsync(string name, string value, EnvironmentVariableTarget scope, string expectedOriginalValue, CancellationToken cancellationToken = default) {
+		public static string Set(string name, string value, EnvironmentVariableTarget scope, string expectedOriginalValue, Action checkpoint = null) {
 			Validate(name, value, scope).ThrowOnFailure();
-			return Task.Run(() => Change(name, value, scope, expectedOriginalValue, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+			return Change(name, value, scope, expectedOriginalValue, checkpoint);
 		}
 
-		public static Task<string> DeleteAsync(string name, EnvironmentVariableTarget scope, string expectedOriginalValue, CancellationToken cancellationToken = default) {
+		public static string Delete(string name, EnvironmentVariableTarget scope, string expectedOriginalValue, Action checkpoint = null) {
 			Validate(name, string.Empty, scope).ThrowOnFailure();
 			Guard.ArgumentNotNull(expectedOriginalValue, nameof(expectedOriginalValue));
-			return Task.Run(() => Change(name, null, scope, expectedOriginalValue, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+			return Change(name, null, scope, expectedOriginalValue, checkpoint);
 		}
 
 		private static Dictionary<string, string> ReadAllCore(EnvironmentVariableTarget scope, Action checkpoint) {
@@ -87,7 +81,7 @@ public static partial class Windows {
 			return result;
 		}
 
-		private static string Read(string name, EnvironmentVariableTarget scope) {
+		private static string ReadCore(string name, EnvironmentVariableTarget scope) {
 			Debug.AssertNotMainThread();
 			if (scope == EnvironmentVariableTarget.Process)
 				return System.Environment.GetEnvironmentVariable(name, scope);
@@ -102,7 +96,7 @@ public static partial class Windows {
 			using var write = _writes.EnterWriteScope();
 			checkpoint?.Invoke();
 			if (scope == EnvironmentVariableTarget.Process) {
-				Guard.Ensure(string.Equals(Read(name, scope), expectedOriginalValue, StringComparison.Ordinal), "The current environment value no longer matches the expected original value.");
+				Guard.Ensure(string.Equals(ReadCore(name, scope), expectedOriginalValue, StringComparison.Ordinal), "The current environment value no longer matches the expected original value.");
 				System.Environment.SetEnvironmentVariable(name, value, scope);
 				return string.Empty;
 			}

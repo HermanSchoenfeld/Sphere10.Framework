@@ -26,7 +26,7 @@ public class WindowsBluetoothInventoryTests {
 		var radios = await Tools.DataSources.ReadAllAsync(radioSource);
 		var devices = await Tools.DataSources.CaptureAsync<WindowsBluetoothDevice>(() => Tools.Windows.Bluetooth.CreateDeviceDataSource());
 		var ports = await Tools.DataSources.CaptureAsync<WindowsBluetoothComPort>(() => Tools.Windows.Bluetooth.CreateComPortDataSource());
-		var drivers = await Tools.Windows.Bluetooth.GetRadioDriversAsync();
+		var drivers = await Task.Run(Tools.Windows.Bluetooth.GetRadioDrivers);
 		foreach (var radio in radios) {
 			TestContext.Out.WriteLine($"Radio {radio.Name} {radio.Address} class {radio.ClassOfDevice.Value:X6} maker {radio.ManufacturerId}");
 			TestContext.Out.WriteLine($"  LMP {radio.LmpVersion}.{radio.LmpSubversion} HCI {radio.HciVersion}.{radio.HciRevision} features {(ulong?)radio.Features:X16}");

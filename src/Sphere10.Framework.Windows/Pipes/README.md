@@ -2,7 +2,7 @@
 
 Lists local named pipes and reports the process at the other end of a connected pipe stream.
 
-`Tools.Windows.Pipes` lists the names under `\\.\pipe\` with `GetNames` or `GetNamesAsync` without opening any pipe instance, and `GetPath` validates a relative pipe name and builds its full path. `GetClientProcessId` and `GetServerProcessId` call `GetNamedPipeClientProcessId` and `GetNamedPipeServerProcessId` on an already connected stream that the caller keeps owning. `NamedPipePeer` exposes the same two peer queries as static methods.
+`Tools.Windows.Pipes` lists the names under `\\.\pipe\` with `GetNames` without opening any pipe instance, and `GetPath` validates a relative pipe name and builds its full path. `GetClientProcessId` and `GetServerProcessId` call `GetNamedPipeClientProcessId` and `GetNamedPipeServerProcessId` on an already connected stream that the caller keeps owning. `NamedPipePeer` exposes the same two peer queries as static methods.
 
 ## Contents
 

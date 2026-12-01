@@ -48,7 +48,8 @@ public class ShellUtilityTests {
 	public async Task CancelledRecycleBinQueryDoesNotEnterTheNativeOperation() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Shell.QueryRecycleBinAsync(cancellationToken: cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Shell.QueryRecycleBin(),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[Test]

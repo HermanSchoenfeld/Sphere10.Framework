@@ -65,8 +65,6 @@ public sealed class RegistryHiveMount : SyncDisposable {
 		Volatile.Write(ref _loaded, 0);
 	}
 
-	public Task UnloadAsync(CancellationToken cancellationToken = default) => Task.Run(Unload, cancellationToken);
-
 	protected override void DisposeInternal() {
 		if (IsLoaded && UnloadCore() == 0)
 			Volatile.Write(ref _loaded, 0);

@@ -28,7 +28,7 @@ public class WindowsWindowInventoryTests {
 		using var owner = new CaptionProbeForm { Text = "Caption-free inventory fixture" };
 		var handle = owner.Handle;
 		owner.CaptionReads = 0;
-		var inventory = Tools.Windows.Windowing.EnumerateAsync(includeProcessDetails, includeTitles: false, visibleOnly: false);
+		var inventory = Task.Run(() => Tools.Windows.Windowing.Enumerate(includeProcessDetails, includeTitles: false, visibleOnly: false));
 		try {
 			// A UI owner joining this worker must not need to dispatch WM_GETTEXT to let it complete.
 			Assert.That(WaitWithoutPumping(inventory), Is.True, "Caption-free inventory must complete without entering the owner's message loop.");
@@ -52,7 +52,7 @@ public class WindowsWindowInventoryTests {
 		minimized.WindowState = FormWindowState.Minimized;
 		var hiddenHandle = hidden.Handle;
 		Assert.That(WinAPI.USER32.IsIconic(minimized.Handle), Is.True);
-		var filtered = Tools.Windows.Windowing.EnumerateAsync(includeProcessDetails: false, includeTitles: false, visibleOnly: true);
+		var filtered = Task.Run(() => Tools.Windows.Windowing.Enumerate(includeProcessDetails: false, includeTitles: false, visibleOnly: true));
 		try {
 			Assert.That(WaitWithoutPumping(filtered), Is.True);
 			var handles = filtered.GetAwaiter().GetResult().Select(window => window.Handle).ToArray();
@@ -62,7 +62,7 @@ public class WindowsWindowInventoryTests {
 		} finally {
 			ReleasePendingInventory(filtered);
 		}
-		var original = Tools.Windows.Windowing.EnumerateAsync(includeProcessDetails: false);
+		var original = Task.Run(() => Tools.Windows.Windowing.Enumerate(includeProcessDetails: false));
 		ReleasePendingInventory(original);
 		var windows = original.GetAwaiter().GetResult();
 		Assert.That(windows.Single(window => window.Handle == hiddenHandle).Title, Is.EqualTo(hidden.Text));

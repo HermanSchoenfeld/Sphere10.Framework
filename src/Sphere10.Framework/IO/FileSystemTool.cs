@@ -13,6 +13,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Sphere10.Framework;
 using Sphere10.Framework.FastReflection;
@@ -284,8 +285,6 @@ public static class FileSystem {
 		File.WriteAllBytes(filename, new byte[0]);
 	}
 
-	public static Task CreateBlankFileAsync(string filename, bool createDirectories = false) => Task.Run(() => CreateBlankFile(filename, createDirectories));
-
 	public static void CopyFile(string sourcePath, string destPath, bool overwrite = false, bool createDirectories = false) {
 		var dir = Path.GetDirectoryName(destPath);
 		if (createDirectories)
@@ -305,10 +304,29 @@ public static class FileSystem {
 	}
 
 
-	public static async Task DeleteFileAsync(string path) => await Task.Run(() => DeleteFile(path));
+	/// <summary>Copies a file through asynchronous streams, with its attributes and last write time as <see cref="CopyFile"/> keeps them.</summary>
+	public static async Task CopyFileAsync(string sourcePath, string destPath, bool overwrite = false, bool createDirectories = false, CancellationToken cancellationToken = default) {
+		// The destination's folder is made first when that is asked for.
+		var dir = Path.GetDirectoryName(destPath);
+		if (createDirectories && !Directory.Exists(dir))
+			Directory.CreateDirectory(dir);
 
-	public static async Task CopyFileAsync(string sourcePath, string destPath, bool overwrite = false, bool createDirectories = false)
-		=> await Task.Run(() => CopyFile(sourcePath, destPath, overwrite, createDirectories));
+		// The content is copied, and a copy that could not be finished is removed.
+		await using (var source = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan)) {
+			await using var destination = new FileStream(destPath, overwrite ? FileMode.Create : FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
+			try {
+				await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+			} catch {
+				await destination.DisposeAsync().ConfigureAwait(false);
+				File.Delete(destPath);
+				throw;
+			}
+		}
+
+		// The last write time is set before the attributes, since a read-only file refuses it.
+		File.SetLastWriteTimeUtc(destPath, File.GetLastWriteTimeUtc(sourcePath));
+		File.SetAttributes(destPath, File.GetAttributes(sourcePath));
+	}
 
 	public static void RenameFile(string sourcePath, string newName) {
 		var fileInfo = new FileInfo(sourcePath);
@@ -328,9 +346,6 @@ public static class FileSystem {
 
 	public static void CreateDirectory(string directory)
 		=> Directory.CreateDirectory(directory);
-
-	public static Task CreateDirectoryAsync(string directory)
-		=> Task.Run(() => CreateDirectory(directory));
 
 	//https://docs.microsoft.com/en-us/dotnet/standard/io/how-to-copy-directories#example
 	public static void CopyDirectory(string sourceDir, string destDirectory, bool copySubDirectories = false, bool createIfDoesNotExist = true, bool clearIfNotEmpty = false) {
@@ -371,13 +386,6 @@ public static class FileSystem {
 		}
 	}
 
-	public static async Task CopyDirectoryAsync(string sourceDir, string destDirectory,
-	                                            bool copySubDirectories = false,
-	                                            bool createIfDoesNotExist = true, bool clearIfNotEmpty = false) {
-		await Task.Run(() =>
-			CopyDirectory(sourceDir, destDirectory, copySubDirectories, createIfDoesNotExist, clearIfNotEmpty));
-	}
-
 	public static void DeleteDirectory(string directory, bool ignoreIfLocked = false) {
 		Action<string> deleteDirAction = ignoreIfLocked
 			? Lambda.ActionIgnoringExceptions<string>(Directory.Delete)
@@ -390,20 +398,10 @@ public static class FileSystem {
 
 	public static void DeleteDirectories(params string[] directories) => DeleteDirectories(false, directories);
 
-	public static Task DeleteDirectoriesAsync(params string[] directories)
-		=> DeleteDirectoriesAsync(false, directories);
-
 	public static void DeleteDirectories(bool ignoreIfLocked, params string[] directories) {
 		foreach (var dir in directories)
 			DeleteDirectory(dir, ignoreIfLocked);
 	}
-
-	public static async Task DeleteDirectoriesAsync(bool ignoreIfLocked, params string[] directories) {
-		foreach (var dir in directories)
-			await DeleteDirectoryAsync(dir, ignoreIfLocked);
-	}
-
-	public static Task DeleteDirectoryAsync(string directory, bool ignoreIfLocked = false) => Task.Run(() => DeleteDirectory(directory, ignoreIfLocked));
 
 	public static void DeleteEmptyDirectory(string directory, bool recurseSubDirs = false) {
 		if (!Directory.Exists(directory))
@@ -437,11 +435,6 @@ public static class FileSystem {
 			}
 		}
 	}
-	public static Task DeleteAllFilesAsync(string directory, bool deleteSubDirectories = true,
-	                                       bool ignoreIfLocked = false) {
-		return Task.Run(() => DeleteAllFiles(directory, deleteSubDirectories, ignoreIfLocked));
-	}
-
 	public static void AppendAllBytes(string path, byte[] bytes) {
 		Guard.ArgumentNotNull(path, nameof(path));
 		Guard.ArgumentNotNull(bytes, nameof(bytes));

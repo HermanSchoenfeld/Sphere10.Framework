@@ -28,54 +28,35 @@ public class ScopeAsyncAdapterTests {
 		await Assert.ThatAsync(async () => await scope.DisposeAsync(), Throws.TypeOf<NullReferenceException>());
 	}
 
+	/// <summary>Asynchronous disposal runs the cleanup in the calling thread and returns a completed task.</summary>
 	[TestCase(false)]
 	[TestCase(true)]
-	public async Task AsyncFinalizationReturnsWhileSynchronousCleanupIsBlocked(bool restorePosition) {
-		using var entered = new ManualResetEventSlim();
-		using var release = new ManualResetEventSlim();
-		using var returned = new ManualResetEventSlim();
-		Action finalize = () => {
-			entered.Set();
-			if (!release.Wait(TimeSpan.FromSeconds(10)))
-				throw new TimeoutException("Finalizer was not released.");
-		};
+	public void AsyncFinalizationRunsInTheCallingThread(bool restorePosition) {
+		// The cleanup notes the thread that runs it.
+		var cleanupThread = 0;
+		Action finalize = () => cleanupThread = Environment.CurrentManagedThreadId;
 		using var stream = new FinalizationStream(finalize);
 		IAsyncDisposable scope = restorePosition ? new RestorePositionScope(stream, 7) : new PageScope<int>(finalize);
-		var operation = ValueTask.CompletedTask;
-		Exception callFailure = null;
-		var caller = new Thread(() => {
-			try {
-				operation = scope.DisposeAsync();
-			} catch (Exception error) {
-				callFailure = error;
-			} finally {
-				returned.Set();
-			}
-		});
-		caller.Start();
-		try {
-			Assert.That(entered.Wait(TimeSpan.FromSeconds(5)), Is.True);
-			Assert.That(returned.Wait(TimeSpan.FromSeconds(5)), Is.True, "DisposeAsync must return before synchronous cleanup completes.");
-			Assert.That(callFailure, Is.Null);
-			Assert.That(operation.IsCompleted, Is.False);
-		} finally {
-			release.Set();
-			Assert.That(caller.Join(TimeSpan.FromSeconds(5)), Is.True);
-			await operation;
-		}
+
+		// The cleanup has run when the call returns.
+		var operation = scope.DisposeAsync();
+		Assert.That(operation.IsCompletedSuccessfully, Is.True);
+		Assert.That(cleanupThread, Is.EqualTo(Environment.CurrentManagedThreadId));
 		if (restorePosition)
 			Assert.That(stream.Position, Is.EqualTo(7));
 	}
 
+	/// <summary>A cleanup that fails during asynchronous disposal fails the call.</summary>
 	[TestCase(false)]
 	[TestCase(true)]
-	public async Task AsyncFinalizationReturnsCleanupFailureThroughItsOperation(bool restorePosition) {
+	public void AsyncFinalizationThrowsCleanupFailures(bool restorePosition) {
+		// A cleanup that always fails.
 		Action finalize = () => throw new IOException("Finalization failed.");
 		using var stream = new FinalizationStream(finalize);
 		IAsyncDisposable scope = restorePosition ? new RestorePositionScope(stream, 7) : new PageScope<int>(finalize);
-		var operation = ValueTask.CompletedTask;
-		Assert.That(() => { operation = scope.DisposeAsync(); }, Throws.Nothing);
-		await Assert.ThatAsync(async () => await operation, Throws.TypeOf<IOException>().With.Message.EqualTo("Finalization failed."));
+
+		// Awaiting the disposal meets the failure.
+		Assert.That(async () => await scope.DisposeAsync(), Throws.TypeOf<IOException>().With.Message.EqualTo("Finalization failed."));
 	}
 
 	private sealed class FinalizationStream : MemoryStream {

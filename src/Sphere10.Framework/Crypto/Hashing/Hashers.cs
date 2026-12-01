@@ -296,7 +296,11 @@ public static class Hashers {
 
 		public void Dispose() => _pool.Push(_hasher);
 
-		public ValueTask DisposeAsync() => new(Task.Run(Dispose));
+		/// <summary>Disposes at once in the calling thread, as <see cref="Dispose"/> does, and returns a completed task.</summary>
+		public ValueTask DisposeAsync() {
+			Dispose();
+			return ValueTask.CompletedTask;
+		}
 	}
 }
 

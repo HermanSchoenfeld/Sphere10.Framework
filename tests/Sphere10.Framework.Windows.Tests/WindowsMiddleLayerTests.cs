@@ -30,8 +30,10 @@ public class WindowsMiddleLayerTests {
 	public async Task WindowQueriesAndDispatchRejectCancellationOrUnverifiedTargetsBeforeSending() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Windowing.EnumerateAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await Tools.Windows.Windowing.ReadAtPointerAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Windowing.Enumerate(cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Windowing.ReadAtPointer(cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 		var target = new WindowsWindowInfo(new IntPtr(123), "Fixture", "Fixture", Environment.ProcessId, 1, "Fixture", null, false, "");
 		Assert.That(() => Tools.Windows.Windowing.Post(target, 0, UIntPtr.Zero, IntPtr.Zero), Throws.ArgumentException);
 		Assert.That(() => Tools.Windows.Windowing.Send(target, 0, UIntPtr.Zero, IntPtr.Zero, 0, 0), Throws.InstanceOf<ArgumentOutOfRangeException>());
@@ -58,8 +60,10 @@ public class WindowsMiddleLayerTests {
 	public async Task CancelledComputerAndVolumeOperationsDoNotEnterNativeMutation() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await WindowsComputer.QueryAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await WindowsComputer.RenameAsync(Environment.MachineName, "Owned-Test", cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await WindowsVolume.SetLabelAsync("C:\\", null, "Owned-Test", cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => WindowsComputer.Query(cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => WindowsComputer.Rename(Environment.MachineName, "Owned-Test", cancellation.Token.ThrowIfCancellationRequested), cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => WindowsVolume.SetLabel("C:\\", null, "Owned-Test"),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 }

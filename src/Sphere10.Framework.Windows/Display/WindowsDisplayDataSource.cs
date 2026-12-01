@@ -19,5 +19,5 @@ public sealed class WindowsDisplayDataSource : AsyncListDataSource<WindowsDispla
 	public override DataSourceCapabilities Capabilities => DataSourceCapabilities.ReadOnly | DataSourceCapabilities.CanNotify;
 
 	protected override async Task<IEnumerable<WindowsDisplayInfo>> FetchAsync(CancellationToken cancellationToken)
-		=> await Tools.Windows.Display.GetDisplaysAsync(cancellationToken).ConfigureAwait(false);
+		=> await Task.Run(() => Tools.Windows.Display.GetDisplays(cancellationToken.ThrowIfCancellationRequested), cancellationToken).ConfigureAwait(false);
 }

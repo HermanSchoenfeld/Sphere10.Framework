@@ -313,7 +313,7 @@ Keep this frame's managed `Form.TopMost` false. In [.NET 10's Form implementatio
 `WindowPicker` composes the existing Windows mouse/keyboard hooks and
 `WindowHighlightScope`. Create it on a live UI dispatcher's thread, await its
 one-use `PickAsync(mainForm, cancellationToken)`, then dispose it on that owner.
-The default worker query uses `WindowsWindow.ReadAtPhysicalPointAsync` and
+The default worker query runs `WindowsWindow.ReadAtPhysicalPoint` and
 verified physical frame bounds; no resource query or target control execution
 runs in an input callback. Supplied hooks are owned; the dispatcher/main form
 are borrowed. A caller may supply hooks and a detached worker query through the

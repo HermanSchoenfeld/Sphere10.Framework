@@ -61,8 +61,8 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 	#region Native stream operations
 
 	/// <summary>Lists the named streams of a file. A subclass overrides these hooks to route the native stream operations elsewhere.</summary>
-	protected internal virtual Task<WindowsAlternateStreamInfo[]> GetAlternateStreamsAsync(string filePath, CancellationToken cancellationToken)
-		=> Tools.Windows.Files.GetAlternateStreamsAsync(filePath, cancellationToken);
+	protected internal virtual WindowsAlternateStreamInfo[] GetAlternateStreams(string filePath, Action checkpoint = null)
+		=> Tools.Windows.Files.GetAlternateStreams(filePath, checkpoint);
 
 	protected internal virtual FileStream OpenAlternateStream(string filePath, string streamName, FileMode mode, FileAccess access)
 		=> Tools.Windows.Files.OpenAlternateStream(filePath, streamName, mode, access);
@@ -73,8 +73,8 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 	protected internal virtual Task WriteAlternateStreamAsync(string filePath, string streamName, byte[] data, bool createNew, CancellationToken cancellationToken)
 		=> Tools.Windows.Files.WriteAlternateStreamAsync(filePath, streamName, data, createNew, cancellationToken);
 
-	protected internal virtual Task DeleteAlternateStreamAsync(string filePath, string streamName, CancellationToken cancellationToken)
-		=> Tools.Windows.Files.DeleteAlternateStreamAsync(filePath, streamName, cancellationToken);
+	protected internal virtual void DeleteAlternateStream(string filePath, string streamName)
+		=> Tools.Windows.Files.DeleteAlternateStream(filePath, streamName);
 
 	#endregion
 
@@ -242,7 +242,7 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 			Debug.AssertNotMainThread();
 			using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime, cancellationToken);
 			using var operation = await _operations.EnterScopeAsync(linked.Token).ConfigureAwait(false);
-			var streams = await Owner.GetAlternateStreamsAsync(FilePath, linked.Token).ConfigureAwait(false);
+			var streams = await Task.Run(() => Owner.GetAlternateStreams(FilePath, linked.Token.ThrowIfCancellationRequested), linked.Token).ConfigureAwait(false);
 			linked.Token.ThrowIfCancellationRequested();
 			return streams.Select(stream => new AlternateDataStreamEntry {
 				Owner = Owner, FilePath = FilePath, Name = stream.Name, OriginalName = stream.Name, Length = stream.Length, IsPersisted = true
@@ -262,7 +262,7 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 						EncodeContent(entity);
 
 					// Check it against the file's current streams
-					var streams = await Owner.GetAlternateStreamsAsync(FilePath, _lifetime);
+					var streams = await Task.Run(() => Owner.GetAlternateStreams(FilePath, _lifetime.ThrowIfCancellationRequested), _lifetime);
 					var current = streams.FirstOrDefault(stream => string.Equals(stream.Name, entity.Name, StringComparison.OrdinalIgnoreCase));
 					if (action == CrudAction.Create)
 						Guard.Ensure(current == null, "A stream with this name already exists. Refresh and edit the current stream.");
@@ -327,7 +327,7 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 				Debug.AssertNotMainThread();
 				using var operation = await _operations.EnterScopeAsync(_lifetime);
 				EnsureOwned(entity, true);
-				var current = (await Owner.GetAlternateStreamsAsync(FilePath, _lifetime)).FirstOrDefault(stream => string.Equals(stream.Name, entity.Name, StringComparison.OrdinalIgnoreCase));
+				var current = (Owner.GetAlternateStreams(FilePath, _lifetime.ThrowIfCancellationRequested)).FirstOrDefault(stream => string.Equals(stream.Name, entity.Name, StringComparison.OrdinalIgnoreCase));
 				Guard.Ensure(current != null && current.Length == entity.Length, "The stream changed or was removed. Refresh before deleting it.");
 				if (entity.Baseline != null) {
 					var bytes = await Owner.ReadAlternateStreamAsync(FilePath, entity.Name, AlternateDataStreamContent.MaximumEditBytes, _lifetime);
@@ -335,7 +335,7 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 				}
 
 				// Delete it
-				await Owner.DeleteAlternateStreamAsync(FilePath, entity.Name, _lifetime);
+				Owner.DeleteAlternateStream(FilePath, entity.Name);
 				List.Remove(entity.Origin ?? entity);
 				committed();
 				Log("removed", entity);

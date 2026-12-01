@@ -122,12 +122,12 @@ public static class Scope {
 		=> ExecuteOnDispose(static path => File.Delete(path), filename);
 
 	public static TaskScope<string> DeleteFileOnDisposeAsync(string filename)
-		=> ExecuteOnDisposeAsync(static path => new ValueTask(Tools.FileSystem.DeleteFileAsync(path)), filename);
+		=> ExecuteOnDisposeAsync(static path => new ValueTask(Task.Run(() => Tools.FileSystem.DeleteFile(path))), filename);
 
 	public static ActionScope<string> DeleteDirOnDispose(string directory)
 		=> ExecuteOnDispose(static path => Tools.FileSystem.DeleteDirectories(path), directory);
 
 	public static TaskScope<string> DeleteDirOnDisposeAsync(string directory)
-		=> ExecuteOnDisposeAsync(static path => new ValueTask(Tools.FileSystem.DeleteDirectoriesAsync(path)), directory);
+		=> ExecuteOnDisposeAsync(static path => new ValueTask(Task.Run(() => Tools.FileSystem.DeleteDirectories(path))), directory);
 }
 

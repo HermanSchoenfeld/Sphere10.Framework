@@ -24,5 +24,6 @@ public sealed class WindowsDriveDataSource : AsyncListDataSource<WindowsDriveInf
 	public override DataSourceCapabilities Capabilities => DataSourceCapabilities.ReadOnly | DataSourceCapabilities.CanNotify;
 
 	protected override async Task<IEnumerable<WindowsDriveInfo>> FetchAsync(CancellationToken cancellationToken)
-		=> await Tools.Windows.Drives.GetDrivesAsync(_probeNetworkDrives, cancellationToken).ConfigureAwait(false);
+		=> await Task.Run(() => Tools.Windows.Drives.GetDrives(_probeNetworkDrives, cancellationToken.ThrowIfCancellationRequested),
+			cancellationToken).ConfigureAwait(false);
 }

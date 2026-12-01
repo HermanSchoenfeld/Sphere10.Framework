@@ -85,12 +85,12 @@ public class ProductUpdateTests {
 		using (Tools.Scope.DeleteDirOnDispose(folder)) {
 			var path = WriteInstaller(folder, Installer);
 			var update = CreateUpdate(Hashers.Hash(CHF.SHA2_256, Installer).ToHexString(true), Installer.Length);
-			Assert.That((await update.VerifyFileAsync(path)).IsSuccess, Is.True);
+			Assert.That((await Task.Run(() => update.VerifyFile(path))).IsSuccess, Is.True);
 			update.Hash = new string('0', 64);
-			Assert.That((await update.VerifyFileAsync(path)).IsFailure, Is.True);
+			Assert.That((await Task.Run(() => update.VerifyFile(path))).IsFailure, Is.True);
 			using var cancelled = new CancellationTokenSource();
 			cancelled.Cancel();
-			await Assert.ThatAsync(async () => await update.VerifyFileAsync(path, cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
+			await Assert.ThatAsync(async () => await Task.Run(() => update.VerifyFile(path), cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
 		}
 	}
 
@@ -103,7 +103,7 @@ public class ProductUpdateTests {
 			using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
 				file.Position = 1234;
 				Assert.That(update.VerifyFile(file).IsSuccess, Is.True, "The whole file is hashed wherever the stream stood.");
-				Assert.That((await update.VerifyFileAsync(file)).IsSuccess, Is.True);
+				Assert.That((await Task.Run(() => update.VerifyFile(file))).IsSuccess, Is.True);
 				Assert.That(file.CanRead, Is.True, "The caller keeps its stream, which holds the verified file until it is used.");
 				update.Hash = new string('0', 64);
 				Assert.That(update.VerifyFile(file).IsFailure, Is.True);

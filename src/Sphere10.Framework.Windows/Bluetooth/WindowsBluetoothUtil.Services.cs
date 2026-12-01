@@ -68,10 +68,6 @@ public static partial class Windows {
 			}
 		}
 
-		public static Task<BluetoothServiceRecord[]> GetServiceRecordsAsync(BluetoothAddress address, bool askDevice = false,
-			CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetServiceRecords(address, askDevice), cancellationToken);
-
 		/// <summary>Lists a device's services: each record it publishes, whether Windows has enabled it, and the services Windows enabled whose
 		/// record was not read. A device whose records cannot be read still lists the enabled services, and the error says why the rest are missing.</summary>
 		/// <param name="device">The device.</param>
@@ -122,9 +118,6 @@ public static partial class Windows {
 				return true;
 			});
 		}
-
-		public static Task SetServiceEnabledAsync(WindowsBluetoothDevice device, Guid serviceClass, bool enabled, CancellationToken cancellationToken = default)
-			=> Task.Run(() => SetServiceEnabled(device, serviceClass, enabled), cancellationToken);
 
 		// Asks Winsock's Bluetooth name space for every record that uses L2CAP, which is every record a device publishes.
 		private static BluetoothServiceRecord[] LookUpServiceRecords(BluetoothAddress address, bool askDevice) {

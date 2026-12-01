@@ -46,9 +46,6 @@ public static partial class Windows {
 			});
 		}
 
-		public static Task<WindowsScheduledTask[]> ReadTasksAsync(string folder = RootFolder, bool recursive = true, CancellationToken cancellationToken = default)
-			=> Task.Run(() => ReadTasks(folder, recursive), cancellationToken);
-
 		/// <summary>Reads one task by its full path, or returns null when no such task exists.</summary>
 		public static WindowsScheduledTask ReadTask(string path) {
 			Debug.AssertNotMainThread();
@@ -59,8 +56,6 @@ public static partial class Windows {
 				return task == null ? null : Describe(task);
 			});
 		}
-
-		public static Task<WindowsScheduledTask> ReadTaskAsync(string path, CancellationToken cancellationToken = default) => Task.Run(() => ReadTask(path), cancellationToken);
 
 		/// <summary>Registers a definition at a path and returns the task as Task Scheduler now holds it. With <paramref name="expected"/>
 		/// it replaces that task, provided it is unchanged; without, it creates a task and fails when one already exists there.</summary>
@@ -85,13 +80,8 @@ public static partial class Windows {
 			});
 		}
 
-		public static Task<WindowsScheduledTask> RegisterTaskAsync(string path, WindowsTaskDefinition definition, WindowsScheduledTask expected = null, CancellationToken cancellationToken = default)
-			=> Task.Run(() => RegisterTask(path, definition, expected), cancellationToken);
-
 		/// <summary>Deletes a task, provided it is unchanged since it was read.</summary>
 		public static void DeleteTask(WindowsScheduledTask expected) => Change(expected, (folder, _) => folder.DeleteTask(expected.Name));
-
-		public static Task DeleteTaskAsync(WindowsScheduledTask expected, CancellationToken cancellationToken = default) => Task.Run(() => DeleteTask(expected), cancellationToken);
 
 		/// <summary>Enables or disables a task, provided it is unchanged since it was read, and returns it as it now stands.</summary>
 		public static WindowsScheduledTask SetEnabled(WindowsScheduledTask expected, bool enabled) {
@@ -106,13 +96,8 @@ public static partial class Windows {
 			return result;
 		}
 
-		public static Task<WindowsScheduledTask> SetEnabledAsync(WindowsScheduledTask expected, bool enabled, CancellationToken cancellationToken = default)
-			=> Task.Run(() => SetEnabled(expected, enabled), cancellationToken);
-
 		/// <summary>Asks Task Scheduler to start a task now, provided it is unchanged since it was read. Windows owns the instance it starts.</summary>
 		public static void RunTask(WindowsScheduledTask expected) => Change(expected, (_, task) => task.Run());
-
-		public static Task RunTaskAsync(WindowsScheduledTask expected, CancellationToken cancellationToken = default) => Task.Run(() => RunTask(expected), cancellationToken);
 
 		/// <summary>Asks Task Scheduler to stop every running instance of a task.</summary>
 		public static void StopTask(WindowsScheduledTask task) {
@@ -126,8 +111,6 @@ public static partial class Windows {
 				return true;
 			});
 		}
-
-		public static Task StopTaskAsync(WindowsScheduledTask task, CancellationToken cancellationToken = default) => Task.Run(() => StopTask(task), cancellationToken);
 
 		private static void Change(WindowsScheduledTask expected, Action<TaskFolderComObject, RegisteredTaskComObject> change) {
 			Debug.AssertNotMainThread();

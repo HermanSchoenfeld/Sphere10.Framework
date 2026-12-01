@@ -22,5 +22,5 @@ public sealed class WindowsPhysicalDiskDataSource : AsyncListDataSource<WindowsP
 	public override DataSourceCapabilities Capabilities => DataSourceCapabilities.ReadOnly | DataSourceCapabilities.CanNotify;
 
 	protected override async Task<IEnumerable<WindowsPhysicalDiskInfo>> FetchAsync(CancellationToken cancellationToken)
-		=> await Tools.Windows.Drives.GetPhysicalDisksAsync(cancellationToken, _timeout).ConfigureAwait(false);
+		=> await Task.Run(() => Tools.Windows.Drives.GetPhysicalDisks(_timeout, cancellationToken.ThrowIfCancellationRequested), cancellationToken).ConfigureAwait(false);
 }

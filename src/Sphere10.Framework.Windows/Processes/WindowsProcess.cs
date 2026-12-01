@@ -113,44 +113,23 @@ public sealed class WindowsProcess : IDisposable {
 		};
 	}
 
-	public WindowsThreadInfo[] GetThreads() => GetThreadsCore(null);
+	public WindowsThreadInfo[] GetThreads(Action checkpoint = null) => GetThreadsCore(checkpoint);
 
-	public Task<WindowsThreadInfo[]> GetThreadsAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetThreadsCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public WindowsProcessMetadata ReadMetadata(Action checkpoint = null) => ReadMetadataCore(checkpoint);
 
-	public WindowsProcessMetadata ReadMetadata() => ReadMetadataCore(null);
+	public WindowsProcessMitigation[] GetMitigations(Action checkpoint = null) => GetMitigationsCore(checkpoint);
 
-	public Task<WindowsProcessMetadata> ReadMetadataAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadMetadataCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public WindowsProcessMitigation[] GetMitigations() => GetMitigationsCore(null);
-
-	public Task<WindowsProcessMitigation[]> GetMitigationsAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetMitigationsCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public WindowsModuleInfo[] GetModules() => GetModulesCore(null);
-
-	public Task<WindowsModuleInfo[]> GetModulesAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetModulesCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public WindowsModuleInfo[] GetModules(Action checkpoint = null) => GetModulesCore(checkpoint);
 
 	/// <summary>Explicitly reads PE headers from current loader-listed mappings. Ordinary module inventory never performs these memory reads.</summary>
-	public Task<WindowsModuleInfo[]> GetModulesWithDetailsAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetModulesWithDetailsCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public WindowsModuleInfo[] GetModulesWithDetails(Action checkpoint = null)
+		=> GetModulesWithDetailsCore(checkpoint);
 
-	public string GetCommandLine() => GetCommandLineCore(null);
+	public string GetCommandLine(Action checkpoint = null) => GetCommandLineCore(checkpoint);
 
-	public Task<string> GetCommandLineAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetCommandLineCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public WindowsProcessEnvironmentVariable[] GetEnvironment(int maximumBytes = 1048576, Action checkpoint = null) => GetEnvironmentCore(maximumBytes, checkpoint);
 
-	public WindowsProcessEnvironmentVariable[] GetEnvironment(int maximumBytes = 1048576) => GetEnvironmentCore(maximumBytes, null);
-
-	public Task<WindowsProcessEnvironmentVariable[]> GetEnvironmentAsync(int maximumBytes = 1048576, CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetEnvironmentCore(maximumBytes, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public WindowsProcessTokenInfo GetTokenInformation() => GetTokenInformationCore(null);
-
-	public Task<WindowsProcessTokenInfo> GetTokenInformationAsync(CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetTokenInformationCore(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public WindowsProcessTokenInfo GetTokenInformation(Action checkpoint = null) => GetTokenInformationCore(checkpoint);
 
 	/// <summary>Queries membership for this process. Accounting is available only for this caller's own job; arbitrary target jobs have no documented discoverable handle.</summary>
 	public WindowsProcessJobInfo GetJobInformation() {
@@ -166,8 +145,6 @@ public sealed class WindowsProcess : IDisposable {
 		}
 		return new WindowsProcessJobInfo(isInJob, accounting);
 	}
-
-	public Task<WindowsProcessJobInfo> GetJobInformationAsync(CancellationToken cancellationToken = default) => Task.Run(GetJobInformation, cancellationToken);
 
 	/// <summary>
 	/// Opens a new handle with query and memory-read access, after verifying that the process ID still names this process instance. The

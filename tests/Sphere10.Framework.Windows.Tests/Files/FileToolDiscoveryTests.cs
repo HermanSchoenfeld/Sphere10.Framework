@@ -23,7 +23,8 @@ public class FileToolDiscoveryTests {
 		Assert.That(inspection, Is.Not.SameAs(Tools.Windows.Files.CreateInspectionService()));
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await inspection.InspectAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), cancellation.Token),
+		await Assert.ThatAsync(async () => await Task.Run(() =>
+			inspection.Inspect(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
 			Throws.InstanceOf<OperationCanceledException>());
 	}
 }

@@ -55,14 +55,14 @@ public class EnvironmentUtilTests {
 			using var restoreCapturedEnvironment = Tools.Scope.ExecuteOnDispose(() => {
 				Environment.SetEnvironmentVariable(name, original, EnvironmentVariableTarget.Process);
 			});
-			await Tools.Windows.Environment.SetAsync(name, "first", EnvironmentVariableTarget.Process, original);
-			Assert.That(await Tools.Windows.Environment.ReadAsync(name, EnvironmentVariableTarget.Process), Is.EqualTo("first"));
-			await Tools.Windows.Environment.SetAsync(name, "second", EnvironmentVariableTarget.Process, "first");
-			Assert.That(await Tools.Windows.Environment.ReadAsync(name, EnvironmentVariableTarget.Process), Is.EqualTo("second"));
-			await Tools.Windows.Environment.SetAsync(name, string.Empty, EnvironmentVariableTarget.Process, "second");
-			Assert.That(await Tools.Windows.Environment.ReadAsync(name, EnvironmentVariableTarget.Process), Is.EqualTo(string.Empty));
-			await Tools.Windows.Environment.DeleteAsync(name, EnvironmentVariableTarget.Process, string.Empty);
-			Assert.That(await Tools.Windows.Environment.ReadAsync(name, EnvironmentVariableTarget.Process), Is.Null);
+			await Task.Run(() => Tools.Windows.Environment.Set(name, "first", EnvironmentVariableTarget.Process, original));
+			Assert.That(await Task.Run(() => Tools.Windows.Environment.Read(name, EnvironmentVariableTarget.Process)), Is.EqualTo("first"));
+			await Task.Run(() => Tools.Windows.Environment.Set(name, "second", EnvironmentVariableTarget.Process, "first"));
+			Assert.That(await Task.Run(() => Tools.Windows.Environment.Read(name, EnvironmentVariableTarget.Process)), Is.EqualTo("second"));
+			await Task.Run(() => Tools.Windows.Environment.Set(name, string.Empty, EnvironmentVariableTarget.Process, "second"));
+			Assert.That(await Task.Run(() => Tools.Windows.Environment.Read(name, EnvironmentVariableTarget.Process)), Is.EqualTo(string.Empty));
+			await Task.Run(() => Tools.Windows.Environment.Delete(name, EnvironmentVariableTarget.Process, string.Empty));
+			Assert.That(await Task.Run(() => Tools.Windows.Environment.Read(name, EnvironmentVariableTarget.Process)), Is.Null);
 		}
 	}
 
@@ -74,9 +74,11 @@ public class EnvironmentUtilTests {
 			using var restoreStaleEnvironment = Tools.Scope.ExecuteOnDispose(() => {
 				Environment.SetEnvironmentVariable(name, original, EnvironmentVariableTarget.Process);
 			});
-			await Tools.Windows.Environment.SetAsync(name, "external change", EnvironmentVariableTarget.Process, original);
-			await Assert.ThatAsync(async () => await Tools.Windows.Environment.SetAsync(name, "replacement", EnvironmentVariableTarget.Process, "stale value"), Throws.TypeOf<InvalidOperationException>());
-			await Assert.ThatAsync(async () => await Tools.Windows.Environment.DeleteAsync(name, EnvironmentVariableTarget.Process, "stale value"), Throws.TypeOf<InvalidOperationException>());
+			await Task.Run(() => Tools.Windows.Environment.Set(name, "external change", EnvironmentVariableTarget.Process, original));
+			await Assert.ThatAsync(async () => await Task.Run(() =>
+				Tools.Windows.Environment.Set(name, "replacement", EnvironmentVariableTarget.Process, "stale value")), Throws.TypeOf<InvalidOperationException>());
+			await Assert.ThatAsync(async () => await Task.Run(() =>
+				Tools.Windows.Environment.Delete(name, EnvironmentVariableTarget.Process, "stale value")), Throws.TypeOf<InvalidOperationException>());
 			Assert.That(Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Process), Is.EqualTo("external change"));
 		}
 	}
@@ -91,7 +93,7 @@ public class EnvironmentUtilTests {
 			using var restoreDeletedEnvironment = Tools.Scope.ExecuteOnDispose(() => {
 				Environment.SetEnvironmentVariable(name, original, EnvironmentVariableTarget.Process);
 			});
-			await Assert.ThatAsync(async () => await Tools.Windows.Environment.SetAsync(name, "unused", EnvironmentVariableTarget.Process, original, cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+			await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Environment.Set(name, "unused", EnvironmentVariableTarget.Process, original, cancellation.Token.ThrowIfCancellationRequested), cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 			Assert.That(Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Process), Is.EqualTo(original));
 		}
 	}

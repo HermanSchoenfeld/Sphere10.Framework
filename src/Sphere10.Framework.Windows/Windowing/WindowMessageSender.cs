@@ -17,27 +17,20 @@ namespace Sphere10.Framework.Windows;
 
 /// <summary>Sends or posts native messages to a verified borrowed window.</summary>
 public static class WindowMessageSender {
-	public static Task<NativeWindowMessageResult> PostAsync(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam, CancellationToken cancellationToken = default)
-		=> Task.Run(() => Dispatch(target, message, wParam, lParam, null, 0, () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
-
-	public static NativeWindowMessageResult Post(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam)
-		=> Dispatch(target, message, wParam, lParam, null, 0, null);
-
-	public static Task<NativeWindowMessageResult> SendAsync(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam,
-		WinAPI.USER32.SendMessageTimeoutFlags flags, uint timeoutMilliseconds, CancellationToken cancellationToken = default)
-		=> Task.Run(() => { Guard.ArgumentGT(timeoutMilliseconds, 0U, nameof(timeoutMilliseconds)); return Dispatch(target, message, wParam, lParam, flags, timeoutMilliseconds, () => cancellationToken.ThrowIfCancellationRequested()); }, cancellationToken);
+	public static NativeWindowMessageResult Post(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam, Action checkpoint = null)
+		=> Dispatch(target, message, wParam, lParam, null, 0, checkpoint);
 
 	public static NativeWindowMessageResult Send(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam,
-		WinAPI.USER32.SendMessageTimeoutFlags flags, uint timeoutMilliseconds) {
+		WinAPI.USER32.SendMessageTimeoutFlags flags, uint timeoutMilliseconds, Action checkpoint = null) {
 		Guard.ArgumentGT(timeoutMilliseconds, 0U, nameof(timeoutMilliseconds));
-		return Dispatch(target, message, wParam, lParam, flags, timeoutMilliseconds, null);
+		return Dispatch(target, message, wParam, lParam, flags, timeoutMilliseconds, checkpoint);
 	}
 
-	public static Task SendMainWindowMessageAsync(ProcessIdentity identity, uint message, UIntPtr wParam, IntPtr lParam, bool post = false,
-		CancellationToken cancellationToken = default, uint timeoutMilliseconds = 5000) {
+	public static void SendMainWindowMessage(ProcessIdentity identity, uint message, UIntPtr wParam, IntPtr lParam, bool post = false,
+		uint timeoutMilliseconds = 5000, Action checkpoint = null) {
 		if (!post && message != (uint)WinAPI.USER32.WM.QUIT) Guard.ArgumentGT(timeoutMilliseconds, 0U, nameof(timeoutMilliseconds));
-		return ProcessCommandService.ExecuteAsync(identity, process => {
-			cancellationToken.ThrowIfCancellationRequested();
+		ProcessCommandService.Execute(identity, process => {
+			checkpoint?.Invoke();
 			var window = process.MainWindowHandle;
 			Guard.Ensure(window != IntPtr.Zero, "The process has no main window.");
 			var threadId = WinAPI.USER32.GetWindowThreadProcessId(window, out var owner);
@@ -49,7 +42,7 @@ public static class WindowMessageSender {
 					: WinAPI.USER32.SendMessageTimeoutW(window, message, wParam, lParam,
 						WinAPI.USER32.SendMessageTimeoutFlags.AbortIfHung | WinAPI.USER32.SendMessageTimeoutFlags.ErrorOnExit, timeoutMilliseconds, out _) != IntPtr.Zero;
 			if (!succeeded) throw new Win32Exception(Marshal.GetLastPInvokeError(), "Windows rejected or timed out the main-window message.");
-		}, cancellationToken);
+		}, checkpoint);
 	}
 
 	private static NativeWindowMessageResult Dispatch(WindowsWindowInfo target, uint message, UIntPtr wParam, IntPtr lParam,

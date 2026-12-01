@@ -22,7 +22,7 @@ public class ServiceUtilTests {
 	public async Task OptionalConfigurationReadsPreserveNativeRecoveryAndPrivilegeDataWithoutChangingServiceState() {
 		using var service = new ServiceController("EventLog");
 		var before = service.Status;
-		var configuration = await Tools.Windows.Services.ReadAdvancedConfigurationAsync(service.ServiceName);
+		var configuration = await Task.Run(() => Tools.Windows.Services.ReadAdvancedConfiguration(service.ServiceName));
 		Assert.That(configuration.Name, Is.EqualTo(service.ServiceName));
 		Assert.That(configuration.FailureResetPeriodSeconds, Is.Not.Null);
 		Assert.That(configuration.DelayedAutoStart, Is.Not.Null);
@@ -36,11 +36,12 @@ public class ServiceUtilTests {
 
 	[Test]
 	public async Task MissingAndCancelledOptionalConfigurationReadsAreNotSuccessfulEmptyConfiguration() {
-		await Assert.ThatAsync(async () => await Tools.Windows.Services.ReadAdvancedConfigurationAsync("Sphere10-Missing-" + Guid.NewGuid().ToString("N")),
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Services.ReadAdvancedConfiguration("Sphere10-Missing-" + Guid.NewGuid().ToString("N"))),
 			Throws.TypeOf<System.ComponentModel.Win32Exception>().With.Property("NativeErrorCode").EqualTo(1060));
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Services.ReadAdvancedConfigurationAsync("EventLog", cancellation.Token),
+		await Assert.ThatAsync(async () => await Task.Run(() =>
+			Tools.Windows.Services.ReadAdvancedConfiguration("EventLog", cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
 			Throws.InstanceOf<OperationCanceledException>());
 	}
 
@@ -85,8 +86,8 @@ public class ServiceUtilTests {
 	}
 	[Test]
 	public async Task ARealServiceQueryReturnsNativeConfigurationStateAndDescriptionWithoutChangingIt() {
-		var config = await Tools.Windows.Services.ReadConfigurationAsync("EventLog");
-		var info = await Tools.Windows.Services.ReadServiceAsync("EventLog");
+		var config = await Task.Run(() => Tools.Windows.Services.ReadConfiguration("EventLog"));
+		var info = await Task.Run(() => Tools.Windows.Services.ReadService("EventLog"));
 		Assert.That(config.Name, Is.EqualTo("EventLog"));
 		Assert.That(config.BinaryPath, Is.Not.Empty);
 		Assert.That(info.ConfigurationErrorCode, Is.Zero);
@@ -99,7 +100,7 @@ public class ServiceUtilTests {
 
 	[Test]
 	public async Task MissingServiceQueriesKeepNativeErrorsInsteadOfInventingState() {
-		var info = await Tools.Windows.Services.ReadServiceAsync("Sphere10-Nonexistent-Service-" + Guid.NewGuid().ToString("N"));
+		var info = await Task.Run(() => Tools.Windows.Services.ReadService("Sphere10-Nonexistent-Service-" + Guid.NewGuid().ToString("N")));
 		Assert.That(info.Status, Is.Null);
 		Assert.That(info.StartMode, Is.Null);
 		Assert.That(info.CanStop, Is.Null);
@@ -121,22 +122,22 @@ public class ServiceUtilTests {
 		cancellation.Cancel();
 		var name = "Sphere10-Nonexistent-Test-Service";
 		Task task = operation switch {
-			"Enumerate" => Tools.Windows.Services.GetServicesAsync(cancellation.Token),
-			"Drivers" => Tools.Windows.Services.GetDriversAsync(cancellation.Token),
-			"Read" => Tools.Windows.Services.ReadServiceAsync(name, cancellation.Token),
-			"Config" => Tools.Windows.Services.ReadConfigurationAsync(name, cancellation.Token),
+			"Enumerate" => Task.Run(() => Tools.Windows.Services.GetServices(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"Drivers" => Task.Run(() => Tools.Windows.Services.GetDrivers(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"Read" => Task.Run(() => Tools.Windows.Services.ReadService(name, cancellation.Token.ThrowIfCancellationRequested), cancellation.Token),
+			"Config" => Task.Run(() => Tools.Windows.Services.ReadConfiguration(name), cancellation.Token),
 			"Start" => Tools.Windows.Services.StartServiceAsync(name, TimeSpan.FromSeconds(1), cancellation.Token),
 			"Stop" => Tools.Windows.Services.StopServiceAsync(name, TimeSpan.FromSeconds(1), cancellation.Token),
 			"Pause" => Tools.Windows.Services.PauseServiceAsync(name, TimeSpan.FromSeconds(1), cancellation.Token),
 			"Resume" => Tools.Windows.Services.ResumeServiceAsync(name, TimeSpan.FromSeconds(1), cancellation.Token),
-			_ => Tools.Windows.Services.SetStartModeAsync(name, ServiceStartMode.Manual, cancellation.Token)
+			_ => Task.Run(() => Tools.Windows.Services.SetStartMode(name, ServiceStartMode.Manual), cancellation.Token)
 		};
 		await Assert.ThatAsync(async () => await task, Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[Test]
 	public async Task NativeDriverEnumerationReturnsOnlyDriverServiceTypes() {
-		var rows = await Tools.Windows.Services.GetDriversAsync();
+		var rows = await Task.Run(() => Tools.Windows.Services.GetDrivers());
 		Assert.That(rows, Is.Not.Empty);
 		Assert.That(rows.Where(row => row.ConfigurationErrorCode == 0).All(row => (row.ServiceType & (ServiceType.KernelDriver | ServiceType.FileSystemDriver | ServiceType.RecognizerDriver)) != 0), Is.True);
 	}

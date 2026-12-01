@@ -22,7 +22,7 @@ using (Tools.Scope.EnterRestorePositionScope(stream)) {
 | Type | Kind | Purpose |
 |---|---|---|
 | [`AccessScope`](AccessScope.cs) | struct | Holds a critical object's monitor and releases it on synchronous disposal on the acquiring thread. |
-| [`ActionScope`](ActionScope.cs) | struct | Runs a synchronous finalizer on `Dispose`, or on a thread-pool task for `DisposeAsync`. |
+| [`ActionScope`](ActionScope.cs) | struct | Runs a synchronous finalizer in the thread that calls `Dispose` or `DisposeAsync`. |
 | [`ActionScope<T>`](ActionScope.cs) | struct | `ActionScope` whose finalizer receives the scope's `Item`. |
 | [`AsyncScope`](AsyncScope.cs) | struct | Awaits an asynchronous finalizer on `DisposeAsync` and throws `NotSupportedException` from `Dispose`. |
 | [`AsyncScope<T>`](AsyncScope.cs) | struct | `AsyncScope` whose finalizer receives the scope's `Item`. |

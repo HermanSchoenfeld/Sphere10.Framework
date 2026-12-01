@@ -107,10 +107,7 @@ public class RegistryUtil {
 		return key;
 	}
 
-	public RegistryAddress[] GetSubKeys(RegistryAddress address) => GetSubKeysCore(address, null);
-
-	public Task<RegistryAddress[]> GetSubKeysAsync(RegistryAddress address, CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetSubKeysCore(address, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public RegistryAddress[] GetSubKeys(RegistryAddress address, Action checkpoint = null) => GetSubKeysCore(address, checkpoint);
 
 	public string[] GetValueNames(RegistryAddress address) {
 		using var scope = _registryAccess.EnterReadScope();
@@ -126,10 +123,8 @@ public class RegistryUtil {
 		return key == null || !key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase) ? null : ReadValue(key, address, name);
 	}
 
-	public RegistryValue[] ReadValues(RegistryAddress address, bool throwIfMissing = true) => ReadValuesCore(address, throwIfMissing, null);
-
-	public Task<RegistryValue[]> ReadValuesAsync(RegistryAddress address, bool throwIfMissing = true, CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadValuesCore(address, throwIfMissing, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public RegistryValue[] ReadValues(RegistryAddress address, bool throwIfMissing = true, Action checkpoint = null)
+		=> ReadValuesCore(address, throwIfMissing, checkpoint);
 
 	public RegistryAddress CreateKey(RegistryAddress parent, string name) {
 		ValidateComponent(name);
@@ -177,9 +172,6 @@ public class RegistryUtil {
 				: $"Windows could not load the registry hive '{fullPath}': {new Win32Exception(error).Message}");
 		return new RegistryHiveMount(name, fullPath);
 	}
-
-	public Task<RegistryHiveMount> LoadHiveAsync(string filePath, string name, CancellationToken cancellationToken = default)
-		=> Task.Run(() => LoadHive(filePath, name), cancellationToken);
 
 	public void DeleteKey(RegistryAddress address, bool ignoreMissing = false) {
 		var parent = Parent(address, out var name);
@@ -238,14 +230,14 @@ public class RegistryUtil {
 	public RegistryTree ReadTree(RegistryAddress address, int maximumDepth, int maximumEntries, TimeSpan timeLimit)
 		=> CreateTree(address, 0, new RegistryReadBudget(maximumDepth, maximumEntries, timeLimit, null));
 
-	/// <summary>Fully materializes the same future-backed tree on a worker, respecting the supplied cancellation and read limits.</summary>
-	public Task<RegistryTree> ReadTreeAsync(RegistryAddress address, int maximumDepth, int maximumEntries, TimeSpan timeLimit, CancellationToken cancellationToken = default)
-		=> Task.Run(() => {
-			cancellationToken.ThrowIfCancellationRequested();
-			var tree = CreateTree(address, 0, new RegistryReadBudget(maximumDepth, maximumEntries, timeLimit, cancellationToken.ThrowIfCancellationRequested));
-			Materialize(tree, cancellationToken.ThrowIfCancellationRequested);
-			return tree;
-		}, cancellationToken);
+	/// <summary>Reads the same future-backed tree completely, respecting the read limits. The checkpoint, when given, ends the reading by throwing.</summary>
+	public RegistryTree ReadCompleteTree(RegistryAddress address, int maximumDepth, int maximumEntries, TimeSpan timeLimit, Action checkpoint = null) {
+		// The futures are created first and then all evaluated.
+		checkpoint?.Invoke();
+		var tree = CreateTree(address, 0, new RegistryReadBudget(maximumDepth, maximumEntries, timeLimit, checkpoint));
+		Materialize(tree, checkpoint);
+		return tree;
+	}
 
 	private RegistryAddress[] GetSubKeysCore(RegistryAddress address, Action checkpoint) {
 		using var scope = _registryAccess.EnterReadScope();
@@ -317,10 +309,10 @@ public class RegistryUtil {
 	}
 
 	private static void Materialize(RegistryTree tree, Action checkpoint) {
-		checkpoint();
+		checkpoint?.Invoke();
 		_ = tree.Values;
 		foreach (var child in tree.SubKeys) {
-			checkpoint();
+			checkpoint?.Invoke();
 			Materialize(child.Contents, checkpoint);
 		}
 	}

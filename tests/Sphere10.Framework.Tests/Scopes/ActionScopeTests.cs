@@ -43,21 +43,17 @@ public class ActionScopeTests {
 		Assert.That(calls, Is.EqualTo(2));
 	}
 
+	/// <summary>Asynchronous disposal runs the finalizer in the calling thread and returns a completed task.</summary>
 	[TestCase(false)]
 	[TestCase(true)]
-	public async Task AsyncDisposalReturnsWhileItsFinalizerIsBlocked(bool withItem) {
-		using var started = new ManualResetEventSlim();
-		using var release = new ManualResetEventSlim();
-		using var returned = new ManualResetEventSlim();
+	public void AsyncDisposalRunsItsFinalizerInTheCallingThread(bool withItem) {
+		// The item is the one that the scope was made with.
 		var calls = 0;
 		var finalizerThread = 0;
-		var callingThread = 0;
 		var observed = 0;
 		var original = 7;
 		void Finalize() {
 			finalizerThread = Environment.CurrentManagedThreadId;
-			started.Set();
-			release.Wait();
 			calls++;
 		}
 		var simple = new ActionScope(Finalize);
@@ -66,60 +62,32 @@ public class ActionScopeTests {
 			Finalize();
 		});
 		original = 9;
-		var operation = ValueTask.CompletedTask;
-		Exception invocationError = null;
-		var caller = new Thread(() => {
-			callingThread = Environment.CurrentManagedThreadId;
-			try {
-				operation = withItem ? generic.DisposeAsync() : simple.DisposeAsync();
-			} catch (Exception error) {
-				invocationError = error;
-			} finally {
-				returned.Set();
-			}
-		});
-		caller.Start();
-		try {
-			Assert.That(started.Wait(TimeSpan.FromSeconds(10)), Is.True);
-			Assert.That(returned.Wait(TimeSpan.FromSeconds(10)), Is.True, "DisposeAsync must return while the finalizer waits for release.");
-			Assert.That(invocationError, Is.Null);
-			Assert.That(operation.IsCompleted, Is.False);
-			Assert.That(finalizerThread, Is.Not.EqualTo(callingThread));
-			Assert.That(calls, Is.Zero);
-			Assert.That(generic.Item, Is.EqualTo(7));
-			Assert.That(original, Is.EqualTo(9));
-			if (withItem)
-				Assert.That(observed, Is.EqualTo(7));
-		} finally {
-			release.Set();
-			Assert.That(caller.Join(TimeSpan.FromSeconds(10)), Is.True);
-			await operation.AsTask().WaitAsync(TimeSpan.FromSeconds(10));
-		}
+
+		// The finalizer has run when the call returns.
+		var operation = withItem ? generic.DisposeAsync() : simple.DisposeAsync();
+		Assert.That(operation.IsCompletedSuccessfully, Is.True);
+		Assert.That(finalizerThread, Is.EqualTo(Environment.CurrentManagedThreadId));
 		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(original, Is.EqualTo(9));
+		Assert.That(observed, Is.EqualTo(withItem ? 7 : 0));
 	}
 
+	/// <summary>A finalizer that fails during asynchronous disposal fails the call, as it fails a synchronous disposal.</summary>
 	[TestCase(false)]
 	[TestCase(true)]
-	public async Task AsyncDisposalReturnsFinalizerFailuresThroughItsOperation(bool withItem) {
+	public void AsyncDisposalThrowsFinalizerFailures(bool withItem) {
+		// A finalizer that always fails.
 		var calls = 0;
-		var observed = 0;
 		void Finalize() {
 			calls++;
 			throw new InvalidOperationException("Finalizer failed.");
 		}
 		var simple = new ActionScope(Finalize);
-		var generic = new ActionScope<int>(7, item => {
-			observed = item;
-			Finalize();
-		});
-		var operation = ValueTask.CompletedTask;
-		Assert.That(() => {
-			operation = withItem ? generic.DisposeAsync() : simple.DisposeAsync();
-		}, Throws.Nothing);
-		await Assert.ThatAsync(async () => await operation, Throws.TypeOf<InvalidOperationException>().With.Message.EqualTo("Finalizer failed."));
+		var generic = new ActionScope<int>(7, _ => Finalize());
+
+		// Awaiting the disposal meets the same failure.
+		Assert.That(async () => await (withItem ? generic.DisposeAsync() : simple.DisposeAsync()), Throws.TypeOf<InvalidOperationException>().With.Message.EqualTo("Finalizer failed."));
 		Assert.That(calls, Is.EqualTo(1));
-		if (withItem)
-			Assert.That(observed, Is.EqualTo(7));
 	}
 
 

@@ -255,8 +255,8 @@ using Sphere10.Framework;
 var processes = Tools.Windows.Processes.CreateDataSource();
 var page = await processes.ReadRangeAsync(null, 50, 0, "ProcessId", SortDirection.Ascending);
 if (page.Items.Length > 0) {
-	using var process = await Tools.Windows.Processes.OpenAsync(page.Items[0].ProcessId);
-	var metadata = await process.ReadMetadataAsync();
+	using var process = await Task.Run(() => Tools.Windows.Processes.Open(page.Items[0].ProcessId));
+	var metadata = await Task.Run(() => process.ReadMetadata());
 }
 ```
 

@@ -41,7 +41,7 @@ public sealed class WindowPicker : WinFormsSyncDisposableBase {
 	/// <summary>Creates a caller-owned one-use picker. The dispatcher must retain its native handle while selection is active.</summary>
 	public WindowPicker(Control dispatcher)
 		: this(dispatcher, Tools.Windows.Hooks.CreateMouseHook(new NoOpActiveApplicationMonitor()), Tools.Windows.Hooks.CreateKeyboardHook(new NoOpActiveApplicationMonitor()),
-			(point, token) => point.HasValue ? Tools.Windows.Windowing.ReadAtPhysicalPointAsync(point.Value, token) : Tools.Windows.Windowing.ReadAtPointerAsync(token)) {
+			(point, token) => point.HasValue ? Task.Run(() => Tools.Windows.Windowing.ReadAtPhysicalPoint(point.Value, token.ThrowIfCancellationRequested), token) : Task.Run(() => Tools.Windows.Windowing.ReadAtPointer(token.ThrowIfCancellationRequested), token)) {
 	}
 
 	/// <summary>Creates a picker owning supplied input hooks and using a caller-supplied worker query. The picker disposes both hooks; the UI dispatcher remains borrowed.</summary>

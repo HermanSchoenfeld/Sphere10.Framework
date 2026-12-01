@@ -33,7 +33,7 @@ public class WindowsFileInspectionServiceTests {
 			await File.WriteAllBytesAsync(path, contents);
 			var service = Tools.Windows.Files.CreateInspectionService();
 			for (var i = 0; i < 3; i++) {
-				var result = await service.InspectAsync(path);
+				var result = await Task.Run(() => service.Inspect(path));
 				Assert.That(result.Path, Is.EqualTo(path));
 				Assert.That(result.SizeBytes, Is.EqualTo(contents.Length));
 				Assert.That(result.Sha256, Is.EqualTo(SHA256.HashData(contents).ToHexString(true).ToUpperInvariant()));
@@ -48,7 +48,7 @@ public class WindowsFileInspectionServiceTests {
 	[Test]
 	public async Task ARealWindowsBinaryProvidesVersionAndTrustDetailsWithoutExecutingIt() {
 		var path = Path.Combine(Environment.SystemDirectory, "kernel32.dll");
-		var result = await new WindowsFileInspectionService().InspectAsync(path);
+		var result = await Task.Run(() => new WindowsFileInspectionService().Inspect(path));
 		Assert.That(result.SizeBytes, Is.GreaterThan(0));
 		Assert.That(result.FileVersion, Is.Not.Empty);
 		Assert.That(result.Company, Does.Contain("Microsoft"));
@@ -60,7 +60,7 @@ public class WindowsFileInspectionServiceTests {
 	public async Task CancelledInspectionDoesNotOpenItsMissingFile() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		var task = new WindowsFileInspectionService().InspectAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), cancellation.Token);
+		var task = Task.Run(() => new WindowsFileInspectionService().Inspect(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), cancellation.Token.ThrowIfCancellationRequested), cancellation.Token);
 		await Assert.ThatAsync(async () => await task, Throws.InstanceOf<OperationCanceledException>());
 	}
 

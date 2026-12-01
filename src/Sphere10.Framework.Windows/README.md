@@ -117,7 +117,7 @@ The consumer owns refresh cadence and sampling history. Endpoint PID filtering
 does not verify process creation time; a consumer requiring an exact process
 instance must retain its `ProcessIdentity` checks around capture.
 
-`WindowsProcess.ReadMetadataAsync` explicitly reads architecture, token account
+`WindowsProcess.ReadMetadata` explicitly reads architecture, token account
 and integrity SIDs, and individually available mitigation-policy flags. It is
 separate from inventory counter polling. `ProcessSchedulingService` reads and
 sets primary-group affinity or process-default CPU Sets against a retained,
@@ -138,10 +138,10 @@ own this cleanup. `DisposeAsync` repeats finalization and reports remaining erro
 
 Thread reads expose cumulative CPU time, raw cycles and the optional Win32 start
 routine. The native start query is resolved dynamically and unsupported/access
-denied fields remain unavailable. `Tools.Windows.Threads.ReadWaitChainAsync`
+denied fields remain unavailable. `Tools.Windows.Threads.ReadWaitChain`
 returns a detached, bounded WCT sample with node statuses, cycle detection and
 truncation. Callers own delta baselines and presentation; cycle counts must not
-be converted to elapsed time. These APIs run native work on workers, retain exact
+be converted to elapsed time. These APIs belong on a worker, retain exact
 process/thread creation identities and never promote their results to a claim
 that unsupported synchronization objects or architectures were inspected.
 
@@ -189,7 +189,7 @@ the application, which composes these APIs.
 | Performance counters | [Tools.Windows.PerformanceCounters](System/PerformanceCounterUtil.cs) opens caller-owned [WindowsPerformanceQuery](System/WindowsPerformanceQuery.cs) resources for English PDH paths, including wildcard GPU counters. Raw samples retain supplied path, provider instance, type/status and unmodified raw fields. The query collection timestamp is converted from PDH local wall time to UTC; invalid or ambiguous daylight-saving timestamps remain unavailable. Missing providers remain nonvalid status rows. Consumers choose when to read and which sample pairs to pass to native CalculateValue; GPU identity parsing, PID verification, sampling, rates, aggregation and history remain in the app. |
 | Process inspection | [WindowsProcess](Processes/WindowsProcess.cs) additionally reads bounded remote environment, token SID/group/privilege/elevation fields and job membership. Memory access opens a separately verified read-only handle; it never injects or changes a target. Remote environment uses version-sensitive NT PEB/process-parameter layouts, validates normalization/length and rechecks its pointer; inaccessible/unsupported targets fail explicitly. A 32-bit inspector rejects native 64-bit targets. Job accounting is available only for the caller's own job; another process's membership does not imply access to its job handle. |
 | Power actions | [Tools.Windows.Computer](System/ComputerUtil.cs) queries native sleep/hibernate/shutdown capabilities and exposes explicit Lock, Logoff, Sleep, Hibernate, Shutdown and Restart operations with async adapters. Shutdown/restart require a caller-supplied nonzero Windows reason. Shutdown privilege is scoped to the executing thread; the library does not elevate or confirm. Request acceptance does not guarantee the later OS transition, and cancellation cannot undo an accepted request. |
-| Services/drivers | [Tools.Windows.Services](Services/ServiceUtil.cs) reads native configuration/status/dependencies and performs individual start/stop/pause/resume/start-mode operations. [WindowsServiceInfo](Services/WindowsServiceInfo.cs) retains nullable fields and native error codes. ReadAdvancedConfigurationAsync returns detached [optional SCM configuration](Services/WindowsServiceAdvancedConfiguration.cs): recovery actions, delayed start, privileges, SID type, preshutdown timeout, launch protection and trigger data. Each unavailable information level retains its native error; the query never changes service state. ResolveExecutablePath reuses the Core command parser and requires an explicit absolute executable without PATH search or command execution. Plans stay in the app. |
+| Services/drivers | [Tools.Windows.Services](Services/ServiceUtil.cs) reads native configuration/status/dependencies and performs individual start/stop/pause/resume/start-mode operations. [WindowsServiceInfo](Services/WindowsServiceInfo.cs) retains nullable fields and native error codes. ReadAdvancedConfiguration returns detached [optional SCM configuration](Services/WindowsServiceAdvancedConfiguration.cs): recovery actions, delayed start, privileges, SID type, preshutdown timeout, launch protection and trigger data. Each unavailable information level retains its native error; the query never changes service state. ResolveExecutablePath reuses the Core command parser and requires an explicit absolute executable without PATH search or command execution. Plans stay in the app. |
 | Registry | [Tools.Windows.Registry](Registry/RegistryUtil.cs) reads/changes typed keys and values through plain [RegistryAddress](Registry/RegistryAddress.cs), [RegistryValue](Registry/RegistryValue.cs) and trees. Expected raw values reject stale edits. OpenKey transfers a caller-disposed handle. Explorer navigation, editor parsing and .reg export stay in the app. |
 | Scheduled tasks | [Tools.Windows.ScheduledTasks](ScheduledTasks/ScheduledTaskUtil.cs) reads tasks with their XML and parsed [WindowsTaskDefinition](ScheduledTasks/WindowsTaskDefinition.cs), registers a new or changed definition and enables, disables, runs, stops or deletes a task. A change takes the [WindowsScheduledTask](ScheduledTasks/WindowsScheduledTask.cs) as it was read and is refused when the task has changed since. Clock triggers of a [WindowsTaskTrigger](ScheduledTasks/WindowsTaskTrigger.cs) convert to and from CalendarRecurrence. Task selection and confirmation belong to the caller. |
 | Environment | [Tools.Windows.Environment](Environment/EnvironmentUtil.cs) reads/sets/deletes Process/User/Machine variables, verifies expected raw values, preserves persistent registry kinds and broadcasts changes. Scope warnings/confirmation belong to the caller. |
@@ -245,8 +245,8 @@ exit, as described by Microsoft's
 [Shell execution flags](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shellexecuteinfow)
 and [COM initialization contract](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex).
 
-`Tools.Windows.Sessions.GetCurrentSessionIdAsync` and `IsCurrentSessionRemoteAsync` include
-the current-process/session queries in their worker boundary. A UI should retain
+`Tools.Windows.Sessions.CurrentSessionId` and `IsCurrentSessionRemote` query the
+current process and session, so read them on a worker. A UI should retain
 the completed caller identity alongside its roster rather than querying the
 synchronous `CurrentSessionId` property whenever row selection or command
 eligibility changes. System Expert's Logged On Sessions screen demonstrates
@@ -261,7 +261,7 @@ contracts.
 Read-only discovery does not start a capture:
 
 ```csharp
-var pipeNames = await Tools.Windows.Pipes.GetNamesAsync(cancellationToken);
+var pipeNames = await Task.Run(() => Tools.Windows.Pipes.GetNames(cancellationToken.ThrowIfCancellationRequested), cancellationToken);
 ```
 
 Pipe names can include relative namespaces such as `LOCAL\name`; passive discovery
@@ -271,8 +271,11 @@ segments and NUL rather than rejecting all backslashes. The caller owns connecti
 eligibility and protocol/client behavior. See Microsoft's
 [named-pipe namespace example](https://learn.microsoft.com/en-us/windows/apps/develop/communication/interprocess-communication#pipes).
 
-CancellationToken belongs to Task/ValueTask operation methods. Synchronous
-resource methods have no token parameter; see the
+The native operations are synchronous methods. A caller that needs one off its own
+thread schedules it with `Task.Run`, where the choice is visible. CancellationToken
+belongs to Task/ValueTask operation methods, so a long synchronous operation takes an
+optional `Action checkpoint` instead and calls it between its steps. A caller passes
+`cancellationToken.ThrowIfCancellationRequested`; see the
 [cancellation contract](../../docs/guidelines/patterns/sync-async.md#cancellation-belongs-to-asynchronous-operations).
 
 ### Network interface counters
@@ -298,8 +301,8 @@ cancellation. Applications choose retention, logging, saved preferences and the
 owning screen/application lifetime. The legacy historical reader keeps its
 existing XML/description policy.
 
-`PrepareTcpCloseAsync` captures the exact IPv4 TCP tuple, native connection
-creation time and verified process generation. `CloseTcpConnectionAsync`
+`PrepareTcpClose` captures the exact IPv4 TCP tuple, native connection
+creation time and verified process generation. `CloseTcpConnection`
 revalidates those values and state before `SetTcpEntry(DELETE_TCB)`. This Windows
 API does not provide atomic compare-and-delete; callers must disclose that race
 and own confirmation. UDP, IPv6 and listeners are outside this command's supported
@@ -956,9 +959,9 @@ Memory-array maximum capacity is converted from WMI kilobytes to bytes;
 configured module clock is the provider's MHz value. Video-controller
 `ReportedMemoryBytes` retains the limited 32-bit WMI AdapterRAM field and must
 not be treated as authoritative modern GPU memory capacity.
-Queries release WMI objects before returning typed data. Async queries
-run native work on a worker and check cancellation between resources; sync
-methods do not accept CancellationToken. Provider fields may be unavailable.
+Queries release WMI objects before returning typed data. Queries
+run in the calling thread, so call them on a worker. They call their checkpoint
+between resources. Provider fields may be unavailable.
 Apps choose report grouping, labels, caching and copy/export behavior.
 
 Underlying provider contracts: [physical memory](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-physicalmemory),
@@ -1010,8 +1013,8 @@ denial. Window and file-handle ownership checks reuse the same native liveness r
 
 ### Active Monitor And Display Paths
 
-`Tools.Windows.Display.GetDisplaysAsync(token)` dispatches CCD, GDI, registry and
-optional WMI metadata reads to a worker and returns `WindowsDisplayInfo[]`. It is a
+`Tools.Windows.Display.GetDisplays(checkpoint)` performs CCD, GDI, registry and
+optional WMI metadata reads, so call it on a worker, and returns `WindowsDisplayInfo[]`. It is a
 read-only snapshot of active paths, with exact adapter LUID/target IDs and device
 paths, current/preferred timings, color state, driver metadata, source modes and
 validated cached EDID metadata. Older systems or unsupported driver queries leave
@@ -1019,7 +1022,7 @@ optional fields null and preserve per-query availability details. HDR support,
 user enablement and active mode use the optional advanced-color v2 request; the
 older advanced-color flags are not reinterpreted as HDR state.
 
-When only names are needed, `Tools.Windows.Display.GetDisplayNamesAsync(token)` reads
+When only names are needed, `Tools.Windows.Display.GetDisplayNames(checkpoint)` reads
 the display configuration alone and returns the monitor name Windows Settings shows
 for each active desktop source, keyed by its GDI device name (`\\.\DISPLAY1`, as
 `Screen.DeviceName` reports it, compared ignoring case). Sources whose monitor
@@ -1066,6 +1069,6 @@ the caller's message queue, including the two extended mouse buttons.
 ## File Discovery
 
 `Tools.Windows.Files.CreateInspectionService()` returns a fresh on-demand
-file-inspection service; `Tools.Windows.Files.InspectAsync(path, token)` remains
+file-inspection service; `Tools.Windows.Files.Inspect(path, checkpoint)` remains
 the existing direct route. Bounded file range reads remain on the same Files
 utility.

@@ -26,46 +26,35 @@ public static class WindowsWindow {
 	private const string StoreAppContentClassName = "Windows.UI.Core.CoreWindow";
 
 	/// <summary>Reads the visible window beneath a physical desktop point and verifies its captured owner before returning highlight bounds.</summary>
-	public static Task<WindowsWindowTarget> ReadAtPhysicalPointAsync(Point point, CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadAtPhysicalPoint(point, () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
+	public static WindowsWindowTarget ReadAtPhysicalPoint(Point point, Action checkpoint = null) => ReadAtPhysicalPointCore(point, checkpoint);
 
 	/// <summary>Reads the current pointer and its window on a worker in physical desktop coordinates.</summary>
-	public static Task<WindowsWindowTarget> ReadAtPointerAsync(CancellationToken cancellationToken = default) {
-		return Task.Run(() => {
-			Debug.AssertNotMainThread();
-			cancellationToken.ThrowIfCancellationRequested();
-			using var dpi = new ThreadDpiAwarenessScope(DpiAwarenessContext.PerMonitorAwareV2);
-			if (!WinAPI.USER32.GetCursorPos(out var point))
-				throw new Win32Exception(Marshal.GetLastPInvokeError(), "The desktop pointer position is unavailable.");
-			return ReadAtPhysicalPoint(new Point(point.x, point.y), () => cancellationToken.ThrowIfCancellationRequested());
-		}, cancellationToken);
+	public static WindowsWindowTarget ReadAtPointer(Action checkpoint = null) {
+		Debug.AssertNotMainThread();
+		checkpoint?.Invoke();
+		using var dpi = new ThreadDpiAwarenessScope(DpiAwarenessContext.PerMonitorAwareV2);
+		if (!WinAPI.USER32.GetCursorPos(out var point))
+			throw new Win32Exception(Marshal.GetLastPInvokeError(), "The desktop pointer position is unavailable.");
+		return ReadAtPhysicalPoint(new Point(point.x, point.y), checkpoint);
 	}
-
-	public static Task<WindowsWindowInfo[]> EnumerateAsync(CancellationToken cancellationToken = default)
-		=> EnumerateAsync(true, cancellationToken);
-
-	/// <summary>Optionally omits process name/creation queries when the caller already owns a process inventory.</summary>
-	public static Task<WindowsWindowInfo[]> EnumerateAsync(bool includeProcessDetails, CancellationToken cancellationToken = default)
-		=> Task.Run(() => Enumerate(includeProcessDetails, () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
 
 	/// <summary>Enumerates top-level windows with optional captions, process details and early visible-window filtering.</summary>
 	/// <remarks>
 	/// Omitting titles leaves <see cref="WindowsWindowInfo.Title"/> empty and avoids synchronous caption messages to this process's UI threads.
 	/// Visible-only inventory excludes hidden and minimized windows before querying their captions or processes; it does not test occlusion.
 	/// </remarks>
-	public static Task<WindowsWindowInfo[]> EnumerateAsync(bool includeProcessDetails, bool includeTitles, bool visibleOnly, CancellationToken cancellationToken = default)
-		=> Task.Run(() => Enumerate(WindowsWindowEnumerationScope.TopLevel, includeProcessDetails,
-			() => cancellationToken.ThrowIfCancellationRequested(), includeTitles, visibleOnly), cancellationToken);
+	public static WindowsWindowInfo[] Enumerate(bool includeProcessDetails, bool includeTitles, bool visibleOnly, Action checkpoint = null)
+		=> EnumerateCore(WindowsWindowEnumerationScope.TopLevel, includeProcessDetails, checkpoint, includeTitles, visibleOnly);
 
-	public static WindowsWindowInfo[] Enumerate() => Enumerate(true, null);
+	public static WindowsWindowInfo[] Enumerate(Action checkpoint = null) => Enumerate(true, checkpoint);
 
-	public static WindowsWindowInfo[] Enumerate(bool includeProcessDetails) => Enumerate(includeProcessDetails, null);
+	/// <summary>Optionally omits process name/creation queries when the caller already owns a process inventory.</summary>
+	public static WindowsWindowInfo[] Enumerate(bool includeProcessDetails, Action checkpoint = null)
+		=> EnumerateCore(WindowsWindowEnumerationScope.TopLevel, includeProcessDetails, checkpoint);
 
 	/// <summary>Enumerates selected native window families on a worker without changing target windows.</summary>
-	public static Task<WindowsWindowInfo[]> EnumerateAsync(WindowsWindowEnumerationScope scope, bool includeProcessDetails = true, CancellationToken cancellationToken = default)
-		=> Task.Run(() => Enumerate(scope, includeProcessDetails, () => cancellationToken.ThrowIfCancellationRequested()), cancellationToken);
-
-	public static WindowsWindowInfo[] Enumerate(WindowsWindowEnumerationScope scope, bool includeProcessDetails = true) => Enumerate(scope, includeProcessDetails, null);
+	public static WindowsWindowInfo[] Enumerate(WindowsWindowEnumerationScope scope, bool includeProcessDetails = true, Action checkpoint = null)
+		=> EnumerateCore(scope, includeProcessDetails, checkpoint);
 
 	public static bool TryGetInfo(IntPtr handle, out WindowsWindowInfo info) => TryGetInfo(handle, true, out info);
 
@@ -90,38 +79,35 @@ public static class WindowsWindow {
 	}
 
 	/// <summary>Verifies a picked window and reads its top-level ancestor and visible physical bounds on a worker.</summary>
-	public static Task<WindowsWindowTarget> GetTopLevelTargetAsync(WindowsWindowInfo expected, CancellationToken cancellationToken = default) {
-		return Task.Run(() => ExecuteVerified(expected, () => {
-			cancellationToken.ThrowIfCancellationRequested();
+	public static WindowsWindowTarget GetTopLevelTarget(WindowsWindowInfo expected, Action checkpoint = null)
+		=> ExecuteVerified(expected, () => {
+			checkpoint?.Invoke();
 			var root = WinAPI.USER32.GetAncestor(expected.Handle, WinAPI.USER32.GA_ROOT);
 			Guard.Ensure(TryGetInfo(root, out var info), "The selected top-level window is no longer available.");
 			return new WindowsWindowTarget(info, GetVisiblePhysicalBounds(info));
-		}), cancellationToken);
-	}
+		});
 
 	/// <summary>Reads the executable path of a verified window owner on a worker.</summary>
-	public static Task<string> GetExecutablePathAsync(WindowsWindowInfo expected, CancellationToken cancellationToken = default) {
-		return Task.Run(() => ExecuteVerified(expected, () => {
-			cancellationToken.ThrowIfCancellationRequested();
+	public static string GetExecutablePath(WindowsWindowInfo expected, Action checkpoint = null)
+		=> ExecuteVerified(expected, () => {
+			checkpoint?.Invoke();
 			using var process = WindowsProcess.Open(expected.ProcessId);
 			return process.ExecutablePath;
-		}), cancellationToken);
-	}
+		});
 
 	/// <summary>Reads, on a worker, the executable path of the application a verified top-level window shows.</summary>
 	/// <remarks>
 	/// That is the window's own process, except for a Store app: its top-level window belongs to the frame host that Windows
 	/// runs for every Store app, and the app's own window sits inside it. This returns the app's executable then, or the frame
 	/// host's while the frame holds no app window (the app is suspended). Use it to identify the application a user means, and
-	/// <see cref="GetExecutablePathAsync"/> for the process that owns the window.
+	/// <see cref="GetExecutablePath"/> for the process that owns the window.
 	/// </remarks>
-	public static Task<string> GetApplicationExecutablePathAsync(WindowsWindowInfo expected, CancellationToken cancellationToken = default) {
-		return Task.Run(() => ExecuteVerified(expected, () => {
-			cancellationToken.ThrowIfCancellationRequested();
+	public static string GetApplicationExecutablePath(WindowsWindowInfo expected, Action checkpoint = null)
+		=> ExecuteVerified(expected, () => {
+			checkpoint?.Invoke();
 			using var process = WindowsProcess.Open(TryGetHostedApplicationProcessId(expected.Handle, out var hosted) ? hosted : expected.ProcessId);
 			return process.ExecutablePath;
-		}), cancellationToken);
-	}
+		});
 
 	/// <summary>Whether a top-level window is a Store app's frame that holds the app's own window, and the app's process.</summary>
 	public static bool TryGetHostedApplicationProcessId(IntPtr window, out int processId) {
@@ -184,7 +170,7 @@ public static class WindowsWindow {
 		return expired;
 	}
 
-	private static WindowsWindowTarget ReadAtPhysicalPoint(Point point, Action checkpoint) {
+	private static WindowsWindowTarget ReadAtPhysicalPointCore(Point point, Action checkpoint) {
 		Debug.AssertNotMainThread();
 		checkpoint?.Invoke();
 		using var dpi = new ThreadDpiAwarenessScope(DpiAwarenessContext.PerMonitorAwareV2);
@@ -199,10 +185,7 @@ public static class WindowsWindow {
 		return new WindowsWindowTarget(info, bounds);
 	}
 
-	private static WindowsWindowInfo[] Enumerate(bool includeProcessDetails, Action checkpoint)
-		=> Enumerate(WindowsWindowEnumerationScope.TopLevel, includeProcessDetails, checkpoint);
-
-	private static WindowsWindowInfo[] Enumerate(WindowsWindowEnumerationScope scope, bool includeProcessDetails, Action checkpoint, bool includeTitles = true, bool visibleOnly = false) {
+	private static WindowsWindowInfo[] EnumerateCore(WindowsWindowEnumerationScope scope, bool includeProcessDetails, Action checkpoint, bool includeTitles = true, bool visibleOnly = false) {
 		Debug.AssertNotMainThread();
 		Guard.Argument(scope != 0 && (scope & ~WindowsWindowEnumerationScope.All) == 0, nameof(scope), "Select a supported window enumeration scope.");
 		var windows = new List<WindowsWindowInfo>();

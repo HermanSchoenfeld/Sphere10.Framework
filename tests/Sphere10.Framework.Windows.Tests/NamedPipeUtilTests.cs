@@ -24,7 +24,7 @@ public class NamedPipeUtilTests {
 		using var server = new NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
 		using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
 		var waiting = server.WaitForConnectionAsync(cancellation.Token);
-		var names = await Tools.Windows.Pipes.GetNamesAsync(cancellation.Token);
+		var names = await Task.Run(() => Tools.Windows.Pipes.GetNames(cancellation.Token.ThrowIfCancellationRequested), cancellation.Token);
 		Assert.That(names, Does.Contain(name));
 		Assert.That(names, Is.Ordered.Using<string>(StringComparer.OrdinalIgnoreCase));
 		Assert.That(names.Distinct(StringComparer.OrdinalIgnoreCase).Count(), Is.EqualTo(names.Length));
@@ -39,7 +39,8 @@ public class NamedPipeUtilTests {
 	public async Task CancelledEnumerationDoesNotBeginNativeDiscovery() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Pipes.GetNamesAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Pipes.GetNames(cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 
 	[TestCase("")]

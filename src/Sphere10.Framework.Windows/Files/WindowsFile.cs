@@ -52,15 +52,8 @@ public static class WindowsFile {
 		}
 	}
 
-	public static Task CopyAsync(string sourcePath, string destinationPath, bool overwrite = true, CancellationToken cancellationToken = default,
-		Action<WindowsFileCopyProgress> progress = null, Action checkpoint = null)
-		=> Task.Run(() => Copy(sourcePath, destinationPath, overwrite, progress, () => { cancellationToken.ThrowIfCancellationRequested(); checkpoint?.Invoke(); cancellationToken.ThrowIfCancellationRequested(); }), cancellationToken);
-
 	/// <summary>Enumerates named data streams without returning the primary file contents.</summary>
-	public static WindowsAlternateStreamInfo[] GetAlternateStreams(string filePath) => GetAlternateStreamsCore(filePath, null);
-
-	public static Task<WindowsAlternateStreamInfo[]> GetAlternateStreamsAsync(string filePath, CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetAlternateStreamsCore(filePath, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+	public static WindowsAlternateStreamInfo[] GetAlternateStreams(string filePath, Action checkpoint = null) => GetAlternateStreamsCore(filePath, checkpoint);
 
 	/// <summary>Opens a named data stream on an existing file. The caller owns the returned stream.</summary>
 	public static FileStream OpenAlternateStream(string filePath, string streamName, FileMode mode, FileAccess access) {
@@ -79,9 +72,6 @@ public static class WindowsFile {
 		if (!WinAPI.KERNEL32.DeleteFileW(streamPath))
 			throw new Win32Exception(Marshal.GetLastPInvokeError(), "Windows could not remove the named file stream.");
 	}
-
-	public static Task DeleteAlternateStreamAsync(string filePath, string streamName, CancellationToken cancellationToken = default)
-		=> Task.Run(() => { cancellationToken.ThrowIfCancellationRequested(); DeleteAlternateStream(filePath, streamName); }, cancellationToken);
 
 	private static WindowsAlternateStreamInfo[] GetAlternateStreamsCore(string filePath, Action checkpoint) {
 		var path = ValidatePrimaryFilePath(filePath);

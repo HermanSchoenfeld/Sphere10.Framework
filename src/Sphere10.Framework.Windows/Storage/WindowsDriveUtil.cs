@@ -29,10 +29,7 @@ public static partial class Windows {
 
 		public static WindowsPartitionDataSource CreatePartitionDataSource(TimeSpan? timeout = null) => new WindowsPartitionDataSource(timeout);
 
-		public static WindowsDriveInfo[] GetDrives(bool probeNetworkDrives) => GetDrivesCore(probeNetworkDrives, null);
-
-		public static Task<WindowsDriveInfo[]> GetDrivesAsync(bool probeNetworkDrives, CancellationToken cancellationToken = default)
-			=> Task.Run(() => GetDrivesCore(probeNetworkDrives, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static WindowsDriveInfo[] GetDrives(bool probeNetworkDrives, Action checkpoint = null) => GetDrivesCore(probeNetworkDrives, checkpoint);
 
 		public static void SetVolumeLabel(string driveName, string label) {
 			Guard.ArgumentNotNullOrWhitespace(driveName, nameof(driveName));
@@ -41,16 +38,10 @@ public static partial class Windows {
 		}
 
 		/// <summary>Reads physical-drive properties exposed by Win32_DiskDrive without partitioning or changing a drive.</summary>
-		public static WindowsPhysicalDiskInfo[] GetPhysicalDisks(TimeSpan? timeout = null) => GetPhysicalDisksCore(timeout, null);
-
-		public static Task<WindowsPhysicalDiskInfo[]> GetPhysicalDisksAsync(CancellationToken cancellationToken = default, TimeSpan? timeout = null)
-			=> Task.Run(() => GetPhysicalDisksCore(timeout, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static WindowsPhysicalDiskInfo[] GetPhysicalDisks(TimeSpan? timeout = null, Action checkpoint = null) => GetPhysicalDisksCore(timeout, checkpoint);
 
 		/// <summary>Reads Win32_DiskPartition identity, location, type and boot information without modifying a partition.</summary>
-		public static WindowsPartitionInfo[] GetPartitions(TimeSpan? timeout = null) => GetPartitionsCore(timeout, null);
-
-		public static Task<WindowsPartitionInfo[]> GetPartitionsAsync(CancellationToken cancellationToken = default, TimeSpan? timeout = null)
-			=> Task.Run(() => GetPartitionsCore(timeout, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
+		public static WindowsPartitionInfo[] GetPartitions(TimeSpan? timeout = null, Action checkpoint = null) => GetPartitionsCore(timeout, checkpoint);
 
 		private static WindowsDriveInfo[] GetDrivesCore(bool probeNetworkDrives, Action checkpoint) {
 			checkpoint?.Invoke();

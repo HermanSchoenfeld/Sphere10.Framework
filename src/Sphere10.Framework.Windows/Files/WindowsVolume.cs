@@ -22,9 +22,6 @@ public static class WindowsVolume {
 			: new WindowsVolumeInfo(drive.Name, drive.DriveType, false, null, null, null, null);
 	}
 
-	public static Task SetLabelAsync(string root, string expectedLabel, string proposed, CancellationToken cancellationToken = default)
-		=> Task.Run(() => { cancellationToken.ThrowIfCancellationRequested(); SetLabel(root, expectedLabel, proposed); }, cancellationToken);
-
 	public static void SetLabel(string root, string expectedLabel, string proposed) {
 		var drive = new DriveInfo(root);
 		Guard.Ensure(expectedLabel == null || drive.VolumeLabel == expectedLabel, "The volume label changed.");

@@ -138,7 +138,7 @@ public class RegistryUtilEditTests {
 		var lazy = _registry.ReadTree(_owned, 2, 10, TimeSpan.FromSeconds(1));
 		await Task.Delay(1100);
 		Assert.That(lazy.SubKeys.Single().Contents.Values.Single().Data, Is.EqualTo("Raw child"));
-		var complete = await _registry.ReadTreeAsync(_owned, 2, 10, TimeSpan.FromSeconds(3));
+		var complete = await Task.Run(() => _registry.ReadCompleteTree(_owned, 2, 10, TimeSpan.FromSeconds(3)));
 		Assert.That(((Reloadable<RegistryValue[]>)complete.ValuesFuture).Loaded, Is.True);
 		Assert.That(((Reloadable<RegistrySubTree[]>)complete.SubKeysFuture).Loaded, Is.True);
 		var nested = complete.SubKeys.Single().Contents;
@@ -151,8 +151,10 @@ public class RegistryUtilEditTests {
 	public async Task CanceledAsyncRegistryReadsCannotOpenOrMaterializeTheOwnedKey() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await _registry.GetSubKeysAsync(_owned, cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await _registry.ReadValuesAsync(_owned, cancellationToken: cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await _registry.ReadTreeAsync(_owned, 2, 10, TimeSpan.FromSeconds(3), cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => _registry.GetSubKeys(_owned, cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => _registry.ReadValues(_owned, checkpoint: cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => _registry.ReadCompleteTree(_owned, 2, 10, TimeSpan.FromSeconds(3), cancellation.Token.ThrowIfCancellationRequested), cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 }

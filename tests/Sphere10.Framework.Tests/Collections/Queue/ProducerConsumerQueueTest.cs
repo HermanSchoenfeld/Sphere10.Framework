@@ -26,9 +26,9 @@ public class ProducerConsumerQueueTest {
 	[Test]
 	public async Task Simple() {
 		using var queue = new ProducerConsumerQueue<string>(10);
-		await queue.PutAsync("Hello World!");
+		await Task.Run(() => queue.Put("Hello World!"));
 		Assert.That(queue.Count, Is.EqualTo(1));
-		var r = await queue.TakeManyAsync(1);
+		var r = await Task.Run(() => queue.TakeMany(1));
 		Assert.That(queue.Count, Is.EqualTo(0));
 		Assert.That(r.Length, Is.EqualTo(1));
 		Assert.That(r[0], Is.EqualTo("Hello World!"));
@@ -130,7 +130,7 @@ public class ProducerConsumerQueueTest {
 		async Task ProduceAction(int id) {
 			var start = DateTime.Now;
 			foreach (var production in productions[id])
-				await queue.PutManyAsync(production);
+				await Task.Run(() => queue.PutMany(production));
 		}
 
 		async Task ConsumeAction(int id) {
@@ -138,7 +138,7 @@ public class ProducerConsumerQueueTest {
 			var RNG = new Random(31337 * id);
 			while (queue.IsConsumable) {
 				var numToConsume = RNG.Next(0, maxConsumePerIteration + 1);
-				var consumption = await queue.TakeManyAsync(numToConsume);
+				var consumption = await Task.Run(() => queue.TakeMany(numToConsume));
 				consumptions[id].AddRange(consumption);
 			}
 		}

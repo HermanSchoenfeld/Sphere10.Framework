@@ -40,5 +40,9 @@ public sealed class WtsServerScope : IScope {
 			WinAPI.WTSAPI32.WTSCloseServer(handle);
 	}
 
-	public ValueTask DisposeAsync() => new(Task.Run(Dispose));
+	/// <summary>Disposes at once in the calling thread, as <see cref="Dispose"/> does, and returns a completed task.</summary>
+	public ValueTask DisposeAsync() {
+		Dispose();
+		return ValueTask.CompletedTask;
+	}
 }

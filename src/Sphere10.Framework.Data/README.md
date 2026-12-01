@@ -195,7 +195,7 @@ The transaction assignment attaches a manually created command to the scope's lo
 
 ## 🔧 DAC Extension Methods
 
-The `IDACExtensions` class provides convenience methods for common operations. The separate `IDACAsyncExtensions` methods wrap synchronous work in `Task.Run`; they do not expose native provider asynchronous I/O.
+The `IDACExtensions` class provides convenience methods for common operations. The DAC operations are synchronous. A caller that needs one off its own thread schedules it with `Task.Run`.
 
 `DACBase` sets `CommandTimeout = 0` for `ExecuteNonQuery`, `ExecuteReader` and `ExecuteBatch`; `ExecuteScalar` retains the provider default. Use an explicit command when you need its own timeout.
 

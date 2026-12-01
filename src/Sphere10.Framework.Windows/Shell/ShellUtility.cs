@@ -181,12 +181,6 @@ public static partial class Windows {
 			return new WindowsRecycleBinInfo(driveRoot, information.SizeBytes, information.ItemCount);
 		}
 
-		public static Task<WindowsRecycleBinInfo> QueryRecycleBinAsync(string driveRoot = null, CancellationToken cancellationToken = default)
-			=> Task.Run(() => {
-				cancellationToken.ThrowIfCancellationRequested();
-				return QueryRecycleBin(driveRoot);
-			}, cancellationToken);
-
 		/// <summary>Empties the caller's selected Recycle Bin through the shell. Use the async counterpart to keep native confirmation/progress off the UI thread.</summary>
 		public static void EmptyRecycleBin(string driveRoot = null, IntPtr ownerWindow = default, bool showConfirmation = true,
 			bool showProgress = true, bool playSound = false) {

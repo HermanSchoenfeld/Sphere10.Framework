@@ -77,8 +77,8 @@ and getter copies. An array copy preserves membership, not deep element immutabi
   and SubKeysFuture. Values/SubKeys evaluate those futures and return the cached
   caller-owned arrays directly. Tools.Windows.Registry.ReadTree creates cached
   reloadable address loaders that reopen/dispose keys when evaluated, without
-  retaining live registry handles. Its bounded ReadTreeAsync counterpart fully
-  materializes the tree with cancellation; deferred loading time excludes idle
+  retaining live registry handles. Its bounded ReadCompleteTree counterpart fully
+  materializes the tree and calls a checkpoint meanwhile; deferred loading time excludes idle
   time between accesses. Choose lazy navigation or an eager stable capture
   according to the caller's operation, especially before exporting or comparing
   full state. RegistryValue's binary-data copy protects a separate stale-edit

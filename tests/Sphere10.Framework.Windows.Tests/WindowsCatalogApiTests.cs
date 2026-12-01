@@ -60,8 +60,10 @@ public class WindowsCatalogApiTests {
 	public async Task CanceledNativeReadsStopBeforeDriveStartupOrEventEnumeration() {
 		using var cancellation = new CancellationTokenSource();
 		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await Tools.Windows.Drives.GetDrivesAsync(false, cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await Tools.Windows.Startup.GetStartupFilesAsync(false, cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-		await Assert.ThatAsync(async () => await Tools.Windows.EventLogs.ReadEventsAsync("Application", 1, TimeSpan.Zero, TimeSpan.FromSeconds(1), cancellationToken: cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Drives.GetDrives(false, cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.Startup.GetStartupFiles(false, cancellation.Token.ThrowIfCancellationRequested),
+			cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
+		await Assert.ThatAsync(async () => await Task.Run(() => Tools.Windows.EventLogs.ReadEvents("Application", 1, TimeSpan.Zero, TimeSpan.FromSeconds(1), checkpoint: cancellation.Token.ThrowIfCancellationRequested).ToArray(), cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
 	}
 }

@@ -35,23 +35,15 @@ public static partial class Windows {
 		public static Task<byte[]> ReadFileRangeAsync(string filePath, long offset, int count, long expectedLength, DateTime expectedLastWriteUtc,
 			CancellationToken cancellationToken = default) => ReadFileRangeCoreAsync(filePath, offset, count, expectedLength, expectedLastWriteUtc, cancellationToken);
 
-		public static WindowsFileInspection Inspect(string filePath) => new WindowsFileInspectionService().Inspect(filePath);
+		public static WindowsFileInspection Inspect(string filePath, Action checkpoint = null) => new WindowsFileInspectionService().Inspect(filePath, checkpoint);
 
-		public static Task<WindowsFileInspection> InspectAsync(string filePath, CancellationToken cancellationToken = default)
-			=> new WindowsFileInspectionService().InspectAsync(filePath, cancellationToken);
-
-		public static WindowsAlternateStreamInfo[] GetAlternateStreams(string filePath) => WindowsFile.GetAlternateStreams(filePath);
-
-		public static Task<WindowsAlternateStreamInfo[]> GetAlternateStreamsAsync(string filePath, CancellationToken cancellationToken = default)
-			=> WindowsFile.GetAlternateStreamsAsync(filePath, cancellationToken);
+		public static WindowsAlternateStreamInfo[] GetAlternateStreams(string filePath, Action checkpoint = null)
+			=> WindowsFile.GetAlternateStreams(filePath, checkpoint);
 
 		public static FileStream OpenAlternateStream(string filePath, string streamName, FileMode mode, FileAccess access)
 			=> WindowsFile.OpenAlternateStream(filePath, streamName, mode, access);
 
 		public static void DeleteAlternateStream(string filePath, string streamName) => WindowsFile.DeleteAlternateStream(filePath, streamName);
-
-		public static Task DeleteAlternateStreamAsync(string filePath, string streamName, CancellationToken cancellationToken = default)
-			=> WindowsFile.DeleteAlternateStreamAsync(filePath, streamName, cancellationToken);
 
 		public static Task<byte[]> ReadAlternateStreamAsync(string filePath, string streamName, int maximumBytes, CancellationToken cancellationToken = default) => Task.Run(async () => {
 			Debug.AssertNotMainThread();
