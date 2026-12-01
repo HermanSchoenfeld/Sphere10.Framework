@@ -25,7 +25,8 @@ Value types and helpers for deferred values, operation results, variable-length 
 | [`LazyLoad<T>`](LazyLoad.cs) | class | Unsynchronized future that runs its loader on the first read and keeps the result. |
 | [`PreGenSequentialGuidGenerator`](PreGenSequentialGuidGenerator.cs) | class | Pre-generates a batch of random GUIDs and returns them in ascending order, regenerating or throwing when the batch is used up. |
 | [`ProxyValue<T>`](ProxyValue.cs) | class | Future that runs its loader on every read. |
-| [`Reloadable<T>`](Reloadable.cs) | class | Synchronized lazy future that can be invalidated, disposing a disposable value, so the next read fetches again. |
+| [`Reloadable<T>`](Reloadable.cs) | class | Synchronized lazy future that loads through a delegate and can be invalidated, disposing a disposable value, so the next read fetches again. Derives from `ReloadableBase<T>`. |
+| [`ReloadableBase<T>`](ReloadableBase.cs) | abstract class | Template for a synchronized future that loads on its first read and again after `Invalidate`: a derived type overrides `Load`, and `Release` when an invalidated value must not simply be disposed. |
 | [`SynchronizedExplicitFuture<T>`](SynchronizedExplicitFuture.cs) | class | Synchronized form of `ExplicitFuture<T>`, set once on any thread and read on any other, with `IsSet`. |
 | [`SynchronizedLazyLoad<T>`](SynchronizedLazyLoad.cs) | class | Synchronized form of `LazyLoad<T>`, whose concurrent first reads run the loader once, with `Loaded`. |
 | [`Result`](Result.cs) | class | Serializable operation outcome holding result codes with severities and messages or enum values, with success, failure and merge helpers. |

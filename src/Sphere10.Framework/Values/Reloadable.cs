@@ -11,65 +11,19 @@ using System;
 namespace Sphere10.Framework;
 
 /// <summary>
-/// A future whose value is fetched lazily and which can be invalidated by client. By invalidating the value, the future re-loads the value on the subsequent request.
+/// A future whose value is fetched lazily through a delegate and which can be invalidated by client. By invalidating the value, the future re-loads the value on the subsequent request.
 /// </summary>
+/// <remarks>A type that owns its own loading derives from <see cref="ReloadableBase{T}"/> and overrides its load hook instead.</remarks>
 /// <typeparam name="T"></typeparam>
-public class Reloadable<T> : SynchronizedObject, IFuture<T> {
-	private bool _loaded;
-	private T _value;
+public class Reloadable<T> : ReloadableBase<T> {
 	private readonly Func<T> _loader;
 
-	public Reloadable(Func<T> valueLoader) {
-		_loader = valueLoader;
-		_loaded = false;
-		_value = default;
-	}
+	/// <summary>Creates a future that loads its value through <paramref name="valueLoader"/>.</summary>
+	public Reloadable(Func<T> valueLoader) => _loader = valueLoader;
 
-	public T Value {
-		get {
-			if (Loaded)
-				return _value;
-			using (EnterWriteScope()) {
-				if (Loaded)
-					return _value;
+	/// <summary>Creates a future that loads its value through <paramref name="valueLoader"/>.</summary>
+	public static Reloadable<T> From(Func<T> valueLoader) => new(valueLoader);
 
-				_value = _loader();
-				_loaded = true;
-				return _value;
-			}
-		}
-	}
-
-	public bool Loaded {
-		get {
-			using (EnterReadScope()) {
-				return _loaded;
-			}
-		}
-	}
-
-	public void Invalidate() {
-		using (EnterWriteScope()) {
-			if (Loaded) {
-				if (_value is IDisposable[] disposables)
-					foreach (var d in disposables)
-						d.Dispose();
-
-				if (_value is IDisposable disposable)
-					disposable.Dispose();
-			}
-			_loaded = false;
-		}
-	}
-
-	public static Reloadable<T> From(Func<T> valueLoader) {
-		return new Reloadable<T>(valueLoader);
-	}
-
-	public override string ToString() {
-		using (EnterReadScope()) {
-			return _loaded ? Convert.ToString(_value) : "Future value has not currently been determined";
-		}
-	}
+	/// <summary>Loads the value by calling the delegate.</summary>
+	protected override T Load() => _loader();
 }
-

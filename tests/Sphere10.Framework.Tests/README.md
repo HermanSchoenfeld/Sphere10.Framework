@@ -730,4 +730,6 @@ Tests for the [values domain](../../src/Sphere10.Framework/Values).
 |---|---|
 | [CVarIntTests](Values/CVarIntTests.cs) | `CVarInt` stream and byte round trips and sizes. |
 | [EnumDisplayTextTests](Values/EnumDisplayTextTests.cs) | `GetDisplayText` enum text (description, Title Case words, acronyms, numbers, flags, undefined values) and `Tools.Text.ToTitleCaseWords`. |
+| [ReloadableTests](Values/ReloadableTests.cs) | `ReloadableBase<T>` and `Reloadable<T>`: one load for the first read and for concurrent first reads, a new load only after `Invalidate`, and releasing or disposing the invalidated value. |
+| [SynchronizedFutureTests](Values/SynchronizedFutureTests.cs) | Synchronized lazy and explicit futures: one load for concurrent first requests, a failed load retried on the next request, and a value set on one thread seen on another. |
 | [VarIntTests](Values/VarIntTests.cs) | `VarInt` stream and byte round trips and arithmetic operators. |
