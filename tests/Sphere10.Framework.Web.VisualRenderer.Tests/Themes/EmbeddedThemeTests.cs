@@ -71,6 +71,7 @@ public class EmbeddedThemeTests {
 	[TestCase("cms")]
 	[TestCase("cms_gallery")]
 	[TestCase("cms_articles")]
+	[TestCase("cms_library")]
 	public void OfflineTemplateAssetsAreIncludedInOutputBundle(string theme) {
 		var session = new ThemeCatalog().CreateSession([theme], RenderEnvironment.Offline, RenderMode.ReadOnly);
 		var assetPaths = session.Assets.Select(asset => asset.RelativePath).ToArray();
@@ -94,6 +95,7 @@ public class EmbeddedThemeTests {
 	[TestCase("cms")]
 	[TestCase("cms_gallery")]
 	[TestCase("cms_articles")]
+	[TestCase("cms_library")]
 	public void OfflineCmsFramesContainRenderedDocument(string theme) {
 		var result = new HtmlRenderer().Render(CreateDemo() with { Themes = [theme] }, new RenderOptions { Environment = RenderEnvironment.Offline });
 		var parsed = new HtmlParser().ParseDocument(result.Html);

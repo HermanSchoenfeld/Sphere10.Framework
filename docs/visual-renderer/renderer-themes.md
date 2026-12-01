@@ -207,6 +207,84 @@ are unchanged. Refresh the changed extracted `cms_articles` templates and
 configuration when adopting this built-in update; existing independent
 overrides continue to take precedence.
 
+## Library pages
+
+The stock `cms_library` theme frames a page or a listing with the hierarchy of the library it belongs to. Its base is `cms`, and every file
+it needs is its own, so it also works when it is selected after `cms`. The host owns the hierarchy, its order, the membership of a library
+and every address. The theme draws what it is given.
+
+| Template | Draws | Tokens | Slots |
+| --- | --- | --- | --- |
+| `library_article` | A page inside the frame: the topic list, the page, "On this page" and previous and next. | `library_key`, `library_current`, `library_url`, `library_title` | `navigation`, `article`, `index` |
+| `library_listing` | The listing of a library or topic: the topic list beside what the host lists. | The four above | `navigation`, `header`, `summaries`, `index` |
+| `library_navigation` | The topic list: a link to the library and its entries. | `slug`, `url`, `title`, `current` | `entries` |
+| `library_topic` | One topic with its arrow, link and count. | `slug`, `url`, `title`, `count`, `state`, `expanded`, `current` | `children` |
+| `library_entry` | One page of a topic. | `slug`, `url`, `title`, `current` | |
+| `library_book` | One page that holds pages, with its arrow and link. | `slug`, `url`, `title`, `state`, `expanded`, `current` | `children` |
+| `library_header` | The way to a topic, its name and what it holds. | `library_heading`, `library_lead` | `breadcrumb` |
+| `library_header_root` | What the library holds, for the library's own listing. | `library_lead` | |
+| `library_index` | The reference to the library's index file. | `url` | |
+
+The `summaries` slot of a listing takes any node. To list article summaries there, supply the article theme's `articles_summaries` component
+with `Themes = ["cms_articles"]`. It carries the `summaries` and `pagination` slots and the range tokens of an article listing, links the
+article stylesheet itself, and so needs nothing from the theme around it.
+
+`library_sidebar.inc` is the part of both frames that holds the search box and the `navigation` slot. `current` is `page` for the place that the
+document shows and `false` for every other, as the value of `aria-current`. `state` is a list of the classes `ln-library-open`,
+`ln-library-on-path` and `ln-library-current`, each with a leading space, and `expanded` is `true` or `false`. `article` takes the page as a
+`DocumentBlock` whose `RenderFrame` is false, with its own Themes.
+
+`library_book` is for a page with pages of its own inside it, such as the chapters of an article. Its element has the classes of a topic and of
+an entry. The script therefore opens and closes it like a topic and marks it on the way to a page inside it, and it keeps its place as a page
+in the order of previous and next, before the pages in its `children` slot. It has no count.
+
+```csharp
+var page = new DocumentBlock {
+	Title = "Install on Windows",
+	Themes = ["cms_library"],
+	ShowPageHeader = false,
+	Children = [
+		new TemplateBlock {
+			Template = "library_article",
+			Tokens = new Dictionary<string, string> {
+				["library_key"] = "docs", ["library_current"] = "docs/setup/install-on-windows", ["library_url"] = "/docs", ["library_title"] = "Docs"
+			},
+			Slots = new Dictionary<string, VisualNode> {
+				["navigation"] = navigation,
+				["article"] = article with { RenderFrame = false },
+				["index"] = new TemplateBlock { Template = "library_index", Tokens = new Dictionary<string, string> { ["url"] = "/cms/docs_library.js" } }
+			}
+		}
+	]
+};
+```
+
+A document supplies in `navigation` the part of the hierarchy that it knows without the other pages, which is at least the way to its own
+place. The whole hierarchy comes from the library's index file, which the host writes once and every page of the library names in its
+`index` slot. The file is a script that stores the markup of a complete `library_navigation` under the library's key:
+
+```js
+(window.localNotionLibraries = window.localNotionLibraries || {})["docs"] = "<a class=\"ln-library-root\" ...";
+```
+
+`resources/js/library.js` asks for the file with a request that checks for a newer copy, because a proxy can tell a browser to keep the file
+whatever the host says, and reads the string without running the file. A page opened from disk loads the file as a script instead. The
+script replaces the document's own topic list with that markup, marks the entry whose `data-ln-library-slug` equals `library_current`,
+opens the topics on the way to it and fills previous and next from the order of the entries. It lists the first three heading levels of the
+page in "On this page", marks the heading that the reader has reached, and keeps the topics that the reader opened and the place of the list
+in the session storage of the browser. Without the index file, or without scripts, the document's own topic list stays. A host that protects
+the file leaves the `index` slot empty on a page whose readers may not have it.
+
+`resources/css/library.css` owns the layout. The topic list and "On this page" stay beside the content from 1,200 pixels, where the page's own
+contents list is hidden because the rail repeats it. Between 992 and 1,200 pixels the rail goes and the contents list shows again. Below 992
+pixels a bar under the menu opens the topic list as a drawer and the headings as a list. The script measures the height of a sticky or fixed
+`.navbar` and sets `--ln-library-top`, so the frame starts under the menu of the consumer's page. Scalar tokens are trusted output strings, as
+for the article templates. Encode labels and addresses before supplying them.
+
+The stylesheet gives a cover of the page its height as a share of the window (`25vh` for `h-25`, and so on for `h-50`, `h-75` and `h-100`). A
+page without a document type takes a height in percent from the nearest box of a known height, which is the window on an ordinary page and the
+middle column inside the frame. That column is as long as the article, so the cover of a long page would otherwise fill several screens.
+
 ## Publishing the result
 
 ### Code block headers

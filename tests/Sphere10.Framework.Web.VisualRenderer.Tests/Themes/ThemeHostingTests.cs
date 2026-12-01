@@ -84,7 +84,7 @@ public class ThemeHostingTests {
 	/// <summary>Every theme file of a locally hosted page comes from the asset base URL and is emitted with the page.</summary>
 	[Test]
 	public void LocallyHostedPageLoadsOnlyEmittedThemeFiles(
-		[Values("default", "cms", "cms_articles", "cms_gallery")] string theme, [Values] RenderMode mode
+		[Values("default", "cms", "cms_articles", "cms_gallery", "cms_library")] string theme, [Values] RenderMode mode
 	) {
 		// Render an online page that hosts its own theme files.
 		var result = Render(new DocumentBlock { Title = "Hosted", Themes = [theme] }, mode);
@@ -258,7 +258,7 @@ public class ThemeHostingTests {
 	/// <summary>What a built-in stylesheet refers to is emitted beside it, in an offline bundle and in the bundle of its theme.</summary>
 	[Test]
 	public void StyleSheetsReferToEmittedFiles(
-		[Values("default", "cms", "cms_articles", "cms_gallery")] string theme, [Values] RenderEnvironment environment
+		[Values("default", "cms", "cms_articles", "cms_gallery", "cms_library")] string theme, [Values] RenderEnvironment environment
 	) {
 		// Collect the relative addresses of every stylesheet.
 		var session = _catalog.CreateSession([theme], environment, RenderMode.ReadOnly, BaseUrl, ThemeHosting.Local);
