@@ -101,7 +101,7 @@ public class ThemeCascadeTests {
 	public void DecorativeHeaderThemesPreserveCarouselSlides([Values] RenderEnvironment environment) {
 		var document = new DocumentBlock {
 			RenderFrame = false,
-			Themes = ["cms_header", "header_particles", "color_text_white", "shape_curve_down", "header_fade"],
+			Themes = ["cms_header", "carousel_particles", "color_text_white", "shape_curve_down", "carousel_fade"],
 			Children = [
 				new ToggleBlock {
 					Text = [new TextInline { Text = "Slide title" }],
