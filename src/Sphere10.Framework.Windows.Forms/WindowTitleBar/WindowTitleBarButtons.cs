@@ -139,6 +139,8 @@ public class WindowTitleBarButtons : WinFormsSyncDisposableBase {
 			return;
 		_lifetime = new CancellationTokenSource();
 		try {
+			// Buttons on other applications' windows need none of the events this process's own windows and controls raise
+			_systemHook.SkipOwnProcess = _objectHook.SkipOwnProcess = !IncludeOwnWindows;
 			_systemHook.InstallHook();
 			_objectHook.InstallHook();
 			_fallback.Start();

@@ -27,6 +27,7 @@ public static partial class WinAPI {
 		public const uint EVENT_OBJECT_VALUECHANGE = 0x800E;
 		public const uint EVENT_OBJECT_CONTENTSCROLLED = 0x8015;
 		public const uint WINEVENT_OUTOFCONTEXT = 0;
+		public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
 		public const int OBJID_WINDOW = 0;
 		public const int OBJID_VSCROLL = -5;
 		public const int OBJID_HSCROLL = -6;

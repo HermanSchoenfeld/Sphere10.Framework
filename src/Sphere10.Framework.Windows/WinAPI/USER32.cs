@@ -1660,6 +1660,7 @@ public static partial class WinAPI {
 		[return: MarshalAs(UnmanagedType.Bool)]
 		public delegate bool WindowEnumCallback(IntPtr window, IntPtr parameter);
 
+		public const uint PM_NOREMOVE = 0x0000;
 		public const uint PM_REMOVE = 0x0001;
 		public const uint QS_ALLINPUT = 0x04FF;
 		public const uint MWMO_INPUTAVAILABLE = 0x0004;

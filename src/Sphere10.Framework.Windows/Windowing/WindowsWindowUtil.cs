@@ -112,5 +112,8 @@ public static partial class Windows {
 			Guard.ArgumentInRange(processId, 1, int.MaxValue, nameof(processId));
 			return WinAPI.USER32.AllowSetForegroundWindow((uint)processId);
 		}
+
+		/// <summary>Starts a dedicated thread with a native message loop for windows, hooks and other objects that must not hold up the user-interface thread. The caller disposes it.</summary>
+		public static WindowsMessageLoopThread CreateMessageLoopThread(string name) => new WindowsMessageLoopThread(name);
 	}
 }

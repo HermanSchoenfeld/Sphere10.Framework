@@ -206,6 +206,7 @@ Window and DPI scopes.
 | --- | --- |
 | [DisplayFrameMotionTests](Display/DisplayFrameMotionTests.cs) | Row signatures, the vertical distance between two frames and the agreement of several strips. |
 | [ThreadDpiAwarenessScopeTests](Windowing/ThreadDpiAwarenessScopeTests.cs) | Nested thread DPI-awareness scopes restore the calling context and reject wrong-thread or asynchronous disposal. |
+| [WindowsMessageLoopThreadTests](Windowing/WindowsMessageLoopThreadTests.cs) | The message loop thread: posted work in order on its own thread with its context current, a window-event hook and a frame clock served by the loop, work that throws, sending, and disposal that runs queued work, ends the thread and refuses more. |
 | [WindowsTitleBarSpaceTests](Windowing/WindowsTitleBarSpaceTests.cs) | Stepping left past title-bar content to the first free place, giving up without room, and content columns found in plain, gradient and drawn pixel strips. |
 | [WindowsUiAutomationBoundsTests](Windowing/WindowsUiAutomationBoundsTests.cs) | A UI Automation bounding rectangle read from four finite numbers with a size, and every other value refused. |
 

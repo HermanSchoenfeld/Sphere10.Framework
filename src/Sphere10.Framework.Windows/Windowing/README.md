@@ -6,6 +6,23 @@ All windows here are borrowed. `WindowsWindow` enumerates windows, reads the win
 
 `WindowsUiAutomationUtil.CaptureAsync`, reached through `Tools.Windows.UiAutomation`, reads a selected window's UI Automation Control View in a separate helper process so a hung provider cannot block the application. The helper is the application's own executable started with `WorkerArgument`, so the application's `Main` must call `WindowsUiAutomationUtil.TryRunWorker(args, out var exitCode)` first and return `exitCode` when it returns `true`. `WindowsUiAutomationOptions` sets node, depth and time budgets, and the capture returns detached `WindowsUiAutomationElement` rows. `ThreadDpiAwarenessScope` changes the current thread's DPI awareness and restores it on dispose on the same thread. Highlight and picker UI over these queries is in the Windows Forms project's `WindowHighlight` domain.
 
+`WindowsMessageLoopThread` is a dedicated thread with a native message loop, for objects that must live on one thread with a loop but must not hold up the user-interface thread: native windows, magnifier windows, out-of-context window-event hooks. `Tools.Windows.Windowing.CreateMessageLoopThread(name)` starts one and returns once its loop accepts work. `Post` queues work, which runs in the order posted, between the window messages the loop dispatches. `Context` is the thread's synchronization context, for anything that publishes to its owner's context, such as a `DisplayFrameClock`; sending through it from the loop's own work runs at once. Work that throws is reported through `UnhandledException` on the loop thread and the loop carries on. Disposal runs the work already posted, ends the loop and waits for the thread for at most `ShutdownTimeout`; work posted after that is refused with an `ObjectDisposedException`.
+
+```csharp
+using var loop = Tools.Windows.Windowing.CreateMessageLoopThread("Window watcher");
+loop.UnhandledException += error => SystemLog.Exception(error);
+WindowsWindowEventHook hook = null;
+loop.Post(() => {
+	// Created, used and disposed on the loop thread, where its events are raised
+	hook = Tools.Windows.Hooks.CreateWindowEventHook(WinAPI.USER32.EVENT_OBJECT_SHOW, WinAPI.USER32.EVENT_OBJECT_HIDE);
+	hook.EventRaised += change => Console.WriteLine(change.Window);
+	hook.InstallHook();
+});
+
+// Later, before the loop is disposed
+loop.Post(() => hook.Dispose());
+```
+
 `Tools.Windows.Windowing.GetTopLevelTargetAsync` resolves a picked child to its verified top-level window and physical frame. `GetExecutablePathAsync` reads the verified window owner's executable. `GetApplicationExecutablePathAsync` reads the executable of the application the window shows, which differs for Store apps: Windows draws their top-level windows in one frame host (`ApplicationFrameHost.exe`) for all of them, with the app's own window inside, so the owner's executable would name every Store app at once. Application exceptions match a frame through either executable. Both execute complete native queries on workers. `TryGetHostedApplicationProcessId` reports the app process inside such a frame, `ExecuteVerified` runs a read only while the window still is the one a `WindowsWindowInfo` identified, and `HasIdentityExpired` tells a closed or reused window from a failed query.
 
 `WindowsDesktopRegionMask` owns front-to-back region composition and native overlay-region application. Add every visible window in z order, preserving either its entire shape or selected physical rectangles, and obtain detached rectangles through `ToRectangles`. Ordinary foreground windows occlude preserved areas below them. `GetVisibleAreas(window)` returns what the windows added so far leave uncovered of a window, and `IntersectAreas` clips areas to it. `ApplyToWindow` gives a native overlay window the complement of the preserved areas, which is how `MagnifierWindow` leaves them uncovered.
@@ -42,6 +59,7 @@ Geometry consumers can call `Tools.Windows.Windowing.EnumerateAsync(includeProce
 | [`WindowsUiAutomationUtil`](WindowsUiAutomationUtil.cs) | class | Captures diagnostic metadata, creates persistent title-bar sessions and dispatches the two helper protocols, in two partial files. |
 | [`WindowsWindow`](WindowsWindow.cs) | static class | Enumerates windows, reads the window at a point or the pointer, and reads verified bounds without taking ownership. |
 | [`WindowsDesktopRegionMask`](WindowsDesktopRegionMask.cs) | class | Composes preserved areas against top-level window occlusion, reports what is visible of a window and applies the complement to native overlay windows. |
+| [`WindowsMessageLoopThread`](WindowsMessageLoopThread.cs) | class | Dedicated thread with a native message loop and its own synchronization context, for windows, hooks and other thread-bound objects kept off the user-interface thread. |
 | [`WindowsWindowEnumerationScope`](WindowsWindowEnumerationScope.cs) | enum | Flags selecting top-level, descendant and message-only windows for enumeration. |
 | [`WindowsWindowInfo`](WindowsWindowInfo.cs) | record | Detached window snapshot with handle, title, class, process, thread, start time, visibility, styles and DPI. |
 | [`WindowsWindowLayering`](WindowsWindowLayering.cs) | static class | Finds visible click-through layered overlays above given windows, tests whether a window is one, and puts overlays back above windows that were placed over them. |

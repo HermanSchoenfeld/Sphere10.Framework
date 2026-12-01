@@ -71,6 +71,42 @@ public class WindowsWindowEventHookTests {
 		Assert.That(() => new WindowsWindowEventHook(WinAPI.USER32.EVENT_OBJECT_HIDE, WinAPI.USER32.EVENT_OBJECT_SHOW), Throws.ArgumentException);
 	}
 
+	[Test]
+	public void AHookThatSkipsItsOwnProcessReceivesNoEventOfThisProcessesWindowsWhileAnotherHookDoes() {
+		// Two hooks over the same events on this thread; only one leaves out what this process generates
+		using var plain = Tools.Windows.Hooks.CreateWindowEventHook(WinAPI.USER32.EVENT_OBJECT_SHOW, WinAPI.USER32.EVENT_OBJECT_HIDE);
+		using var skipping = Tools.Windows.Hooks.CreateWindowEventHook(WinAPI.USER32.EVENT_OBJECT_SHOW, WinAPI.USER32.EVENT_OBJECT_HIDE);
+		Assert.That(skipping.SkipOwnProcess, Is.False, "A hook sees its own process unless told otherwise.");
+		skipping.SkipOwnProcess = true;
+		var seen = new List<WindowsWindowEvent>();
+		var skipped = new List<WindowsWindowEvent>();
+		plain.EventRaised += seen.Add;
+		skipping.EventRaised += skipped.Add;
+		plain.InstallHook();
+		skipping.InstallHook();
+		Assert.That(() => skipping.SkipOwnProcess = false, Throws.InvalidOperationException, "The choice is made before the hook is installed.");
+
+		// A window of this process with a child control, shown and hidden: the burst a tab change makes in miniature
+		using var window = new QuietWindow { Text = "Own process fixture", StartPosition = FormStartPosition.Manual };
+		window.Bounds = new Rectangle(-30000, -30000, 300, 200);
+		var child = new Button { Text = "Child" };
+		window.Controls.Add(child);
+		bool Saw(Control control, uint eventType) => seen.Any(change => change.Window == control.Handle && change.EventType == eventType);
+		window.Show();
+		PumpUntil(() => Saw(window, WinAPI.USER32.EVENT_OBJECT_SHOW), "The plain hook sees this process's window shown.");
+		child.Hide();
+		PumpUntil(() => Saw(child, WinAPI.USER32.EVENT_OBJECT_HIDE), "The plain hook sees this process's control hidden.");
+		window.Hide();
+		PumpUntil(() => Saw(window, WinAPI.USER32.EVENT_OBJECT_HIDE), "The plain hook sees this process's window hidden.");
+		Pump(200);
+
+		// Other processes' events may reach both; nothing of this process's windows reached the hook that skips them
+		var own = new HashSet<IntPtr> { window.Handle, child.Handle };
+		Assert.That(skipped.Where(change => own.Contains(change.Window)), Is.Empty);
+		bool IsOwn(IntPtr handle) => WinAPI.USER32.GetWindowThreadProcessId(handle, out var process) != 0 && process == (uint)Environment.ProcessId;
+		Assert.That(skipped.Where(change => IsOwn(change.Window)), Is.Empty);
+	}
+
 	private static void Pump(int milliseconds) {
 		var watch = Stopwatch.StartNew();
 		while (watch.ElapsedMilliseconds < milliseconds) {

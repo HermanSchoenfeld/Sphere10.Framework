@@ -104,6 +104,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [DesignerCompatibilityTests](DesignerCompatibilityTests.cs) | Forms and controls load as the root of a WinForms design surface with no framework running, and their designer files keep the generated shape. The covered types include `HexEditorControl`, the visual calendar controls, `CalendarRecurrenceEditor` and the tester's `VisualCalendarScreen`. |
 | [DevAgeDrawingReuseTests](DevAgeDrawingReuseTests.cs) | Shared drawing calculations used by the imported shading, split button and task pane painting. |
 | [DisplayFrameClockTests](DisplayFrameClockTests.cs) | The display frame clock's thread, rate, throttling, slow handlers and restart. |
+| [WindowsWindowEventHookTests](WindowsWindowEventHookTests.cs) | The window-event hook raises a window's show and hide on the installing thread until uninstalled, reinstalls, rejects an inverted range, and with `SkipOwnProcess` receives no event of its own process's windows and controls. |
 | [DrawingCacheTests](DrawingCacheTests.cs) | Brush and pen cache keys, reuse limits and disposal of cached and overflow resources. |
 | [DrawingExtractionTests](DrawingExtractionTests.cs) | Drawing geometry, contrast colours, alignment and rounded rectangles extracted from SourceGrid. |
 | [FixedLengthFieldListTests](FixedLengthFieldListTests.cs) | The fixed-length field dictionary's typed views, field identity and declared ordering. |

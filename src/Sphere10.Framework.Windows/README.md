@@ -65,7 +65,7 @@ Every folder of `Sphere10.Framework.Windows` is a domain with its own README, wh
 | [Storage](Storage/README.md) | Lists logical drives, physical disks and partitions and relabels volumes. | [source](Storage/) |
 | [System](System/README.md) | Reads computer identity, firmware, hardware, operating-system and performance data, computes a hardware machine identifier, reads power capabilities, and requests shutdown, restart, logoff, lock, sleep and hibernate. | [source](System/) |
 | [WinAPI](WinAPI/README.md) | Declares the Win32 and native Windows functions, structures, constants and COM interfaces that the rest of the library calls, grouped by DLL. | [source](WinAPI/) |
-| [Windowing](Windowing/README.md) | Read-only queries over other processes' native windows, verified window messaging, isolated UI Automation capture and thread DPI awareness scopes. | [source](Windowing/) |
+| [Windowing](Windowing/README.md) | Read-only queries over other processes' native windows, verified window messaging, isolated UI Automation capture, thread DPI awareness scopes and a dedicated message loop thread. | [source](Windowing/) |
 
 ### Project root
 
