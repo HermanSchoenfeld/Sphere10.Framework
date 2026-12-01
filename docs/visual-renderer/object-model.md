@@ -282,9 +282,10 @@ These types consume the model or describe its output; they are not document chil
 | `RecursiveRendererBase<TOutput>` | Abstract implementation with typed rendering hooks, recursion and a protected `RenderingContext`. Each render clones invocation state before dispatch. |
 | `HtmlRenderer` | Concrete `RecursiveRendererBase<HtmlRenderResult>`; optionally accepts a `ThemeCatalog`. |
 | `TextRenderer` | Concrete `RecursiveRendererBase<string>` for plain text. |
-| `RenderOptions` | `Themes`, `Mode` (default `ReadOnly`), `Environment` (default `Offline`) and `AssetBaseUrl`. |
+| `RenderOptions` | `Themes`, `Mode` (default `ReadOnly`), `Environment` (default `Offline`), `AssetBaseUrl` and `ThemeHosting` (default `Cdn`). |
 | `RenderMode` | `ReadOnly` or `Editable`, selecting the relevant template variants. It does not connect edits to an application/source persistence service. |
 | `RenderEnvironment` | `Offline` or `Online`, selecting resource resolution and environment variants. |
+| `ThemeHosting` | `Cdn` or `Local`, selecting where online output loads its theme files from: each theme's `online_url` or the emitted assets. |
 | `HtmlRenderResult` | `Html`, `Assets` and `SuppressFormatting`; the latter records a theme's downstream formatting request. |
 | `RenderAsset` | `RelativePath`, `ContentType`, `ReadOnlyMemory<byte> Content`; in-memory theme resources for the caller to serve or export. |
 | `ThemeOptions` | Optional `ThemesDirectory` containing named file overrides. |

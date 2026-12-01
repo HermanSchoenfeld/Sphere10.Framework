@@ -30,7 +30,7 @@ html {
         position: absolute;
         left: 50%;
         top: 50%;
-        background-image: url(https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/cms/resources/img/bx_loader.gif);
+        background-image: url(../img/bx_loader.gif);
         background-repeat: no-repeat;
         background-position: center;
         margin: -100px 0 0 -100px;

@@ -1059,7 +1059,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		var key = string.Join("\0", themes);
 		if (_sessions.TryGetValue(key, out var session))
 			return session;
-		session = _snapshot.CreateSession(themes, RenderingContext.Options.Environment, RenderingContext.Options.Mode, RenderingContext.Options.AssetBaseUrl);
+		var options = RenderingContext.Options;
+		session = _snapshot.CreateSession(themes, options.Environment, options.Mode, options.AssetBaseUrl, options.ThemeHosting);
 		_sessions.Add(key, session);
 		foreach (var asset in session.Assets)
 			_assets.TryAdd(asset.RelativePath, asset);

@@ -247,6 +247,23 @@ The bundle hash covers the effective resource paths and bytes. Different overrid
 
 `RenderEnvironment.Online` uses each asset's owning theme `online_url`, whether that file comes from disk or the assembly. Existing extracted theme folders and local file overrides do not disable CDN links. Inherited files retain their owning theme's URL: CMS scripts use the CMS CDN directory, while the inherited LocalNotion script uses the default theme directory. Template and include contents still prefer disk overrides. To change a remotely served asset, publish it at the configured URL or configure the theme to use your own hosted URL. Offline rendering, and assets whose owning theme has no online URL, use the emitted resource bundle and `AssetBaseUrl`.
 
+### Hosting theme files with the site
+
+`RenderOptions.ThemeHosting` decides where online pages load their theme files from. `ThemeHosting.Cdn`, the default, is the behavior above. `ThemeHosting.Local` uses no `online_url`, so a site works without the CDN. Such a page is still an online page. It uses the online templates, tokens and content links, and only its theme files have other addresses, which are `AssetBaseUrl` plus the emitted paths. The host serves `Assets` there, as it does for offline output.
+
+```csharp
+var result = renderer.Render(document, new RenderOptions {
+    Themes = ["cms"],
+    Environment = RenderEnvironment.Online,
+    ThemeHosting = ThemeHosting.Local,
+    AssetBaseUrl = "/render-assets"
+});
+```
+
+An offline render emits one bundle of its effective files. A locally hosted page emits one bundle for each theme that owns an effective file. Pages with different theme selections share the bundles of the themes they have in common, so a site stores a common script once and a browser fetches it once. A bundle holds all files of its theme in the layout of the theme's `online_url`, so a stylesheet that works from the CDN works from its bundle. A theme that replaces a stylesheet of another theme also supplies the files which that stylesheet loads by relative address. The folder of a bundle is named after its paths and bytes. A changed file therefore has another address, and a server may let browsers keep the files without an expiry. Disk overrides are part of their bundle, which they are not on a CDN.
+
+The built-in templates, stylesheets and scripts address theme files through `theme://` tokens or by relative address, and `ThemeHostingTests` fails for one that names a CDN. Content images and what a site injects keep their own network requirements, and the bundled MathJax script names jsDelivr for its optional speech rules. Extracted copies of older themes keep the addresses they have. Before 29 November 2026 the preloader image of `cms.css`, the script of `carousel_particles` and the icons of `link_detect_appstores` came from jsDelivr in every environment, and the text colors of the built-in `ln.css` tiled the image of a page cover, which the copy on the CDN did not.
+
 The no-disk library contract is HTML plus in-memory resources. An offline static page requires the emitted resource files beside its output, or a host that serves the same bytes. It is not a promise of self-contained single-file HTML. External media and social embeds retain their own network requirements.
 
 Mermaid code blocks load a separate, pinned internal runtime bundle with no CDN owner. Their scripts, stylesheet and license files are returned in `Assets` in **both** environments and referenced once per render. Serve these assets even when the other online theme dependencies use CDNs. Ordinary code and documents without Mermaid do not load that runtime. See [Mermaid diagrams](mermaid.md).

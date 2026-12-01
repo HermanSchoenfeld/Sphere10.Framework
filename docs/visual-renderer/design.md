@@ -230,7 +230,7 @@ Missing include/resource tokens and include/token cycles fail with `ThemeExcepti
 
 The catalog bundles effective asset paths and bytes beneath a SHA-256 namespace such as `assets/{hash}/resources/...`. Hashing covers both paths and bytes, so different resources cannot overwrite an earlier document's bundle. Whole effective asset subtrees are retained, including dynamically requested fonts, language grammars and script modules; copying only the CSS and JavaScript named directly in the HTML can break a page later in the browser.
 
-In offline mode, resource references use the bundle beneath `RenderOptions.AssetBaseUrl`. In online mode, files whose owning Theme has an effective online URL use that URL. Inherited files retain their actual owning Theme's URL, and a Theme can itself inherit its URL from its configured base. Reading a file from a local override does not automatically disable its CDN ownership. A modifier with neither an online URL nor a URL-bearing base can deliver its own resources through emitted assets in either environment. Custom selections can consequently produce a mixed online/local result.
+In offline mode, resource references use the bundle beneath `RenderOptions.AssetBaseUrl`. In online mode, files whose owning Theme has an effective online URL use that URL. Inherited files retain their actual owning Theme's URL, and a Theme can itself inherit its URL from its configured base. Reading a file from a local override does not automatically disable its CDN ownership. A modifier with neither an online URL nor a URL-bearing base can deliver its own resources through emitted assets in either environment. Custom selections can consequently produce a mixed online/local result. `RenderOptions.ThemeHosting = ThemeHosting.Local` makes every file of an online page an emitted one, in a bundle per owning Theme that the pages of a site share. See [hosting theme files with the site](renderer-themes.md#hosting-theme-files-with-the-site).
 
 An assembly update cannot update an old file at a remote CDN URL. To adopt changed bytes, publish the corresponding resource there, use the intended hosted URL, or select a Theme that delivers the file through the emitted bundle. Previously extracted files are also ordinary overrides and can mask newly embedded fixes. The consumer must decide which owned overrides to refresh; the library must not overwrite independent user configuration.
 
@@ -312,7 +312,7 @@ When a deployed page differs from a local render, trace the actual artifact chai
 | Observed result | Check first |
 | --- | --- |
 | A changed template has no effect | Physical override precedence, mode/environment candidate and selected modifier order. |
-| HTML changed but styling did not | The resource's owning `online_url`, emitted bundle and actual served CSS bytes. |
+| HTML changed but styling did not | The site's `ThemeHosting`, the resource's owning `online_url`, emitted bundle and actual served CSS bytes. |
 | A nested component changes a later sibling | Restoration of Theme/token scope and new mutable renderer fields. |
 | Literal `{color}` or `{include://...}` from article text becomes markup | Encoding at the typed render path and literal insertion of local tokens. |
 | An expected ordinary placeholder remains unresolved | Whether the caller supplied it and the selected template still uses the supported token. |

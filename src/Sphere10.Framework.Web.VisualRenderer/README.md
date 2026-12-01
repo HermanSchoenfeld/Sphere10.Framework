@@ -325,6 +325,8 @@ var renderer = new HtmlRenderer(new ThemeCatalog(new ThemeOptions {
 
 If a file or the whole directory is absent, its embedded default is used. The renderer never creates that directory. Online asset links use the owning theme's configured `online_url`; local override files do not disable CDN resolution. Publish changed assets at the configured CDN URL, or use a custom theme without an online URL when those assets should be supplied by the host.
 
+Set `ThemeHosting = ThemeHosting.Local` when the site serves all of its theme files itself. Online pages then load them from `AssetBaseUrl`, and `result.Assets` holds one bundle per theme, which the pages of the site share. See [hosting theme files with the site](../../docs/visual-renderer/renderer-themes.md#hosting-theme-files-with-the-site).
+
 For offline rendering, use `RenderEnvironment.Offline`. The result contains an in-memory asset bundle in `result.Assets`. Serve each `RenderAsset.Content` at `RenderAsset.RelativePath` under `RenderOptions.AssetBaseUrl`, or export those files with the HTML. Plain text is also available through `new TextRenderer().Render(document)`.
 
 ## Pack and publish the package

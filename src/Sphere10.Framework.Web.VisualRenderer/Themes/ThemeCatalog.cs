@@ -59,23 +59,35 @@ public sealed class ThemeCatalog {
 		return files.Count == 0 ? _embeddedSnapshot.Value : new ThemeCatalog(new ReadOnlyDictionary<string, byte[]>(files));
 	}
 
-	public ThemeSession CreateSession(IReadOnlyList<string> themes, RenderEnvironment environment, RenderMode mode, string assetBaseUrl = null) {
+	/// <summary>Reads the selected themes, in their order, for the pages of one environment, mode and hosting.</summary>
+	public ThemeSession CreateSession(
+		IReadOnlyList<string> themes,
+		RenderEnvironment environment,
+		RenderMode mode,
+		string assetBaseUrl = null,
+		ThemeHosting hosting = ThemeHosting.Cdn
+	) {
+		// Validate the selection.
 		if (!Enum.IsDefined(environment))
 			throw new ArgumentOutOfRangeException(nameof(environment));
 		if (!Enum.IsDefined(mode))
 			throw new ArgumentOutOfRangeException(nameof(mode));
+		if (!Enum.IsDefined(hosting))
+			throw new ArgumentOutOfRangeException(nameof(hosting));
 		var selected = themes is { Count: > 0 } ? themes.Distinct(StringComparer.Ordinal).ToArray() : ["default"];
 		foreach (var name in selected)
 			ValidateThemeName(name);
+
+		// Only a snapshot can reuse a session, because the files of an override directory may change.
 		if (_overrideSnapshot is null)
 			return _directory is null
-				? _embeddedSnapshot.Value.CreateSession(selected, environment, mode, assetBaseUrl)
-				: BuildSession(selected, environment, mode, assetBaseUrl);
-		var key = new SessionKey(string.Join("\0", selected), environment, mode, assetBaseUrl ?? string.Empty);
-		return _sessions.GetOrAdd(key, _ => new Lazy<ThemeSession>(() => BuildSession(selected, environment, mode, assetBaseUrl))).Value;
+				? _embeddedSnapshot.Value.CreateSession(selected, environment, mode, assetBaseUrl, hosting)
+				: BuildSession(selected, environment, mode, assetBaseUrl, hosting);
+		var key = new SessionKey(string.Join("\0", selected), environment, mode, assetBaseUrl ?? string.Empty, hosting);
+		return _sessions.GetOrAdd(key, _ => new Lazy<ThemeSession>(() => BuildSession(selected, environment, mode, assetBaseUrl, hosting))).Value;
 	}
 
-	private ThemeSession BuildSession(IReadOnlyList<string> selected, RenderEnvironment environment, RenderMode mode, string assetBaseUrl) {
+	private ThemeSession BuildSession(IReadOnlyList<string> selected, RenderEnvironment environment, RenderMode mode, string assetBaseUrl, ThemeHosting hosting) {
 		var loaded = new Dictionary<string, Definition>(StringComparer.Ordinal);
 		var visiting = new List<string>();
 		var definitions = selected.Distinct(StringComparer.Ordinal).Select(Load).ToArray();
@@ -87,31 +99,33 @@ public sealed class ThemeCatalog {
 			Apply(definitions[index], index == 0);
 
 		// Bundle the full effective asset trees, including scripts' dynamically loaded modules/fonts.
-		// The hash covers both paths and bytes, so independent documents cannot overwrite each other.
-		var assets = effectiveFiles.Where(item => IsAsset(item.Key)).OrderBy(item => item.Key, StringComparer.Ordinal).ToArray();
-		using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-		var sizeBytes = new byte[8];
-		foreach (var asset in assets) {
-			hasher.AppendData(Encoding.UTF8.GetBytes(asset.Key));
-			hasher.AppendData([0]);
-			BinaryPrimitives.WriteInt64LittleEndian(sizeBytes, asset.Value.Bytes.LongLength);
-			hasher.AppendData(sizeBytes);
-			hasher.AppendData(asset.Value.Bytes);
+		// A site that serves its own theme files has a bundle per theme instead, laid out as at the theme's online URL. The effective
+		// trees of its pages would each repeat the files they have in common.
+		var usesOnlineUrls = environment == RenderEnvironment.Online && hosting == ThemeHosting.Cdn;
+		var bundles = new Dictionary<string, AssetBundle>(StringComparer.Ordinal);
+		if (environment == RenderEnvironment.Online && hosting == ThemeHosting.Local) {
+			foreach (var owner in owners.Values.DistinctBy(owner => owner.Name))
+				bundles.Add(owner.Name, CreateBundle(owner.Files));
+		} else {
+			var effectiveBundle = CreateBundle(effectiveFiles);
+			foreach (var owner in owners.Values.DistinctBy(owner => owner.Name))
+				bundles.Add(owner.Name, effectiveBundle);
 		}
-		var bundle = "assets/" + Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
-		var resultAssets = new List<RenderAsset>();
-		var localAssetNeeded = environment == RenderEnvironment.Offline || assets.Any(item => string.IsNullOrWhiteSpace(owners[item.Key].OnlineUrl));
-		if (localAssetNeeded) {
-			foreach (var asset in assets)
-				resultAssets.Add(new RenderAsset(bundle + "/" + asset.Key, ContentType(asset.Key), asset.Value.Bytes.ToArray()));
-		}
+
+		// Emit the bundles the page loads files from. Themes with equal files have one bundle.
+		var resultAssets = bundles.Values
+			.DistinctBy(bundle => bundle.Path)
+			.Where(bundle => !usesOnlineUrls || bundle.Assets.Any(item => string.IsNullOrWhiteSpace(owners[item.Key].OnlineUrl)))
+			.SelectMany(bundle => bundle.Assets.Select(item => new RenderAsset(bundle.Path + "/" + item.Key, ContentType(item.Key), item.Value.Bytes)))
+			.ToList();
+
+		// Address each file, and keep the text of those that templates include.
 		foreach (var (pathValue, fileValue) in effectiveFiles) {
-			var assetPath = bundle + "/" + pathValue;
 			var owner = owners[pathValue];
 			// Online URLs are configured by the owning theme, independently of where its files were loaded.
-			tokens["theme://" + pathValue] = environment == RenderEnvironment.Online && !string.IsNullOrWhiteSpace(owner.OnlineUrl)
+			tokens["theme://" + pathValue] = usesOnlineUrls && !string.IsNullOrWhiteSpace(owner.OnlineUrl)
 				? owner.OnlineUrl.TrimEnd('/') + "/" + EscapePath(pathValue)
-				: JoinUrl(assetBaseUrl, assetPath);
+				: JoinUrl(assetBaseUrl, bundles[owner.Name].Path + "/" + pathValue);
 			if (IsText(pathValue))
 				tokens["include://" + pathValue] = Encoding.UTF8.GetString(fileValue.Bytes).TrimStart('\uFEFF');
 		}
@@ -207,6 +221,22 @@ public sealed class ThemeCatalog {
 		return result;
 	}
 
+	// The hash covers both paths and bytes, so independent documents cannot overwrite each other.
+	private static AssetBundle CreateBundle(IReadOnlyDictionary<string, ThemeFile> files) {
+		// Hash the assets in an order that does not depend on the selection.
+		var assets = files.Where(item => IsAsset(item.Key)).OrderBy(item => item.Key, StringComparer.Ordinal).ToArray();
+		using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+		var sizeBytes = new byte[8];
+		foreach (var asset in assets) {
+			hasher.AppendData(Encoding.UTF8.GetBytes(asset.Key));
+			hasher.AppendData([0]);
+			BinaryPrimitives.WriteInt64LittleEndian(sizeBytes, asset.Value.Bytes.LongLength);
+			hasher.AppendData(sizeBytes);
+			hasher.AppendData(asset.Value.Bytes);
+		}
+		return new AssetBundle("assets/" + Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant(), assets);
+	}
+
 	private static object Value(JsonElement tokenValue, string property) {
 		if (!tokenValue.TryGetProperty(property, out var value))
 			return "";
@@ -252,7 +282,9 @@ public sealed class ThemeCatalog {
 		_ => "application/octet-stream"
 	};
 
-	private sealed record SessionKey(string Themes, RenderEnvironment Environment, RenderMode Mode, string AssetBaseUrl);
+	private sealed record SessionKey(string Themes, RenderEnvironment Environment, RenderMode Mode, string AssetBaseUrl, ThemeHosting Hosting);
+
+	private sealed record AssetBundle(string Path, KeyValuePair<string, ThemeFile>[] Assets);
 
 	private sealed record ThemeFile(byte[] Bytes);
 

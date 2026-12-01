@@ -17,4 +17,7 @@ public sealed record RenderOptions {
 	public RenderMode Mode { get; init; } = RenderMode.ReadOnly;
 	public RenderEnvironment Environment { get; init; } = RenderEnvironment.Offline;
 	public string AssetBaseUrl { get; init; }
+
+	/// <summary>Where online output loads its theme files from.</summary>
+	public ThemeHosting ThemeHosting { get; init; } = ThemeHosting.Cdn;
 }
