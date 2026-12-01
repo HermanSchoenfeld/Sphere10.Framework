@@ -8,14 +8,8 @@
 
 namespace Sphere10.Framework.Windows;
 
-// Media queries use their own bounded persistent protocol; diagnostic captures retain their existing protocol and lifetime.
+// Title-bar reads use their own bounded persistent protocol; diagnostic captures retain their existing protocol and lifetime.
 public sealed partial class WindowsUiAutomationUtil {
-	/// <summary>Creates a lazy isolated media session using this utility's configured worker host.</summary>
-	public WindowsUiAutomationMediaSession CreateMediaSession(WindowsUiAutomationMediaOptions options = null) => new(options, WorkerHost);
-
-	/// <summary>Dispatches the media helper before application, single-instance and UI startup.</summary>
-	public static bool TryRunMediaWorker(string[] args, out int exitCode) => WindowsUiAutomationMediaSession.TryRunWorker(args, out exitCode);
-
 	/// <summary>Creates a lazy isolated session that reads other windows' title-bar content, using this utility's configured worker host.</summary>
 	public WindowsTitleBarSession CreateTitleBarSession() => new(WorkerHost);
 

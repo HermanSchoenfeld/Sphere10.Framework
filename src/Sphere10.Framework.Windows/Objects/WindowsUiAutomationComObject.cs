@@ -8,6 +8,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
@@ -120,6 +122,20 @@ public sealed class WindowsUiAutomationComObject : SyncDisposable {
 		Guard.ArgumentNotNull(element, nameof(element));
 		Marshal.ThrowExceptionForHR(element.NativeElement.BuildUpdatedCache(_cache, out var updated));
 		return updated == null ? null : new Element(updated);
+	}
+
+	/// <summary>
+	/// Reads the value of <see cref="PropertyId.BoundingRectangle"/> as a rectangle in physical desktop pixels. A provider can report anything, so
+	/// a value that is not four finite numbers with a positive width and height is refused.
+	/// </summary>
+	public static bool TryReadBounds(object value, out RectangleF bounds) {
+		// A provider reports left, top, width and height.
+		bounds = RectangleF.Empty;
+		if (value is not double[] { Length: 4 } coordinates || coordinates.Any(number => !double.IsFinite(number) || Math.Abs(number) > float.MaxValue)
+			|| coordinates[2] <= 0 || coordinates[3] <= 0)
+			return false;
+		bounds = new RectangleF((float)coordinates[0], (float)coordinates[1], (float)coordinates[2], (float)coordinates[3]);
+		return float.IsFinite(bounds.Right) && float.IsFinite(bounds.Bottom);
 	}
 
 	/// <summary>Reads one IA2 object attribute, honoring escapes in both attribute names and values.</summary>

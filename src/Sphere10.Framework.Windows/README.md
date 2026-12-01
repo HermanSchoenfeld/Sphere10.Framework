@@ -900,7 +900,7 @@ using var session = new MagnificationSession();
 var window = new MagnifierWindow(session, screenBounds, "Inverter") { ColorEffect = negative };
 window.Show();
 using var clock = new DisplayFrameClock();
-clock.Frame += (_, _) => window.Refresh();
+clock.Frame += window.Refresh;
 clock.Start();
 ```
 
@@ -910,27 +910,17 @@ click-through windows (pointer sprites, annotation overlays) that sit above ever
 reference window, walking from the top of the z-order and stopping at the first
 reference. A capture surface excludes those so they render once, live, while an
 overlay the surface already covers stays captured rather than disappearing.
+Placing a window in the topmost band puts it above the overlays that were over
+it, so a caller that places its surface again reads those overlays first and
+passes them to `RestoreAbove(overlays, referenceWindows)` afterwards, which puts
+them back in their order without activating anything;
+`GetTopmostPassiveOverlays()` lists the overlays a first surface lands above.
+A renderer that places capture windows again on each request does both, so an
+overlay such as a reading guide stays above them.
 
-[DisplayColorEffectRenderer](Magnification/DisplayColorEffectRenderer.cs) composes all
-of these into per-display colour effects. `Render(displays, fade)` takes one
-`DisplayColorEffect(deviceName, bounds, matrix)` per display. While every display has
-the same matrix (`GetSharedMatrix`) it uses the full-screen effect, fading over
-`FadeDuration` when asked. Once displays differ, each display with a non-identity
-matrix gets a magnifier window, re-captured on every display frame or every
-`MinimumRefreshInterval`, with passive overlays excluded (`ExcludePassiveOverlays`).
-The two paths cannot cross-fade, so switching is immediate and raises
-`RenderingChanged`. `Clear(fade)` restores normal colours. A busy Magnification API
-makes `Render` throw a `Win32Exception`, and a failure during a frame raises `Failed`;
-either way the renderer has already restored normal colours. Create, use and dispose it
-on one UI thread. Effect catalogues and which matrix each display shows remain
-application policy; Lumina supplies them.
-
-```csharp
-using var renderer = new DisplayColorEffectRenderer(SynchronizationContext.Current);
-var negative = ColorMatrices.CreateInversion();
-renderer.Render(Screen.AllScreens.Select(screen => new DisplayColorEffect(screen.DeviceName, screen.Bounds,
-	screen.Primary ? negative : ColorMatrices.Identity)), fade: false);
-```
+Composing these into per-display colour effects, with fades, window exceptions and
+preserved media, is application policy. Lumina's colour-effect renderer does it on top
+of the session, the magnifier windows, the frame clock and the overlay layering.
 
 ## Cached WAV feedback
 

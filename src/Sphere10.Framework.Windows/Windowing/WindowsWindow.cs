@@ -124,7 +124,7 @@ public static class WindowsWindow {
 	}
 
 	/// <summary>Whether a top-level window is a Store app's frame that holds the app's own window, and the app's process.</summary>
-	internal static bool TryGetHostedApplicationProcessId(IntPtr window, out int processId) {
+	public static bool TryGetHostedApplicationProcessId(IntPtr window, out int processId) {
 		processId = 0;
 		if (GetClassName(window) != StoreAppFrameClassName)
 			return false;
@@ -137,7 +137,8 @@ public static class WindowsWindow {
 	}
 
 	/// <summary>Shares held process identity and HWND/thread/class admission across read-only window inspectors.</summary>
-	internal static T ExecuteVerified<T>(WindowsWindowInfo expected, Func<T> read) {
+	/// <remarks>Runs <paramref name="read"/> only while the window still is the one that <paramref name="expected"/> identified. Call it on a worker.</remarks>
+	public static T ExecuteVerified<T>(WindowsWindowInfo expected, Func<T> read) {
 		Debug.AssertNotMainThread();
 		Guard.ArgumentNotNull(expected, nameof(expected));
 		Guard.ArgumentNotNull(read, nameof(read));
@@ -161,8 +162,11 @@ public static class WindowsWindow {
 		return value.ToString();
 	}
 
-	// A failed query is not evidence of closure. Retire identities only after an observed window/process mismatch or exit.
-	internal static bool HasIdentityExpired(WindowsWindowInfo expected) {
+	/// <summary>
+	/// Whether the window that <paramref name="expected"/> identified is gone: the handle is no window any more, belongs to another thread, process or
+	/// class, or its process ended or was replaced. A failed query is not evidence of closure, so it returns false. Call it on a worker.
+	/// </summary>
+	public static bool HasIdentityExpired(WindowsWindowInfo expected) {
 		Debug.AssertNotMainThread();
 		if (!WinAPI.USER32.IsWindow(expected.Handle))
 			return true;

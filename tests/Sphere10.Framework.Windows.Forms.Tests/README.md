@@ -1,9 +1,8 @@
 # Sphere10.Framework.Windows.Forms.Tests
 
 The focused `GlobalHotKeyReleaseTests` fixture verifies held-shortcut release,
-rebinding and ordinary-command laziness. `ReadingGuideTests` verifies physical
-bounds on each display, passive focus behaviour and clock lifetime. Both use
-native Windows resources; run them separately from other desktop effect fixtures.
+rebinding and ordinary-command laziness. It uses native Windows resources; run it
+separately from desktop effect fixtures.
 
 NUnit tests for the native WinForms application framework, screen hosting, controls, grids, charts and wizards. The project references [Sphere10.Framework.Windows.Forms](../../src/Sphere10.Framework.Windows.Forms/README.md), the DataVisualization chart library and the [WinForms tester](../../utils/Sphere10.Framework.Utils.WinFormsTester/README.md). Demo tests use the tester assembly and its resources directly. They do not compile private copies of its wizard or application configuration. The project also compiles the chart library's own test sources from `src/Sphere10.Framework.Windows.Forms.DataVisualization/Tests` as linked files.
 
@@ -40,7 +39,7 @@ Set `SPHERE10_CHART_VALIDATION_DIRECTORY` to an output directory before running 
 - Windows with an interactive desktop session. Native UI fixtures run on STA threads and are `[NonParallelizable]` when they share framework startup or native window state.
 - `VisualGridSelectionPaintingTests`, `WidgetStateEventTests` and `WindowHighlightScopeTests` send physical input or move the cursor. Run them on an idle desktop without other native UI fixtures or user input.
 - `ChartExampleCompilationTests` is `[Explicit]` and needs an installed .NET SDK to compile the exported C# example.
-- `MagnificationTests`, `DisplayColorEffectRendererTests` and `DisplayColorEffectExclusionTests` are `[Explicit]` because they create magnifier windows and change the desktop colour effect. Stop other magnification applications first.
+- `MagnificationTests` is `[Explicit]` because it creates magnifier windows and changes the desktop colour effect. Stop other magnification applications first.
 - The fixtures need no external services or demo database credentials.
 
 ## Contents
@@ -105,8 +104,6 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [DesignerCompatibilityTests](DesignerCompatibilityTests.cs) | Forms and controls load as the root of a WinForms design surface with no framework running, and their designer files keep the generated shape. The covered types include `HexEditorControl`, the visual calendar controls, `CalendarRecurrenceEditor` and the tester's `VisualCalendarScreen`. |
 | [DevAgeDrawingReuseTests](DevAgeDrawingReuseTests.cs) | Shared drawing calculations used by the imported shading, split button and task pane painting. |
 | [DisplayFrameClockTests](DisplayFrameClockTests.cs) | The display frame clock's thread, rate, throttling, slow handlers and restart. |
-| [DisplayColorEffectRendererTests](DisplayColorEffectRendererTests.cs) | Request ownership, capture membership, elapsed-time transitions and notification ordering through the native renderer (explicit). |
-| [DisplayColorEffectExclusionTests](DisplayColorEffectExclusionTests.cs) | Window/app exclusions, opaque overlap, movement, visibility, mixed-DPI pixels, paused lifetime tracking, capture only while an excluded window is on screen, Store-app rules matched through the app inside its frame (opens Calculator), and restored compositor rendering (explicit). |
 | [DrawingCacheTests](DrawingCacheTests.cs) | Brush and pen cache keys, reuse limits and disposal of cached and overflow resources. |
 | [DrawingExtractionTests](DrawingExtractionTests.cs) | Drawing geometry, contrast colours, alignment and rounded rectangles extracted from SourceGrid. |
 | [FixedLengthFieldListTests](FixedLengthFieldListTests.cs) | The fixed-length field dictionary's typed views, field identity and declared ordering. |
@@ -114,7 +111,6 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [FormWindowSettingsTests](FormWindowSettingsTests.cs) | Saved window bounds across monitor moves, DPI changes, removed monitors, size limits and invalid values. |
 | [GlobalHotKeySetTests](GlobalHotKeySetTests.cs) | Global hot key sets register, re-register, release and report failures. |
 | [GlobalHotKeyReleaseTests](GlobalHotKeyReleaseTests.cs) | Held-shortcut release, rebinding, callback thread and lazy tracking for ordinary commands. |
-| [ReadingGuideTests](ReadingGuideTests.cs) | Physical bounds across displays, passive focus behaviour and visible/fixed clock lifetime (explicit). |
 | [GraphChartTests](GraphChartTests.cs) | `GraphChart` snapshot ownership, rejected input, signed series, gaps, horizontal bars and empty states. |
 | [HexEditorControlTests](HexEditorControlTests.cs) | Edits, save, find, document ownership, hit testing, the bytes-per-row list and dragging the line between the panes in the real hex editor control, view and form on an STA message loop. |
 | [HexEditorDataInspectorTests](HexEditorDataInspectorTests.cs) | Data inspector integer, floating-point and character decoding in both byte orders. |

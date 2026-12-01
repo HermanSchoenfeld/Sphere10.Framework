@@ -207,7 +207,7 @@ Window and DPI scopes.
 | [DisplayFrameMotionTests](Display/DisplayFrameMotionTests.cs) | Row signatures, the vertical distance between two frames and the agreement of several strips. |
 | [ThreadDpiAwarenessScopeTests](Windowing/ThreadDpiAwarenessScopeTests.cs) | Nested thread DPI-awareness scopes restore the calling context and reject wrong-thread or asynchronous disposal. |
 | [WindowsTitleBarSpaceTests](Windowing/WindowsTitleBarSpaceTests.cs) | Stepping left past title-bar content to the first free place, giving up without room, and content columns found in plain, gradient and drawn pixel strips. |
-| [WindowsMediaTrackerTests](Windowing/WindowsMediaTrackerTests.cs) | The tracking strategies: provider reports shown as given; screen motion following fed frames, placing moving media ahead, settling, late reports and changed clips. |
+| [WindowsUiAutomationBoundsTests](Windowing/WindowsUiAutomationBoundsTests.cs) | A UI Automation bounding rectangle read from four finite numbers with a size, and every other value refused. |
 
 ### Generated COM compatibility
 

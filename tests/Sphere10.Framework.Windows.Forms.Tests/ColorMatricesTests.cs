@@ -246,16 +246,6 @@ public class ColorMatricesTests {
 	}
 
 	[Test]
-	public void RendererUsesOneFullScreenMatrixOnlyWhenEveryDisplayMatches() {
-		var grayscale = ColorMatrices.CreateMonochrome();
-		var left = new DisplayColorEffect(@"\\.\DISPLAY1", new Rectangle(0, 0, 1920, 1080), grayscale);
-		var right = new DisplayColorEffect(@"\\.\DISPLAY2", new Rectangle(1920, 0, 1920, 1080), ColorMatrices.CreateMonochrome());
-		Assert.That(DisplayColorEffectRenderer.GetSharedMatrix(new[] { left, right }).ApproximatelyEquals(grayscale), Is.True);
-		Assert.That(DisplayColorEffectRenderer.GetSharedMatrix(new[] { left, right with { Matrix = ColorMatrices.Identity } }), Is.Null);
-		Assert.That(DisplayColorEffectRenderer.GetSharedMatrix(new DisplayColorEffect[0]).IsIdentity(), Is.True);
-	}
-
-	[Test]
 	public void CloneIsIndependent() {
 		var matrix = ColorMatrices.CreateBrightness(0.5f);
 		var clone = matrix.Clone();

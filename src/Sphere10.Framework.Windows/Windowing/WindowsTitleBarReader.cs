@@ -73,7 +73,7 @@ public static class WindowsTitleBarReader {
 				return;
 			while (child != null && nodes++ < MaximumNodes && watch.Elapsed < budget) {
 				using var current = child;
-				if (WindowsUiAutomationMediaReader.TryReadBounds(Read(current, PropertyId.BoundingRectangle), out var bounds) && Read(current, PropertyId.Offscreen) is not true
+				if (WindowsUiAutomationComObject.TryReadBounds(Read(current, PropertyId.BoundingRectangle), out var bounds) && Read(current, PropertyId.Offscreen) is not true
 					&& Rectangle.Intersect(Rectangle.Round(bounds), strip) is { Width: > 0, Height: > 0 } inside) {
 					if (IsContent(Read(current, PropertyId.ControlTypeId) is int type ? type : 0))
 						occupied.Add(inside);

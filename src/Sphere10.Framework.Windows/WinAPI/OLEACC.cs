@@ -13,15 +13,18 @@ using System.Runtime.InteropServices.Marshalling;
 namespace Sphere10.Framework.Windows;
 
 public static partial class WinAPI {
-	/// <summary>Borrowed accessibility COM pointers. Explicit native slots support Native AOT without an IDispatch runtime wrapper.</summary>
-	internal static unsafe class OLEACC {
-		internal const int ROLE_SYSTEM_WINDOW = 9;
-		internal const int ROLE_SYSTEM_CLIENT = 10;
-		internal const int ROLE_SYSTEM_DOCUMENT = 15;
-		internal const int ROLE_SYSTEM_GROUPING = 20;
-		internal const int ROLE_SYSTEM_GRAPHIC = 40;
-		internal const int STATE_SYSTEM_INVISIBLE = 0x8000;
-		internal const int STATE_SYSTEM_OFFSCREEN = 0x10000;
+	/// <summary>
+	/// Accessibility roles and states, and borrowed accessibility COM pointers. Explicit native slots support Native AOT without an IDispatch runtime
+	/// wrapper; they stay internal, and callers read objects through <see cref="WindowsAccessibleComObject"/>.
+	/// </summary>
+	public static unsafe class OLEACC {
+		public const int ROLE_SYSTEM_WINDOW = 9;
+		public const int ROLE_SYSTEM_CLIENT = 10;
+		public const int ROLE_SYSTEM_DOCUMENT = 15;
+		public const int ROLE_SYSTEM_GROUPING = 20;
+		public const int ROLE_SYSTEM_GRAPHIC = 40;
+		public const int STATE_SYSTEM_INVISIBLE = 0x8000;
+		public const int STATE_SYSTEM_OFFSCREEN = 0x10000;
 
 		[DllImport("oleacc.dll")]
 		internal static extern int AccessibleObjectFromWindow(IntPtr window, uint objectId, in Guid interfaceId, out IntPtr accessible);
