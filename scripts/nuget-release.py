@@ -140,14 +140,29 @@ def verify(directory, repository=REPOSITORY):
     return manifest
 
 
+TRANSIENT_STATUSES = frozenset({408, 425, 429})
+
+
 def download(url):
+    """Reads a published file, or returns None while the registry cannot serve it.
+
+    A 404 means the file is not there. A transient answer (408, 425, 429 or any 5xx), a dropped connection or a timeout means the registry
+    cannot say right now. Both read as "not readable yet": every caller compares payloads before it trusts a file and retries within a
+    bounded wait, so a busy registry delays the verification instead of failing a batch that was published. Any other answer is raised.
+    """
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Sphere10-Framework-release"}), timeout=90) as response:
             return response.read()
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return None
+        if error.code in TRANSIENT_STATUSES or 500 <= error.code < 600:
+            print(f"Registry answered {error.code} for {url}; treated as not readable yet.", flush=True)
+            return None
         raise
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+        print(f"Registry could not be read for {url} ({error}); treated as not readable yet.", flush=True)
+        return None
 
 
 def remote_url(entry, version):

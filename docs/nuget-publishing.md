@@ -193,6 +193,12 @@ stop publication. There is no unconditional `--skip-duplicate` path in sealed mo
 3. An indexing delay can make an accepted upload temporarily unreadable. The job
    waits up to 15 minutes for each failed upload and for final batch verification.
    If it still fails, wait for NuGet indexing and retry the original artifact.
+   A read of the registry that is answered with 408, 425, 429 or a 5xx status, or
+   that loses its connection, counts as "not readable yet" and is asked again
+   within the same wait; the job log names each such answer. Before 1 December
+   2026 one such answer failed the job at once: run 45519021075 ended red after
+   134 seconds although NuGet.org held all 33 packages and their symbols. Check
+   the registry before deciding what to redo. A 401 or 403 still stops the job.
 4. A complete CI rerun creates a new attempt version. A complete tag rerun reuses
    its retained artifact. If the tag artifact expired, a rebuild must still match
    already published contents. It may fail because toolchain or dependency inputs

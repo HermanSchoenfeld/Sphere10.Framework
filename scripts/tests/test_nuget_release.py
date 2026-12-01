@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
+import urllib.error
 import zipfile
 
 spec = importlib.util.spec_from_file_location("nuget_release", Path(__file__).parents[1] / "nuget-release.py")
@@ -149,6 +151,49 @@ class PackageTests(unittest.TestCase):
         self.seal()
         with self.assertRaisesRegex(RuntimeError, "Push failed"):
             release.publish(self.directory, lambda path: 1, fetch=lambda url: None, wait_seconds=0)
+
+    def test_transient_registry_answers_read_as_not_readable_yet(self):
+        def answer(code):
+            failure = urllib.error.HTTPError("https://example.invalid/package", code, "status", None, None)
+            self.addCleanup(failure.close)
+            return failure
+
+        for code in (404, 408, 425, 429, 500, 502, 503, 504):
+            with mock.patch.object(release.urllib.request, "urlopen", side_effect=answer(code)), mock.patch("builtins.print"):
+                self.assertIsNone(release.download("https://example.invalid/package"), code)
+        for failure in (urllib.error.URLError("reset"), TimeoutError("slow"), ConnectionResetError("dropped")):
+            with mock.patch.object(release.urllib.request, "urlopen", side_effect=failure), mock.patch("builtins.print"):
+                self.assertIsNone(release.download("https://example.invalid/package"))
+
+    def test_refused_registry_answers_stop_the_publication(self):
+        for code in (401, 403):
+            failure = urllib.error.HTTPError("https://example.invalid/package", code, "status", None, None)
+            self.addCleanup(failure.close)
+            with mock.patch.object(release.urllib.request, "urlopen", side_effect=failure):
+                with self.assertRaises(urllib.error.HTTPError):
+                    release.download("https://example.invalid/package")
+
+    def test_a_busy_registry_delays_the_verification_instead_of_failing_it(self):
+        self.seal()
+        published = {}
+        answers = {"busy": 2}
+
+        def push(path):
+            published[path.name] = path.read_bytes()
+            return 0
+
+        def fetch(url):
+            # The registry is busy for the first two reads after the upload, then serves what was pushed.
+            name = next((name for name in published if release.remote_url({"id": name.rsplit(".3.2.0", 1)[0], "name": name}, VERSION) == url), None)
+            if name is None:
+                return None
+            if answers["busy"] > 0:
+                answers["busy"] -= 1
+                return None
+            return published[name]
+
+        release.publish(self.directory, push, fetch=fetch, wait_seconds=30, sleep=lambda seconds: None)
+        self.assertEqual(answers["busy"], 0)
 
     def test_disposable_validation_batch_cannot_publish(self):
         manifest = self.seal()
