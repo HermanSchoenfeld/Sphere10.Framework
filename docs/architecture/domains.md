@@ -50,7 +50,7 @@ Networking that the core library leaves out.
 | **Protocol** | Typed commands, requests, responses and handshakes over a `ProtocolChannel` | ProtocolBuilder, ProtocolOrchestrator |
 | **Channels** | Anonymous pipes, TCP, UDP and WebSockets | AnonymousPipe, UDPChannel, TCPChannel, ClientWebSocketsChannel |
 | **RPC** | Attribute-driven JSON-RPC server and client over TCP | JsonRpcServer, JsonRpcClient |
-| **Network** | DNS, ping, traceroute, WHOIS, port probes, protocol decoding, SMTP mail and downloads | Tools.Network, Tools.Mail, Tools.Web.Downloader, NetworkProbeDataSource |
+| **Network** | DNS, ping, traceroute, WHOIS, port probes, protocol decoding, SMTP mail and downloads | Tools.Network, Tools.Mail, Tools.Web.Downloader |
 
 ### Processing Tier Domains (Sphere10.Framework.Application)
 

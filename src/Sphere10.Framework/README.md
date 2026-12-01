@@ -105,7 +105,7 @@ Types declared in the project folder itself:
 | [`Sphere10FrameworkDefaults`](Sphere10Defaults.cs) | static class | Library-wide default constants for buffer and page sizes, cluster sizes, container policies, endianness, hash function, B-tree orders, ObjectSpace settings, cache reap level and attachment names. |
 <!-- domains:end -->
 
-Networking (`Tools.Network`, `Tools.Mail`, `Tools.Web.Downloader`, `NetworkProbeDataSource` and the `Protocol` types) is in [Sphere10.Framework.Communications](../Sphere10.Framework.Communications/README.md). Member encryption (`EncryptedStringAttribute`, `ObjectEncryptor`), `ProcessDataSource` and `ProcessExtensions` are in [Sphere10.Framework.Application](../Sphere10.Framework.Application/README.md).
+Networking (`Tools.Network`, `Tools.Mail`, `Tools.Web.Downloader`, the probe data sources such as `PingDataSource` and the `Protocol` types) is in [Sphere10.Framework.Communications](../Sphere10.Framework.Communications/README.md). Member encryption (`EncryptedStringAttribute`, `ObjectEncryptor`), `ProcessDataSource` and `ProcessExtensions` are in [Sphere10.Framework.Application](../Sphere10.Framework.Application/README.md).
 
 ## Allowed .NET assemblies
 
@@ -685,7 +685,7 @@ reads. Choose the synchronous (`SyncDataSourceBase<T>`) or asynchronous (`AsyncD
 its item-first or batch-first base according to the source's actual primitive; every `Sync*` base has an `Async*`
 dual. See the [data-source practice](../../docs/guidelines/patterns/data-sources.md).
 
-- [DataSourceFormatting](DataSource/DataSourceFormatting.cs) is the shared search/sort text of inventory values. Sources built on these bases elsewhere include `NetworkProbeDataSource` in [Sphere10.Framework.Communications](../Sphere10.Framework.Communications/Network/README.md) and `ProcessDataSource` in [Sphere10.Framework.Application](../Sphere10.Framework.Application/Environment/README.md).
+- [DataSourceFormatting](DataSource/DataSourceFormatting.cs) is the shared search/sort text of inventory values. Sources built on these bases elsewhere include the probe sources such as `PingDataSource` in [Sphere10.Framework.Communications](../Sphere10.Framework.Communications/Probes/README.md) and `ProcessDataSource` in [Sphere10.Framework.Application](../Sphere10.Framework.Application/Environment/README.md).
 - [ListDataSource<T>](DataSource/ListDataSource.cs) is the loadable list storage on the synchronous lineage (`ILoadableDataSource<T>`: `RequiresLoad`, `Load`, `LoadAsync(token)`): it wraps an existing list or, derived, fetches one through `Fetch()`; its dual on the asynchronous lineage, [AsyncListDataSource<T>](DataSource/AsyncListDataSource.cs), fetches through `FetchAsync(token)`; both search and sort before paging, notify committed CRUD and refresh rows through `RefreshMethod`/`RefreshMethodAsync`. `ActionListDataSource<T>`/`ActionAsyncListDataSource<T>` compose a leaf from a callback.
 - `ProjectedDataSource<TFrom,TTo>` adapts representations using forward/inverse maps.
 - [ArrayDataSource<T>](DataSource/ArrayDataSource.cs) is the read-only store over one array a screen or control pushes (`ReplaceData`), with property-based search, raw-value sorting, clamped paging and `FormatValue`/`CopyItemForRead` hooks, without a Windows or visual dependency.

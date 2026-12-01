@@ -11,7 +11,7 @@ var webp = Tools.FileSystem.GetMimeType("webp");                        // "imag
 var unknown = Tools.FileSystem.GetMimeType(".xyz123");                   // "application/octet-stream"
 ```
 
-DNS, ping, traceroute, WHOIS, TCP port probes, DNS and TLS ClientHello decoding, SMTP mail, downloads, `NetworkProbeDataSource` and `UrlShortner` are in the [Communications network domain](../../Sphere10.Framework.Communications/Network/README.md), so the core library does not depend on the .NET networking assemblies.
+DNS, ping, traceroute, WHOIS, TCP port probes, DNS and TLS ClientHello decoding, SMTP mail, downloads, the probe data sources and `UrlShortner` are in the [Communications network domain](../../Sphere10.Framework.Communications/Network/README.md), so the core library does not depend on the .NET networking assemblies.
 
 `Tools.Url.ToUrlSlug(value, allowUnicode: true)` retains Unicode letters, decimal digits and combining marks in lowercase NFC-normalized slugs, including supplementary-plane letters. It still removes reserved syntax and control characters. The result is a readable path segment, not a percent-encoded request URI. The single-argument overload retains its existing ASCII/diacritic-removal behavior; `ToHtml4DOMObjectID` also retains that character policy. Both slug modes spell the language name `C#` as `c-sharp` before filtering punctuation (for example, `Learn C#` becomes `learn-c-sharp`). Unrelated hashes are still removed.
 

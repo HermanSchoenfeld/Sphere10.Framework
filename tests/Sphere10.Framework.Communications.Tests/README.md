@@ -1,6 +1,6 @@
 # Sphere10.Framework.Communications.Tests
 
-NUnit tests for [Sphere10.Framework.Communications](../../src/Sphere10.Framework.Communications/README.md). They cover anonymous-pipe and TCP channels, the TCP connection-count policy, endpoint messages, the JSON-RPC service layer, the UDP server, `ProtocolChannel` disposal, typed protocol dispatch and the orchestrator queue, the `Tools.Network` diagnostics and decoders, `NetworkProbeDataSource`, PCAPNG packet capture files and `Tools.Mail` delivery.
+NUnit tests for [Sphere10.Framework.Communications](../../src/Sphere10.Framework.Communications/README.md). They cover anonymous-pipe and TCP channels, the TCP connection-count policy, endpoint messages, the JSON-RPC service layer, the UDP server, `ProtocolChannel` disposal, typed protocol dispatch and the orchestrator queue, the `Tools.Network` diagnostics and decoders, the network probe data sources, PCAPNG packet capture files and `Tools.Mail` delivery.
 
 ## Run the tests
 
@@ -55,7 +55,6 @@ Tests for the [network domain](../../src/Sphere10.Framework.Communications/Netwo
 | --- | --- |
 | [MacAddressTests](Network/MacAddressTests.cs) | MAC address listing and the default salted address. |
 | [NetworkDiagnosticsTests](Network/NetworkDiagnosticsTests.cs) | Whois against a loopback server, host resolution and a loopback trace route. |
-| [NetworkProbeDataSourceTests](Network/NetworkProbeDataSourceTests.cs) | `NetworkProbeDataSource` commands, repetition, cancellation, stop and retained-data bounds. |
 | [NetworkProtocolTests](Network/NetworkProtocolTests.cs) | DNS response and TLS ClientHello decoding, including malformed input. |
 | [NetworkToolProbeTests](Network/NetworkToolProbeTests.cs) | The server a WHOIS answer refers to, and the TCP port probe against open and released loopback ports, invalid arguments and cancellation. |
 
@@ -69,6 +68,16 @@ Tests for the [PCAPNG domain](../../src/Sphere10.Framework.Communications/Pcapng
 | [PcapngBlockSerializerTests](Pcapng/PcapngBlockSerializerTests.cs) | Every kind of block in both byte orders, calculated sizes, options with and without the end-of-options marker, damaged options and wrongly framed blocks. |
 | [PcapngReaderTests](Pcapng/PcapngReaderTests.cs) | Sections in either byte order, timestamp units and offsets, simple packet blocks, blocks of other types, the byte limit, a file cut short and blocks that contradict the format. |
 | [PcapngWriterTests](Pcapng/PcapngWriterTests.cs) | The exact bytes of a written section, measured block sizes, several interfaces in one file, text cut to an option's size and stream ownership. |
+
+### Probes
+
+Tests for the [probes domain](../../src/Sphere10.Framework.Communications/Probes/README.md). The ping, route and port scan fixtures use the loopback address.
+
+| Fixture | Purpose |
+| --- | --- |
+| [NetworkProbeDataSourceTests](Probes/NetworkProbeDataSourceTests.cs) | One step per refresh with results served as they arrive, steps on the scheduler, a failed step, cancellation and stopping, with a scripted probe. |
+| [PingAndTracerouteDataSourceTests](Probes/PingAndTracerouteDataSourceTests.cs) | A counted ping and a route to this computer, refused inputs and a name without addresses. |
+| [PortScanAndWhoisDataSourceTests](Probes/PortScanAndWhoisDataSourceTests.cs) | Open and unopened ports with their counts, a WHOIS lookup along scripted referrals and the next-server rule. |
 
 ### Protocol
 

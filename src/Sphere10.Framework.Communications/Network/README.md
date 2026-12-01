@@ -1,6 +1,6 @@
 # Network
 
-Host diagnostics such as DNS, ping, traceroute, WHOIS and a TCP port probe, passive DNS and TLS ClientHello decoding, a polling data source for probe sessions, SMTP mail, file download and URL shortening.
+Host diagnostics such as DNS, ping, traceroute, WHOIS and a TCP port probe, passive DNS and TLS ClientHello decoding, SMTP mail, file download and URL shortening.
 
 These types moved here from the core library, which no longer references the .NET networking assemblies. The `Tools.Network`, `Tools.Mail` and `Tools.Web.Downloader` facades keep their `Tools` and `Tools.Web` namespaces, so callers only add a reference to this package. The other types are in the `Sphere10.Framework.Communications` namespace. URL parsing, query strings and MIME types stay in the core [Network domain](../../Sphere10.Framework/Network/README.md), and MIME lookup is `Tools.FileSystem.GetMimeType`.
 
@@ -30,7 +30,7 @@ var probe = await Tools.Network.ProbeTcpPortAsync(IPAddress.Loopback, 443, TimeS
 var listening = probe.State == NetworkPortState.Open;
 ```
 
-`NetworkProbeDataSource` is a [DataSource](../../Sphere10.Framework/DataSource/README.md) polling source that owns one explicitly started probe command at a time and keeps at most 1000 observations or about 2 MB, newest first. `StartAsync` admits a command and runs its first round, a positive repeat interval repeats it, `CancelAsync` drains only the active command, and `StopAsync` drains it, clears the history and stops polling. Reading or paging the source never starts a probe.
+The [Probes](../Probes/README.md) domain runs these operations step by step as data sources: `PingDataSource`, `TracerouteDataSource`, `PortScanDataSource` and `WhoisDataSource` serve their results as rows while they run. `FindNextWhoisServer` is the rule both `ReadWhoisChainAsync` and `WhoisDataSource` follow from one answer to the next server.
 
 ## Mail, downloads and URL shortening
 
@@ -50,8 +50,7 @@ var listening = probe.State == NetworkPortState.Open;
 | [`NetworkDnsResult`](NetworkDnsResult.cs) | record | Host name, aliases and addresses returned by `Tools.Network.ResolveHostAsync`. |
 | [`NetworkPortProbeResult`](NetworkPortProbeResult.cs) | record | Port, state, elapsed milliseconds and error detail of one TCP connection attempt by `Tools.Network.ProbeTcpPortAsync`. |
 | [`NetworkPortState`](NetworkPortState.cs) | enum | `Open`, `Closed` or `NoReply`: whether a TCP port accepted the connection, refused it or did not answer in time. |
-| [`NetworkProbeDataSource`](NetworkProbeDataSource.cs) | class | Sealed polling data source that runs one explicit probe command at a time and serves its bounded observation history. |
-| [`NetworkProbeObservation`](NetworkProbeObservation.cs) | record | One probe result with its time, operation, target, address, hop, status, round trip, elapsed time and detail. |
+| [`NetworkProbeObservation`](NetworkProbeObservation.cs) | record | The result of one ping or one traceroute hop by `Tools.Network`, with its time, operation, target, address, hop, status, round trip, elapsed time and detail. |
 | [`NetworkWhoisResult`](NetworkWhoisResult.cs) | record | Server, query and response text of one WHOIS lookup, with a flag for truncated output. |
 | [`TlsClientHello`](TlsClientHello.cs) | record | Decoded TLS ClientHello versions, server names, ALPN protocols, cipher-suite count and extension types. |
 | [`Tools.Mail`](MailTool.cs) | tools | SMTP and mail port constants, email syntax validation, synchronous and asynchronous `SendEmail`, and comma-separated address parsing. |
