@@ -117,6 +117,21 @@
 <p role="status" data-testid="open-grid-status">@_openStatus</p>
 </section>
 
+<section class="demo-example" data-demo="navigation-grid">
+<h2>Row navigation</h2>
+<p>Select a row, then use the Up and Down keys or the mouse wheel to move the selection a row at a time. Page Up and Page Down turn the
+	page, and Home and End select the first and last record of the whole result.</p>
+<BlazorGrid TItem="TestClass" DataSource="_dataSource" Columns="_referenceColumns" PageSize="4" PersistSettings="false" Caption="Paged records"
+	AllowedCapabilities="DataSourceCapabilities.ReadOnly" GridType="0" />
+</section>
+
+<section class="demo-example" data-demo="navigation-single-grid">
+<h2>Row navigation on a single page</h2>
+<p>With every record on one scrolling page, Page Up and Page Down move the selection by the rows the table shows.</p>
+<BlazorGrid TItem="TestClass" DataSource="_dataSource" Columns="_referenceColumns" PageMode="BlazorGridPageMode.Single" Height="220" PersistSettings="false"
+	Caption="All records" AllowedCapabilities="DataSourceCapabilities.ReadOnly" GridType="0" />
+</section>
+
 @code {
 	[Parameter] public BlazorGridSettings GridPreferences { get; set; }
 

@@ -239,6 +239,115 @@ public class BlazorGridPowerUserTests {
 		});
 	}
 
+	// Row navigation (owner, 28 November 2026): the wheel and the Up and Down keys move the selected row, Page Up and Page Down turn
+	// the page, Home and End select the first and last row. The browser behavior reports each as a BlazorGridRowNavigation.
+	[Test]
+	public async Task ArrowKeysAndTheWheelMoveTheSelectedRowWithinTheDisplayedRows() {
+		var source = Source(4);
+		var selections = new List<Record>();
+		var parameters = Parameters(source);
+		parameters[nameof(BlazorGrid<Record>.SelectedItemChanged)] = EventCallback.Factory.Create<Record>(new object(), record => selections.Add(record));
+		await RenderAsync(parameters, async (grid, _, rendered) => {
+			Assert.That(rendered.ToHtmlString(), Does.Contain("data-grid-navigation=\"true\""), "Navigation is on by default.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Next);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[0]), "With no row selected, a move down selects the first row.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Next);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[1]));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Next, 2);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[3]), "A wheel turned two notches moves two rows.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Next, 5);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[3]), "The last row stays selected.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Previous);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[2]));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Previous, 9);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[0]), "The first row stays selected.");
+			Assert.That(selections, Is.EqualTo(new[] { source.Rows[0], source.Rows[1], source.Rows[3], source.Rows[2], source.Rows[0] }), "Each move that changes the selection is published once.");
+			Assert.That(Regex.IsMatch(rendered.ToHtmlString(), "<tr\\b[^>]*class=\"sphere10-grid-selected\"[^>]*aria-selected=\"true\""), Is.True, "The moved selection is rendered.");
+			await grid.NavigateRowsAsync((BlazorGridRowNavigation)42);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[0]), "An unknown move is ignored.");
+		});
+		await RenderAsync(Parameters(Source(2)), async (grid, _, _) => {
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Previous);
+			Assert.That(grid.SelectedItem.Name, Is.EqualTo("Record 2"), "With no row selected, a move up selects the last row.");
+		});
+	}
+
+	[Test]
+	public async Task PageKeysTurnThePageAndHomeAndEndSelectTheFirstAndLastRowOfTheWholeResult() {
+		var source = Source(7);
+		var parameters = Parameters(source);
+		parameters[nameof(BlazorGrid<Record>.PageSize)] = 3;
+		await RenderAsync(parameters, async (grid, _, _) => {
+			// Page Down and Page Up turn one page and stop at the last
+			Assert.That(grid.TotalPages, Is.EqualTo(3));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.NextPage, 20);
+			Assert.That(grid.CurrentPage, Is.EqualTo(1));
+			Assert.That(grid.Controller.Items, Is.EqualTo(source.Rows[3..6]), "Page Down shows the second page of three rows.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.NextPage, 20);
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.NextPage, 20);
+			Assert.That(grid.CurrentPage, Is.EqualTo(2), "The last page stays.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.PreviousPage, 20);
+			Assert.That(grid.CurrentPage, Is.EqualTo(1));
+
+			// End and Home reach the ends of the whole result, on whichever page they are
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Last);
+			Assert.That(grid.CurrentPage, Is.EqualTo(2));
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[6]), "End turns to the last page and selects its last row.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.First);
+			Assert.That(grid.CurrentPage, Is.Zero);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[0]), "Home turns to the first page and selects its first row.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.PreviousPage, 20);
+			Assert.That(grid.CurrentPage, Is.Zero, "The first page stays.");
+		});
+	}
+
+	[Test]
+	public async Task OnASinglePagePageKeysMoveTheSelectionByTheRowsTheViewportShowsLessOne() {
+		var source = Source(30);
+		var parameters = Parameters(source);
+		parameters[nameof(BlazorGrid<Record>.PageMode)] = BlazorGridPageMode.Single;
+		await RenderAsync(parameters, async (grid, _, _) => {
+			Assert.That(grid.Controller.Items, Has.Length.EqualTo(30));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.NextPage, 10);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[0]), "With no row selected, Page Down selects the first row.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.NextPage, 10);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[9]), "A viewport of ten rows moves nine, so the row left behind stays in view.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.NextPage, 10);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[18]));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.PreviousPage, 10);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[9]));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Last);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[29]));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.NextPage, 10);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[29]), "The last row stays selected.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.First);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[0]));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.PreviousPage, 1);
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[0]), "The first row stays selected.");
+		});
+	}
+
+	[Test]
+	public async Task RowNavigationIsIgnoredWhenDisabledOrWhileARowIsEdited() {
+		var disabled = Parameters(Source(3));
+		disabled[nameof(BlazorGrid<Record>.EnableKeyNavigation)] = false;
+		await RenderAsync(disabled, async (grid, _, rendered) => {
+			Assert.That(rendered.ToHtmlString(), Does.Contain("data-grid-navigation=\"false\""));
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Next);
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Last);
+			Assert.That(grid.Controller.HasSelection, Is.False);
+		});
+		await RenderAsync(Parameters(Source(3)), async (grid, _, rendered) => {
+			var row = grid.Controller.Items[0];
+			await Invoke(grid, "RowDoubleClickAsync", row);
+			Assert.That(grid.Controller.IsEditing, Is.True);
+			await Render(grid);
+			Assert.That(rendered.ToHtmlString(), Does.Contain("data-grid-navigation=\"false\""), "The browser leaves the keys and the wheel alone while a row is edited.");
+			await grid.NavigateRowsAsync(BlazorGridRowNavigation.Next);
+			Assert.That(grid.SelectedItem, Is.SameAs(row), "A move never leaves the row being edited.");
+		});
+	}
+
 	[Test]
 	public async Task ClickOnReplacedRowsOpensNothing() {
 		var opened = new List<Record>();

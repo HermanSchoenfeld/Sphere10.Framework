@@ -146,6 +146,113 @@ public class BlazorGridBrowserTests {
 		Assert.That(errors, Is.Empty);
 	}
 
+	/// <summary>
+	/// Verifies row navigation in a browser: the Up and Down keys and the wheel move the selected row and keep the focus on it, Page Up
+	/// and Page Down turn the page, Home and End select the first and last row of the whole result, a single page moves by the rows
+	/// its viewport shows and scrolls the selected row into view, and the wheel scrolls as usual while no row is selected.
+	/// </summary>
+	[Test]
+	public async Task KeysAndTheWheelMoveTheSelectedRowAndTurnThePage() {
+		var url = TestContext.Parameters.Get("BlazorTesterUrl", "");
+		Assert.That(Uri.TryCreate(url, UriKind.Absolute, out var origin) && origin.IsLoopback && origin.Scheme is "http" or "https", Is.True);
+		var executable = TestContext.Parameters.Get("BrowserExecutablePath", "");
+		using var playwright = await Playwright.CreateAsync();
+		await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions {
+			Headless = true,
+			ExecutablePath = string.IsNullOrWhiteSpace(executable) ? null : executable
+		});
+		await using var context = await browser.NewContextAsync(new BrowserNewContextOptions {
+			ViewportSize = new ViewportSize { Width = 1280, Height = 1000 }
+		});
+		var page = await context.NewPageAsync();
+		var errors = new List<string>();
+		page.PageError += (_, error) => errors.Add(error);
+		await page.GotoAsync(new Uri(origin, "/components/grid").AbsoluteUri);
+		await page.WaitForFunctionAsync("() => location.pathname === '/application' && !!document.querySelector('.sphere10-screen:not([hidden]) [data-demo=navigation-single-grid] > .sphere10-grid > .sphere10-grid-viewport > table')?.style.width");
+
+		// A paged grid of four rows a page.
+		var grid = page.Locator(".sphere10-screen:not([hidden]) [data-demo=navigation-grid] > .sphere10-grid");
+		var rows = grid.Locator(":scope > .sphere10-grid-viewport > table > tbody > tr[aria-selected]");
+		var pageBox = grid.GetByLabel("Current page", new() { Exact = true });
+		await Assertions.Expect(rows).ToHaveCountAsync(4);
+		await Assertions.Expect(grid).ToHaveAttributeAsync("data-grid-navigation", "true");
+		var firstName = (await rows.Nth(0).Locator("td").Nth(0).InnerTextAsync()).Trim();
+
+		await rows.Nth(0).Locator("td").Nth(0).ClickAsync();
+		await Assertions.Expect(rows.Nth(0)).ToHaveAttributeAsync("aria-selected", "true");
+		await page.Keyboard.PressAsync("ArrowDown");
+		await Assertions.Expect(rows.Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
+		await Assertions.Expect(rows.Nth(1)).ToBeFocusedAsync();
+		await page.Keyboard.PressAsync("ArrowDown");
+		await page.Keyboard.PressAsync("ArrowDown");
+		await page.Keyboard.PressAsync("ArrowDown");
+		await Assertions.Expect(rows.Nth(3)).ToHaveAttributeAsync("aria-selected", "true");
+		await Assertions.Expect(pageBox).ToHaveValueAsync("1", new() { Timeout = 2000 });
+		await page.Keyboard.PressAsync("ArrowUp");
+		await Assertions.Expect(rows.Nth(2)).ToHaveAttributeAsync("aria-selected", "true");
+		await Assertions.Expect(rows.Nth(2)).ToBeFocusedAsync();
+
+		// One wheel notch moves one row and does not scroll the page beneath the pointer.
+		await rows.Nth(2).HoverAsync();
+		var scrolled = await page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop + [...document.querySelectorAll('*')].reduce((sum, e) => sum + e.scrollTop, 0)");
+		await page.Mouse.WheelAsync(0, 100);
+		await Assertions.Expect(rows.Nth(3)).ToHaveAttributeAsync("aria-selected", "true");
+		await page.Mouse.WheelAsync(0, -100);
+		await page.Mouse.WheelAsync(0, -100);
+		await Assertions.Expect(rows.Nth(1)).ToHaveAttributeAsync("aria-selected", "true");
+		Assert.That(await page.EvaluateAsync<double>("() => document.scrollingElement.scrollTop + [...document.querySelectorAll('*')].reduce((sum, e) => sum + e.scrollTop, 0)"), Is.EqualTo(scrolled),
+			"A wheel that moves the selected row scrolls nothing.");
+
+		// Page Down and Page Up turn the page; End and Home reach the ends of the whole result.
+		await rows.Nth(1).FocusAsync();
+		await page.Keyboard.PressAsync("PageDown");
+		await Assertions.Expect(pageBox).ToHaveValueAsync("2");
+		await Assertions.Expect(rows.Nth(0).Locator("td").Nth(0)).Not.ToHaveTextAsync(firstName);
+		await page.Keyboard.PressAsync("PageUp");
+		await Assertions.Expect(pageBox).ToHaveValueAsync("1");
+		await Assertions.Expect(rows.Nth(0).Locator("td").Nth(0)).ToHaveTextAsync(firstName);
+		await page.Keyboard.PressAsync("End");
+		var pages = await pageBox.GetAttributeAsync("max");
+		await Assertions.Expect(pageBox).ToHaveValueAsync(pages);
+		await Assertions.Expect(rows.Last).ToHaveAttributeAsync("aria-selected", "true");
+		await Assertions.Expect(rows.Last).ToBeFocusedAsync();
+		await page.Keyboard.PressAsync("Home");
+		await Assertions.Expect(pageBox).ToHaveValueAsync("1");
+		await Assertions.Expect(rows.Nth(0)).ToHaveAttributeAsync("aria-selected", "true");
+		await Assertions.Expect(rows.Nth(0)).ToBeFocusedAsync();
+
+		// A single scrolling page: Page Down moves by the rows the viewport shows and brings the selected row into view.
+		var single = page.Locator(".sphere10-screen:not([hidden]) [data-demo=navigation-single-grid] > .sphere10-grid");
+		var viewport = single.Locator(":scope > .sphere10-grid-viewport");
+		var singleRows = viewport.Locator(":scope > table > tbody > tr[aria-selected]");
+		var count = await singleRows.CountAsync();
+		Assert.That(count, Is.GreaterThan(12), "The demo source must overflow the 220-pixel viewport.");
+
+		// With no row selected the wheel scrolls the viewport as usual.
+		await singleRows.Nth(1).HoverAsync();
+		await page.Mouse.WheelAsync(0, 100);
+		await page.WaitForFunctionAsync("viewport => viewport.scrollTop > 0", await viewport.ElementHandleAsync());
+		Assert.That(await single.Locator("tr[aria-selected=true]").CountAsync(), Is.Zero);
+		await viewport.EvaluateAsync("viewport => viewport.scrollTop = 0");
+
+		await singleRows.Nth(0).Locator("td").Nth(0).ClickAsync();
+		await page.Keyboard.PressAsync("PageDown");
+		var selectedIndex = "viewport => [...viewport.querySelectorAll(':scope > table > tbody > tr[aria-selected]')].findIndex(row => row.getAttribute('aria-selected') === 'true')";
+		await page.WaitForFunctionAsync($"viewport => ({selectedIndex})(viewport) > 1", await viewport.ElementHandleAsync());
+		var moved = await viewport.EvaluateAsync<int>(selectedIndex);
+		Assert.That(moved, Is.InRange(2, count - 2), "Page Down moves a screenful, not one row and not to the end.");
+		await page.Keyboard.PressAsync("End");
+		await Assertions.Expect(singleRows.Last).ToHaveAttributeAsync("aria-selected", "true");
+		await Assertions.Expect(singleRows.Last).ToBeFocusedAsync();
+		Assert.That(await viewport.EvaluateAsync<bool>("viewport => { const row = viewport.querySelector(':scope > table > tbody > tr[aria-selected=true]').getBoundingClientRect(); const box = viewport.getBoundingClientRect(); return row.bottom <= box.top + viewport.clientHeight + 1 && row.top >= box.top; }"),
+			Is.True, "The selected last row is scrolled into view.");
+		await page.Keyboard.PressAsync("Home");
+		await Assertions.Expect(singleRows.Nth(0)).ToHaveAttributeAsync("aria-selected", "true");
+		Assert.That(await viewport.EvaluateAsync<bool>("viewport => { const row = viewport.querySelector(':scope > table > tbody > tr[aria-selected=true]').getBoundingClientRect(); const head = viewport.querySelector('thead').getBoundingClientRect(); return row.top >= head.bottom - 1; }"),
+			Is.True, "The selected first row is clear of the sticky header.");
+		Assert.That(errors, Is.Empty);
+	}
+
 	/// <summary>Verifies complete-row paging and selection during silent refresh.</summary>
 	[TestCase(1280, 1000, 1.25f, 1.25)]
 	[TestCase(390, 900, 1.5f, 1.0)]

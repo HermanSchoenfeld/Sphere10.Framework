@@ -29,6 +29,7 @@ public partial class VisualGrid : UserControlEx, IVisualGrid {
 			Disposed += (_, _) => ResetRowHeightMeasurements();
 			_grid.MouseDown += Grid_MouseDown;
 			_grid.KeyDown += Grid_KeyDown;
+			_grid.MouseWheel += Grid_MouseWheel;
 			_grid.Columns.ColumnWidthChanged += GridColumnWidthChanged;
 			_grid.MouseUp += GridPreferenceResizeCompleted;
 			var preferenceEvents = new SourceGrid.Cells.Controllers.CustomEvents();

@@ -187,7 +187,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [VisualGridColumnsEditorTests](VisualGridColumnsEditorTests.cs) | The column collection editor publishes ordering and edits only on acceptance. |
 | [VisualGridConfigurationContextMenuTests](VisualGridConfigurationContextMenuTests.cs) | Header configuration context menu attachment, targeting and ownership. |
 | [VisualGridDataSourceControllerTests](VisualGridDataSourceControllerTests.cs) | Public grid data-source publication identity, stale snapshots, filtered export and ranged reads. |
-| [VisualGridInteractionTests](VisualGridInteractionTests.cs) | Cell editing permissions, click selection and rapid row changes. |
+| [VisualGridInteractionTests](VisualGridInteractionTests.cs) | Cell editing permissions, click selection, rapid row changes, and row navigation by the Up, Down, Page Up, Page Down, Home and End keys and the mouse wheel. |
 | [VisualGridLiveDemoTests](VisualGridLiveDemoTests.cs) | The live grid demo's capture, timer publication, targeted refresh and disposal. |
 | [VisualGridLiveInputTests](VisualGridLiveInputTests.cs) | Native clicks and context menus during suppressed and ordinary row preparation. |
 | [VisualGridNativeInputRouteTests](VisualGridNativeInputRouteTests.cs) | Prepared refreshes keep the committed native input window visible to hit testing. |

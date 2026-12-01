@@ -29,6 +29,7 @@ The component owns child views returned during expansion and releases them when 
 | [`BlazorGridReloadPlacement`](BlazorGridReloadPlacement.cs) | enum | `Toolbar` for the Reload button, `Header` for a reload icon in the column header row or `Hidden`. |
 | [`BlazorGridRowClick`](BlazorGridRowClick.cs) | enum | What a single row click does: `Select` (default) or `Open`, which with `ItemOpened` selects and opens the row unless the click lands on a control inside it. |
 | [`BlazorGridRowCommands`](BlazorGridRowCommands.cs) | enum | Flags selecting the built-in `Open`, `Edit` and `Delete` row commands. |
+| [`BlazorGridRowNavigation`](BlazorGridRowNavigation.cs) | enum | A move of the selected row asked for by a key or the mouse wheel: `Previous`, `Next`, `PreviousPage`, `NextPage`, `First` or `Last`. |
 | [`BlazorGridSettings`](BlazorGridSettings.cs) | class | User-editable `SettingsObject` with page mode, page size, page number, sort column and direction, and explicit column widths. |
 | [`IBlazorGridController<TItem>`](IBlazorGridController.cs) | interface | Contract for one grid's query, paging, selection, row refresh and buffered create, edit, save and delete state. |
 | [`Tools.BlazorGrid`](GridTool.cs) | tools | Reports supported editor types, chooses HTML input types and formats and parses grid scalar values with the invariant culture. |

@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Sphere10.Framework.Windows.Forms.SourceGrid;
 using Sphere10.Framework.Windows.Forms.SourceGrid.Cells;
@@ -80,7 +81,7 @@ public partial class VisualGrid {
 	[DefaultValue(true)]
 	public bool RightClickForContextMenu { get; set; }
 
-	[Description("The Up and Down keys select the previous and next row, scrolling it into view; with no row selected they select the first or last row.")]
+	[Description("The Up and Down keys and the mouse wheel select the previous and next row, Page Up and Page Down turn the page (or move a screenful of rows on a single page), and Home and End select the first and last row.")]
 	[Category("Behavior")]
 	[DefaultValue(true)]
 	public bool EnableKeyNavigation { get; set; }
@@ -379,6 +380,16 @@ public partial class VisualGrid {
 			args.Handled = args.SuppressKeyPress = SelectAdjacentRow(args.KeyCode == Keys.Down) || args.Handled;
 			return;
 		}
+		if (EnableKeyNavigation && CanInteractWithCommittedRows && args.Modifiers == Keys.None && args.KeyCode is Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End) {
+			args.Handled = args.SuppressKeyPress = true;
+			var key = args.KeyCode;
+			var navigationError = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(() => key is Keys.Home or Keys.End
+				? SelectBoundaryRowAsync(key == Keys.End)
+				: SelectRowOnAdjacentPageAsync(key == Keys.PageDown));
+			if (navigationError != null)
+				await ExceptionDialog.ShowAsync(this, navigationError);
+			return;
+		}
 		if (IsOutlined && CanInteractWithCommittedRows && args.Modifiers == Keys.None && args.KeyCode is Keys.Left or Keys.Right && _selectedEntity != null
 			&& Outline.HasOutlineChildren(_selectedEntity) && Outline.IsOutlineExpanded(_selectedEntity) != (args.KeyCode == Keys.Right)) {
 			args.Handled = args.SuppressKeyPress = true;
@@ -427,12 +438,82 @@ public partial class VisualGrid {
 		var current = _selectedEntity != null && _entityToRowLookup.Contains(_selectedEntity) ? _entityToRowLookup[_selectedEntity].First() : -1;
 		var index = Array.IndexOf(rows, current);
 		var target = index < 0 ? (next ? rows[0] : rows[^1]) : rows[Math.Clamp(index + (next ? 1 : -1), 0, rows.Length - 1)];
-		if (target == current)
-			return true;
-		_grid.Selection.ResetSelection(false);
-		_grid.Selection.SelectRow(target, true);
-		_grid.ShowCell(new Position(target, 0), true);
+		if (target != current)
+			SelectRowAndShow(target);
 		return true;
+	}
+
+	// One notch of the wheel moves the selected row one row. With no row selected the wheel scrolls the grid as usual.
+	private void Grid_MouseWheel(object sender, MouseEventArgs args) {
+		if (!EnableKeyNavigation || !CanInteractWithCommittedRows || args.Delta == 0 || args is not HandledMouseEventArgs wheel
+			|| _selectedEntity == null || !_entityToRowLookup.Contains(_selectedEntity))
+			return;
+		wheel.Handled = SelectAdjacentRow(args.Delta < 0);
+	}
+
+	// Page Up and Page Down turn the page where the grid has pages. On a single page they move the selection by the rows the
+	// viewport shows, less one, so the row the selection left stays in view.
+	private async Task SelectRowOnAdjacentPageAsync(bool next) {
+		// A grid with pages turns one page and stays on the first and the last.
+		if (PageMode != VisualGridPageMode.Single && _crudCapabilities.HasFlag(DataSourceCapabilities.CanPage)) {
+			var page = (_pageNumber + (next ? 1 : -1)).ClipTo(0, _endPageNumber);
+			if (page != _pageNumber)
+				await ChangePageKeepingFocusAsync(page);
+			return;
+		}
+
+		// On a single page, with no row selected, the key selects the first or the last row.
+		var rows = _rowToEntityMap.Keys.OrderBy(row => row).ToArray();
+		if (rows.Length == 0)
+			return;
+		var current = _selectedEntity != null && _entityToRowLookup.Contains(_selectedEntity) ? _entityToRowLookup[_selectedEntity].First() : -1;
+		var index = Array.IndexOf(rows, current);
+		if (index < 0) {
+			SelectRowAndShow(next ? rows[0] : rows[^1]);
+			return;
+		}
+
+		// Otherwise the selection moves by the rows that fit the viewport from the selected row on, less one.
+		var available = Math.Max(0, _grid.DisplayRectangle.Height - (_grid.Rows.Count > 0 ? _grid.Rows[0].Height : 0));
+		var shown = 0;
+		var used = 0;
+		for (var position = index; position >= 0 && position < rows.Length; position += next ? 1 : -1) {
+			used += Math.Max(1, _grid.Rows[rows[position]].Height);
+			if (used > available)
+				break;
+			shown++;
+		}
+		var target = rows[Math.Clamp(index + Math.Max(1, shown - 1) * (next ? 1 : -1), 0, rows.Length - 1)];
+		if (target != current)
+			SelectRowAndShow(target);
+	}
+
+	// Home and End select the first and the last row of the whole result, turning to its page first.
+	private async Task SelectBoundaryRowAsync(bool last) {
+		// A grid with pages shows the first or the last page before its row is selected.
+		if (PageMode != VisualGridPageMode.Single && _crudCapabilities.HasFlag(DataSourceCapabilities.CanPage)) {
+			var page = last ? _endPageNumber : 0;
+			if (page != _pageNumber)
+				await ChangePageKeepingFocusAsync(page);
+		}
+		if (!CanInteractWithCommittedRows || _rowToEntityMap.Count == 0)
+			return;
+		SelectRowAndShow(last ? _rowToEntityMap.Keys.Max() : _rowToEntityMap.Keys.Min());
+	}
+
+	// Turns to a page and returns the focus to the table, which a refresh can take while it loads, so that the next key reaches the table again.
+	private async Task ChangePageKeepingFocusAsync(int page) {
+		var focused = _grid.ContainsFocus;
+		await ChangePageNumberAsync(page);
+		if (focused && !IsDisposed && !Disposing && _grid.CanFocus && !_grid.ContainsFocus)
+			_grid.Focus();
+	}
+
+	// Makes the row the only selected one and scrolls it into view.
+	private void SelectRowAndShow(int row) {
+		_grid.Selection.ResetSelection(false);
+		_grid.Selection.SelectRow(row, true);
+		_grid.ShowCell(new Position(row, 0), true);
 	}
 
 	private void ToggleRowSelection(MouseEventArgs args) {

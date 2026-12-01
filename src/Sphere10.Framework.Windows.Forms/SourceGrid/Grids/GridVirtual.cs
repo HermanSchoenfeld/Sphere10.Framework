@@ -1099,6 +1099,9 @@ ref Message msg, Keys keyData) {
 	protected override void OnMouseWheel(MouseEventArgs e) {
 		base.OnMouseWheel(e);
 
+		// A MouseWheel handler that used the wheel itself, such as one that moves the selected row, marks it handled.
+		if (e is HandledMouseEventArgs { Handled: true })
+			return;
 		CustomScrollWheel(e.Delta);
 		// A grid that scrolls vertically consumes the wheel. One that cannot, such as a nested detail sized to its rows,
 		// leaves it unhandled so Windows forwards it to the parent window and the enclosing grid scrolls instead.

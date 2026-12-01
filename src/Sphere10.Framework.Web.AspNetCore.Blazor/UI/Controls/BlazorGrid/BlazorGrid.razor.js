@@ -20,6 +20,8 @@ export function Initialize(element, receiver, initialWidths = {}) {
 	let frame = 0;
 	let disposed = false;
 	let drag = null;
+	let wheelTravel = 0;
+	let revealPending = false;
 	let resizedWidths = new WeakMap();
 	const naturalWidths = new WeakMap();
 	let storedWidths = SanitizeWidths(initialWidths);
@@ -203,6 +205,60 @@ export function Initialize(element, receiver, initialWidths = {}) {
 			return;
 		receiver.invokeMethodAsync("OpenClickedRowAsync", Number(row.parentElement.dataset.gridRows), Number(row.dataset.gridOpenRow)).catch(() => {});
 	};
+	// Row navigation (data-grid-navigation): on a focused row of this table the arrow keys select the row above or below, Page Up and
+	// Page Down turn the page, or move a screenful on a grid without pages, and Home and End select the first and last row. The wheel
+	// moves the selected row, one row for each notch; with no row selected it scrolls the viewport as usual. Keys pressed inside a
+	// control or an editor of a row stay with that control, and a nested grid's rows belong to its own behavior.
+	const Navigate = (navigation, rows) => {
+		revealPending = true;
+		receiver.invokeMethodAsync("NavigateRowsAsync", navigation, rows).catch(() => {});
+	};
+	const OnKeyDown = event => {
+		const navigation = NavigationKeys[event.key];
+		if (navigation === undefined || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || element.dataset.gridNavigation !== "true")
+			return;
+		const row = event.target;
+		if (!(row instanceof HTMLTableRowElement) || !row.hasAttribute("aria-selected") || row.parentElement?.parentElement !== table)
+			return;
+		event.preventDefault();
+		// An arrow moves one row. A page move carries the rows that fit beneath the header, which a grid without pages moves by.
+		const available = viewport.clientHeight - table.tHead.offsetHeight;
+		Navigate(navigation, navigation === NavigationPrevious || navigation === NavigationNext ? 1 : Math.max(1, Math.floor(available / (row.offsetHeight || 1))));
+	};
+	const OnWheel = event => {
+		if (!event.deltaY || event.ctrlKey || element.dataset.gridNavigation !== "true" || event.target.closest?.("table") !== table
+			|| !table.tBodies[0]?.querySelector(":scope > tr[aria-selected='true']"))
+			return;
+		event.preventDefault();
+		// A wheel notch reports about 100 pixels, or 3 lines; a touchpad reports many small distances that add up to a row each.
+		wheelTravel += event.deltaMode === 1 ? event.deltaY * 100 / 3 : event.deltaMode === 2 ? event.deltaY * 100 : event.deltaY;
+		const steps = Math.trunc(wheelTravel / 100);
+		if (!steps)
+			return;
+		wheelTravel -= steps * 100;
+		Navigate(steps > 0 ? NavigationNext : NavigationPrevious, Math.abs(steps));
+	};
+	// After a move the selected row takes the focus, so the next key continues from it, and is scrolled clear of the sticky header
+	// and the viewport's bottom edge. A page turn that left the focus on no row gives it to the page's first row.
+	const RevealSelection = () => {
+		if (!revealPending || element.getAttribute("aria-busy") === "true")
+			return;
+		revealPending = false;
+		const body = table.tBodies[0];
+		const row = body?.querySelector(":scope > tr[aria-selected='true']")
+			?? (table.contains(document.activeElement) ? null : body?.querySelector(":scope > tr[aria-selected]"));
+		if (!row)
+			return;
+		row.focus({ preventScroll: true });
+		const box = viewport.getBoundingClientRect();
+		const bounds = row.getBoundingClientRect();
+		const top = box.top + table.tHead.getBoundingClientRect().height;
+		const bottom = box.top + viewport.clientHeight;
+		if (bounds.top < top)
+			viewport.scrollTop -= top - bounds.top;
+		else if (bounds.bottom > bottom)
+			viewport.scrollTop += bounds.bottom - bottom;
+	};
 	const OnPointerMove = event => {
 		if (!drag || event.pointerId !== drag.pointerId)
 			return;
@@ -229,6 +285,8 @@ export function Initialize(element, receiver, initialWidths = {}) {
 		element.removeEventListener("pointerup", StopDrag);
 		element.removeEventListener("pointercancel", StopDrag);
 		element.removeEventListener("click", OnClick);
+		element.removeEventListener("keydown", OnKeyDown);
+		viewport.removeEventListener("wheel", OnWheel);
 	};
 	const resizeObserver = new ResizeObserver(entries => {
 		let measurementPending = false;
@@ -260,6 +318,9 @@ export function Initialize(element, receiver, initialWidths = {}) {
 	element.addEventListener("pointerup", StopDrag);
 	element.addEventListener("pointercancel", StopDrag);
 	element.addEventListener("click", OnClick);
+	element.addEventListener("keydown", OnKeyDown);
+	// Not passive: a wheel that moves the selected row must not also scroll the viewport.
+	viewport.addEventListener("wheel", OnWheel, { passive: false });
 
 	// Blazor calls Update after rendering; geometry changes are coalesced into the next animation frame.
 	return {
@@ -281,10 +342,16 @@ export function Initialize(element, receiver, initialWidths = {}) {
 			// Rendering may replace column definitions or restore their declarative inline widths.
 			layoutPending = true;
 			Schedule();
+			RevealSelection();
 		},
 		Dispose
 	};
 }
+
+// The keys that move a grid's selected row, as BlazorGridRowNavigation numbers the moves.
+const NavigationPrevious = 0;
+const NavigationNext = 1;
+const NavigationKeys = { ArrowUp: NavigationPrevious, ArrowDown: NavigationNext, PageUp: 2, PageDown: 3, Home: 4, End: 5 };
 
 // The controls inside a row whose clicks never open it: the row commands, the detail toggle, editors, links, buttons and other
 // interactive elements of cell templates, and anything a template marks with data-grid-no-open.

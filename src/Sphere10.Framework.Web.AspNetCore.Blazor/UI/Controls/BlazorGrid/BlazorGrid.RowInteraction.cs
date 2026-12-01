@@ -45,6 +45,12 @@ public partial class BlazorGrid<TItem> {
 	/// </summary>
 	[Parameter] public BlazorGridRowClick RowClick { get; set; } = BlazorGridRowClick.Select;
 
+	/// <summary>
+	/// The Up and Down keys and the mouse wheel select the previous and next row, Page Up and Page Down turn the page (or move a
+	/// screenful of rows on a single page), and Home and End select the first and last row. Defaults to true, as the WinForms grid does.
+	/// </summary>
+	[Parameter] public bool EnableKeyNavigation { get; set; } = true;
+
 	/// <summary>An icon CSS class for the Open row command, such as "fas fa-pen". Null uses the grid's built-in edit (pencil) icon.</summary>
 	[Parameter] public string OpenCommandIcon { get; set; }
 
@@ -127,12 +133,78 @@ public partial class BlazorGrid<TItem> {
 		return OpenItemAsync(_clickRows[index]);
 	}
 
+	/// <summary>
+	/// Moves the selected row, or turns the page, as a key or the mouse wheel asked. The grid's browser behavior calls it for the arrow
+	/// keys, Page Up, Page Down, Home, End and the wheel while <see cref="EnableKeyNavigation"/> is on.
+	/// </summary>
+	/// <param name="navigation">The move.</param>
+	/// <param name="rows">
+	/// The rows to move for <see cref="BlazorGridRowNavigation.Previous"/> and <see cref="BlazorGridRowNavigation.Next"/>. For the page
+	/// moves it is the rows the viewport shows, which a grid without pages moves by, less one so the row left behind stays in view.
+	/// </param>
+	[JSInvokable]
+	public async Task NavigateRowsAsync(BlazorGridRowNavigation navigation, int rows = 1) {
+		// A grid that is disposed, has navigation switched off or is editing a row ignores the move, as it does a move it does not know.
+		if (_disposed || !EnableKeyNavigation || NavigationDisabled || !Enum.IsDefined(navigation))
+			return;
+
+		// The arrow moves stay on the displayed rows. The page and boundary moves turn the page where the grid has pages.
+		rows = Math.Clamp(rows, 1, 9999);
+		var paged = Controller.PageMode != BlazorGridPageMode.Single && Can(DataSourceCapabilities.CanPage);
+		var forward = navigation is BlazorGridRowNavigation.Next or BlazorGridRowNavigation.NextPage or BlazorGridRowNavigation.Last;
+		switch (navigation) {
+			case BlazorGridRowNavigation.Previous:
+			case BlazorGridRowNavigation.Next:
+				SelectRowAway(forward ? rows : -rows);
+				break;
+			case BlazorGridRowNavigation.PreviousPage:
+			case BlazorGridRowNavigation.NextPage:
+				if (paged)
+					await TurnToPageAsync(CurrentPage + (forward ? 1 : -1));
+				else
+					SelectRowAway(Math.Max(1, rows - 1) * (forward ? 1 : -1));
+				break;
+			default:
+				if (paged)
+					await TurnToPageAsync(forward ? TotalPages - 1 : 0);
+				if (_disposed || NavigationDisabled || Controller.Items.Length == 0)
+					break;
+				Controller.Select(forward ? Controller.Items[^1] : Controller.Items[0]);
+				break;
+		}
+
+		// The grid may have been disposed while a page was loading. Otherwise the new selection is published and rendered.
+		if (_disposed)
+			return;
+		await NotifySelectionAsync();
+		StateHasChanged();
+	}
+
 	// Double-click opens the row when an opener is supplied, otherwise it starts the existing inline edit. A grid whose rows open on a
 	// single click has already opened the row on the double-click's first click.
 	private Task RowDoubleClickAsync(TItem item) {
 		if (OpensOnClick)
 			return Task.CompletedTask;
 		return ItemOpened.HasDelegate ? OpenItemAsync(item) : BeginInlineEditAsync(item);
+	}
+
+	// Selects the displayed row the given number of rows below (or, negative, above) the selected one, stopping at the first and last
+	// row. With no row selected the first move down selects the first row and the first move up the last.
+	private void SelectRowAway(int distance) {
+		var rows = Controller.Items;
+		if (rows.Length == 0)
+			return;
+		var current = Controller.HasSelection ? Array.FindIndex(rows, IsSelected) : -1;
+		var target = current < 0 ? (distance > 0 ? 0 : rows.Length - 1) : Math.Clamp(current + distance, 0, rows.Length - 1);
+		if (target != current)
+			Controller.Select(rows[target]);
+	}
+
+	// Turns to a page within the result, when it is another page than the one shown.
+	private async Task TurnToPageAsync(int page) {
+		page = Math.Clamp(page, 0, Math.Max(0, TotalPages - 1));
+		if (page != CurrentPage)
+			await SetPageAsync(page);
 	}
 
 	// Records the rows being rendered for the browser's row clicks and returns their number, which changes whenever the rows do.

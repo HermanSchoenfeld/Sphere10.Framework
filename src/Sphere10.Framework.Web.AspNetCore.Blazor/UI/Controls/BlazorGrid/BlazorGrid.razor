@@ -12,6 +12,7 @@
 @typeparam TItem
 
 <div class="@GridClass" @ref="_element" aria-busy="@IsBusy.ToString().ToLowerInvariant()" data-grid-auto-size="@AutoSizeColumns.ToString().ToLowerInvariant()"
+	data-grid-navigation="@((EnableKeyNavigation && !NavigationDisabled).ToString().ToLowerInvariant())"
 	data-grid-page-size="@Controller.PageSize" data-grid-page-identity="@(Controller.CurrentPage + ":" + Controller.SearchTerm + ":" + Controller.SortProperty + ":" + Controller.SortDirection)">
 	@if (ShowToolbar) {
 	<div class="sphere10-grid-toolbar">

@@ -439,6 +439,135 @@ public class VisualGridInteractionTests {
 		Assert.That(crud.SelectedEntity, Is.Not.SameAs(records[0]), "Disabled key navigation leaves the selection to SourceGrid's own keys.");
 	});
 
+	[Test]
+	public void TheWheelMovesTheSelectedRowAndScrollsAsUsualWhileNoRowIsSelected() => RunWithMessageLoop(async owner => {
+		// A grid with the fixture's two records
+		using var crud = new VisualGrid { Dock = DockStyle.Fill };
+		owner.Controls.Add(crud);
+		var records = await BindRecords(crud);
+		var grid = FindControl<Grid>(crud, "_grid");
+
+		// Without a selected row the wheel scrolls
+		Assert.That(RaiseMouseWheel(grid, -120), Is.False, "With no row selected the wheel is left to the grid's own scrolling.");
+		Assert.That(crud.SelectedEntity, Is.Null);
+
+		// With a selected row each notch moves the selection one row, and stops at the ends
+		crud.SelectedEntity = records[0];
+		Assert.That(RaiseMouseWheel(grid, -120), Is.True);
+		Assert.That(crud.SelectedEntity, Is.SameAs(records[1]), "One notch down selects the next row.");
+		Assert.That(RaiseMouseWheel(grid, -120), Is.True);
+		Assert.That(crud.SelectedEntity, Is.SameAs(records[1]), "The last row stays selected.");
+		Assert.That(RaiseMouseWheel(grid, 120), Is.True);
+		Assert.That(crud.SelectedEntity, Is.SameAs(records[0]), "One notch up selects the previous row.");
+
+		// Navigation that is switched off leaves the wheel alone
+		crud.EnableKeyNavigation = false;
+		Assert.That(RaiseMouseWheel(grid, -120), Is.False);
+		Assert.That(crud.SelectedEntity, Is.SameAs(records[0]), "Disabled navigation leaves the wheel to the grid's own scrolling.");
+	});
+
+	[Test]
+	public void PageKeysTurnThePageAndHomeAndEndSelectTheFirstAndLastRowOfTheWholeResult() => RunWithMessageLoop(async owner => {
+		// Seven records in pages of three
+		using var crud = new VisualGrid { Dock = DockStyle.Fill };
+		owner.Controls.Add(crud);
+		var records = await BindNumberedRecords(crud, 7);
+		var grid = FindControl<Grid>(crud, "_grid");
+		var pageNumber = FindControl<Control>(crud, "_pageNumberBox");
+		FindControl<NumericUpDown>(crud, "_pageSizeUpDown").Value = 3;
+		await crud.RefreshGrid();
+		Assert.That(pageNumber.Text, Is.EqualTo("1"));
+		bool Shows(params Record[] page) => crud.VisibleEntities.SequenceEqual(page);
+		Assert.That(Shows(records[..3]), Is.True);
+
+		// Page Down and Page Up turn one page and stop at the last
+		RaiseKeyDown(grid, Keys.PageDown);
+		await WaitFor(() => Shows(records[3..6]));
+		Assert.That(pageNumber.Text, Is.EqualTo("2"), "Page Down shows the second page of three rows.");
+		RaiseKeyDown(grid, Keys.PageDown);
+		await WaitFor(() => Shows(records[6..]));
+		RaiseKeyDown(grid, Keys.PageDown);
+		await Task.Delay(100);
+		Assert.That(pageNumber.Text, Is.EqualTo("3"), "The last page stays.");
+		RaiseKeyDown(grid, Keys.PageUp);
+		await WaitFor(() => Shows(records[3..6]));
+		Assert.That(pageNumber.Text, Is.EqualTo("2"));
+
+		// End and Home reach the ends of the whole result, on whichever page they are
+		RaiseKeyDown(grid, Keys.End);
+		await WaitFor(() => ReferenceEquals(crud.SelectedEntity, records[6]));
+		Assert.That(pageNumber.Text, Is.EqualTo("3"), "End turns to the last page and selects its last row.");
+		RaiseKeyDown(grid, Keys.Home);
+		await WaitFor(() => ReferenceEquals(crud.SelectedEntity, records[0]));
+		Assert.That(pageNumber.Text, Is.EqualTo("1"), "Home turns to the first page and selects its first row.");
+
+		// Navigation that is switched off turns no page
+		crud.EnableKeyNavigation = false;
+		RaiseKeyDown(grid, Keys.PageDown);
+		RaiseKeyDown(grid, Keys.End);
+		await Task.Delay(100);
+		Assert.That(pageNumber.Text, Is.EqualTo("1"), "Disabled navigation turns no page.");
+		Assert.That(crud.SelectedEntity, Is.SameAs(records[0]));
+	});
+
+	[Test]
+	public void OnASinglePagePageKeysMoveTheSelectionByAScreenfulAndHomeAndEndReachItsEnds() => RunWithMessageLoop(async owner => {
+		// Two hundred records on one page, far more than the grid shows at once
+		using var crud = new VisualGrid { Dock = DockStyle.Fill };
+		owner.Controls.Add(crud);
+		var records = await BindNumberedRecords(crud, 200);
+		crud.PageMode = VisualGridPageMode.Single;
+		await crud.RefreshGrid();
+		var grid = FindControl<Grid>(crud, "_grid");
+		int Selected() => Array.IndexOf(records, crud.SelectedEntity);
+
+		// Page Down and Page Up move the selection by the rows the grid shows
+		RaiseKeyDown(grid, Keys.PageDown);
+		Assert.That(Selected(), Is.Zero, "With no row selected, Page Down selects the first row.");
+		RaiseKeyDown(grid, Keys.PageDown);
+		var first = Selected();
+		Assert.That(first, Is.InRange(2, 100), "Page Down moves a screenful of rows, not one row and not the whole result.");
+		RaiseKeyDown(grid, Keys.PageDown);
+		Assert.That(Selected(), Is.EqualTo(first * 2), "Every Page Down moves the same screenful while the rows are equally tall.");
+		RaiseKeyDown(grid, Keys.PageUp);
+		Assert.That(Selected(), Is.EqualTo(first));
+
+		// End and Home select the last and the first row, where the page keys then stay
+		RaiseKeyDown(grid, Keys.End);
+		Assert.That(Selected(), Is.EqualTo(records.Length - 1));
+		RaiseKeyDown(grid, Keys.PageDown);
+		Assert.That(Selected(), Is.EqualTo(records.Length - 1), "The last row stays selected.");
+		RaiseKeyDown(grid, Keys.Home);
+		Assert.That(Selected(), Is.Zero);
+		RaiseKeyDown(grid, Keys.PageUp);
+		Assert.That(Selected(), Is.Zero, "The first row stays selected.");
+	});
+
+	// Binds the grid to this many records with one address column and returns them in the order the grid shows them.
+	private static async Task<Record[]> BindNumberedRecords(VisualGrid crud, int count) {
+		var records = Enumerable.Range(1, count).Select(number => new Record { Address = $"{number} Numbered Street" }).ToArray();
+		crud.GridBindings = new[] {
+			new VisualGridColumn<Record> { ColumnName = "Address", DataType = typeof(string), ExpandsToFit = true, PropertyValue = record => record.Address }
+		};
+		await crud.SetDataSource(new ListDataSource<Record>(new ExtendedList<Record>(records)));
+		await crud.RefreshGrid();
+		return records;
+	}
+
+	// Waits up to five seconds for the grid to reach a state, which a page turn reaches only after its rows arrive.
+	private static async Task WaitFor(Func<bool> condition) {
+		for (var attempt = 0; attempt < 100 && !condition(); attempt++)
+			await Task.Delay(50);
+		Assert.That(condition(), Is.True, "The grid did not reach the expected state within five seconds.");
+	}
+
+	// Returns whether the wheel was taken, as Windows learns it from the handled event.
+	private static bool RaiseMouseWheel(Grid grid, int delta) {
+		var args = new HandledMouseEventArgs(MouseButtons.None, 0, 10, 40, delta);
+		typeof(GridVirtual).GetMethod("OnMouseWheel", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(grid, new object[] { args });
+		return args.Handled;
+	}
+
 	private static void SendRightMouseDown(Grid grid, Point point) {
 		var coordinates = (IntPtr)((point.Y << 16) | (point.X & ushort.MaxValue));
 		Sphere10.Framework.Windows.WinAPI.USER32.SendMessage(grid.Handle, Sphere10.Framework.Windows.WinAPI.WindowMessageFlags.WM_RBUTTONDOWN, (IntPtr)2, coordinates);
