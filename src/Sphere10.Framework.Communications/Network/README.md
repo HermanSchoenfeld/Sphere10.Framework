@@ -44,16 +44,16 @@ var listening = probe.State == NetworkPortState.Open;
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`DnsMessage`](NetworkProtocolRecords.cs) | record | Decoded DNS message header with its questions and resource records. |
-| [`DnsQuestion`](NetworkProtocolRecords.cs) | record | One DNS question with its name, type and class. |
-| [`DnsResourceRecord`](NetworkProtocolRecords.cs) | record | One DNS answer, authority or additional record with its TTL and rendered value. |
-| [`NetworkDnsResult`](NetworkProbeObservation.cs) | record | Host name, aliases and addresses returned by `Tools.Network.ResolveHostAsync`. |
-| [`NetworkPortProbeResult`](NetworkProbeObservation.cs) | record | Port, state, elapsed milliseconds and error detail of one TCP connection attempt by `Tools.Network.ProbeTcpPortAsync`. |
-| [`NetworkPortState`](NetworkProbeObservation.cs) | enum | `Open`, `Closed` or `NoReply`: whether a TCP port accepted the connection, refused it or did not answer in time. |
+| [`DnsMessage`](DnsMessage.cs) | record | Decoded DNS message header with its questions and resource records. |
+| [`DnsQuestion`](DnsQuestion.cs) | record | One DNS question with its name, type and class. |
+| [`DnsResourceRecord`](DnsResourceRecord.cs) | record | One DNS answer, authority or additional record with its TTL and rendered value. |
+| [`NetworkDnsResult`](NetworkDnsResult.cs) | record | Host name, aliases and addresses returned by `Tools.Network.ResolveHostAsync`. |
+| [`NetworkPortProbeResult`](NetworkPortProbeResult.cs) | record | Port, state, elapsed milliseconds and error detail of one TCP connection attempt by `Tools.Network.ProbeTcpPortAsync`. |
+| [`NetworkPortState`](NetworkPortState.cs) | enum | `Open`, `Closed` or `NoReply`: whether a TCP port accepted the connection, refused it or did not answer in time. |
 | [`NetworkProbeDataSource`](NetworkProbeDataSource.cs) | class | Sealed polling data source that runs one explicit probe command at a time and serves its bounded observation history. |
 | [`NetworkProbeObservation`](NetworkProbeObservation.cs) | record | One probe result with its time, operation, target, address, hop, status, round trip, elapsed time and detail. |
-| [`NetworkWhoisResult`](NetworkProbeObservation.cs) | record | Server, query and response text of one WHOIS lookup, with a flag for truncated output. |
-| [`TlsClientHello`](NetworkProtocolRecords.cs) | record | Decoded TLS ClientHello versions, server names, ALPN protocols, cipher-suite count and extension types. |
+| [`NetworkWhoisResult`](NetworkWhoisResult.cs) | record | Server, query and response text of one WHOIS lookup, with a flag for truncated output. |
+| [`TlsClientHello`](TlsClientHello.cs) | record | Decoded TLS ClientHello versions, server names, ALPN protocols, cipher-suite count and extension types. |
 | [`Tools.Mail`](MailTool.cs) | tools | SMTP and mail port constants, email syntax validation, synchronous and asynchronous `SendEmail`, and comma-separated address parsing. |
 | [`Tools.Network`](NetworkTool.cs) | tools | Local IP and MAC addresses, DNS resolution, ping with a chosen packet size and fragmentation, traceroute, WHOIS from one server or along its referrals, a TCP port probe and DNS or TLS ClientHello decoding. |
 | [`Tools.Web.Downloader`](Downloader.cs) | tools | Downloads a URL to a file, optionally without certificate validation, and parses a file name from a URL. |

@@ -8,11 +8,8 @@
 
 namespace Sphere10.Framework.Communications;
 
-public sealed record DnsMessage(ushort TransactionId, bool IsResponse, ushort Flags, byte BaseResponseCode, bool Truncated,
-	DnsQuestion[] Questions, DnsResourceRecord[] Records);
-public sealed record DnsQuestion(string Name, ushort Type, ushort Class);
+/// <summary>One answer, authority or additional record of a DNS message, with its time-to-live field as the message holds it and its value as text.</summary>
 public sealed record DnsResourceRecord(string Section, string Name, ushort Type, ushort Class, uint RawTimeToLiveField, int DataBytes, string Value) {
+	/// <summary>The record's time to live in seconds. Null for an OPT record (type 41), whose field holds other data.</summary>
 	public uint? TimeToLiveSeconds => Type == 41 ? null : RawTimeToLiveField;
 }
-public sealed record TlsClientHello(ushort RecordVersion, ushort LegacyClientVersion, ushort[] SupportedVersions, string[] ServerNames,
-	string[] ApplicationProtocols, int CipherSuiteCount, ushort[] ExtensionTypes);
