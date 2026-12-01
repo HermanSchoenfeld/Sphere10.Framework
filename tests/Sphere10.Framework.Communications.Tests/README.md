@@ -1,6 +1,6 @@
 # Sphere10.Framework.Communications.Tests
 
-NUnit tests for [Sphere10.Framework.Communications](../../src/Sphere10.Framework.Communications/README.md). They cover anonymous-pipe and TCP channels, the TCP connection-count policy, endpoint messages, the JSON-RPC service layer, the UDP server, `ProtocolChannel` disposal, typed protocol dispatch and the orchestrator queue, the `Tools.Network` diagnostics and decoders, `NetworkProbeDataSource` and `Tools.Mail` delivery.
+NUnit tests for [Sphere10.Framework.Communications](../../src/Sphere10.Framework.Communications/README.md). They cover anonymous-pipe and TCP channels, the TCP connection-count policy, endpoint messages, the JSON-RPC service layer, the UDP server, `ProtocolChannel` disposal, typed protocol dispatch and the orchestrator queue, the `Tools.Network` diagnostics and decoders, `NetworkProbeDataSource`, PCAPNG packet capture files and `Tools.Mail` delivery.
 
 ## Run the tests
 
@@ -58,6 +58,17 @@ Tests for the [network domain](../../src/Sphere10.Framework.Communications/Netwo
 | [NetworkProbeDataSourceTests](Network/NetworkProbeDataSourceTests.cs) | `NetworkProbeDataSource` commands, repetition, cancellation, stop and retained-data bounds. |
 | [NetworkProtocolTests](Network/NetworkProtocolTests.cs) | DNS response and TLS ClientHello decoding, including malformed input. |
 | [NetworkToolProbeTests](Network/NetworkToolProbeTests.cs) | The server a WHOIS answer refers to, and the TCP port probe against open and released loopback ports, invalid arguments and cancellation. |
+
+### Pcapng
+
+Tests for the [PCAPNG domain](../../src/Sphere10.Framework.Communications/Pcapng/README.md). Each fixture checks against bytes written out by hand from the PCAPNG specification, so that the writer and the reader are not only checked by one another.
+
+| Fixture | Purpose |
+| --- | --- |
+| [BoundedPcapngFileTests](Pcapng/BoundedPcapngFileTests.cs) | A capture kept whole, one that outgrows its file keeping the newest packets, each part a whole file while written, deletion and refusals. |
+| [PcapngBlockSerializerTests](Pcapng/PcapngBlockSerializerTests.cs) | Every kind of block in both byte orders, calculated sizes, options with and without the end-of-options marker, damaged options and wrongly framed blocks. |
+| [PcapngReaderTests](Pcapng/PcapngReaderTests.cs) | Sections in either byte order, timestamp units and offsets, simple packet blocks, blocks of other types, the byte limit, a file cut short and blocks that contradict the format. |
+| [PcapngWriterTests](Pcapng/PcapngWriterTests.cs) | The exact bytes of a written section, measured block sizes, several interfaces in one file, text cut to an option's size and stream ownership. |
 
 ### Protocol
 
