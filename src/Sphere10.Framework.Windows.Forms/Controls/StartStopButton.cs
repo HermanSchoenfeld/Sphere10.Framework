@@ -16,7 +16,8 @@ namespace Sphere10.Framework.Windows.Forms;
 /// <summary>One button for an operation that is either stopped or running. It shows a green start triangle while stopped and a red stop
 /// square while running, each with its own caption, and requests the matching action when clicked.</summary>
 /// <remarks>The owner sets <see cref="Running"/> when the operation's state changes. A click only requests the change, so a declined or
-/// failed start leaves the button as it was. Tool strips use <see cref="ToolStripStartStopButton"/>.</remarks>
+/// failed start leaves the button as it was. A button that pauses and resumes sets <see cref="Pauses"/>, and then shows pause bars while
+/// running. Tool strips use <see cref="ToolStripStartStopButton"/>.</remarks>
 [DefaultEvent(nameof(StartRequested))]
 public class StartStopButton : Button {
 	[Description("Raised when the button is clicked while the operation is stopped")]
@@ -30,6 +31,7 @@ public class StartStopButton : Button {
 	private const int LogicalGlyphSize = 16;
 	private Bitmap _glyph;
 	private bool _running;
+	private bool _pauses;
 	private string _startText = "Start";
 	private string _stopText = "Stop";
 
@@ -49,6 +51,20 @@ public class StartStopButton : Button {
 			if (_running == value)
 				return;
 			_running = value;
+			ApplyState();
+		}
+	}
+
+	/// <summary>Whether a click while running pauses the operation, to be resumed, instead of ending it. The running state then shows pause
+	/// bars in place of the red stop square.</summary>
+	[Category("Appearance")]
+	[DefaultValue(false)]
+	public bool Pauses {
+		get => _pauses;
+		set {
+			if (_pauses == value)
+				return;
+			_pauses = value;
 			ApplyState();
 		}
 	}
@@ -125,7 +141,7 @@ public class StartStopButton : Button {
 		Text = _running ? _stopText : _startText;
 		AccessibleName = Text;
 		var previous = _glyph;
-		_glyph = StartStopGlyph.Create(_running, LogicalToDeviceUnits(LogicalGlyphSize));
+		_glyph = StartStopGlyph.Create(_running, _pauses, LogicalToDeviceUnits(LogicalGlyphSize));
 		Image = _glyph;
 		previous?.Dispose();
 	}

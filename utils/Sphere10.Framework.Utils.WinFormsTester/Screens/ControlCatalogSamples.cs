@@ -173,7 +173,7 @@ public static class ControlCatalogSamples {
 			Sample<ToolStripCheckBox>("Tool strip items", CreateCheckBoxCommand, "Check or clear the box on the toolbar; the state beside it follows."),
 			Sample<ToolStripChoiceSelector>("Tool strip items", CreateChoiceSelector, "Select an item from the native checked menu; the selected value is displayed beside it."),
 			Sample<ToolStripCommandMenu>("Tool strip items", CreateCommandMenu, "Open the Commands menu: each entry mirrors a toolbar command with its current caption and state, and choosing it clicks that command."),
-			Sample<ToolStripStartStopButton>("Tool strip items", CreateStartStopCommand, "Press the one command to start the sample operation, then press it again to stop it."),
+			Sample<ToolStripStartStopButton>("Tool strip items", CreateStartStopCommand, "Press the one command to start the sample operation, then press it again to stop it. Pause Display beside it pauses and resumes, and shows pause bars instead of a second stop square."),
 			Sample<ToolStripTrackBar>("Tool strip items", CreateTrackBarCommand, "Drag the slider; the number beside it follows."),
 			Window<ToolStripVisualInheritanceFixer>(() => new VisualInheritanceFixerSubForm(), "The component merges the inherited and derived tool strips. Use the original example's commands."),
 			Window<TextEditorForm>(() => new TextEditorForm("Edit this sample document.")),
@@ -622,10 +622,15 @@ public static class ControlCatalogSamples {
 	private static Control CreateStartStopCommand() {
 		var strip = new ToolStrip();
 		var command = new ToolStripStartStopButton { StartText = "Start Capture…", StopText = "Stop Capture" };
+		// A command that pauses and resumes shows pause bars while running, so it does not read as a second stop command
+		var display = new ToolStripStartStopButton { StartText = "Resume Display", StopText = "Pause Display", Pauses = true, Running = true };
 		var result = new ToolStripLabel("Stopped");
 		command.StartRequested += () => { command.Running = true; result.Text = "Capturing"; };
 		command.StopRequested += () => { command.Running = false; result.Text = "Stopped"; };
+		display.StartRequested += () => display.Running = true;
+		display.StopRequested += () => display.Running = false;
 		strip.Items.Add(command);
+		strip.Items.Add(display);
 		strip.Items.Add(result);
 		return strip;
 	}

@@ -72,6 +72,45 @@ public class StartStopButtonTests {
 		Assert.That(requests, Is.EqualTo(new[] { "start", "stop" }));
 	}
 
+	[Test]
+	public void ACommandThatPausesShowsPauseBarsWhileRunningAndTheStartTriangleWhilePaused() {
+		using var toolbar = new ToolStrip();
+		var command = new ToolStripStartStopButton { StartText = "Resume Display", StopText = "Pause Display", Pauses = true, Running = true };
+		toolbar.Items.Add(command);
+		Assert.That(command.Text, Is.EqualTo("Pause Display"));
+		AssertPauseGlyph((Bitmap)command.Image);
+		command.Running = false;
+		Assert.That(command.Text, Is.EqualTo("Resume Display"));
+		AssertGlyph((Bitmap)command.Image, start: true);
+
+		// The choice can change while the command is running, and the stop square comes back with it
+		command.Running = true;
+		command.Pauses = false;
+		AssertGlyph((Bitmap)command.Image, start: false);
+
+		// The plain button draws the same bars at the display's size
+		using var owner = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000) };
+		var button = new StartStopButton { StartText = "Resume", StopText = "Pause", Pauses = true, Size = new Size(160, 32) };
+		owner.Controls.Add(button);
+		owner.Show();
+		AssertGlyph((Bitmap)button.Image, start: true);
+		button.Running = true;
+		Assert.That(button.Image.Width, Is.EqualTo(button.LogicalToDeviceUnits(16)));
+		AssertPauseGlyph((Bitmap)button.Image);
+	}
+
+	// The pause glyph is two dark bars with a gap between them: neither the stop square's red nor the start triangle's green.
+	private static void AssertPauseGlyph(Bitmap glyph) {
+		var left = glyph.GetPixel(glyph.Width / 3, glyph.Height / 2);
+		var right = glyph.GetPixel(glyph.Width - 1 - glyph.Width / 3, glyph.Height / 2);
+		Assert.That(glyph.GetPixel(glyph.Width / 2, glyph.Height / 2).A, Is.Zero, "The bars leave a gap between them.");
+		foreach (var bar in new[] { left, right }) {
+			Assert.That(bar.A, Is.EqualTo(255), "Each bar is solid.");
+			Assert.That(bar.R, Is.LessThan(100), "A pause bar is not the stop square's red.");
+			Assert.That(bar.G, Is.LessThan(100), "A pause bar is not the start triangle's green.");
+		}
+	}
+
 	// The start glyph is a green triangle pointing right; the stop glyph is a red square filling its corners.
 	private static void AssertGlyph(Bitmap glyph, bool start) {
 		var centre = glyph.GetPixel(glyph.Width / 2, glyph.Height / 2);
