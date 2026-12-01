@@ -175,7 +175,7 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			"text_badge",
 			new RenderTokens {
 				["text"] = Render(choice.Label),
-				["color"] = choice.Color
+				["color"] = ToColorString(choice.Color)
 			}
 		)));
 

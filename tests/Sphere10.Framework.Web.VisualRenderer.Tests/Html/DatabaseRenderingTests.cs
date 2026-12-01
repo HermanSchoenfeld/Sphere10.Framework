@@ -67,15 +67,23 @@ public class DatabaseRenderingTests {
 		Assert.That(paragraph.QuerySelector("a").GetAttribute("href"), Is.EqualTo("/destination"));
 	}
 
-	[TestCase(Color.Default, "Default")]
-	[TestCase(Color.Green, "Green")]
-	[TestCase(Color.Gray, "Gray")]
-	[TestCase(Color.Orange, "Orange")]
-	public void PropertyBadgesRetainEnumColorCasing(Color color, string token) {
+	/// <summary>Checks that a choice's badge has a color class that the stylesheet defines, because its text is white without one.</summary>
+	/// <param name="color">The choice's color.</param>
+	/// <param name="token">The color's name in the stylesheet.</param>
+	[TestCase(Color.Default, "default")]
+	[TestCase(Color.Green, "green")]
+	[TestCase(Color.Gray, "gray")]
+	[TestCase(Color.Orange, "orange")]
+	public void PropertyBadgesUseTheColorsOfTheStylesheet(Color color, string token) {
+		// The class of the badge.
 		var parsed = RenderDatabase([new ChoiceValue { Choices = [new Choice { Label = "Choice & label", Color = color }] }]);
 		var badge = parsed.QuerySelector("td .badge");
 		Assert.That(badge.ClassList, Does.Contain("ln-color-" + token + "-background"));
 		Assert.That(badge.TextContent, Is.EqualTo("Choice & label"));
+
+		// The stylesheet that the page loads defines it.
+		var session = new ThemeCatalog().CreateSession(["default"], RenderEnvironment.Offline, RenderMode.ReadOnly);
+		Assert.That(session.Tokens["include://resources/local-notion/css/ln.css"].ToString(), Does.Contain(".ln-color-" + token + "-background {"));
 	}
 
 	[TestCase(Color.Default, "default")]
