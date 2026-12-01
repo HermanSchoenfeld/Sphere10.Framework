@@ -24,8 +24,8 @@ The `VisualElements` folder, in the `Sphere10.Framework.Windows.Forms.Drawing.Vi
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ExpandingCircle`](Forms/ExpandingCircle.cs) | class | Click-through, non-activating form that animates a ring expanding from a centre point |
-| [`PerPixelAlphaForm`](Forms/PerPixelAlphaForm.cs) | class | Layered form base that displays a 32-bit bitmap with per-pixel alpha and an overall opacity |
+| [`ExpandingCircle`](ExpandingCircle.cs) | class | Click-through, non-activating form that animates a ring expanding from a centre point |
+| [`PerPixelAlphaForm`](PerPixelAlphaForm.cs) | class | Layered form base that displays a 32-bit bitmap with per-pixel alpha and an overall opacity |
 
 ### VisualElements
 

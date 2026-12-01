@@ -31,13 +31,13 @@ Saving a length change rewrites the stream from the first inserted or deleted by
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`HexEditorControl`](Controls/HexEditorControl.cs) | class | Complete hex editor with tool bar, bytes-per-row list, draggable line between the panes, status bar, data inspector, Go To, Find, clipboard commands and save |
-| [`HexEditorView`](Controls/HexEditorView.cs) | class | Double-buffered control that paints a viewport as offset, hex and text columns and turns input into viewport operations |
+| [`HexEditorControl`](HexEditorControl.cs) | class | Complete hex editor with tool bar, bytes-per-row list, draggable line between the panes, status bar, data inspector, Go To, Find, clipboard commands and save |
+| [`HexEditorView`](HexEditorView.cs) | class | Double-buffered control that paints a viewport as offset, hex and text columns and turns input into viewport operations |
 
 ### Forms
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`HexEditorFindDialog`](Forms/HexEditorFindDialog.cs) | class | Prompts for a hexadecimal or UTF-8 text pattern and a search direction, and builds the `HexEditorSearch` |
-| [`HexEditorForm`](Forms/HexEditorForm.cs) | class | Standalone hex editor window with menus, a modified marker in the title and confirmation before discarding edits |
-| [`HexEditorGoToDialog`](Forms/HexEditorGoToDialog.cs) | class | Prompts for a hexadecimal or decimal offset within the document |
+| [`HexEditorFindDialog`](HexEditorFindDialog.cs) | class | Prompts for a hexadecimal or UTF-8 text pattern and a search direction, and builds the `HexEditorSearch` |
+| [`HexEditorForm`](HexEditorForm.cs) | class | Standalone hex editor window with menus, a modified marker in the title and confirmation before discarding edits |
+| [`HexEditorGoToDialog`](HexEditorGoToDialog.cs) | class | Prompts for a hexadecimal or decimal offset within the document |

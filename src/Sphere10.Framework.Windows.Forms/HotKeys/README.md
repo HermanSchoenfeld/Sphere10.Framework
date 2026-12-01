@@ -37,5 +37,5 @@ action associated with the press so replacing or removing a binding can finish i
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`HotKeyCommandEditor`](Controls/HotKeyCommandEditor.cs) | class | Lists commands by group with their shortcuts and edits the selected command, showing registration errors |
-| [`HotKeyEditor`](Controls/HotKeyEditor.cs) | class | Edits a shortcut as a regular key plus Win, Ctrl, Alt and Shift modifiers, and formats shortcuts as text |
+| [`HotKeyCommandEditor`](HotKeyCommandEditor.cs) | class | Lists commands by group with their shortcuts and edits the selected command, showing registration errors |
+| [`HotKeyEditor`](HotKeyEditor.cs) | class | Edits a shortcut as a regular key plus Win, Ctrl, Alt and Shift modifiers, and formats shortcuts as text |

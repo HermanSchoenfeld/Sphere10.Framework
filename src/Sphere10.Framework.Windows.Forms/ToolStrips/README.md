@@ -37,11 +37,11 @@ _toolStrip.Items.Add(flatten);
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`MergeableMenuStrip`](Controls/MergeableMenuStrip.cs) | class | Menu strip whose items merge into a base form's `MenuStrip`, optionally matching menu headings by text. |
-| [`MergeableStatusStrip`](Controls/MergeableStatusStrip.cs) | class | Status strip whose items merge into a base form's `StatusStrip`. |
-| [`MergeableToolStrip`](Controls/MergeableToolStrip.cs) | class | Tool strip whose items and hosted controls merge into a base form's `ToolStrip`. |
-| [`ToolStripCheckBox`](Controls/ToolStripCheckBox.cs) | class | Check box hosted on a tool strip or status strip for an on/off view option, with `Checked`, the hosted `CheckBox` and the `CheckedChanged` event. |
-| [`ToolStripChoiceSelector`](Controls/ToolStripChoiceSelector.cs) | class | Non-editable toolbar choice shown as a drop-down button with a checked menu, raising `SelectedIndexChanged`. |
-| [`ToolStripCommandMenu`](Controls/ToolStripCommandMenu.cs) | class | Menu whose entries mirror borrowed toolbar commands as they are when it opens, and click the mirrored command when chosen. |
-| [`ToolStripStartStopButton`](Controls/ToolStripStartStopButton.cs) | class | One toolbar command for an operation that is stopped or running, showing a green start triangle with `StartText` or a red stop square with `StopText` (pause bars when `Pauses` is set) and raising `StartRequested` or `StopRequested`. |
-| [`ToolStripTrackBar`](Controls/ToolStripTrackBar.cs) | class | Slider hosted on a tool strip or status strip for a whole-number setting, with `Minimum`, `Maximum`, `Value`, `LargeChange` and the `ValueChanged` event. |
+| [`MergeableMenuStrip`](MergeableMenuStrip.cs) | class | Menu strip whose items merge into a base form's `MenuStrip`, optionally matching menu headings by text. |
+| [`MergeableStatusStrip`](MergeableStatusStrip.cs) | class | Status strip whose items merge into a base form's `StatusStrip`. |
+| [`MergeableToolStrip`](MergeableToolStrip.cs) | class | Tool strip whose items and hosted controls merge into a base form's `ToolStrip`. |
+| [`ToolStripCheckBox`](ToolStripCheckBox.cs) | class | Check box hosted on a tool strip or status strip for an on/off view option, with `Checked`, the hosted `CheckBox` and the `CheckedChanged` event. |
+| [`ToolStripChoiceSelector`](ToolStripChoiceSelector.cs) | class | Non-editable toolbar choice shown as a drop-down button with a checked menu, raising `SelectedIndexChanged`. |
+| [`ToolStripCommandMenu`](ToolStripCommandMenu.cs) | class | Menu whose entries mirror borrowed toolbar commands as they are when it opens, and click the mirrored command when chosen. |
+| [`ToolStripStartStopButton`](ToolStripStartStopButton.cs) | class | One toolbar command for an operation that is stopped or running, showing a green start triangle with `StartText` or a red stop square with `StopText` (pause bars when `Pauses` is set) and raising `StartRequested` or `StopRequested`. |
+| [`ToolStripTrackBar`](ToolStripTrackBar.cs) | class | Slider hosted on a tool strip or status strip for a whole-number setting, with `Minimum`, `Maximum`, `Value`, `LargeChange` and the `ValueChanged` event. |

@@ -32,7 +32,7 @@ cleanup calls safe without duplicating workers or subscriptions.
 ### WinForms screen hooks
 
 Use the methods of
-[ApplicationScreen](../../../src/Sphere10.Framework.Windows.Forms/Application/Forms/ApplicationScreen.cs):
+[ApplicationScreen](../../../src/Sphere10.Framework.Windows.Forms/Application/ApplicationScreen.cs):
 
 - `OnLoad(EventArgs)` prepares native controls; call the base implementation.
 - `OnShowFirstTime()` starts first-display initialization once per retained

@@ -304,7 +304,7 @@ dotnet build src/Sphere10.Framework.Windows.Forms.Sqlite/Sphere10.Framework.Wind
 
 - [`SqliteConnectionBar.cs`](SqliteConnectionBar.cs) and [`SqliteConnectionPanel.cs`](SqliteConnectionPanel.cs) map the settings to `SQLiteConnectionStringBuilder`.
 - [`ModuleConfiguration.cs`](ModuleConfiguration.cs) registers the named services.
-- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` logic.
+- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` logic.
 
 ## Related documentation
 

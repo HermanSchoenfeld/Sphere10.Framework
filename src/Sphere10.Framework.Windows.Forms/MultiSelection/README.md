@@ -17,4 +17,4 @@ A split button that offers a default action and a menu of alternative actions.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`MultiSelectionButton`](Controls/MultiSelectionButton.cs) | class | Button with a default action and a drop-down menu of alternative `SubButtonItem` actions |
+| [`MultiSelectionButton`](MultiSelectionButton.cs) | class | Button with a default action and a drop-down menu of alternative `SubButtonItem` actions |

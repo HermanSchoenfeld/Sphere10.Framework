@@ -1178,13 +1178,13 @@ serviceStatus.ServiceName = "MyService";
 
 ### Application banners
 
-[ApplicationBanner](Application/Controls/ApplicationBanner.cs) is the concrete
+[ApplicationBanner](Application/ApplicationBanner.cs) is the concrete
 designer surface for product title, version and company branding. Extend it with
 a product-owned subclass and designer pair, then register that subclass as the
 transient `ApplicationBanner` service. Framework registers the stock transient
 only when no application registration exists.
 
-Place [ApplicationBannerHost](Application/Controls/ApplicationBannerHost.cs) in a
+Place [ApplicationBannerHost](Application/ApplicationBannerHost.cs) in a
 form's designer to opt in to that registration. It retains a static stock preview
 on the design surface and resolves `Banner` on runtime load or first access.
 Each host requires its own transient instance and owns that child through its
@@ -1900,7 +1900,7 @@ application owns its activation policy, settings, user feedback and subscription
 lifetime; keep registration alive when temporarily disabling the operation it
 controls. AutoMouse and Lumina use this component for their configurable shortcuts.
 
-[HotKeyEditor](HotKeys/Controls/HotKeyEditor.cs) is the matching designer-editable
+[HotKeyEditor](HotKeys/HotKeyEditor.cs) is the matching designer-editable
 `UserControlEx`: Win, Ctrl, Alt and Shift check boxes plus an `EnumComboBox` of the keys
 `GlobalHotKey` accepts (`HotKeyEditor.IsEditableKey`). Read or assign `Shortcut`
 (`Keys.None` for no shortcut) and observe `ShortcutChanged` or the inherited
@@ -1928,7 +1928,7 @@ only its commands and where it stores the assignments:
   ignored. Override `CreateHotKey` to supply another `IGlobalHotKey`, for example in
   tests. `Apply(GlobalHotKeyBinding[])` registers ad hoc bindings without the command model.
 
-[HotKeyCommandEditor](HotKeys/Controls/HotKeyCommandEditor.cs) is the options-screen
+[HotKeyCommandEditor](HotKeys/HotKeyCommandEditor.cs) is the options-screen
 control: a list of the commands by `Group` with Shortcut and Status columns, and a
 `HotKeyEditor` with Clear and Default for the selected command. Edits apply at once
 and raise `AssignmentsChanged`; the status column marks conflicts and the errors passed
@@ -1960,7 +1960,7 @@ tool strip images at the size they were created for, so call it again from the f
 
 ## On-screen notifications
 
-[OnScreenNotificationForm](Notifications/Forms/OnScreenNotificationForm.cs) is a
+[OnScreenNotificationForm](Notifications/OnScreenNotificationForm.cs) is a
 passive, topmost, click-through popup that confirms a state change without taking
 focus, in the style of "AUTOMOUSE ON". `ShowMessage(text)` places it centered
 near the bottom of the screen under the pointer (`ShowMessage(text, screen)`
@@ -1973,7 +1973,7 @@ shows a popup of its own that disposes itself once dismissed.
 
 ## Monitor layout
 
-[MonitorLayoutControl](Display/Controls/MonitorLayoutControl.cs) draws the desktop's
+[MonitorLayoutControl](Display/MonitorLayoutControl.cs) draws the desktop's
 display arrangement as proportional, selectable tiles in the style of Windows
 display settings. Supply `Items` as [MonitorLayoutItem](Display/MonitorLayoutItem.cs)
 values (key, large label, caption, physical `Bounds`, primary flag, enabled flag
@@ -2036,7 +2036,7 @@ standard glyph, with its hot and pressed states, at the window's own DPI; the co
 draws only the text and focus rectangle. With `AutoSize` its height is a standard radio
 button's, so stacked buttons with default margins keep the designer's snap-line spacing.
 
-[ImageComboBox](ComboBoxes/Controls/ImageComboBox.cs) is a `CustomComboBox` of
+[ImageComboBox](ComboBoxes/ImageComboBox.cs) is a `CustomComboBox` of
 [ImageComboBoxItem](ComboBoxes/ImageComboBoxItem.cs) choices (text, image, value, tool
 tip, optional group). The closed box draws the selected choice's image at `ImageSize`
 and its text; the drop-down is an owned tile picker showing every choice at

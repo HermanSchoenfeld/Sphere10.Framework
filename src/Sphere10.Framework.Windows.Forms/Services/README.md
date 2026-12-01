@@ -10,4 +10,4 @@ A status indicator and start/stop button for one Windows service.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ServiceStatusControl`](Controls/ServiceStatusControl.cs) | class | Polls a Windows service, shows its state as a traffic light and starts or stops it through NSSM |
+| [`ServiceStatusControl`](ServiceStatusControl.cs) | class | Polls a Windows service, shows its state as a traffic light and starts or stops it through NSSM |

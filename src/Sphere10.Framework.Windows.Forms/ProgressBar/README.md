@@ -14,4 +14,4 @@ A progress bar that draws a percentage or custom text over the bar.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ProgressBarEx`](Controls/ProgressBarEx.cs) | class | Double-buffered progress bar that draws a centred percentage or custom caption |
+| [`ProgressBarEx`](ProgressBarEx.cs) | class | Double-buffered progress bar that draws a centred percentage or custom caption |

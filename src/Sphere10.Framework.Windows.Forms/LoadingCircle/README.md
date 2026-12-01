@@ -16,5 +16,5 @@ A DPI-aware animated activity indicator for forms, tool strips and temporary ove
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`LoadingCircle`](Controls/LoadingCircle.cs) | class | Animated indicator with style, colour, geometry presets, container disabling and animation scopes |
-| [`LoadingCircleToolStripMenuItem`](Controls/LoadingCircleToolStripMenuItem.cs) | class | Tool strip host that owns a `LoadingCircle` and sizes itself to the indicator |
+| [`LoadingCircle`](LoadingCircle.cs) | class | Animated indicator with style, colour, geometry presets, container disabling and animation scopes |
+| [`LoadingCircleToolStripMenuItem`](LoadingCircleToolStripMenuItem.cs) | class | Tool strip host that owns a `LoadingCircle` and sizes itself to the indicator |

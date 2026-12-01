@@ -38,8 +38,8 @@ Colors, fonts, borders, padding and images come from an `ExplorerBarInfo` theme 
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`Expando`](Controls/Expando.cs) | class | Collapsible, animated group with a themed title bar that holds task items and other controls |
-| [`ExpandoEventHandler`](Controls/Expando.cs) | delegate | Handler for `Expando` state changes and `TaskPane` expando added and removed events |
-| [`RoundedPanel`](Controls/RoundedPanel.cs) | class | Panel with rounded corners, optional border, drop shadow, gradient and image |
-| [`TaskItem`](Controls/TaskItem.cs) | class | Link-style button that shows text and an image inside an `Expando` |
-| [`TaskPane`](Controls/TaskPane.cs) | class | Scrollable container of `Expando` groups that applies an explorer bar theme |
+| [`Expando`](Expando.cs) | class | Collapsible, animated group with a themed title bar that holds task items and other controls |
+| [`ExpandoEventHandler`](Expando.cs) | delegate | Handler for `Expando` state changes and `TaskPane` expando added and removed events |
+| [`RoundedPanel`](RoundedPanel.cs) | class | Panel with rounded corners, optional border, drop shadow, gradient and image |
+| [`TaskItem`](TaskItem.cs) | class | Link-style button that shows text and an image inside an `Expando` |
+| [`TaskPane`](TaskPane.cs) | class | Scrollable container of `Expando` groups that applies an explorer bar theme |

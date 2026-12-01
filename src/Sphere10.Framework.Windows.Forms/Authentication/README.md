@@ -12,5 +12,5 @@ Prefer the static `ShowAsync` helpers. They create the dialog, await native `Sho
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`LogonDialog`](Forms/LogonDialog.cs) | class | User name and password dialog that awaits a `Func<string, string, Task<AuthenticationResult>>` authenticator and exposes `LogonResult` |
-| [`PasswordDialog`](Forms/PasswordDialog.cs) | class | Password entry dialog with an optional policy validator, returned by `ShowAsync` as `(DialogResult, Password)` |
+| [`LogonDialog`](LogonDialog.cs) | class | User name and password dialog that awaits a `Func<string, string, Task<AuthenticationResult>>` authenticator and exposes `LogonResult` |
+| [`PasswordDialog`](PasswordDialog.cs) | class | Password entry dialog with an optional policy validator, returned by `ShowAsync` as `(DialogResult, Password)` |

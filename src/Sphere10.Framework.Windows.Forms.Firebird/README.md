@@ -297,7 +297,7 @@ dotnet build src/Sphere10.Framework.Windows.Forms.Firebird/Sphere10.Framework.Wi
 - [`FirebirdConnectionBar.cs`](FirebirdConnectionBar.cs) and [`FirebirdConnectionPanel.cs`](FirebirdConnectionPanel.cs) are the server editors.
 - [`FirebirdEmbeddedConnectionBar.cs`](FirebirdEmbeddedConnectionBar.cs) and [`FirebirdEmbeddedConnectionPanel.cs`](FirebirdEmbeddedConnectionPanel.cs) are the embedded editors.
 - [`ModuleConfiguration.cs`](ModuleConfiguration.cs) registers both modes.
-- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
+- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
 
 ## Related documentation
 

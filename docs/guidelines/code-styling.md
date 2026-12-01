@@ -154,15 +154,16 @@ Keep supporting types with the domain that owns their behavior. Apply this rule
 across `Misc`, general `Controls` and general `Forms`; inspect the classes and
 their actual consumers rather than treating those folders as default destinations.
 When a control or form has dedicated support classes, give that family its own
-domain folder. For example, `ListMerger` owns its merge/side definitions at the
-domain root and its visual control under `ListMerger/Controls`.
+domain folder. For example, `ListMerger` holds its merge and side definitions and
+its visual control together.
 
-Choose subfolders for meaningful boundaries within the domain. A family may
-use `Controls` and `Forms` when those groups aid navigation, or remain flat as
-VisualGrid does when its controls, dialogs and supporting types form one cohesive
-component. Do not add folders mechanically from base-type names. General
-`Controls` and `Forms` hold standalone reusable widgets without a dedicated
+A domain folder is flat: its controls, forms, dialogs, designer files, resources
+and helpers sit together at the domain root, as VisualGrid's do. A domain has no
+`Controls` or `Forms` subfolder. The project has one `Controls` folder and one
+`Forms` folder, at its root, for standalone reusable widgets without a dedicated
 supporting family; reserve `Misc` for helpers genuinely shared across domains.
+Use a subfolder inside a domain only for a boundary of its own, such as a builder
+family or the components of a view, and never one named after a base type.
 Put extension classes in `Extensions`, or the owning domain's `Extensions` when
 their behavior belongs specifically to that domain. Preserve namespaces, public
 APIs and resource identities when consolidating physical source locations.

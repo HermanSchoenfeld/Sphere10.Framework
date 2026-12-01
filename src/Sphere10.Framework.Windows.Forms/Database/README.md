@@ -16,13 +16,13 @@ Database connection bars and panels that switch their editor by DBMS type and pr
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ConnectionBarBase`](Controls/ConnectionBarBase.cs) | class | Base single-row connection editor that builds an `IDAC`, optionally loads artificial keys from a file and tests by opening a connection |
-| [`ConnectionPanelBase`](Controls/ConnectionPanelBase.cs) | class | Base connection panel that builds an `IDAC` and tests it by opening a connection on a worker |
-| [`DatabaseConnectionBar`](Controls/DatabaseConnectionBar.cs) | class | Connection bar with a DBMS selector that hosts the registered `ConnectionBarBase` for the selected `DBMSType` |
-| [`DatabaseConnectionPanel`](Controls/DatabaseConnectionPanel.cs) | class | Connection panel with a DBMS selector that hosts the registered `ConnectionPanelBase` and raises `DBMSTypeChanged` |
+| [`ConnectionBarBase`](ConnectionBarBase.cs) | class | Base single-row connection editor that builds an `IDAC`, optionally loads artificial keys from a file and tests by opening a connection |
+| [`ConnectionPanelBase`](ConnectionPanelBase.cs) | class | Base connection panel that builds an `IDAC` and tests it by opening a connection on a worker |
+| [`DatabaseConnectionBar`](DatabaseConnectionBar.cs) | class | Connection bar with a DBMS selector that hosts the registered `ConnectionBarBase` for the selected `DBMSType` |
+| [`DatabaseConnectionPanel`](DatabaseConnectionPanel.cs) | class | Connection panel with a DBMS selector that hosts the registered `ConnectionPanelBase` and raises `DBMSTypeChanged` |
 
 ### Forms
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ExecuteScriptForm`](Forms/ExecuteScriptForm.cs) | class | Shows an `ISQLBuilder` script with the target connection string and runs it as a batch on a worker, or copies it to the clipboard |
+| [`ExecuteScriptForm`](ExecuteScriptForm.cs) | class | Shows an `ISQLBuilder` script with the target connection string and runs it as a batch on a worker, or copies it to the clipboard |

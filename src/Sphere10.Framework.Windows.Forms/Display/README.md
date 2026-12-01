@@ -15,4 +15,4 @@ Monitor arrangement control that draws the desktop's displays as selectable tile
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`MonitorLayoutControl`](Controls/MonitorLayoutControl.cs) | class | Draws `MonitorLayoutItem` tiles to scale with selection, hit testing and hosted controls beneath them |
+| [`MonitorLayoutControl`](MonitorLayoutControl.cs) | class | Draws `MonitorLayoutItem` tiles to scale with selection, hit testing and hosted controls beneath them |

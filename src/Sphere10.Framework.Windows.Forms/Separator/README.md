@@ -14,4 +14,4 @@ A two-tone horizontal or vertical separator line control.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`SeparatorLine`](Controls/SeparatorLine.cs) | class | Draws two adjacent lines in configurable colours and dash style as a horizontal or vertical separator |
+| [`SeparatorLine`](SeparatorLine.cs) | class | Draws two adjacent lines in configurable colours and dash style as a horizontal or vertical separator |

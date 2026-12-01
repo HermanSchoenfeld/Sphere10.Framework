@@ -23,18 +23,18 @@ Windows Forms log views, text box loggers and an optional log output selector wi
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`LogOutputSelectorControl`](Controls/LogOutputSelectorControl.cs) | class | Check box and options button that configure, start, stop, queue to and persist an optional log output |
-| [`TextLog`](Controls/TextLog.cs) | class | Multiline text view with native selection and `AppendText`, in the `Sphere10.Framework.Windows.Forms.TextBoxes` namespace |
+| [`LogOutputSelectorControl`](LogOutputSelectorControl.cs) | class | Check box and options button that configure, start, stop, queue to and persist an optional log output |
+| [`TextLog`](TextLog.cs) | class | Multiline text view with native selection and `AppendText`, in the `Sphere10.Framework.Windows.Forms.TextBoxes` namespace |
 
 ### Forms
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`LogOutputConfigurationDialog`](Forms/LogOutputConfigurationDialog.cs) | class | Shows a selector's current output details with start, stop and change actions |
-| [`LogOutputDestinationWizardScreen`](Forms/LogOutputDestinationWizardScreen.cs) | class | Wizard step that chooses the output destination |
-| [`LogOutputFileWizardScreen`](Forms/LogOutputFileWizardScreen.cs) | class | Wizard step that chooses and validates the output file |
-| [`LogOutputFormattingWizardScreen`](Forms/LogOutputFormattingWizardScreen.cs) | class | Wizard step that chooses message levels, timestamps, file encoding and Remember After Close |
-| [`LogOutputReviewWizardScreen`](Forms/LogOutputReviewWizardScreen.cs) | class | Wizard step that summarises the chosen configuration before Finish |
-| [`LogOutputRollingWizardScreen`](Forms/LogOutputRollingWizardScreen.cs) | class | Wizard step that turns rolling files on and sets their count and size limits |
-| [`LogOutputWizardScreen`](Forms/LogOutputWizardScreen.cs) | class | Non-generic designer base of the logging wizard steps over a `LogOutputConfiguration` |
-| [`LogScreen`](Forms/LogScreen.cs) | class | Application screen whose logger posts bounded writes to its text view and drops messages outside its lifetime |
+| [`LogOutputConfigurationDialog`](LogOutputConfigurationDialog.cs) | class | Shows a selector's current output details with start, stop and change actions |
+| [`LogOutputDestinationWizardScreen`](LogOutputDestinationWizardScreen.cs) | class | Wizard step that chooses the output destination |
+| [`LogOutputFileWizardScreen`](LogOutputFileWizardScreen.cs) | class | Wizard step that chooses and validates the output file |
+| [`LogOutputFormattingWizardScreen`](LogOutputFormattingWizardScreen.cs) | class | Wizard step that chooses message levels, timestamps, file encoding and Remember After Close |
+| [`LogOutputReviewWizardScreen`](LogOutputReviewWizardScreen.cs) | class | Wizard step that summarises the chosen configuration before Finish |
+| [`LogOutputRollingWizardScreen`](LogOutputRollingWizardScreen.cs) | class | Wizard step that turns rolling files on and sets their count and size limits |
+| [`LogOutputWizardScreen`](LogOutputWizardScreen.cs) | class | Non-generic designer base of the logging wizard steps over a `LogOutputConfiguration` |
+| [`LogScreen`](LogScreen.cs) | class | Application screen whose logger posts bounded writes to its text view and drops messages outside its lifetime |

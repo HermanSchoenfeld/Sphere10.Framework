@@ -15,6 +15,6 @@ A two-list control whose buttons move or copy the selected items between a left 
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ItemSelectedHandler`](Controls/ListMerger.cs) | delegate | Handler for `ListMerger.ItemSelected`, with the side and the selected item |
-| [`ItemsMovedHandler`](Controls/ListMerger.cs) | delegate | Handler for `ListMerger.ItemsMoved`, with the source side, target side, mode and items |
-| [`ListMerger`](Controls/ListMerger.cs) | class | Two list boxes with buttons that move or copy the selected items between them according to `MergeMode` |
+| [`ItemSelectedHandler`](ListMerger.cs) | delegate | Handler for `ListMerger.ItemSelected`, with the side and the selected item |
+| [`ItemsMovedHandler`](ListMerger.cs) | delegate | Handler for `ListMerger.ItemsMoved`, with the source side, target side, mode and items |
+| [`ListMerger`](ListMerger.cs) | class | Two list boxes with buttons that move or copy the selected items between them according to `MergeMode` |

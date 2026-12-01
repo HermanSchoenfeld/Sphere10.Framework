@@ -17,4 +17,4 @@ Handlers run on worker threads, so they must not touch controls directly.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ValidationIndicator`](Controls/ValidationIndicator.cs) | class | Icon control that runs validation handlers off the UI thread and shows the combined state and message. |
+| [`ValidationIndicator`](ValidationIndicator.cs) | class | Icon control that runs validation handlers off the UI thread and shows the combined state and message. |

@@ -35,12 +35,12 @@ Child observation is done by `IControlStateEventProvider` implementations. `Cont
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`UserControlEx`](Controls/UserControlEx.cs) | class | Model-aware user control with priming, model copy hooks, update scopes, owned disposables and `StateChanged`. |
+| [`UserControlEx`](UserControlEx.cs) | class | Model-aware user control with priming, model copy hooks, update scopes, owned disposables and `StateChanged`. |
 
 ### Forms
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`FormEx`](Forms/FormEx.cs) | class | Model-aware form with priming, model copy hooks, update scopes, `StateChanged` and configurable close behaviour. |
+| [`FormEx`](FormEx.cs) | class | Model-aware form with priming, model copy hooks, update scopes, `StateChanged` and configurable close behaviour. |
 
 `UserControlEx.StateEventProvider` and `FormEx.StateEventProvider` are public nested providers that relay a nested control's or form's `StateChanged` to its parent.

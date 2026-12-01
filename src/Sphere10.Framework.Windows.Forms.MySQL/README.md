@@ -290,7 +290,7 @@ dotnet pack src/Sphere10.Framework.Windows.Forms.MySQL/Sphere10.Framework.Window
 
 - [`MySQLConnectionBar.cs`](MySQLConnectionBar.cs) and [`MySQLConnectionPanel.cs`](MySQLConnectionPanel.cs) map the fields to `MySqlConnectionStringBuilder`.
 - [`ModuleConfiguration.cs`](ModuleConfiguration.cs) registers the named services.
-- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
+- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
 
 ## Related documentation
 

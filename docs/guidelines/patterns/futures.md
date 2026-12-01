@@ -62,7 +62,7 @@ and getter copies. An array copy preserves membership, not deep element immutabi
 - [ApplicationBase](../../../src/Sphere10.Framework.Application/UI/ApplicationBase.cs)
   retains lazy futures for its protected initializer/finalizer inventories, rather
   than resolving tasks in every property or exposing them as public definitions.
-- [ApplicationControl](../../../src/Sphere10.Framework.Windows.Forms/Application/Controls/ApplicationControl.cs)
+- [ApplicationControl](../../../src/Sphere10.Framework.Windows.Forms/Application/ApplicationControl.cs)
   resolves provider-bound services lazily only after runtime attachment and refreshes
   its futures when the active provider changes. A future does not justify DI work
   in a design-mode constructor.

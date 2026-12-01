@@ -20,12 +20,12 @@ Popup and drop-down hosting for custom editor content, with working-area placeme
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`DropDownButton`](Controls/DropDownButton.cs) | class | Themed drop-down arrow control with hover, pressed and keyboard feedback |
-| [`PopupControl`](Controls/PopupControl.cs) | class | Disposable owner of a resizable popup that shows a borrowed control at a location and size |
-| [`PopupDropDown`](Controls/PopupDropDown.cs) | class | Tool strip drop-down that hosts popup content within the working area and processes resize grips |
+| [`DropDownButton`](DropDownButton.cs) | class | Themed drop-down arrow control with hover, pressed and keyboard feedback |
+| [`PopupControl`](PopupControl.cs) | class | Disposable owner of a resizable popup that shows a borrowed control at a location and size |
+| [`PopupDropDown`](PopupDropDown.cs) | class | Tool strip drop-down that hosts popup content within the working area and processes resize grips |
 
 ### Forms
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`DropDownForm`](Forms/DropDownForm.cs) | class | Borderless form that shows a borrowed editor control next to its parent control, fitted to the work area, with open and closed events |
+| [`DropDownForm`](DropDownForm.cs) | class | Borderless form that shows a borrowed editor control next to its parent control, fitted to the work area, with open and closed events |

@@ -65,9 +65,9 @@ also requires checking `Compile`, `EmbeddedResource`, `DependentUpon`, logical
 resource names and designer resource lookup; a successful text move alone does
 not establish a correct independent build.
 
-Keep a cohesive family together. VisualGrid uses a flat domain folder; that is
-not a requirement to flatten every domain. Choose meaningful ownership boundaries
-instead of reproducing `Controls`/`Forms` folders mechanically. For tracked moves,
+Keep a cohesive family together in its flat domain folder, as VisualGrid does.
+A domain has no `Controls` or `Forms` subfolder; only the project root has those
+two, for standalone widgets without a family of their own. For tracked moves,
 use `git mv` and retain unrelated working edits. Inspect filename collisions
 before moving: merge the actual declarations and references when the destination
 already owns the concept, rather than overwriting it or leaving a duplicate.

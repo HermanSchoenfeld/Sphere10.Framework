@@ -34,6 +34,6 @@ chart.SetSeries(new[] {
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`BarChart`](Controls/BarChart.cs) | class | `GraphChart` preset with column style, category labels and margins |
-| [`GraphChart`](Controls/GraphChart.cs) | class | Numeric line, area, column and bar chart with axis ranges, titles, formatters, legend, gaps and nearest-point lookup |
-| [`TelemetryChart`](Controls/TelemetryChart.cs) | class | Time-series chart with unit scales, header, hover values and `SampleActivated` for captured telemetry |
+| [`BarChart`](BarChart.cs) | class | `GraphChart` preset with column style, category labels and margins |
+| [`GraphChart`](GraphChart.cs) | class | Numeric line, area, column and bar chart with axis ranges, titles, formatters, legend, gaps and nearest-point lookup |
+| [`TelemetryChart`](TelemetryChart.cs) | class | Time-series chart with unit scales, header, hover values and `SampleActivated` for captured telemetry |

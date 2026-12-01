@@ -20,7 +20,7 @@ Plain `ComboBox` helpers such as `TrySelectByText` live in `ComboBoxExtensions` 
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ComboBoxEx`](Controls/ComboBoxEx.cs) | class | Combo box with placeholder text, optional value formatting and `IValidator`-based typed `Value` validation |
-| [`CustomComboBox`](Controls/CustomComboBox.cs) | class | Combo box that shows an arbitrary `DropDownControl` in a resizable popup and reports old and new selected values |
-| [`EnumComboBox`](Controls/EnumComboBox.cs) | class | Combo box bound to an `EnumType` with `SelectedEnum`, an optional empty option, a filter and ignored values |
-| [`ImageComboBox`](Controls/ImageComboBox.cs) | class | Drop-down list of image choices that shows the selection's image and text and opens a tile picker |
+| [`ComboBoxEx`](ComboBoxEx.cs) | class | Combo box with placeholder text, optional value formatting and `IValidator`-based typed `Value` validation |
+| [`CustomComboBox`](CustomComboBox.cs) | class | Combo box that shows an arbitrary `DropDownControl` in a resizable popup and reports old and new selected values |
+| [`EnumComboBox`](EnumComboBox.cs) | class | Combo box bound to an `EnumType` with `SelectedEnum`, an optional empty option, a filter and ignored values |
+| [`ImageComboBox`](ImageComboBox.cs) | class | Drop-down list of image choices that shows the selection's image and text and opens a tile picker |

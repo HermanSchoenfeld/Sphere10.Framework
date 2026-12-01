@@ -24,6 +24,6 @@ if (answer == DialogExResult.Button1) {
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`DialogEx`](Forms/DialogEx.cs) | class | Monitor-fitted message dialog with an icon, custom buttons, optional "always" check box and awaitable `ShowAsync` overloads |
-| [`ExceptionDialog`](Forms/ExceptionDialog.cs) | class | Error dialog that shows an exception's display text and opens its diagnostic text from **Detail** |
-| [`QuestionDialog`](Forms/QuestionDialog.cs) | class | `DialogEx` with the "always" check box enabled, used by `QuestionDialogSession` |
+| [`DialogEx`](DialogEx.cs) | class | Monitor-fitted message dialog with an icon, custom buttons, optional "always" check box and awaitable `ShowAsync` overloads |
+| [`ExceptionDialog`](ExceptionDialog.cs) | class | Error dialog that shows an exception's display text and opens its diagnostic text from **Detail** |
+| [`QuestionDialog`](QuestionDialog.cs) | class | `DialogEx` with the "always" check box enabled, used by `QuestionDialogSession` |

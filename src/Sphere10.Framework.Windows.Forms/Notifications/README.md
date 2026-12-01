@@ -10,4 +10,4 @@ A passive on-screen popup that confirms a state change without taking focus.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`OnScreenNotificationForm`](Forms/OnScreenNotificationForm.cs) | class | Topmost, non-activating status popup with a display duration, bottom margin and self-disposing transient variant |
+| [`OnScreenNotificationForm`](OnScreenNotificationForm.cs) | class | Topmost, non-activating status popup with a display duration, bottom margin and self-disposing transient variant |

@@ -19,4 +19,4 @@ An RTF value type, its conversions and an extended rich text box with underline 
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`RichTextBoxEx`](Controls/RichTextBoxEx.cs) | class | Rich text box with underline style and colour, subscript and superscript, typed values, update batching and measurement |
+| [`RichTextBoxEx`](RichTextBoxEx.cs) | class | Rich text box with underline style and colour, subscript and superscript, typed values, update batching and measurement |

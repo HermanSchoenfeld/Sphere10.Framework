@@ -121,19 +121,19 @@ Sphere10Framework.Instance
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ApplicationBanner`](Controls/ApplicationBanner.cs) | class | Gradient banner that shows the application icon, title, company name and version |
-| [`ApplicationBannerHost`](Controls/ApplicationBannerHost.cs) | class | Hosts the registered `ApplicationBanner` at runtime and a stock banner in the designer |
-| [`ApplicationBar`](Controls/ApplicationBar.cs) | class | Navigation bar of stacked block selector buttons that shows the selected item's control above them, where a nested `Item` pairs a button with its control. The buttons follow the explorer bar theme of the displayed `TaskPane`, or the default theme, and its `Shape` and `ColorStyle` override the theme's block selector shape and colour style |
-| [`ApplicationBarButton`](Controls/ApplicationBarButton.cs) | class | Block selector push button painted in its `ApplicationBar`'s resolved shape and colour style, with idle, hot, pressed and selected gradients; keyboard, assistive technology and UI automation can activate it |
-| [`ApplicationControl`](Controls/ApplicationControl.cs) | class | User control base with settings and UI services that refreshes when its settings change |
-| [`ApplicationScreenHost`](Controls/ApplicationScreenHost.cs) | class | Native screen host that creates screens, presents them in tabs or detached windows and guards navigation |
-| [`ApplicationScreenHostBase`](Controls/ApplicationScreenHostBase.cs) | abstract class | User control base that implements `IApplicationScreenHost` over an abstract host engine |
-| [`ApplicationScreenTabControl`](Controls/ApplicationScreenTabControl.cs) | class | Screen tabs with close buttons, context menu, reordering, dock preview and drag-out requests |
-| [`ApplicationSettingsEditor`](Controls/ApplicationSettingsEditor.cs) | class | Settings property editor that hides transient members and runtime ownership |
-| [`BasicContactDetailsControl`](Controls/BasicContactDetailsControl.cs) | class | Collects a contact email or an anonymous choice for support submissions |
-| [`ButtonPressedHandler`](Controls/ApplicationBar.cs) | delegate | Handler for `ApplicationBar.ButtonPressed` that receives the bar and the pressed item |
+| [`ApplicationBanner`](ApplicationBanner.cs) | class | Gradient banner that shows the application icon, title, company name and version |
+| [`ApplicationBannerHost`](ApplicationBannerHost.cs) | class | Hosts the registered `ApplicationBanner` at runtime and a stock banner in the designer |
+| [`ApplicationBar`](ApplicationBar.cs) | class | Navigation bar of stacked block selector buttons that shows the selected item's control above them, where a nested `Item` pairs a button with its control. The buttons follow the explorer bar theme of the displayed `TaskPane`, or the default theme, and its `Shape` and `ColorStyle` override the theme's block selector shape and colour style |
+| [`ApplicationBarButton`](ApplicationBarButton.cs) | class | Block selector push button painted in its `ApplicationBar`'s resolved shape and colour style, with idle, hot, pressed and selected gradients; keyboard, assistive technology and UI automation can activate it |
+| [`ApplicationControl`](ApplicationControl.cs) | class | User control base with settings and UI services that refreshes when its settings change |
+| [`ApplicationScreenHost`](ApplicationScreenHost.cs) | class | Native screen host that creates screens, presents them in tabs or detached windows and guards navigation |
+| [`ApplicationScreenHostBase`](ApplicationScreenHostBase.cs) | abstract class | User control base that implements `IApplicationScreenHost` over an abstract host engine |
+| [`ApplicationScreenTabControl`](ApplicationScreenTabControl.cs) | class | Screen tabs with close buttons, context menu, reordering, dock preview and drag-out requests |
+| [`ApplicationSettingsEditor`](ApplicationSettingsEditor.cs) | class | Settings property editor that hides transient members and runtime ownership |
+| [`BasicContactDetailsControl`](BasicContactDetailsControl.cs) | class | Collects a contact email or an anonymous choice for support submissions |
+| [`ButtonPressedHandler`](ApplicationBar.cs) | delegate | Handler for `ApplicationBar.ButtonPressed` that receives the bar and the pressed item |
 | [`ScreenStatusLine`](ScreenStatusLine.cs) | class | A screen's status line: a label docked to its bottom, 27 logical pixels high, that ends a long text with an ellipsis; assigned to `ApplicationScreen.StatusLine` |
-| [`WhoAreYouControl`](Controls/WhoAreYouControl.cs) | class | Radio-button picker of the submitter's `UserType` for support forms |
+| [`WhoAreYouControl`](WhoAreYouControl.cs) | class | Radio-button picker of the submitter's `UserType` for support forms |
 
 ### Extensions
 
@@ -146,18 +146,18 @@ Sphere10Framework.Instance
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ApplicationForm`](Forms/ApplicationForm.cs) | class | `FormEx` base that formats its caption tokens with `StringFormatter` |
+| [`ApplicationForm`](ApplicationForm.cs) | class | `FormEx` base that formats its caption tokens with `StringFormatter` |
 | [`ApplicationScreen`](ApplicationScreen.cs) | class | Base for hosted screens with lifecycle hooks and events, image, settings and preference binding; its [commands part](ApplicationScreen.Commands.cs) holds the merged menus and toolbar and the mirrored command menus, and its [activity part](ApplicationScreen.Activity.cs) runs commands and background work under the loading indicator and keeps the status line |
-| [`ApplicationScreenForm`](Forms/ApplicationScreenForm.cs) | class | Detached window that presents a screen still owned by its originating host |
-| [`ApplicationSettingsDialog`](Forms/ApplicationSettingsDialog.cs) | class | Options dialog that edits the plugin, block and screen settings of the running application |
-| [`BlockConfigurationScreen`](Forms/BlockConfigurationScreen.cs) | class | Empty designer user control for block configuration layouts |
-| [`BlockMainForm`](Forms/BlockMainForm.cs) | class | Main form with a collapsible navigation pane of block task panes that implements `IBlockManager` |
-| [`LiteMainForm`](Forms/LiteMainForm.cs) | class | Main form base with first-run events, exit confirmation, closing permissions and Screen Options |
-| [`MainForm`](Forms/MainForm.cs) | class | Main form that composes menus and toolbar commands around its `ApplicationScreenHost`, and shows its `LoadingIndicator` in the status bar |
-| [`ProductAboutBox`](Forms/ProductAboutBox.cs) | class | Default `IAboutBox` whose labels and link are filled from product information tokens |
-| [`ProductProductReportBugDialog`](Forms/ProductProductReportBugDialog.cs) | class | Default `IProductReportBugDialog` that submits a bug report with up to two attachments through the product support service, showing a loading circle while it sends |
-| [`ProductProductRequestFeatureDialog`](Forms/ProductProductRequestFeatureDialog.cs) | class | Default `IProductRequestFeatureDialog` that submits a feature request with up to two attachments through the product support service, showing a loading circle while it sends |
-| [`ProductProductSendCommentsDialog`](Forms/ProductProductSendCommentsDialog.cs) | class | Default `IProductSendCommentsDialog` that submits comments with up to two attachments through the product support service, showing a loading circle while it sends |
-| [`ProductSupportDialog`](Forms/ProductSupportDialog.cs) | class | Base of the three support dialogs that lays out the banner, groups, attachments and buttons in code at the current DPI, so a dialog moved to a monitor of another DPI keeps its layout |
-| [`ServerPostBackForm`](Forms/ServerPostBackForm.cs) | class | Wait form that says the application is contacting software support |
-| [`SplashScreen`](Forms/SplashScreen.cs) | class | Startup and shutdown splash with artwork, progress title and message, and fade in and out |
+| [`ApplicationScreenForm`](ApplicationScreenForm.cs) | class | Detached window that presents a screen still owned by its originating host |
+| [`ApplicationSettingsDialog`](ApplicationSettingsDialog.cs) | class | Options dialog that edits the plugin, block and screen settings of the running application |
+| [`BlockConfigurationScreen`](BlockConfigurationScreen.cs) | class | Empty designer user control for block configuration layouts |
+| [`BlockMainForm`](BlockMainForm.cs) | class | Main form with a collapsible navigation pane of block task panes that implements `IBlockManager` |
+| [`LiteMainForm`](LiteMainForm.cs) | class | Main form base with first-run events, exit confirmation, closing permissions and Screen Options |
+| [`MainForm`](MainForm.cs) | class | Main form that composes menus and toolbar commands around its `ApplicationScreenHost`, and shows its `LoadingIndicator` in the status bar |
+| [`ProductAboutBox`](ProductAboutBox.cs) | class | Default `IAboutBox` whose labels and link are filled from product information tokens |
+| [`ProductProductReportBugDialog`](ProductProductReportBugDialog.cs) | class | Default `IProductReportBugDialog` that submits a bug report with up to two attachments through the product support service, showing a loading circle while it sends |
+| [`ProductProductRequestFeatureDialog`](ProductProductRequestFeatureDialog.cs) | class | Default `IProductRequestFeatureDialog` that submits a feature request with up to two attachments through the product support service, showing a loading circle while it sends |
+| [`ProductProductSendCommentsDialog`](ProductProductSendCommentsDialog.cs) | class | Default `IProductSendCommentsDialog` that submits comments with up to two attachments through the product support service, showing a loading circle while it sends |
+| [`ProductSupportDialog`](ProductSupportDialog.cs) | class | Base of the three support dialogs that lays out the banner, groups, attachments and buttons in code at the current DPI, so a dialog moved to a monitor of another DPI keeps its layout |
+| [`ServerPostBackForm`](ServerPostBackForm.cs) | class | Wait form that says the application is contacting software support |
+| [`SplashScreen`](SplashScreen.cs) | class | Startup and shutdown splash with artwork, progress title and message, and fade in and out |

@@ -286,7 +286,7 @@ dotnet build src/Sphere10.Framework.Windows.Forms.MSSQL/Sphere10.Framework.Windo
 
 - [`MSSQLConnectionBar.cs`](MSSQLConnectionBar.cs) and [`MSSQLConnectionPanel.cs`](MSSQLConnectionPanel.cs) map the fields to `SqlConnectionStringBuilder` and split the port from the data source.
 - [`ModuleConfiguration.cs`](ModuleConfiguration.cs) registers the named services.
-- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
+- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
 
 ## Related documentation
 

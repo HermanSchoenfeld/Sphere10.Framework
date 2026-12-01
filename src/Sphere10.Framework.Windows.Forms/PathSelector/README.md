@@ -29,4 +29,4 @@ public class CaptureSettings : SettingsObject {
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`PathSelectorControl`](Controls/PathSelectorControl.cs) | class | Path text box and browse button with selection mode, existence checks on a worker (`IsPathMissing`, `ValidationCompletion`), dialog filter, caption and initial folder, overwrite prompt, `Browse` and `PathChanged` |
+| [`PathSelectorControl`](PathSelectorControl.cs) | class | Path text box and browse button with selection mode, existence checks on a worker (`IsPathMissing`, `ValidationCompletion`), dialog filter, caption and initial folder, overwrite prompt, `Browse` and `PathChanged` |

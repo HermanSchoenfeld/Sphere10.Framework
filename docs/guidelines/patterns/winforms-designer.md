@@ -38,9 +38,9 @@ anonymous `Form` and its entire layout inside the helper.
 
 The WinForms designer must instantiate the base surface. Do not put an abstract
 or generic visual class directly in a designer-edited inheritance chain. The
-existing [ApplicationScreen](../../../src/Sphere10.Framework.Windows.Forms/Application/Forms/ApplicationScreen.cs),
-[ApplicationControl](../../../src/Sphere10.Framework.Windows.Forms/Application/Controls/ApplicationControl.cs)
-and [BlockMainForm](../../../src/Sphere10.Framework.Windows.Forms/Application/Forms/BlockMainForm.cs)
+existing [ApplicationScreen](../../../src/Sphere10.Framework.Windows.Forms/Application/ApplicationScreen.cs),
+[ApplicationControl](../../../src/Sphere10.Framework.Windows.Forms/Application/ApplicationControl.cs)
+and [BlockMainForm](../../../src/Sphere10.Framework.Windows.Forms/Application/BlockMainForm.cs)
 show the framework's concrete native surface and design-mode guards.
 
 Keep reusable domain/services/controller foundations abstract where appropriate;

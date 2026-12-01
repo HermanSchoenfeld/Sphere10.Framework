@@ -207,7 +207,7 @@ rules do not remove its separate supported APIs.
 ## Reusable logging preferences
 
 Use the public WinForms
-[LogOutputSelectorControl](../../../src/Sphere10.Framework.Windows.Forms/Logging/Controls/LogOutputSelectorControl.cs)
+[LogOutputSelectorControl](../../../src/Sphere10.Framework.Windows.Forms/Logging/LogOutputSelectorControl.cs)
 for optional File, Application or standard-stream output. Its
 [LogOutputSelectorSettings](../../../src/Sphere10.Framework.Windows.Forms/Logging/LogOutputSelectorSettings.cs)
 payload stores the accepted `LogOutputConfiguration` and enabled choice; no

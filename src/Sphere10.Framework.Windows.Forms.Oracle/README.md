@@ -297,7 +297,7 @@ dotnet pack src/Sphere10.Framework.Windows.Forms.Oracle/Sphere10.Framework.Windo
 
 - [`OracleConnectionBar.cs`](OracleConnectionBar.cs) and [`OracleConnectionPanel.cs`](OracleConnectionPanel.cs) build the string with `Tools.Oracle.CreateConnectionString` and load it with `OracleConnectionStringBuilder`.
 - [`ModuleConfiguration.cs`](ModuleConfiguration.cs) registers the named services.
-- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
+- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
 
 ## Related documentation
 

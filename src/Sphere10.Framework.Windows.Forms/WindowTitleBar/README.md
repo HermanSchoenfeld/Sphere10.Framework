@@ -67,5 +67,5 @@ Images are borrowed and stay the caller's. Stopping or disposing removes every b
 |---|---|---|
 | [`WindowTitleBarButtons`](WindowTitleBarButtons.cs) | class | Keeps one button beside the caption buttons of every captioned application window, and reports clicks. |
 | [`WindowTitleBarButtonClick`](WindowTitleBarButtonClick.cs) | record | The window whose button was clicked and the button's physical screen bounds. |
-| [`WindowTitleBarButtonForm`](Forms/WindowTitleBarButtonForm.cs) | internal form | The nonactivating, per-pixel transparent button window. |
+| [`WindowTitleBarButtonForm`](WindowTitleBarButtonForm.cs) | internal form | The nonactivating, per-pixel transparent button window. |
 | [`Tools.WinForms.Windowing`](../WindowHighlight/WindowsFormsWindowUtil.cs) | static class | `CreateTitleBarButtons()` factory, exposed as `Tools.WinForms.Windowing`. |

@@ -80,10 +80,10 @@ if (validation.IsSuccess)
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`VisualCalendar`](Controls/VisualCalendar.cs) | class | Appointment grid bound to an `IVisualCalendarDataSource` that shows a day, week or month (`View`, `SetView`, `SetViewAsync`, `FirstDayOfWeek`), lays it out on a worker with `RefreshFromDataSourceAsync` and raises selection, drag, drop and resize events |
-| [`BaseVisualCalendar`](Controls/BaseVisualCalendar.cs) | class | Grid user control base with cell selection, dragging, raw mouse and click events by column and row, and the `Style` that draws appointments and free slots |
-| [`CalendarRecurrenceEditor`](Controls/CalendarRecurrenceEditor.cs) | class | User control that edits a `CalendarRecurrence` through `Recurrence`, with `ValidateRecurrence()` and the `RecurrenceChanged` event |
-| [`UnallocatedCalendar`](Controls/UnallocatedCalendar.cs) | class | Single-column visual calendar for unallocated appointments that disables resizing |
+| [`VisualCalendar`](VisualCalendar.cs) | class | Appointment grid bound to an `IVisualCalendarDataSource` that shows a day, week or month (`View`, `SetView`, `SetViewAsync`, `FirstDayOfWeek`), lays it out on a worker with `RefreshFromDataSourceAsync` and raises selection, drag, drop and resize events |
+| [`BaseVisualCalendar`](BaseVisualCalendar.cs) | class | Grid user control base with cell selection, dragging, raw mouse and click events by column and row, and the `Style` that draws appointments and free slots |
+| [`CalendarRecurrenceEditor`](CalendarRecurrenceEditor.cs) | class | User control that edits a `CalendarRecurrence` through `Recurrence`, with `ValidateRecurrence()` and the `RecurrenceChanged` event |
+| [`UnallocatedCalendar`](UnallocatedCalendar.cs) | class | Single-column visual calendar for unallocated appointments that disables resizing |
 
 ### DataSources
 

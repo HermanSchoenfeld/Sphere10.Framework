@@ -290,7 +290,7 @@ dotnet pack src/Sphere10.Framework.Windows.Forms.PostgreSQL/Sphere10.Framework.W
 
 - [`PostgreSQLConnectionBar.cs`](PostgreSQLConnectionBar.cs) and [`PostgreSQLConnectionPanel.cs`](PostgreSQLConnectionPanel.cs) map the fields to `NpgsqlConnectionStringBuilder`.
 - [`ModuleConfiguration.cs`](ModuleConfiguration.cs) registers the named services.
-- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/Controls/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
+- [`ConnectionBarBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionBarBase.cs) and [`ConnectionPanelBase`](../Sphere10.Framework.Windows.Forms/Database/ConnectionPanelBase.cs) implement [`IDatabaseConnectionProvider`](../Sphere10.Framework.Windows.Forms/Database/IDatabaseConnectionProvider.cs), including the shared `GetDAC()` and `TestConnection()` logic.
 
 ## Related documentation
 
