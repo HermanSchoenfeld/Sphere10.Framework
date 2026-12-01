@@ -20,4 +20,4 @@ The running-process data source `ProcessDataSource` and the `KillTree` process e
 | [`SingleApplicationInstanceScope`](SingleApplicationInstanceScope.cs) | struct | Scope that holds a per-application mutex and exits or throws when another instance already holds it. |
 | [`Tools.CodeAccessSecurity`](CodeAccessSecurityTool.cs) | tools | Reports whether the current application domain is fully trusted. |
 | [`Tools.Debugger`](Debugger.cs) | tools | Global break conditions, counters, objects and a timestamped message list for ad hoc debugging. |
-| [`Tools.Runtime`](RuntimeTool.cs) | tools | Runtime queries (WebAssembly, debug or release build, design mode, exception context, entry assembly) and command-line encoding and parsing. |
+| [`Tools.Runtime`](RuntimeTool.cs) | tools | Runtime queries (WebAssembly, debug or release build, design mode, exception context, entry assembly, console width with `GetConsoleWidth`) and command-line encoding and parsing. |

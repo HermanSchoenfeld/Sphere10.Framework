@@ -1,5 +1,6 @@
 // Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
 // Author: Herman Schoenfeld
+// Original CommandLineParser code: Copyright (c) 2005-2015 Giacomo Stelluti Scala & Contributors.
 //
 // Distributed under the MIT software license, see the accompanying file
 // LICENSE or visit https://opensource.org/license/mit.
@@ -174,6 +175,61 @@ public static class Text {
 
 	public static bool IsAsciiLetter(char c) => AsciiLetterRegex.IsMatch(c.ToString());
 
+	/// <summary>
+	/// Wraps text to a column width without breaking words: "a string for wrapping" at width 10 gives the lines "a string", "for" and
+	/// "wrapping". A word longer than the width is split at the column end.
+	/// </summary>
+	/// <remarks>
+	/// Existing line breaks are kept. Every line wrapped from an indented line repeats that indentation, which counts towards the
+	/// width but always leaves one column for text. A width below one is treated as one. Lines are joined with
+	/// <see cref="System.Environment.NewLine"/>.
+	/// </remarks>
+	public static string WordWrap(string text, int columnWidth) {
+		Guard.ArgumentNotNull(text, nameof(text));
+		columnWidth = Math.Max(1, columnWidth);
+		return string.Join(System.Environment.NewLine, SplitLines(text).SelectMany(line => WrapLine(line, columnWidth)));
+
+		// Wraps one line, repeating its leading indentation on every line it produces.
+		static IEnumerable<string> WrapLine(string line, int width) {
+			// Reserve at least one column for text beside the indentation.
+			var unindented = line.TrimStart();
+			var indent = Math.Min(line.Length - unindented.Length, width - 1);
+			width -= indent;
+
+			// Append each word to the current line, or start a new line when it does not fit. Empty words are kept, because they
+			// carry the extra spaces within a line.
+			var wrapped = new List<StringBuilder>();
+			foreach (var word in unindented.Split(' ')) {
+				if (wrapped.Count > 0 && (word.Length == 0 || wrapped[^1].Length + word.Length <= width)) {
+					wrapped[^1].Append(word).Append(' ');
+					continue;
+				}
+				// A word wider than the column continues on further lines. An empty first word still starts the line.
+				var remaining = word;
+				do {
+					var taken = Math.Min(width, remaining.Length);
+					wrapped.Add(new StringBuilder(remaining[..taken]).Append(' '));
+					remaining = remaining[taken..];
+				} while (remaining.Length > 0);
+			}
+			return wrapped.Select(wrappedLine => new string(' ', indent) + wrappedLine.ToString().TrimEnd());
+		}
+	}
+
+	/// <summary>Indents every line of the text by the given number of spaces. Lines are joined with <see cref="System.Environment.NewLine"/>.</summary>
+	public static string Indent(string text, int spaces) {
+		Guard.ArgumentNotNull(text, nameof(text));
+		Guard.ArgumentGTE(spaces, 0, nameof(spaces));
+		var indentation = new string(' ', spaces);
+		return string.Join(System.Environment.NewLine, SplitLines(text).Select(line => indentation + line));
+	}
+
+	/// <summary>
+	/// Wraps text to a column width with <see cref="WordWrap"/> and then indents every line with <see cref="Indent"/>. The width is that
+	/// of the text block and excludes the indentation.
+	/// </summary>
+	public static string WrapAndIndent(string text, int spaces, int columnWidth) => Indent(WordWrap(text, columnWidth), spaces);
+
 	public static IEnumerable<string> FindSentencesWithText(string paragraph, string text) {
 		/*
 			From: https://stackoverflow.com/questions/27592440/extract-sentence-containing-a-word-from-text
@@ -320,6 +376,9 @@ public static class Text {
 		pipeline.Run(sourceStream, destStream);
 		return ConvertToString(destStream.ToArray());
 	}
+
+	// Splits text at line breaks of either style. A trailing line break yields a final empty line.
+	private static string[] SplitLines(string text) => text.Replace("\r", string.Empty).Split('\n');
 
 }
 

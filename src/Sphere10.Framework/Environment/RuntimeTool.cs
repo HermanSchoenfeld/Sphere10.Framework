@@ -1,5 +1,6 @@
 // Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
 // Author: Herman Schoenfeld
+// Original CommandLineParser code: Copyright (c) 2005-2015 Giacomo Stelluti Scala & Contributors.
 //
 // Distributed under the MIT software license, see the accompanying file
 // LICENSE or visit https://opensource.org/license/mit.
@@ -8,6 +9,7 @@
 
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -200,6 +202,23 @@ public static class Runtime {
 
 			return (executable, arguments);
 		}
+	}
+
+	/// <summary>
+	/// The width of the console window in columns, or the fallback when there is none to measure: output is redirected, the platform
+	/// has no console window, or the width cannot be read.
+	/// </summary>
+	public static int GetConsoleWidth(int fallback = 80) {
+		Guard.ArgumentGTE(fallback, 1, nameof(fallback));
+		if (Console.IsOutputRedirected)
+			return fallback;
+		var width = 0;
+		Exceptions.ExecuteCapturingException(
+			() => width = Console.WindowWidth,
+			out Exception _,
+			error => error is IOException or PlatformNotSupportedException or ArgumentOutOfRangeException
+		);
+		return width >= 1 ? width : fallback;
 	}
 
 	public static void TouchAssembly(Type type) {

@@ -70,7 +70,7 @@ referenced module and registry configuration. See
 
 | Facade | Existing entrypoints | Implementation |
 |---|---|---|
-| `Tools.Text` | `ToCasing`, `FormatEx`, `GenerateRandomString`, text/base encoders and compression | [TextTool.cs](../src/Sphere10.Framework/Text/TextTool.cs) |
+| `Tools.Text` | `ToCasing`, `FormatEx`, `WordWrap`, `Indent`, `WrapAndIndent`, `GenerateRandomString`, text/base encoders and compression | [TextTool.cs](../src/Sphere10.Framework/Text/TextTool.cs) |
 | `Tools.Parser` | `Parse<T>`, `TryParse<T>`, `SafeParse<T>` and runtime-type overloads | [ParseTool.cs](../src/Sphere10.Framework/Text/ParseTool.cs) |
 | `Tools.Enums` | `GetValues<T>`, `GetDescription`, `GetHumanReadableName`, `ParseEnum<T>` | [EnumTool.cs](../src/Sphere10.Framework/Values/EnumTool.cs) |
 | `Tools.Values` | `ClipValue`, `Swap`, numeric formatting and nested `Future` factories | [ValueTool.cs](../src/Sphere10.Framework/Values/ValueTool.cs) |
@@ -136,7 +136,7 @@ connectivity/download shorthand is not a general `IsInternetAvailable` or
 | `Tools.Expressions` | Unary/binary `CreateExpression` factories | [ExpressionTool.cs](../src/Sphere10.Framework/Functional/ExpressionTool.cs) |
 | `Tools.OperatorTool` | Generic `Add`, `Subtract`, `Multiply`, `Divide` and comparison operations | [OperatorTool.cs](../src/Sphere10.Framework/Functional/OperatorTool.cs) |
 | `Tools.Threads` | `QueueAction`, `ExecuteConcurrently`, `EnterLockScope`, `MeasureDuration` | [ThreadTool.cs](../src/Sphere10.Framework/Threading/ThreadTool.cs) |
-| `Tools.Runtime` | `IsDebugBuild`, `GetExecutablePath`, `GetEntryAssembly`, design-mode checks | [RuntimeTool.cs](../src/Sphere10.Framework/Environment/RuntimeTool.cs) |
+| `Tools.Runtime` | `IsDebugBuild`, `GetExecutablePath`, `GetEntryAssembly`, `GetConsoleWidth`, design-mode checks | [RuntimeTool.cs](../src/Sphere10.Framework/Environment/RuntimeTool.cs) |
 | `Tools.Debugger` | Shared diagnostic counters/objects/messages and `AddMessage` | [Debugger.cs](../src/Sphere10.Framework/Environment/Debugger.cs) |
 | `Tools.CodeAccessSecurity` | `HasUnrestrictedFeatureSet` compatibility property | [CodeAccessSecurityTool.cs](../src/Sphere10.Framework/Environment/CodeAccessSecurityTool.cs) |
 

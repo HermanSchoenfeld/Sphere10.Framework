@@ -394,6 +394,7 @@ Tests for the [environment domain](../../src/Sphere10.Framework/Environment). `C
 | Fixture | Purpose |
 |---|---|
 | [ProcessSentryTests](Environment/ProcessSentryTests.cs) | `ProcessSentry` working directory, captured output, exit codes, cancellation and borrowed writers. |
+| [RuntimeToolTests](Environment/RuntimeToolTests.cs) | `Tools.Runtime.GetConsoleWidth` fallback when output is redirected and its argument check. |
 
 ### Exceptions
 
@@ -689,6 +690,7 @@ Tests for the [text domain](../../src/Sphere10.Framework/Text).
 | [TextCasingTests](Text/TextCaseConversionTests.cs) | `Tools.Text.ToCasing` conversions and punctuators. |
 | [UrlIDTests](Text/UrlIDTests.cs) | `UrlID.PermuteId` over ten million identifiers. |
 | [UrlToolTests](Text/UrlToolTests.cs) | `Tools.Url` query-string parsing and URL parsing with ports. |
+| [WordWrapTests](Text/WordWrapTests.cs) | `Tools.Text.WordWrap`, `Indent` and `WrapAndIndent`: word boundaries, over-long words, kept line breaks and repeated indentation. |
 
 ### Threading
 
