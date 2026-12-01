@@ -12,12 +12,13 @@ The `Dialogs` components render through `Dialogs.ModalHost`, which the [Modal](.
 
 | Type | Kind | Purpose |
 |---|---|---|
+| [`ApplicationLoadingIndicator`](Application/ApplicationLoadingIndicator.razor) | class | The application's loading indicator (`Indicator`), as the WinForms main window shows it: a turning circle and the message of the work still shown, rendered beside the shell's title only while it is on and following changes made on any thread. It is hidden while a dialog is open, because the command that opened the dialog waits for the user. |
 | [`ApplicationScreenHostView`](Application/ApplicationScreenHostView.razor) | class | Renders every retained screen session as a `DynamicComponent`, showing only the active one, once screen preferences are ready. |
 | [`ApplicationScreenTabs`](Application/ApplicationScreenTabs.razor) | class | Tab strip for open screen sessions with select, close, reorder and make-startup callbacks. |
 | [`ApplicationSettingsDialog`](Application/ApplicationSettingsDialog.razor.cs) | class | Options dialog that edits the application's plugin, block and screen settings owners and keeps serialized backups only to undo Cancel. |
 | [`ApplicationSettingsEditor`](Application/ApplicationSettingsEditor.razor) | class | Default `IApplicationSettingsEditor` that edits one settings object through `ApplicationSettingsValueEditor` and reports its input errors. |
 | [`ApplicationSettingsValueEditor`](Application/ApplicationSettingsValueEditor.razor.cs) | class | Edits the public values of a detached settings object using their component-model names, descriptions and read-only metadata. |
-| [`ApplicationShell`](Application/ApplicationShell.razor.cs) | class | Circuit-scoped application workspace with header, sidebar, block menus, command bar, screen tabs, screen host view and URL navigation. |
+| [`ApplicationShell`](Application/ApplicationShell.razor.cs) | class | Circuit-scoped application workspace with header, loading indicator, sidebar, block menus, command bar, screen tabs, screen host view and URL navigation. It publishes its screen body's padding as `--sphere10-screen-body-padding`. |
 
 ### Controls/BlazorGrid
 
@@ -52,6 +53,12 @@ The `Dialogs` components render through `Dialogs.ModalHost`, which the [Modal](.
 | [`GroupBoxCaption`](Controls/GroupBoxCaption/GroupBoxCaption.razor) | class | A group box's heading (`Text`, `Level` 1 to 6) with its state icons (`ChildContent`) and its screen `Commands` as icons on the right, never taller than the heading; the caption carries the heading's bottom spacing (`--sphere10-group-caption-spacing`). |
 | [`ScreenCommandIcon`](Controls/GroupBoxCaption/ScreenCommandIcon.razor) | class | One `ScreenCommand` as a small icon button: the toolbar's icon and action, disabled exactly when the toolbar item is, the caption naming its blocker as tooltip and the command's text as accessible name; refreshes with its screen and on `NotifyScreenChanged`. |
 | [`StateIcon`](Controls/GroupBoxCaption/StateIcon.razor) | class | A state such as Locked shown as an icon (`Icon`, `Text`, `Shown`) in a fixed slot that keeps its size while the state is off, so showing it never shifts the layout. |
+
+### Controls/ScreenStatusLine
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`ScreenStatusLine`](Controls/ScreenStatusLine/ScreenStatusLine.razor) | class | A screen's status line (`Screen="this"`), as a WinForms screen's `ScreenStatusLine`: one muted `role="status"` line that stays at the bottom of the screen area while the screen scrolls (placed after the screen's root element it is docked there, below a short screen too) and shows the screen's `Activity.DisplayedStatus`, following changes made on any thread. It never carries an error or a hint. |
 
 ### Controls/IdentityControl
 

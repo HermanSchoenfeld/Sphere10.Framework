@@ -90,6 +90,8 @@ public class ShowcaseBrowserTests {
 		await screen.GetByTestId("command-selected-document").Filter(new() { HasText = "Field notes" }).WaitForAsync();
 		Assert.That(await preview.IsEnabledAsync(), Is.True);
 		Assert.That(await export.IsEnabledAsync(), Is.True);
+		var statusLine = screen.Locator(".sphere10-screen-status-line");
+		await statusLine.Filter(new() { HasText = "Field notes • 4 Sections • Draft" }).WaitForAsync();
 
 		// The native toolbar group supports a two-level keyboard path and focus restoration.
 		await export.ClickAsync();
@@ -106,7 +108,12 @@ public class ShowcaseBrowserTests {
 		await documents.PressAsync("ArrowRight");
 		await WaitForFocusAsync(markdown);
 		await markdown.PressAsync("Enter");
+		// The export runs as a screen command, which the header's loading indicator names while it lasts.
+		var indicator = _page.Locator(".sphere10-loading-indicator");
+		await indicator.Filter(new() { HasText = "Export Markdown…" }).WaitForAsync();
+		await AttachScreenshotAsync($"commands-loading-{width}");
 		await screen.GetByTestId("command-output-label").Filter(new() { HasText = "Field notes · Markdown" }).WaitForAsync();
+		await indicator.WaitForAsync(new() { State = WaitForSelectorState.Detached });
 		Assert.That(await screen.GetByTestId("command-output").InnerTextAsync(), Does.Contain("# Field notes").And.Contain("Audience: Operations team").And.Contain("Status: Draft"));
 		Assert.That(await export.GetAttributeAsync("aria-expanded"), Is.EqualTo("false"));
 
@@ -136,6 +143,9 @@ public class ShowcaseBrowserTests {
 		await tools.GetByRole(AriaRole.Button, new() { Name = "Inspect command context", Exact = true }).WaitForAsync();
 		await tools.GetByRole(AriaRole.Button, new() { Name = "Mark reviewed", Exact = true }).ClickAsync();
 		await screen.GetByTestId("command-review-state").Filter(new() { HasText = "Reviewed" }).WaitForAsync();
+		await statusLine.Filter(new() { HasText = "Field notes • 4 Sections • Reviewed" }).WaitForAsync();
+		await statusLine.ScrollIntoViewIfNeededAsync();
+		await AttachScreenshotAsync($"commands-status-{width}");
 		await commands.GetByRole(AriaRole.Button, new() { Name = "Tools", Exact = true }).ClickAsync();
 		Assert.That(await tools.GetByRole(AriaRole.Button, new() { Name = "Mark reviewed", Exact = true }).IsDisabledAsync(), Is.True);
 		Assert.That(await tools.GetByRole(AriaRole.Button, new() { Name = "Clear review marks", Exact = true }).IsEnabledAsync(), Is.True);
@@ -199,7 +209,8 @@ public class ShowcaseBrowserTests {
 		await _page.WaitForFunctionAsync("() => !document.querySelector('[role=toolbar] button[title=\"Open Product\"]').disabled");
 		Assert.That(await detail.Locator(".sphere10-grid tbody tr[aria-selected]").CountAsync(), Is.EqualTo(3), "The detail shows the product's editions.");
 		var nameLabel = detail.Locator("label", new() { HasText = "Name" }).First;
-		Assert.That(await nameLabel.EvaluateAsync<string>("label => getComputedStyle(label, '::after').content"), Does.StartWith("\":\""), "Labels read \"Name:\" on screen.");
+		Assert.That(await nameLabel.EvaluateAsync<string>("label => getComputedStyle(label, '::after').content"), Is.EqualTo("none"),
+			"Labels sit above their controls (owner, 18 November 2026), so only an inline field grid adds a colon.");
 		Assert.That((await nameLabel.BoundingBoxAsync()).Height, Is.LessThan(24), "Field rows are about a compact grid row high.");
 		await AttachScreenshotAsync("records-selected");
 

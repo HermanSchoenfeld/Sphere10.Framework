@@ -25,7 +25,9 @@ namespace Sphere10.Framework.Web.AspNetCore.Blazor;
 /// therefore needs <see cref="NotifyScreenChanged"/> only for a change that is not followed by a render of the screen itself.
 /// A screen contributes commands either by declaring <see cref="ScreenCommand"/>s with <see cref="Command"/> and placing them
 /// with <see cref="UseCommands"/>, which the default <see cref="Menus"/> and <see cref="ToolBarItems"/> publish, or by
-/// overriding those two properties with menu items of its own.
+/// overriding those two properties with menu items of its own. Its <see cref="Activity"/> tracks the commands it runs through
+/// <see cref="ExecuteUiActionAsync"/> and the background work it declares, which the shell's loading indicator shows, and the status text
+/// that a <see cref="UI.Controls.ScreenStatusLine"/> placed in the screen shows, as a WinForms screen's does.
 /// </remarks>
 public abstract partial class ApplicationScreen : ComponentBase, IApplicationScreen, IAsyncDisposable, IHandleAfterRender {
 	private Guid? _attachedSessionId;
@@ -36,6 +38,12 @@ public abstract partial class ApplicationScreen : ComponentBase, IApplicationScr
 	// Set once a renderer has initialized the screen; only then can the screen render itself.
 	private bool _initialized;
 	private object[] _publishedPresentation;
+
+	/// <summary>Creates a screen whose activity renders it when it changes.</summary>
+	protected ApplicationScreen() {
+		Activity = new ApplicationScreenActivity(this);
+		Activity.Changed += PresentActivity;
+	}
 
 	/// <summary>The registration instance owning this renderer's screen and settings.</summary>
 	[CascadingParameter]
@@ -123,6 +131,7 @@ public abstract partial class ApplicationScreen : ComponentBase, IApplicationScr
 			settings.OnChanged -= SettingsChanged;
 		if (_attachedSessionId.HasValue)
 			ScreenHost.DetachScreen(_attachedSessionId.Value, this);
+		Activity.Dispose();
 		await DisposeAsyncCore();
 		GC.SuppressFinalize(this);
 	}
@@ -191,8 +200,9 @@ public abstract partial class ApplicationScreen : ComponentBase, IApplicationScr
 			StateHasChanged();
 	}
 
-	/// <summary>Allows derived screens to veto navigation without saving rejected state.</summary>
-	protected virtual Task<bool> CanDeactivateAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+	/// <summary>Allows derived screens to veto navigation without saving rejected state. The base keeps the screen open while a command that
+	/// must finish runs (<see cref="ExecuteUiActionAsync"/> with <c>blocksClosing</c>), so an override calls it.</summary>
+	protected virtual Task<bool> CanDeactivateAsync(CancellationToken cancellationToken) => Task.FromResult(!Activity.BlocksClosing);
 
 	/// <summary>Runs when the existing host activates this screen.</summary>
 	protected virtual Task OnActivatedAsync(CancellationToken cancellationToken) => Task.CompletedTask;

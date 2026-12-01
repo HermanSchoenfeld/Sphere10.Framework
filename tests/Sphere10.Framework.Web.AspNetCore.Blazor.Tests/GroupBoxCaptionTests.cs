@@ -245,7 +245,7 @@ public class GroupBoxCaptionTests {
 		// Reports a change made without a render, as a screen does after a background update.
 		public void Changed() => NotifyScreenChanged();
 
-		protected override async Task RunCommandAsync(Func<Task> action) {
+		protected override async Task RunCommandAsync(ScreenCommand command, Func<Task> action) {
 			Log.Add("hook:begin");
 			await action();
 			Log.Add("hook:end");

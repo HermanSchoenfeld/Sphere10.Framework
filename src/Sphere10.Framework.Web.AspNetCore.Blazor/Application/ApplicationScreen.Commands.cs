@@ -38,7 +38,7 @@ public abstract partial class ApplicationScreen {
 	internal async Task<bool> RunScreenCommandAsync(ScreenCommand command) {
 		if (_disposed || !command.IsVisible || !CanRunCommand(command))
 			return false;
-		await RunCommandAsync(command.ExecuteAsync);
+		await RunCommandAsync(command, command.ExecuteAsync);
 		if (_initialized && !_disposed)
 			await InvokeAsync(StateHasChanged);
 		return true;
@@ -77,11 +77,12 @@ public abstract partial class ApplicationScreen {
 	}
 
 	/// <summary>
-	/// Runs a command's action when the shell invokes it. The default runs it directly; a screen overrides this to run every
-	/// command under its own guard, for example one that waits for a reload, reports failures in a status line and sets
-	/// <see cref="IsBusy"/> meanwhile.
+	/// Runs a command's action when the shell or a group box caption icon invokes it. The default runs it through
+	/// <see cref="ExecuteUiActionAsync"/>, so the shell's loading indicator names the command once it lasts, a failure is reported in the
+	/// error dialog, and a command that <see cref="ScreenCommand.MustFinish"/> keeps the screen open until it ends. A screen overrides it
+	/// to run every command under a guard of its own, for example one that waits for a reload.
 	/// </summary>
-	protected virtual Task RunCommandAsync(Func<Task> action) => action();
+	protected virtual Task RunCommandAsync(ScreenCommand command, Func<Task> action) => ExecuteUiActionAsync(command.Text, action, command.BlocksClosing);
 
 	// The File menu items and the record-type menu of the commands placed by UseCommands.
 	private IApplicationMenu[] GetCommandMenus() {
@@ -114,7 +115,7 @@ public abstract partial class ApplicationScreen {
 			.WithToolBarCaption(command.Text)
 			.WithIcon(command.Icon)
 			.EnabledWhen(() => CanRunCommand(command))
-			.WithAction((_, _) => RunCommandAsync(command.ExecuteAsync))
+			.WithAction((_, _) => RunCommandAsync(command, command.ExecuteAsync))
 			.Build());
 		var menus = new List<IApplicationMenu>();
 		var fileItems = Grouped([layout.File], items).ToArray();

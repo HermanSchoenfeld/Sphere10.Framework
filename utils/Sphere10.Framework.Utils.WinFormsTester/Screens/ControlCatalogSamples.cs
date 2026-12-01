@@ -155,6 +155,8 @@ public static class ControlCatalogSamples {
 			Window<ReviewTextDialog>(() => new ReviewTextDialog { Instructions = "Review, copy or explicitly save this sample text.", PreviewText = "Sphere10 native control catalog\r\nA complete sample text preview.", DefaultFileName = "control-catalog.txt" }),
 			Sample<RichTextBoxEx>("Text", () => new RichTextBoxEx { Text = "Edit this rich text sample." }),
 			Sample<RoundedPanel>("Layout", () => Composed(new RoundedPanel())),
+			Sample<ScreenStatusLine>("Application", () => new ScreenStatusLine { Dock = DockStyle.None, Width = 480, Text = "12 Services • 10:15:03 • 40 ms • Live" },
+				"A screen's status line: what the screen shows, along its bottom. A screen assigns it to StatusLine and sets StatusText."),
 			Sample<SearchTextBox>("Text", () => new SearchTextBox { Text = "Search sample" }),
 			Sample<SeparatorLine>("Layout", () => new SeparatorLine { Height = 24 }),
 			Sample<SidebarToggleButton>("Tool strip items", CreateSidebarToggle, "Toggle the sidebar button to show or hide its sample content panel."),

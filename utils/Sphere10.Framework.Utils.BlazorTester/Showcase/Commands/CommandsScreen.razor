@@ -11,6 +11,7 @@
 @using System.Threading
 @using Sphere10.Framework.Web.AspNetCore.Blazor
 @using Sphere10.Framework.Web.AspNetCore.Blazor.Modal
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @using BlazorUI = global::Sphere10.Framework.Web.AspNetCore.Blazor
 @namespace Sphere10.Framework.Utils.BlazorTester.Showcase.Commands
 @inherits ApplicationScreen
@@ -95,7 +96,9 @@
 		<p><code>ApplicationScreen.Menus</code> contributes File and Tools; <code>ToolBarItems</code> shares the Preview and Export definitions.</p>
 		<p><code>WithChildren</code> creates the two-level Export menu, <code>EnabledWhen</code> reads this screen's state, and <code>WithVisibility</code> controls the optional action.</p>
 		<p><code>NotifyScreenChanged()</code> refreshes the host after context changes; <code>ViewService.DialogAsync</code> displays the preview using the active theme.</p>
+		<p><code>ExecuteUiActionAsync</code> runs each export, which the header's loading indicator names once it lasts, and <code>StatusText</code> is the line <code>ScreenStatusLine</code> shows below.</p>
 	</details>
+	<ScreenStatusLine Screen="this" />
 </section>
 
 @code {
@@ -210,8 +213,14 @@
 		.WithId($"showcase-export-{format}")
 		.WithText(title)
 		.EnabledWhen(() => HasSample)
-		.WithAction((_, token) => RunAsync(() => PrepareExport(format, title), token))
+		.WithAction((_, token) => ExportAsync(format, title, token))
 		.Build();
+
+	// Prepares an export as a screen command: it takes a moment, so the header's loading indicator names it meanwhile.
+	private Task ExportAsync(string format, string title, CancellationToken cancellationToken) => ExecuteUiActionAsync($"Export {title}", async () => {
+		await Task.Delay(TimeSpan.FromMilliseconds(900), cancellationToken);
+		PrepareExport(format, title);
+	});
 
 	private Task RunAsync(Action action, CancellationToken cancellationToken) {
 		cancellationToken.ThrowIfCancellationRequested();
@@ -274,7 +283,17 @@
 		_activity.Insert(0, message);
 		if (_activity.Count > 6)
 			_activity.RemoveAt(_activity.Count - 1);
+		ShowStatus();
 		NotifyScreenChanged();
 		StateHasChanged();
 	}
+
+	/// <summary>Shows the screen's first status.</summary>
+	protected override void OnInitialized() {
+		base.OnInitialized();
+		ShowStatus();
+	}
+
+	// The status line says which document the commands act on and its review state.
+	private void ShowStatus() => StatusText = HasSample ? $"{SelectedSample.Name} • {SelectedSample.Sections} Sections • {(IsReviewed ? "Reviewed" : "Draft")}" : "No Document Selected";
 }

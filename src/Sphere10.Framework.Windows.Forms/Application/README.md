@@ -20,6 +20,29 @@ so the notice is best effort, not a system-wide scaling monitor.
 
 Screens bind grid and log-output preferences to their `ScreenSettings` through [VisualGrid](../VisualGrid/README.md) and [Logging](../Logging/README.md). General dialogs live in [Dialogs](../Dialogs/README.md) and [Forms](../Forms/README.md).
 
+## Screen commands, activity and status line
+
+`ApplicationScreen` is split by responsibility: `ApplicationScreen.cs` holds identity, lifecycle and settings, `ApplicationScreen.Commands.cs` the screen's own menu strip and toolbar, which the window merges while the screen is active, and `ApplicationScreen.Activity.cs` the work it runs and its status line. The Blazor `ApplicationScreen` has the same parts with the same member names.
+
+- **Commands.** A screen puts its actions on `ScreenToolBar`, never as buttons in its body. `UseCommandMenus()` in its constructor offers every toolbar command from the application's menus too, through a `ScreenCommandMenus` it assigns to `ScreenMenuStrip`: `AssignCommandMenu(ScreenCommandMenus.File, …)` and `ScreenCommandMenus.View` join the menus of those names, any other name creates that menu, and the rest go to a menu named `CommandMenuText` (the title). Each entry clicks the toolbar command it mirrors. `OfferFromMenus` keeps a command off the toolbar's face, and `GetMenuCommands` leaves out items a screen places itself. Leave the toolbar's `Visible` at its default, so a detached window shows it.
+- **Activity.** `Activity` is the shared `ApplicationScreenActivity`. `ExecuteUiActionAsync(action, work, blocksClosing)` runs a command: the window's loading indicator names it once it lasts 250 ms, a failure goes to `ReportActionErrorAsync` (logged, then the application's error dialog) unless `IsScreenCancellation` says the screen's closing caused it, and `blocksClosing` keeps the screen open until it ends (`OnHide` vetoes; an override calls the base). `EnterBackgroundWork(description)` marks a scan or a read until its scope is disposed. `IsWorking` is true meanwhile. `OnActivityChanged` runs on the UI thread after any change.
+- **Status line.** Drop a `ScreenStatusLine` (a label docked to the bottom, 27 logical pixels high) on the screen and assign it to `StatusLine`. Its designer text is the first status. `StatusText` is what the screen shows, such as "12 Services • 10:15:03 • 40 ms"; a running background work's description replaces it until that work ends. It never carries an error or a hint. A screen that fills its body with a docked control moves that control to child index 0 (`Controls.SetChildIndex(body, 0)`) so it docks last, inside the toolbar and the status line.
+
+```csharp
+public partial class ServicesScreen : ApplicationScreen {
+	public ServicesScreen() {
+		InitializeComponent(); // assigns ScreenToolBar and StatusLine
+		UseCommandMenus();
+		AssignCommandMenu(ScreenCommandMenus.File, _export);
+	}
+
+	private async void StopClick(object sender, EventArgs e) => await ExecuteUiActionAsync("Stop Service", async () => {
+		await _services.StopAsync(_selected.Name);
+		StatusText = $"{_selected.Name} • Stopped";
+	}, blocksClosing: true);
+}
+```
+
 ```csharp
 // StockScreen is an application class derived from ApplicationScreen.
 Sphere10Framework.Instance
@@ -85,6 +108,7 @@ Sphere10Framework.Instance
 | [`MainFormSettingsFinalizer`](MainFormSettingsFinalizer.cs) | class | Application finalizer that restores main-window placement on load and saves it once at approved shutdown |
 | [`MinimizedStartupFolderAutoRunServicesProvider`](MinimizedStartupFolderAutoRunServicesProvider.cs) | class | Startup-folder auto-run provider whose shortcut starts the application minimized |
 | [`RegistryAutoRunServicesProvider`](RegistryAutoRunServicesProvider.cs) | class | `IAutoRunServices` implementation that stores auto-run entries in the registry Run keys |
+| [`ScreenCommandMenus`](ScreenCommandMenus.cs) | class | The menus that mirror one screen's toolbar commands: File, View, named menus and the screen's own, built once when the host first reads them; `ApplicationScreen.UseCommandMenus` gives a screen one |
 | [`ScreenDisplayMode`](ScreenDisplayMode.cs) | enum | Normal, maximized, filled or filled-and-maximized screen presentation |
 | [`SessionEndingHandlerInitializer`](SessionEndingHandlerTask.cs) | class | Initializer that handles Windows session ending so the application closes gracefully |
 | [`StartupFolderAutoRunServicesProvider`](StartupFolderAutoRunServicesProvider.cs) | class | `IAutoRunServices` implementation that creates a shortcut in the user's Startup folder |
@@ -108,6 +132,7 @@ Sphere10Framework.Instance
 | [`ApplicationSettingsEditor`](Controls/ApplicationSettingsEditor.cs) | class | Settings property editor that hides transient members and runtime ownership |
 | [`BasicContactDetailsControl`](Controls/BasicContactDetailsControl.cs) | class | Collects a contact email or an anonymous choice for support submissions |
 | [`ButtonPressedHandler`](Controls/ApplicationBar.cs) | delegate | Handler for `ApplicationBar.ButtonPressed` that receives the bar and the pressed item |
+| [`ScreenStatusLine`](ScreenStatusLine.cs) | class | A screen's status line: a label docked to its bottom, 27 logical pixels high, that ends a long text with an ellipsis; assigned to `ApplicationScreen.StatusLine` |
 | [`WhoAreYouControl`](Controls/WhoAreYouControl.cs) | class | Radio-button picker of the submitter's `UserType` for support forms |
 
 ### Extensions
@@ -122,7 +147,7 @@ Sphere10Framework.Instance
 | Type | Kind | Purpose |
 |---|---|---|
 | [`ApplicationForm`](Forms/ApplicationForm.cs) | class | `FormEx` base that formats its caption tokens with `StringFormatter` |
-| [`ApplicationScreen`](Forms/ApplicationScreen.cs) | class | Base for hosted screens with lifecycle hooks and events, menus, toolbar, image, settings and preference binding |
+| [`ApplicationScreen`](ApplicationScreen.cs) | class | Base for hosted screens with lifecycle hooks and events, image, settings and preference binding; its [commands part](ApplicationScreen.Commands.cs) holds the merged menus and toolbar and the mirrored command menus, and its [activity part](ApplicationScreen.Activity.cs) runs commands and background work under the loading indicator and keeps the status line |
 | [`ApplicationScreenForm`](Forms/ApplicationScreenForm.cs) | class | Detached window that presents a screen still owned by its originating host |
 | [`ApplicationSettingsDialog`](Forms/ApplicationSettingsDialog.cs) | class | Options dialog that edits the plugin, block and screen settings of the running application |
 | [`BlockConfigurationScreen`](Forms/BlockConfigurationScreen.cs) | class | Empty designer user control for block configuration layouts |

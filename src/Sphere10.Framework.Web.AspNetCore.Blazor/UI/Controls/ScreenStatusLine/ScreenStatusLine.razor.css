@@ -1,0 +1,30 @@
+/*
+Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+Author: Herman Schoenfeld
+
+Distributed under the MIT software license, see the accompanying file
+LICENSE or visit https://opensource.org/license/mit.
+
+This notice must not be removed when duplicating this file or its contents, in whole or in part.
+*/
+
+/* One muted line under the screen's content, cut with an ellipsis, as tall as the WinForms status line. It stays at the bottom of the
+   screen area while a long screen scrolls, as the WinForms line docked to its screen's bottom does: the offset cancels the screen body's
+   padding, which the shell publishes. */
+.sphere10-screen-status-line {
+	position: sticky;
+	bottom: calc(-1 * var(--sphere10-screen-body-padding, 0px));
+	z-index: 1;
+	box-sizing: border-box;
+	min-height: 1.7rem;
+	margin-top: .5rem;
+	padding: .3rem .2rem;
+	border-top: 1px solid var(--sphere10-border, #dce2eb);
+	background: var(--sphere10-surface, white);
+	color: var(--sphere10-muted, #58687b);
+	font-size: .8rem;
+	line-height: 1.1rem;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}

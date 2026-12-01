@@ -20,6 +20,24 @@ using (userInterface.LoadingIndicator.Show("Reading Services…"))
 	services = await ReadServicesAsync(cancellationToken);
 ```
 
+## Screen activity and status line
+
+`ApplicationScreenActivity` is what one screen is doing and what its status line says, shared by the WinForms and Blazor
+`ApplicationScreen`, which each own one as `Activity` and present it. The screen enters each command it runs (`EnterAction(name,
+blocksClosing)`) and each piece of background work (`EnterBackgroundWork(description)`), and disposes the scope when the work ends.
+Work that lasts longer than `IndicatorDelay` (250 ms) shows in the screen host's loading indicator: the latest description, else the
+innermost action ("Export Snapshot…"), else a read of the screen ("Reading Services…"). `StatusText` is what the screen shows, and
+`DisplayedStatus` is what its status line shows now: a running description replaces the status text until its work ends.
+`BlocksClosing` is true while a command that must finish runs. Enter work where the screen's title and host may be read; ending it and
+every read are safe from any thread, and `Changed` is raised on the thread that made the change. The platform screens wrap it in
+`ExecuteUiActionAsync`, `EnterBackgroundWork`, `StatusText`, `IsWorking` and a status line control of their own.
+
+```csharp
+using (screen.Activity.EnterBackgroundWork("Scanning Disk 2…"))
+	await ScanAsync(cancellationToken);
+screen.Activity.StatusText = "2 Disks • 10:15:03";
+```
+
 ## Awaiting notifications and navigation
 
 `IUserInterfaceServices` exposes `ReportErrorAsync` (exception, message and
@@ -83,6 +101,7 @@ try {
 | [`ApplicationPluginBuilderBase<TSelf, TBlock, TPlugin>`](ApplicationPluginBuilderBase.cs) | abstract class | Fluent plugin configuration, `AddInitializer<T>` and `AddFinalizer<T>` over existing block definitions |
 | [`ApplicationPluginBuilderBase<TSelf, TBlock, TBlockBuilder, TPlugin>`](ApplicationPluginBuilderBase.cs) | abstract class | Adds child block-builder composition to the fluent plugin builder |
 | [`ApplicationPluginRegistration<TPlugin>`](ApplicationPluginRegistration.cs) | record | Receipt of a successfully registered startup plugin and its captured block membership |
+| [`ApplicationScreenActivity`](ApplicationScreenActivity.cs) | class | One screen's running commands and background work, shown in the host's loading indicator once they last, and its status text, which a running description replaces |
 | [`ApplicationScreenBuilder`](ApplicationScreenBuilder.cs) | class | Declares UI-independent screen metadata for an explicitly supplied screen type |
 | [`ApplicationScreenBuilder<TScreen>`](ApplicationScreenBuilder.cs) | class | Declares a typed UI-independent screen registration |
 | [`ApplicationScreenBuilderBase<TSelf>`](ApplicationScreenBuilderBase.cs) | abstract class | Fluent screen title, activation mode, kind, stable key and settings, leaving activation to the platform |

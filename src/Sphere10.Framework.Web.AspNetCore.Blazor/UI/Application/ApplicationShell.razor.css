@@ -27,8 +27,12 @@
 .sphere10-block-dock ::deep .application-blocks-compact button { padding: .4rem; }
 .sphere10-content { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--sphere10-surface, white); }
 .sphere10-tab-strip { flex: 0 0 auto; min-width: 0; padding: .2rem .4rem 0; background: var(--sphere10-background, #f4f6fa); }
-.sphere10-screen-body { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; }
+.sphere10-screen-body { --sphere10-screen-body-padding: 1rem; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--sphere10-screen-body-padding); }
 .sphere10-screen-body ::deep .sphere10-screen { min-width: 0; }
+/* A status line that is its screen's last root element is docked to the bottom of the screen area, below a short screen too, and runs
+   into the body's padding there. */
+.sphere10-screen-body ::deep .sphere10-screen:not([hidden]):has(> .sphere10-screen-status-line) { display: flex; flex-direction: column; min-height: 100%; }
+.sphere10-screen-body ::deep .sphere10-screen > .sphere10-screen-status-line { flex: 0 0 auto; margin: auto 0 calc(-1 * var(--sphere10-screen-body-padding)); }
 .sphere10-footer { flex: 0 0 auto; display: flex; align-items: center; gap: .75rem; min-height: 1.7rem; padding: .2rem .65rem; border-top: 1px solid var(--sphere10-border, #dce2eb); background: var(--sphere10-surface-raised, #edf2f7); color: var(--sphere10-muted, #58687b); font-size: .75rem; }
 .sphere10-navigation-toggle { display: none; align-items: center; gap: .35rem; border: 1px solid currentColor; border-radius: .25rem; padding: .3rem .5rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .sphere10-navigation-toggle:focus-visible { outline: 2px solid var(--sphere10-focus, #2456a6); outline-offset: 2px; }
@@ -42,6 +46,6 @@
 	.sphere10-sidebar { display: none; position: absolute; inset: 0 auto 0 0; width: min(19rem, calc(100% - 2.5rem)); z-index: 20; box-shadow: var(--sphere10-shadow, 0 .25rem .75rem #17324d20); }
 	.sphere10-navigation-open .sphere10-sidebar { display: flex; }
 	.sphere10-navigation-backdrop { display: block; position: absolute; inset: 0; z-index: 19; border: 0; background: #0006; }
-	.sphere10-screen-body { padding: .75rem; }
+	.sphere10-screen-body { --sphere10-screen-body-padding: .75rem; }
 }.sphere10-skip-link { position: absolute; top: .5rem; left: .5rem; z-index: 40; padding: .5rem .75rem; transform: translateY(-200%); background: var(--sphere10-surface, white); color: var(--sphere10-text, #202b3d); border: 2px solid var(--sphere10-focus, #2456a6); border-radius: .25rem; }
 .sphere10-skip-link:focus { transform: translateY(0); }

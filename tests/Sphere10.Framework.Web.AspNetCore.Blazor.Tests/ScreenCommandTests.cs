@@ -9,10 +9,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using BlazorUI = global::Sphere10.Framework.Web.AspNetCore.Blazor;
+using SharedUI = global::Sphere10.Framework.Application.UI;
 
 namespace Sphere10.Framework.Web.AspNetCore.Blazor.Tests;
 
@@ -88,7 +90,29 @@ public class ScreenCommandTests {
 		var screen = new CommandScreen();
 		await using var services = new ServiceCollection().BuildServiceProvider();
 		await ((BlazorActionMenuItem)Item(screen, "document-new")).ExecuteAsync(services);
-		Assert.That(screen.Log, Is.EqualTo(new[] { "hook:begin", "new", "hook:end" }));
+		Assert.That(screen.Log, Is.EqualTo(new[] { "hook:begin New Document", "new", "hook:end" }));
+	}
+
+	/// <summary>A command a screen does not guard itself runs under the screen's activity by its name and reports its failure, and one that
+	/// must finish keeps the screen open until it ends.</summary>
+	[Test]
+	public async Task ACommandRunsUnderTheScreensActivity() {
+		// A command that must finish, waiting, and one that may be left.
+		var screen = new ActivityCommandScreen();
+		await using var services = new ServiceCollection().BuildServiceProvider();
+		var refund = ((BlazorActionMenuItem)Item(screen, "order-refund")).ExecuteAsync(services);
+		Assert.That(screen.Activity.Action, Is.EqualTo("Refund Order"));
+		Assert.That(await ((SharedUI.IApplicationScreen)screen).CanDeactivateAsync(CancellationToken.None), Is.False);
+
+		// It ends, and the screen may be left.
+		screen.Release.SetResult();
+		await refund;
+		Assert.That(screen.IsWorking, Is.False);
+		Assert.That(await ((SharedUI.IApplicationScreen)screen).CanDeactivateAsync(CancellationToken.None), Is.True);
+
+		// A failure is reported under the command's name once it has ended, and leaves the caller running.
+		await ((BlazorActionMenuItem)Item(screen, "order-print")).ExecuteAsync(services);
+		Assert.That(screen.Reported, Is.EqualTo(new[] { ("Print Order", "No printer.", true) }));
 	}
 
 	[Test]
@@ -143,14 +167,36 @@ public class ScreenCommandTests {
 
 		protected override bool IsBusy => Busy;
 
-		protected override async Task RunCommandAsync(Func<Task> action) {
-			Log.Add("hook:begin");
+		protected override async Task RunCommandAsync(ScreenCommand command, Func<Task> action) {
+			Log.Add($"hook:begin {command.Text}");
 			await action();
 			Log.Add("hook:end");
 		}
 
 		private Task Record(string entry) {
 			Log.Add(entry);
+			return Task.CompletedTask;
+		}
+	}
+
+	/// <summary>A screen whose commands run as the base runs them, recording the failures reported.</summary>
+	private sealed class ActivityCommandScreen : ApplicationScreen {
+		/// <summary>Declares a command that must finish and one that fails.</summary>
+		public ActivityCommandScreen() {
+			var refund = Command("order-refund", "Refund Order", "fas fa-undo", () => Release.Task).MustFinish();
+			var print = Command("order-print", "Print Order", "fas fa-print", () => throw new InvalidOperationException("No printer."));
+			UseCommands(new ScreenCommandLayout { MenuId = "order", MenuText = () => "Order", Menu = [[refund, print]] });
+		}
+
+		/// <summary>Ends the command that must finish.</summary>
+		public TaskCompletionSource Release { get; } = new();
+
+		/// <summary>The failures reported, with whether the screen had stopped working by then.</summary>
+		public List<(string Action, string Message, bool Ended)> Reported { get; } = new();
+
+		/// <summary>Records the failure instead of showing a dialog.</summary>
+		protected override Task ReportActionErrorAsync(string action, Exception error) {
+			Reported.Add((action, error.Message, !IsWorking));
 			return Task.CompletedTask;
 		}
 	}

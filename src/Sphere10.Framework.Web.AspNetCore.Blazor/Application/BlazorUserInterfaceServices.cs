@@ -23,6 +23,8 @@ public class BlazorUserInterfaceServices : ApplicationUserInterfaceServices, IBl
 	private Func<Func<Task>, Task> _dispatcher;
 	private object _controllerBinding;
 	private readonly ILogger<BlazorUserInterfaceServices> _logger;
+	// The modal host shows one dialog at a time, so a report made while another is shown waits until that one closes.
+	private readonly AsyncSynchronizedGate _reports = new();
 
 	public BlazorUserInterfaceServices(IApplicationScreenHost screenHost, IServiceProvider services)
 		: base(screenHost, services) {
@@ -75,11 +77,11 @@ public class BlazorUserInterfaceServices : ApplicationUserInterfaceServices, IBl
 		}));
 	}
 
-	public override Task ReportErrorAsync(string title, string message, CancellationToken cancellationToken = default) =>
-		ExecuteInUIFriendlyContextAsync(() => Services.GetRequiredService<Modal.ViewService>().DialogAsync(title, message, cancellationToken), cancellationToken);
+	/// <summary>Shows an error in a dialog until the user closes it. Reports made meanwhile are shown one after another.</summary>
+	public override Task ReportErrorAsync(string title, string message, CancellationToken cancellationToken = default) => ReportAsync(title, message, cancellationToken);
 
-	public override Task ReportInfoAsync(string title, string message, CancellationToken cancellationToken = default) =>
-		ExecuteInUIFriendlyContextAsync(() => Services.GetRequiredService<Modal.ViewService>().DialogAsync(title, message, cancellationToken), cancellationToken);
+	/// <summary>Shows a message in a dialog until the user closes it. Reports made meanwhile are shown one after another.</summary>
+	public override Task ReportInfoAsync(string title, string message, CancellationToken cancellationToken = default) => ReportAsync(title, message, cancellationToken);
 
 	public override async Task<bool> AskYNAsync(string question, CancellationToken cancellationToken = default) {
 		var answer = false;
@@ -103,6 +105,13 @@ public class BlazorUserInterfaceServices : ApplicationUserInterfaceServices, IBl
 
 	protected override Task ExecuteActionAsync(SharedUI.IApplicationMenuItem item, CancellationToken cancellationToken) =>
 		Guard.ArgumentCast<BlazorActionMenuItem>(item, nameof(item)).ExecuteAsync(Services, cancellationToken);
+
+	// Shows a report until the user closes it.
+	private async Task ReportAsync(string title, string message, CancellationToken cancellationToken) {
+		// One report is shown at a time, in the order they were made.
+		using var admission = await _reports.EnterScopeAsync(cancellationToken);
+		await ExecuteInUIFriendlyContextAsync(() => Services.GetRequiredService<Modal.ViewService>().DialogAsync(title, message, cancellationToken), cancellationToken);
+	}
 
 	private void ObserveInteraction(Task interaction) => _ = ObserveInteractionAsync(interaction);
 

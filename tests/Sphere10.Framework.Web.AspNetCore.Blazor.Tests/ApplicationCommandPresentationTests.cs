@@ -207,6 +207,34 @@ public class ApplicationCommandPresentationTests {
 		});
 	}
 
+	/// <summary>A command the shell read while its screen worked is enabled again once the work ends, even when the browser acknowledges the
+	/// screen's renders only afterwards.</summary>
+	[Test]
+	public async Task CommandsReadDuringWorkAreEnabledAgainOnceItEnds() {
+		await RenderShellAsync(null, async (_, host, rendered) => {
+			// A screen whose Save is enabled and published.
+			var screen = (StateScreen)host.ActiveScreen.Screen;
+			IHandleAfterRender afterRender = screen;
+			await screen.AllowSaveAsync();
+			await afterRender.OnAfterRenderAsync();
+			await rendered.QuiescenceTask;
+			Assert.That(SaveButton(rendered), Does.Not.Contain("disabled"));
+
+			// The shell renders during the screen's work, as it does when the screen is activated, and reads Save as disabled.
+			using (screen.Work()) {
+				host.NotifyScreenChanged(host.ActiveScreen.Id);
+				await rendered.QuiescenceTask;
+				Assert.That(SaveButton(rendered), Does.Contain("disabled"));
+			}
+
+			// The screen's renders are acknowledged after its work has ended.
+			await afterRender.OnAfterRenderAsync();
+			await afterRender.OnAfterRenderAsync();
+			await rendered.QuiescenceTask;
+			Assert.That(SaveButton(rendered), Does.Not.Contain("disabled"));
+		});
+	}
+
 	[Test]
 	public async Task ScreenTitleChangePublishedByRenderUpdatesTheTab() {
 		await RenderShellAsync(null, async (_, host, rendered) => {
@@ -308,7 +336,7 @@ public class ApplicationCommandPresentationTests {
 				.WithId("save")
 				.WithText("Save draft")
 				.WithIcon("fas fa-save")
-				.EnabledWhen(() => _canSave)
+				.EnabledWhen(() => _canSave && !IsWorking)
 				.WithAction((_, _) => Task.CompletedTask)
 				.Build();
 			_open = new ApplicationMenuItemBuilder()
@@ -339,6 +367,9 @@ public class ApplicationCommandPresentationTests {
 			_canSave = true;
 			StateHasChanged();
 		});
+
+		/// <summary>Starts background work, during which Save is disabled.</summary>
+		public IDisposable Work() => EnterBackgroundWork();
 
 		/// <summary>Changes the dynamic title and renders.</summary>
 		public Task RenameAsync(string title) => InvokeAsync(() => {

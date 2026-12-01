@@ -1253,7 +1253,7 @@ A screen whose commands are plain actions declares them once with `ApplicationSc
 ```csharp
 protected override void OnInitialized() {
 	var newPerson = Command("person-new", "New Person", "fas fa-plus", NewPersonAsync);
-	var savePerson = Command("person-save", "Save Person", "fas fa-save", SaveAsync).EnabledWhen(() => _draft.IsDirty);
+	var savePerson = Command("person-save", "Save Person", "fas fa-save", SaveAsync).EnabledWhen(() => _draft.IsDirty).MustFinish();
 	var deletePerson = Command("person-delete", "Delete Person", "fas fa-trash-alt", DeleteAsync)
 		.BlockedBy(() => _person.CanDelete ? string.Empty : "Person: Has Orders");
 	UseCommands(new ScreenCommandLayout {
@@ -1264,13 +1264,11 @@ protected override void OnInitialized() {
 	});
 }
 
-// A screen with a busy guard runs every command under it and disables them all while it is busy.
-protected override bool IsBusy => _busy;
-
-protected override Task RunCommandAsync(Func<Task> action) => RunGuardedAsync(action);
+// Every command is disabled while one runs or the screen reads its records in the background.
+protected override bool IsBusy => IsWorking;
 ```
 
-`RunCommandAsync` runs the action directly by default and `IsBusy` is false. A screen that overrides `Menus` or `ToolBarItems` publishes its own items instead.
+`RunCommandAsync(command, action)` runs the action through the screen's `ExecuteUiActionAsync` under the command's text: the shell's loading indicator names it once it lasts, a failure is reported in the error dialog, and a command declared with `MustFinish` keeps the screen open until it ends. A screen overrides it to add a guard of its own, for example one that runs its commands one at a time after a reload. `IsBusy` is false by default. A command that closes its screen or opens another one cannot be declared with `MustFinish`, because leaving the screen is what it refuses. Such a command runs its change alone under `Activity.EnterAction(name, blocksClosing: true)` and leaves afterwards. A screen that overrides `Menus` or `ToolBarItems` publishes its own items instead.
 
 #### Group box caption commands and state icons
 

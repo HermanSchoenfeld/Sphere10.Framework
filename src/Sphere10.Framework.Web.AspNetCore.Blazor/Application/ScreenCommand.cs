@@ -53,6 +53,9 @@ public sealed class ScreenCommand {
 	/// <summary>The caption the shell shows: the name, followed by what blocks the command when something does.</summary>
 	public string Title => Blocker.Length == 0 ? Text : $"{Text} ({Blocker})";
 
+	/// <summary>Whether the screen stays open until the command ends, as <see cref="MustFinish"/> declares.</summary>
+	public bool BlocksClosing { get; private set; }
+
 	/// <summary>Whether the command is shown; a hidden command is left out of its menu and the toolbar.</summary>
 	public bool IsVisible => _visible();
 
@@ -86,6 +89,17 @@ public sealed class ScreenCommand {
 	public ScreenCommand VisibleWhen(Func<bool> visible) {
 		Guard.ArgumentNotNull(visible, nameof(visible));
 		_visible = visible;
+		return this;
+	}
+
+	/// <summary>
+	/// Keeps the screen open until the command ends, for one that changes records and must finish. The command itself cannot then close
+	/// its screen or open another one, so a command that does either runs its change alone under the activity's <c>EnterAction</c>
+	/// with <c>blocksClosing</c>.
+	/// </summary>
+	public ScreenCommand MustFinish() {
+		// The screen reads it when it runs the command.
+		BlocksClosing = true;
 		return this;
 	}
 
