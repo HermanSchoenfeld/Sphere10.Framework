@@ -29,42 +29,30 @@ and native/IL/mixed classification. AnyCPU does not establish runtime architectu
 Loader inventory does not discover unlisted manual maps or data-file loads.
 File trust/version remains the existing file-inspection owner's responsibility.
 
-## Page state and explicit watch
+## An own read handle
 
-QueryWorkingSetAsync(addresses, token) is read-only and accepts 1-65,536 supplied
-addresses. WindowsWorkingSetPage leaves valid-only fields unavailable for invalid
-entries. It does not enable watch state, fault target pages in or determine I/O.
+OpenReadHandle() opens a new handle with query and memory-read access after
+verifying that the PID still names the same process generation; the caller
+disposes it. GetTargetPointerSize(handle) returns 4 or 8 and rejects a native
+64-bit target from a 32-bit inspector. IsReadable(region) tells whether a
+VirtualQueryEx region is committed and readable, and HasSignaledExit(handle)
+reads liveness from the handle's signaled state. An application builds its own
+memory inspection on these members; the library itself reads only the
+environment block of another process.
 
-WindowsWorkingSetWatch.StartAsync(identity, token) explicitly mutates the target:
-it calls InitializeProcessForWsWatch after verifying the retained process object.
-Applications must obtain informed confirmation that monitoring persists until
-target exit. Windows has no disable operation. Current Windows requires
-process-set-information access for enablement in addition to query access;
-denial remains an error, not a retry against an unverified target.
+## Page fault counter
 
-One reader per exact process is admitted in this application.
-ReadAsync(maximumRecords, token) destructively drains GetWsChangesEx with a
-bounded buffer and preserves the terminator's lost-record count. Other programs
-can drain the same buffer. Insufficient capacity and concurrent/no available
-records remain explicit. Native records have no timestamps; ObservedAtUtc is
-the drain time. Reserved flags do not classify hard versus soft faults.
-Disposal serializes with any native read and releases the reader handle only.
-
-WindowsProcessCounters.PageFaultCount is an independent cumulative counter,
+WindowsProcessCounters.PageFaultCount is a cumulative counter,
 including soft faults. Consumers should use their existing shared baseline
 for rates and preserve missing/reset/PID-reuse behavior.
 
 ## Validation
 
-WindowsProcessInspectionTests checks token/policy availability, mapped kernel32
-headers, resident/unmapped flags and historical symbol identity rejection.
-Its working-set test launches and owns a dedicated helper; it does not enable
-monitoring on arbitrary applications.
+WindowsProcessInspectionTests checks token/policy availability and mapped
+kernel32 headers against the test process itself.
 
 Primary references:
 
 - [Token classes](https://learn.microsoft.com/windows/win32/api/winnt/ne-winnt-token_information_class)
 - [Mitigations](https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocessmitigationpolicy)
-- [QueryWorkingSetEx](https://learn.microsoft.com/windows/win32/api/psapi/nf-psapi-queryworkingsetex)
-- [InitializeProcessForWsWatch](https://learn.microsoft.com/windows/win32/api/psapi/nf-psapi-initializeprocessforwswatch)
-- [GetWsChangesEx](https://learn.microsoft.com/windows/win32/api/psapi/nf-psapi-getwschangesex)
+- [VirtualQueryEx](https://learn.microsoft.com/windows/win32/api/memoryapi/nf-memoryapi-virtualqueryex)

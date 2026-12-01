@@ -55,7 +55,11 @@ public static partial class Windows {
 		public static Task<uint> ResumeAsync(ThreadIdentity identity, CancellationToken cancellationToken = default)
 			=> Task.Run(() => ResumeCore(identity, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
 
-		internal static T WithThread<T>(ThreadIdentity identity, uint additionalAccess, Func<WinAPI.KERNEL32.KernelHandle, T> operation, Action checkpoint) {
+		/// <summary>
+		/// Runs a native operation on a verified thread through one handle, opened with the access the operation adds. The handle that was
+		/// checked against the identity is the handle the operation receives. Call it from a worker thread.
+		/// </summary>
+		public static T WithThread<T>(ThreadIdentity identity, uint additionalAccess, Func<WinAPI.KERNEL32.KernelHandle, T> operation, Action checkpoint) {
 			Debug.AssertNotMainThread();
 			Guard.ArgumentGT(identity.Process.ProcessId, 0, nameof(identity));
 			Guard.ArgumentGT(identity.ThreadId, 0, nameof(identity));

@@ -87,9 +87,7 @@ These guides cover individual APIs and migrations in more depth than the project
 | [Builder API migration](usage/builder-api-migration.md) | The `Add*`, `With*` and `On*` names that replace earlier builder methods such as `ConfigurePlugin` and `UseModule`, and screen registration with `AddScreen` |
 | [Screen Options](usage/screen-options.md) | Screen, block and plugin settings objects, the Options editors on WinForms and Blazor, and grid column layouts kept in screen settings |
 | [SourceGrid](usage/sourcegrid.md) | When to use SourceGrid directly instead of VisualGrid, component ownership and the raw engine gallery in the WinForms tester |
-| [Portable executable inspection](usage/portable-executable-inspection.md) | PE structure inspection without loading the target, and bounded process-memory reads |
-| [Managed diagnostics](usage/managed-diagnostics.md) | Assembly inspection, managed process and dump capture, native stacks and detached symbol resolution |
-| [Process inspection](usage/process-inspection.md) | `WindowsProcess` tokens and mitigations, module details, page state and the explicit working-set watch |
+| [Process inspection](usage/process-inspection.md) | `WindowsProcess` tokens and mitigations, module details and identity-checked read handles |
 | [Blazor theme sources](theming-template-sources.md) | Origin, palettes, font fallbacks and component treatments of each Blazor theme family |
 
 ---
@@ -204,8 +202,6 @@ Further documents in these projects:
 | **Sphere10.Framework.Windows.Forms.PostgreSQL** | PostgreSQL connection editors | [View](../src/Sphere10.Framework.Windows.Forms.PostgreSQL/README.md) |
 | **Sphere10.Framework.Windows.Forms.Oracle** | Oracle connection editors | [View](../src/Sphere10.Framework.Windows.Forms.Oracle/README.md) |
 | **Sphere10.Framework.Windows.LevelDB** | LevelDB key-value storage | [View](../src/Sphere10.Framework.Windows.LevelDB/README.md) |
-
-`Sphere10.Framework.Windows` also documents its [power plan and power setting inventories](../src/Sphere10.Framework.Windows/System/Power/README.md).
 
 ### Web & Cross-Platform
 

@@ -1,8 +1,6 @@
-# NT Object Namespace
+# COM Objects
 
-Reads NT object-manager directories and symbolic links and decodes object access masks, without changing or following any object.
-
-`Tools.Windows.Objects` lists the entries of an object directory such as `\` or `\Device` with `ReadDirectoryAsync`. The result is a `WindowsObjectDirectory` bounded by an entry count, a retained-character budget (`MaximumDirectoryCharacters` is 2 MiB) and a five-second native query budget. `IsPartial` and `LimitReason` say which limit stopped the read. `ReadSymbolicLinkAsync` returns a symbolic link's target without following it. `DecodeAccessMask` names the standard and type-specific rights of a mask for an object type and keeps every undecoded bit as hexadecimal. Handle-level object information comes from `FileHandleService` in the [Files](../Files/README.md) domain.
+Typed COM wrappers for Shell, Task Scheduler, BITS, WMI, UI Automation and accessibility objects, which work under Native AOT without runtime COM activation.
 
 ## Contents
 
@@ -38,6 +36,3 @@ The wrappers pass values as `ComVariant` and convert them with `ComVariantMarsha
 | [`WindowsAccessibleComObject`](WindowsAccessibleComObject.cs) | class | Owns typed MSAA/IAccessible2 provider queries, bounded child pages and independent retained references on one apartment |
 | [`WindowsUiAutomationComObject`](WindowsUiAutomationComObject.cs) | class | Owns UI Automation, cache and walker interfaces and returns disposable typed elements with named property IDs |
 | [`WindowsVariantMarshaller`](WindowsVariantMarshaller.cs) | static class | Marshals scalar, byte-array and one-dimensional native SAFEARRAY values without runtime-generated COM marshalling |
-| [`WindowsObjectDirectory`](WindowsObjectDirectory.cs) | record | Entries of one object directory with its path, partial flag and the reason a limit stopped the read |
-| [`WindowsObjectEntry`](WindowsObjectEntry.cs) | record | One object directory entry with name, object type and full path |
-| [`Tools.Windows.Objects`](WindowsObjectUtil.cs) | static class | Bounded object-directory listing, symbolic-link reading, access-mask decoding and retained-size accounting |

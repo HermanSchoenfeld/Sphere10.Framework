@@ -169,72 +169,47 @@ public sealed class WindowsProcess : IDisposable {
 
 	public Task<WindowsProcessJobInfo> GetJobInformationAsync(CancellationToken cancellationToken = default) => Task.Run(GetJobInformation, cancellationToken);
 
-
-	public WindowsProcessMemoryRegion[] GetMemoryRegions(int maximumRegions = 100000) => GetMemoryRegionsCore(maximumRegions, null);
-
-	public Task<WindowsProcessMemoryRegion[]> GetMemoryRegionsAsync(int maximumRegions = 100000, CancellationToken cancellationToken = default)
-		=> Task.Run(() => GetMemoryRegionsCore(maximumRegions, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	/// <summary>Queries at most 65,536 supplied addresses without enabling target monitoring or touching target pages.</summary>
-	public Task<WindowsWorkingSetPage[]> QueryWorkingSetAsync(ulong[] addresses, CancellationToken cancellationToken = default) {
-		Guard.ArgumentNotNull(addresses, nameof(addresses));
-		Guard.ArgumentInRange(addresses.Length, 1, 65536, nameof(addresses));
-		var captured = (ulong[])addresses.Clone();
-		return Task.Run(() => {
-			Debug.AssertNotMainThread();
-			return ProcessCommandService.ExecuteNative(Identity, WinAPI.KERNEL32.ProcessQueryInformation, handle => {
-				var buffer = captured.Select(address => {
-					Guard.Argument(IntPtr.Size == 8 || address <= uint.MaxValue, nameof(addresses), "A supplied address exceeds this inspector's pointer width.");
-					return new WinAPI.PSAPI.WORKING_SET_EX_INFORMATION {
-						VirtualAddress = ToPointer(address)
-					};
-				}).ToArray();
-				if (!WinAPI.PSAPI.QueryWorkingSetEx(handle, buffer, checked((uint)(buffer.Length * Marshal.SizeOf<WinAPI.PSAPI.WORKING_SET_EX_INFORMATION>()))))
-					throw new Win32Exception(Marshal.GetLastPInvokeError());
-				cancellationToken.ThrowIfCancellationRequested();
-				var sampled = DateTime.UtcNow;
-				var identity = Identity;
-				return buffer.Select((page, index) => new WindowsWorkingSetPage(identity, sampled, captured[index], page.Flags.ToUInt64())).ToArray();
-			}, cancellationToken.ThrowIfCancellationRequested);
-		}, cancellationToken);
+	/// <summary>
+	/// Opens a new handle with query and memory-read access, after verifying that the process ID still names this process instance. The
+	/// caller disposes the handle.
+	/// </summary>
+	public WinAPI.KERNEL32.KernelHandle OpenReadHandle() {
+		var identity = Identity;
+		Guard.Ensure(identity.IsVerified && !HasExited, "The process is no longer available for memory inspection.");
+		var handle = WinAPI.KERNEL32.OpenProcess(0x0400 | 0x0010, false, (uint)ProcessId);
+		if (handle.IsInvalid) {
+			var error = Marshal.GetLastWin32Error();
+			handle.Dispose();
+			throw new Win32Exception(error);
+		}
+		var transferred = false;
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => { if (!transferred) handle.Dispose(); });
+		if (!WinAPI.KERNEL32.GetProcessTimes(handle, out var creation, out _, out _, out _))
+			throw new Win32Exception(Marshal.GetLastWin32Error());
+		Guard.Ensure(DateTime.FromFileTimeUtc(Ticks(creation)) == identity.StartTimeUtc, "The process ID was reused before memory inspection.");
+		transferred = true;
+		return handle;
 	}
 
-	public WindowsProcessMemoryRead ReadMemory(ulong address, int count) => ReadMemoryCore(address, count, null);
-
-	public Task<WindowsProcessMemoryRead> ReadMemoryAsync(ulong address, int count, CancellationToken cancellationToken = default)
-		=> Task.Run(() => ReadMemoryCore(address, count, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public Task<WindowsProcessStringScan> GetMemoryStringsInRangeAsync(ulong address, ulong length, int minimumLength = 4, int maximumResults = 2000,
-		long maximumBytes = 33554432, CancellationToken cancellationToken = default) {
-		Guard.Argument(length > 0, nameof(length), "Specify a nonempty memory range.");
-		Guard.Argument(address <= ulong.MaxValue - length, nameof(length), "The memory range overflows its address space.");
-		return Task.Run(() => GetMemoryStringsCore(minimumLength, maximumResults, maximumBytes, cancellationToken.ThrowIfCancellationRequested, address, length), cancellationToken);
+	/// <summary>
+	/// The pointer size in bytes of the process behind <paramref name="handle"/>. A 32-bit inspector cannot read a native 64-bit process,
+	/// which is reported as <see cref="NotSupportedException"/>.
+	/// </summary>
+	public static int GetTargetPointerSize(WinAPI.KERNEL32.KernelHandle handle) {
+		if (!WinAPI.KERNEL32.IsWow64Process(handle, out var wow64))
+			throw new Win32Exception(Marshal.GetLastWin32Error());
+		var size = Environment.Is64BitOperatingSystem && !wow64 ? 8 : 4;
+		if (size > IntPtr.Size)
+			throw new NotSupportedException("A 32-bit inspector cannot read a native 64-bit process. Run the 64-bit application.");
+		return size;
 	}
 
-	public Task<WindowsProcessStringScan> GetImageStringsInRangeAsync(long offset, long length, int minimumLength = 4, int maximumResults = 2000,
-		long maximumBytes = 33554432, CancellationToken cancellationToken = default) {
-		Guard.ArgumentGTE(offset, 0, nameof(offset));
-		Guard.ArgumentGT(length, 0, nameof(length));
-		Guard.Argument(offset <= long.MaxValue - length, nameof(length), "The image range overflows its file offset.");
-		return Task.Run(() => GetImageStringsCore(minimumLength, maximumResults, maximumBytes, cancellationToken.ThrowIfCancellationRequested, offset, length), cancellationToken);
-	}
+	/// <summary>Whether a memory region is committed and its protection allows reading, with no guard page and no denied access.</summary>
+	public static bool IsReadable(WinAPI.KERNEL32.MEMORY_BASIC_INFORMATION region) => region.State == 0x1000 && (region.Protect & 0x101) == 0
+		&& (region.Protect & 0xEE) != 0;
 
-	public WindowsProcessStringScan GetMemoryStrings(int minimumLength = 4, int maximumResults = 2000, long maximumBytes = 33554432)
-		=> GetMemoryStringsCore(minimumLength, maximumResults, maximumBytes, null);
-
-	public Task<WindowsProcessStringScan> GetMemoryStringsAsync(int minimumLength = 4, int maximumResults = 2000, long maximumBytes = 33554432,
-		CancellationToken cancellationToken = default) => Task.Run(() => GetMemoryStringsCore(minimumLength, maximumResults, maximumBytes, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public WindowsProcessStringScan GetImageStrings(int minimumLength = 4, int maximumResults = 2000, long maximumBytes = 33554432)
-		=> GetImageStringsCore(minimumLength, maximumResults, maximumBytes, null);
-
-	public Task<WindowsProcessStringScan> GetImageStringsAsync(int minimumLength = 4, int maximumResults = 2000, long maximumBytes = 33554432,
-		CancellationToken cancellationToken = default) => Task.Run(() => GetImageStringsCore(minimumLength, maximumResults, maximumBytes, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
-	public void Dispose() => _handle.Dispose();
-
-
-	internal static bool HasSignaledExit(WinAPI.KERNEL32.KernelHandle handle) {
+	/// <summary>Whether the process behind a handle with synchronization access has exited, read from the handle's signaled state.</summary>
+	public static bool HasSignaledExit(WinAPI.KERNEL32.KernelHandle handle) {
 		// GetProcessTimes' exit FILETIME is undefined while a process is alive; its signaled state is authoritative.
 		var result = WinAPI.KERNEL32.WaitForSingleObject(handle, 0);
 		if (result == WinAPI.KERNEL32.WaitFailed)
@@ -242,6 +217,8 @@ public sealed class WindowsProcess : IDisposable {
 		Guard.Ensure(result == WinAPI.KERNEL32.WaitObject0 || result == WinAPI.KERNEL32.WaitTimeout, "Windows returned an unexpected process wait state.");
 		return result == WinAPI.KERNEL32.WaitObject0;
 	}
+
+	public void Dispose() => _handle.Dispose();
 
 	internal static WindowsProcessEnvironmentVariable[] ParseEnvironment(string block) {
 		var result = new List<WindowsProcessEnvironmentVariable>();
@@ -596,173 +573,11 @@ public sealed class WindowsProcess : IDisposable {
 		return new SecurityIdentifier(sid).Value;
 	}
 
-	private WindowsProcessStringScan GetImageStringsCore(int minimumLength, int maximumResults, long maximumBytes, Action checkpoint, long startOffset = 0, long? length = null) {
-		Debug.AssertNotMainThread();
-		ValidateStringLimits(minimumLength, maximumResults, maximumBytes);
-		EnsureOpen();
-		checkpoint?.Invoke();
-		using var image = new FileStream(ExecutablePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 65536, FileOptions.SequentialScan);
-		Guard.Argument(startOffset <= image.Length && (!length.HasValue || length.Value <= image.Length - startOffset), nameof(startOffset), "The selected range exceeds the image file.");
-		image.Position = startOffset;
-		var rangeLength = length ?? image.Length - startOffset;
-		var scanner = new ProcessStringScanner(minimumLength, maximumResults);
-		var buffer = new byte[65536];
-		long examined = 0;
-		while (!scanner.IsFull && examined < maximumBytes && examined < rangeLength) {
-			checkpoint?.Invoke();
-			var read = image.Read(buffer, 0, (int)Math.Min(buffer.Length, Math.Min(maximumBytes - examined, rangeLength - examined)));
-			if (read == 0)
-				break;
-			scanner.Feed(buffer, read, (ulong)(startOffset + examined), checkpoint);
-			examined += read;
-		}
-		scanner.EndRegion();
-		return new WindowsProcessStringScan { Strings = scanner.Strings, BytesExamined = examined, Truncated = scanner.IsFull || examined < rangeLength };
-	}
-
-	private WindowsProcessStringScan GetMemoryStringsCore(int minimumLength, int maximumResults, long maximumBytes, Action checkpoint, ulong startAddress = 0, ulong? length = null) {
-		Debug.AssertNotMainThread();
-		ValidateStringLimits(minimumLength, maximumResults, maximumBytes);
-		checkpoint?.Invoke();
-		using var memory = OpenReadHandle();
-		var pointerSize = GetTargetPointerSize(memory);
-		var maximumAddress = pointerSize == 4 ? (ulong)uint.MaxValue + 1 : (ulong)long.MaxValue;
-		Guard.Argument(startAddress < maximumAddress && (!length.HasValue || length.Value <= maximumAddress - startAddress), nameof(startAddress), "The selected range exceeds the target address space.");
-		maximumAddress = length.HasValue ? startAddress + length.Value : maximumAddress;
-		var scanner = new ProcessStringScanner(minimumLength, maximumResults);
-		var buffer = new byte[65536];
-		long examined = 0;
-		var skipped = 0;
-		var traversalComplete = true;
-		foreach (var region in EnumerateMemoryRegions(memory, startAddress, maximumAddress, checkpoint)) {
-			if (examined >= maximumBytes || scanner.IsFull) {
-				traversalComplete = false;
-				break;
-			}
-			var address = Math.Max(startAddress, ToAddress(region.BaseAddress));
-			var end = Math.Min(maximumAddress, checked(ToAddress(region.BaseAddress) + region.RegionSize.ToUInt64()));
-			if (!IsReadable(region)) {
-				skipped++;
-				continue;
-			}
-			while (address < end && examined < maximumBytes && !scanner.IsFull) {
-				checkpoint?.Invoke();
-				var count = (int)Math.Min(Math.Min((ulong)buffer.Length, end - address), (ulong)(maximumBytes - examined));
-				var success = WinAPI.KERNEL32.ReadProcessMemory(memory, ToPointer(address), buffer, (UIntPtr)(uint)count, out var transferred);
-				var read = checked((int)transferred.ToUInt64());
-				Guard.Ensure(read <= count, "Windows returned an invalid memory-read length.");
-				if (read > 0) {
-					scanner.Feed(buffer, read, address, checkpoint);
-					examined += read;
-					address += (uint)read;
-				}
-				if (!success || read == 0) {
-					skipped++;
-					address = end;
-					break;
-				}
-			}
-			if (address < end)
-				traversalComplete = false;
-			scanner.EndRegion();
-		}
-		checkpoint?.Invoke();
-		return new WindowsProcessStringScan { Strings = scanner.Strings, BytesExamined = examined, SkippedRegions = skipped, Truncated = scanner.IsFull || !traversalComplete };
-	}
-
-	private WindowsProcessMemoryRegion[] GetMemoryRegionsCore(int maximumRegions, Action checkpoint) {
-		Debug.AssertNotMainThread();
-		Guard.ArgumentInRange(maximumRegions, 1, 1000000, nameof(maximumRegions));
-		checkpoint?.Invoke();
-		using var memory = OpenReadHandle();
-		var maximumAddress = GetTargetPointerSize(memory) == 4 ? (ulong)uint.MaxValue + 1 : (ulong)long.MaxValue;
-		var regions = new List<WindowsProcessMemoryRegion>();
-		foreach (var region in EnumerateMemoryRegions(memory, 0, maximumAddress, checkpoint)) {
-			Guard.Ensure(regions.Count < maximumRegions, "The memory-region inventory exceeds its requested bound.");
-			regions.Add(new WindowsProcessMemoryRegion(ToAddress(region.BaseAddress), ToAddress(region.AllocationBase), region.RegionSize.ToUInt64(),
-				region.State, region.Protect, region.AllocationProtect, region.Type, IsReadable(region)));
-		}
-		return regions.ToArray();
-	}
-
-	private WindowsProcessMemoryRead ReadMemoryCore(ulong address, int count, Action checkpoint) {
-		Debug.AssertNotMainThread();
-		Guard.ArgumentInRange(count, 1, 1048576, nameof(count));
-		checkpoint?.Invoke();
-		using var memory = OpenReadHandle();
-		var maximumAddress = GetTargetPointerSize(memory) == 4 ? (ulong)uint.MaxValue + 1 : (ulong)long.MaxValue;
-		Guard.Argument(address < maximumAddress && (ulong)count <= maximumAddress - address, nameof(address), "The read exceeds the target address space.");
-		var bytes = new byte[count];
-		var success = WinAPI.KERNEL32.ReadProcessMemory(memory, ToPointer(address), bytes, (UIntPtr)(uint)count, out var transferred);
-		var error = success ? 0 : Marshal.GetLastWin32Error();
-		var actual = checked((int)transferred.ToUInt64());
-		Guard.Ensure(actual <= count, "Windows returned an invalid memory-read length.");
-		if (actual != count)
-			Array.Resize(ref bytes, actual);
-		checkpoint?.Invoke();
-		return new WindowsProcessMemoryRead(Identity, address, count, bytes, error);
-	}
-
-	private static IEnumerable<WinAPI.KERNEL32.MEMORY_BASIC_INFORMATION> EnumerateMemoryRegions(WinAPI.KERNEL32.KernelHandle memory, ulong start,
-		ulong maximumAddress, Action checkpoint) {
-		var address = start;
-		while (address < maximumAddress) {
-			checkpoint?.Invoke();
-			var returned = WinAPI.KERNEL32.VirtualQueryEx(memory, ToPointer(address), out var region, (UIntPtr)(uint)Marshal.SizeOf<WinAPI.KERNEL32.MEMORY_BASIC_INFORMATION>());
-			if (returned == UIntPtr.Zero) {
-				var error = Marshal.GetLastWin32Error();
-				if (error == 87)
-					yield break;
-				throw new Win32Exception(error);
-			}
-			var end = checked(ToAddress(region.BaseAddress) + region.RegionSize.ToUInt64());
-			Guard.Ensure(end > address, "Windows returned a nonadvancing memory region.");
-			yield return region;
-			address = end;
-		}
-	}
-
-	private static void ValidateStringLimits(int minimumLength, int maximumResults, long maximumBytes) {
-		Guard.ArgumentInRange(minimumLength, 2, 4096, nameof(minimumLength));
-		Guard.ArgumentInRange(maximumResults, 1, 100000, nameof(maximumResults));
-		Guard.ArgumentGT(maximumBytes, 0, nameof(maximumBytes));
-	}
-
-	private WinAPI.KERNEL32.KernelHandle OpenReadHandle() {
-		var identity = Identity;
-		Guard.Ensure(identity.IsVerified && !HasExited, "The process is no longer available for memory inspection.");
-		var handle = WinAPI.KERNEL32.OpenProcess(0x0400 | 0x0010, false, (uint)ProcessId);
-		if (handle.IsInvalid) {
-			var error = Marshal.GetLastWin32Error();
-			handle.Dispose();
-			throw new Win32Exception(error);
-		}
-		var transferred = false;
-		using var cleanup = Tools.Scope.ExecuteOnDispose(() => { if (!transferred) handle.Dispose(); });
-		if (!WinAPI.KERNEL32.GetProcessTimes(handle, out var creation, out _, out _, out _))
-			throw new Win32Exception(Marshal.GetLastWin32Error());
-		Guard.Ensure(DateTime.FromFileTimeUtc(Ticks(creation)) == identity.StartTimeUtc, "The process ID was reused before memory inspection.");
-		transferred = true;
-		return handle;
-	}
-
-	private static int GetTargetPointerSize(WinAPI.KERNEL32.KernelHandle handle) {
-		if (!WinAPI.KERNEL32.IsWow64Process(handle, out var wow64))
-			throw new Win32Exception(Marshal.GetLastWin32Error());
-		var size = Environment.Is64BitOperatingSystem && !wow64 ? 8 : 4;
-		if (size > IntPtr.Size)
-			throw new NotSupportedException("A 32-bit inspector cannot read a native 64-bit process. Run the 64-bit application.");
-		return size;
-	}
-
 	private static WinAPI.KERNEL32.MEMORY_BASIC_INFORMATION QueryMemory(WinAPI.KERNEL32.KernelHandle handle, ulong address) {
 		if (WinAPI.KERNEL32.VirtualQueryEx(handle, ToPointer(address), out var region, (UIntPtr)(uint)Marshal.SizeOf<WinAPI.KERNEL32.MEMORY_BASIC_INFORMATION>()) == UIntPtr.Zero)
 			throw new Win32Exception(Marshal.GetLastWin32Error());
 		return region;
 	}
-
-	private static bool IsReadable(WinAPI.KERNEL32.MEMORY_BASIC_INFORMATION region) => region.State == 0x1000 && (region.Protect & 0x101) == 0
-		&& (region.Protect & 0xEE) != 0;
 
 	private static byte[] ReadRemoteExact(WinAPI.KERNEL32.KernelHandle handle, ulong address, int count) {
 		var buffer = new byte[count];

@@ -67,10 +67,6 @@ public static partial class Windows {
 		/// <summary>Creates an independent suspension owner. Retain it for the application lifetime and finalize/dispose it to release only its own increments.</summary>
 		public static ProcessSuspensionService CreateSuspensionService() => new ProcessSuspensionService();
 
-		/// <summary>Enables persistent target monitoring until target exit. Explicit caller confirmation is required; disposing the returned owner only stops its exclusive reader.</summary>
-		public static Task<WindowsWorkingSetWatch> StartWorkingSetWatchAsync(ProcessIdentity identity, CancellationToken cancellationToken = default)
-			=> WindowsWorkingSetWatch.StartAsync(identity, cancellationToken);
-
 		/// <summary>Starts a caller-configured worker. The caller must await disposal to terminate/drain only the owned child according to the supplied options.</summary>
 		public static Task<WindowsProcessWorkerSession> StartWorkerSessionAsync(ProcessStartInfo startInfo, WindowsProcessWorkerSessionOptions options = null,
 			CancellationToken cancellationToken = default) {

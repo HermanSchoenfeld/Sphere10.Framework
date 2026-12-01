@@ -65,12 +65,6 @@ contracts; a single scale multiplier cannot map a mixed-monitor desktop.
 [ThreadGroupAffinityScope](../../../src/Sphere10.Framework.Windows/Scopes/ThreadGroupAffinityScope.cs)
 follows the same synchronous, same-thread contract for processor-group affinity.
 
-Open kernel devices through [WindowsDevice](../../../src/Sphere10.Framework.Windows/Drivers/WindowsDevice.cs)
-rather than binding `CreateFileW`/`DeviceIoControl` in an application: it owns the
-handle, surfaces the unchanged Windows error and dispatches caller-owned control
-buffers. The driver's control codes, payload layout and response validation stay
-with the consumer that knows that driver.
-
 Use [Tools.Windows.Files](../../../src/Sphere10.Framework.Windows/Files/FileUtil.cs)
 for named `$DATA` stream inventory, bounded byte reads, writes and deletion.
 Keep the primary file distinct from a named stream; an empty name must never
@@ -117,7 +111,7 @@ scopes. Borrowed loggers remain externally owned; see [logging](logging.md).
 [WindowsProcessWorkerHost](../../../src/Sphere10.Framework.Windows/Processes/WindowsProcessWorkerHost.cs)
 supports an entry assembly/apphost pair or a standalone/single-file executable.
 Never run a class-library DLL as the helper. Build arguments through ArgumentList,
-and route FileHandleService.TryRunWorker and ProcessSignalService.TryRunWorker
+and route ProcessSignalService.TryRunWorker and the application's own worker dispatchers
 before UI/framework startup. See the
 [host example](../../../src/Sphere10.Framework.Windows/README.md#hosted-isolated-diagnostic-workers).
 

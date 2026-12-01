@@ -140,12 +140,5 @@ public class ServiceUtilTests {
 		Assert.That(rows, Is.Not.Empty);
 		Assert.That(rows.Where(row => row.ConfigurationErrorCode == 0).All(row => (row.ServiceType & (ServiceType.KernelDriver | ServiceType.FileSystemDriver | ServiceType.RecognizerDriver)) != 0), Is.True);
 	}
-
-	[Test]
-	public async Task CancelledDriverPackageQueryDoesNotStartWmiEnumeration() {
-		using var cancellation = new CancellationTokenSource();
-		cancellation.Cancel();
-		await Assert.ThatAsync(async () => await new DriverManager().GetDriverPackagesAsync(cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
-	}
 }
 

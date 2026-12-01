@@ -14,7 +14,8 @@ namespace Sphere10.Framework.Windows;
 public static partial class WinAPI {
 	/// <summary>Windows SDK DbgHelp ABI. Callers serialize all use of this process-wide native library.</summary>
 	public static class DBGHELP {
-		internal static readonly SynchronizedObject SyncRoot = new();
+		/// <summary>The lock that serializes every use of DbgHelp in this process. Enter its write scope around each call.</summary>
+		public static readonly SynchronizedObject SyncRoot = new();
 
 		[DllImport("dbghelp.dll", EntryPoint = "SymInitializeW", CharSet = CharSet.Unicode, SetLastError = true)]
 		[return: MarshalAs(UnmanagedType.Bool)]

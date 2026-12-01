@@ -135,17 +135,15 @@ tools or sibling utilities, so write `System.Array`, `System.Environment` and
 `Microsoft.Win32.Registry` there. The facade does not change ownership of
 resources returned by an operation.
 
-Four utilities own state and remain per-thread instances returned by properties
-in `WindowsTool.cs`: `Tools.Windows.Assemblies` (a metadata cache),
-`Tools.Windows.Registry` (an access lock), `Tools.Windows.UiAutomation` and
-`Tools.Windows.Dumps` (each a worker host). Do not add another.
+Two utilities own state and remain per-thread instances returned by properties
+in `WindowsTool.cs`: `Tools.Windows.Registry` (an access lock) and
+`Tools.Windows.UiAutomation` (a worker host). Do not add another.
 
 Current additional domains include `Tools.Windows.Pipes` for passive local pipe
-name discovery and `Tools.Windows.TraceSessions` for accessible native ETW session
-identity/logfile queries. Their utilities live under Pipes and Tracing.
-Client reads, capture attribution/retention, selected log output and recovery/exit
-policy stay in the app. `PktMonSentry` wraps an executable rather than becoming
-a native utility property; see [its command boundary](process-sentries.md).
+name discovery; its utility lives under Pipes. Client reads, capture
+attribution/retention, selected log output and recovery/exit policy stay in the
+app. An executable is wrapped by a Sentry rather than becoming a native utility
+property; see [the command boundary](process-sentries.md).
 
 Choose an appropriate domain property and extend the existing utility when it
 already owns the responsibility. `Tools.Windows.Services` holds the native

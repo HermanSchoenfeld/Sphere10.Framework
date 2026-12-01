@@ -200,22 +200,17 @@ An explicit operation or resource constructor retains its existing behavior.
 | Route | Operations or existing owner returned |
 |---|---|
 | `Tools.Windows.Windowing` | `Tools.Windows.Windowing`: window enumeration, pointer/physical-point queries, captured-owner bounds and verified Post/Send/main-window message dispatch. |
-| `Tools.Windows.Drivers` | `Tools.Windows.Drivers`: existing installed-package queries and INF/registered driver-image path resolution. |
 | `Tools.Windows.UiAutomation` | Existing isolated read-only capture and `TryRunAutomationWorker` startup dispatch. |
-| `Tools.Windows.Objects` | Existing bounded native object-directory/symbolic-link reads and `GetRetainedCharacterCount` over detached captures. |
 | `Tools.Windows.Hooks` | Existing input simulation and button-state operations; `CreateMouseHook` / `CreateKeyboardHook` return fresh native hook owners. They are installed and started explicitly through their existing APIs. |
-| `Tools.Windows.Processes` | `Open` / `OpenAsync` return an owned `WindowsProcess`; identity, command, console signal and scheduling operations forward to their existing services. Fresh suspension, working-set-watch, worker-host and worker-session factories keep their original lifetime contracts. |
+| `Tools.Windows.Processes` | `Open` / `OpenAsync` return an owned `WindowsProcess`; identity, command, console signal and scheduling operations forward to their existing services. Fresh suspension, worker-host and worker-session factories keep their original lifetime contracts. |
 | `Tools.Windows.Processes.CreateDataSource()` | Fresh pageable `WindowsProcessDataSource`; its first read captures data. |
 | `Tools.Windows.Services.CreateDataSource(drivers: false)` | Fresh pageable service or system-driver inventory. |
 | `Tools.Windows.Network.CreateEndpointDataSource(...)` / `CreateInterfaceDataSource()` | Existing TCP/UDP owner-table and interface snapshot sources. Preserve family/PID/options arguments. |
 | `Tools.Windows.Drives.CreateDataSource()` / `CreatePhysicalDiskDataSource()` / `CreatePartitionDataSource()` | Existing volume, physical-disk and partition sources; preserve probe and timeout options. |
 | `Tools.Windows.Display.CreateDataSource()` | Existing monitor/display inventory. |
 | `Tools.Windows.Startup.CreateRegistrationDataSource(...)` | Existing startup-registration source with selected provenance and limits. |
-| `Tools.Windows.Computer` | Existing machine/power/system-counter reads; `CreatePowerPlanDataSource`, `CreatePowerSettingDataSource`, `CreatePowerDiagnosticDataSource` and a fresh `CreatePowerCfgSentry`. |
-| `Tools.Windows.Files.CreateHandleService(...)` / `CreateInspectionService()` | Existing file/kernel-handle capture, blocking-process/explicit-close operations and file inspection. File helper startup dispatch is `TryRunHandleWorker`. |
-| `Tools.Windows.Assemblies` | Existing C#/IL decompilation, references, resources, BAML/XAML and project export. |
-| `Tools.Windows.Managed`, `.Dumps`, `.Symbols` | Existing runtime/heap/native-and-managed-dump analysis, confirmed dump capture and symbol operations. Capture-helper startup dispatch is `Dumps.TryRunCaptureWorker`. |
-| `Tools.Windows.TraceSessions` | Existing accessible session/trace operations plus `TryReadCpuProfileSample` / `TryReadCpuProfileStack` over captured records. |
+| `Tools.Windows.Computer` | Existing machine, power-capability and system-counter reads, computer rename and the lock, logoff, sleep, hibernate, shutdown and restart requests. |
+| `Tools.Windows.Files.CreateInspectionService()` | Existing file inspection. `ReadFileRangeAsync` reads a bounded slice of a file and can check the revision the caller inspected. |
 | `Tools.Windows.Pipes` | Existing passive names/path discovery and borrowed connected-pipe client/server process-ID queries. |
 
 Inventory factories also expose their existing capture-delegate constructors

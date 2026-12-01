@@ -38,7 +38,11 @@ public static class ProcessCommandService {
 		return Matches(handle, identity);
 	}
 
-	internal static T ExecuteNative<T>(ProcessIdentity identity, uint additionalAccess, Func<WinAPI.KERNEL32.KernelHandle, T> action, Action checkpoint) {
+	/// <summary>
+	/// Runs a native operation on a verified process through one handle, opened with the access the operation adds. The handle that was
+	/// checked against the identity is the handle the operation receives. Call it from a worker thread.
+	/// </summary>
+	public static T ExecuteNative<T>(ProcessIdentity identity, uint additionalAccess, Func<WinAPI.KERNEL32.KernelHandle, T> action, Action checkpoint) {
 		Debug.AssertNotMainThread();
 		Guard.ArgumentGT(identity.ProcessId, 0, nameof(identity));
 		Guard.Ensure(identity.IsVerified, "The process start time must be available before applying a process command.");

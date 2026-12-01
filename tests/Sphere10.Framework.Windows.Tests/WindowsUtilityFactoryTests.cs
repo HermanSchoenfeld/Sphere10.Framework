@@ -32,12 +32,9 @@ public class WindowsUtilityFactoryTests {
 		var partitions = Tools.Windows.Drives.CreatePartitionDataSource();
 		var displays = Tools.Windows.Display.CreateDataSource();
 		var startup = Tools.Windows.Startup.CreateRegistrationDataSource(WindowsStartupSources.LogonRegistry);
-		var plans = Tools.Windows.Computer.CreatePowerPlanDataSource();
-		var settings = Tools.Windows.Computer.CreatePowerSettingDataSource(Guid.NewGuid());
-		var diagnostics = Tools.Windows.Computer.CreatePowerDiagnosticDataSource();
 		Assert.That(new[] {
 			processes.RequiresLoad, services.RequiresLoad, drivers.RequiresLoad, endpoints.RequiresLoad, interfaces.RequiresLoad, drives.RequiresLoad, disks.RequiresLoad,
-			partitions.RequiresLoad, displays.RequiresLoad, startup.RequiresLoad, plans.RequiresLoad, settings.RequiresLoad, diagnostics.RequiresLoad
+			partitions.RequiresLoad, displays.RequiresLoad, startup.RequiresLoad
 		}, Is.All.True, "Factories must not query native inventories or start collectors.");
 		var second = Tools.Windows.Processes.CreateDataSource();
 		Assert.That(second, Is.Not.SameAs(processes), "The thread-cached utility must not cache a mutable inventory owner.");

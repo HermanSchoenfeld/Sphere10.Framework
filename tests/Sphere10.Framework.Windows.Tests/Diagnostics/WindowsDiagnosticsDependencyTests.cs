@@ -42,9 +42,9 @@ public class WindowsDiagnosticsDependencyTests {
 	public static Type[] NativeDataTypes => new[] {
 		typeof(RegistryAddress), typeof(RegistryValue), typeof(RegistryTree), typeof(RegistrySubTree), typeof(ProcessIdentity), typeof(WindowsProcessInfo),
 		typeof(WindowsProcessCounters), typeof(WindowsProcessInventoryEntry), typeof(WindowsThreadInfo), typeof(WindowsModuleInfo), typeof(WindowsSystemCounters), typeof(WindowsWindowInfo),
-		typeof(WindowsServiceInfo), typeof(WindowsServiceConfiguration), typeof(WindowsDriverPackageInfo), typeof(WindowsNetworkEndpoint),
+		typeof(WindowsServiceInfo), typeof(WindowsServiceConfiguration), typeof(WindowsNetworkEndpoint),
 		typeof(WindowsNetworkInterface), typeof(WindowsInterfaceCounters), typeof(WindowsDriveInfo), typeof(WindowsPhysicalDiskInfo), typeof(WindowsPartitionInfo),
-		typeof(WindowsEventLogEntry), typeof(FileHandleInfo), typeof(FileHandleCapture), typeof(WindowsFileInspection)
+		typeof(WindowsEventLogEntry), typeof(WindowsFileInspection)
 	};
 
 	[TestCase("Sphere10.Framework.Application")]
@@ -65,10 +65,8 @@ public class WindowsDiagnosticsDependencyTests {
 		Assert.That(typeof(WindowsWindow).Assembly, Is.SameAs(library));
 		Assert.That(typeof(WindowMessageSender).Assembly, Is.SameAs(library));
 		Assert.That(typeof(WindowsProcessWorkerHost).Assembly, Is.SameAs(library));
-		Assert.That(typeof(FileHandleService).Assembly, Is.SameAs(library));
 		Assert.That(typeof(ProcessSignalService).Assembly, Is.SameAs(library));
 		Assert.That(library.GetType("Sphere10.Framework.Windows.Diagnostics.TaskManagerReplacementService"), Is.Null, "Task Manager replacement policy belongs to its application.");
-		Assert.That(FileHandleService.WorkerArgument, Does.StartWith("--sphere10-").And.Not.Contain("systemexpert"));
 		Assert.That(ProcessSignalService.WorkerArgument, Does.StartWith("--sphere10-").And.Not.Contain("systemexpert"));
 	}
 
@@ -89,11 +87,7 @@ public class WindowsDiagnosticsDependencyTests {
 	[Test]
 	public void WindowsUtilitiesAreStaticClassesNestedInTheFacadeAndDoNotExportApiAliases() {
 		// Only the utilities that own state remain instances behind a facade property
-#if NET10_0_OR_GREATER
-		var stateful = new[] { nameof(Tools.Windows.Assemblies), nameof(Tools.Windows.UiAutomation), nameof(Tools.Windows.Registry), nameof(Tools.Windows.Dumps) };
-#else
-		var stateful = new[] { nameof(Tools.Windows.UiAutomation), nameof(Tools.Windows.Registry), nameof(Tools.Windows.Dumps) };
-#endif
+		var stateful = new[] { nameof(Tools.Windows.UiAutomation), nameof(Tools.Windows.Registry) };
 		Assert.That(typeof(Tools.Windows).GetProperties(BindingFlags.Public | BindingFlags.Static).Select(property => property.Name), Is.EquivalentTo(stateful));
 		var utilities = typeof(Tools.Windows).GetNestedTypes(BindingFlags.Public);
 		Assert.That(utilities.Select(type => type.Name), Is.SupersetOf(new[] { "Network", "Drives", "Startup", "EventLogs", "Services", "Environment", "SecurityDescriptors", "Files", "Processes", "Shell" }));
@@ -108,8 +102,8 @@ public class WindowsDiagnosticsDependencyTests {
 	[Test]
 	public void UpdatedWindowsOperationMethodsAcceptTokensOnlyWithAsyncCompletion() {
 		var types = new[] { typeof(RegistryUtil), typeof(Tools.Windows.Services), typeof(Tools.Windows.Network), typeof(Tools.Windows.Drives), typeof(Tools.Windows.Startup),
-			typeof(Tools.Windows.EventLogs), typeof(Tools.Windows.Environment), typeof(Tools.Windows.SecurityDescriptors), typeof(WindowsUninstallRegistration), typeof(DriverManager), typeof(WindowsFile), typeof(WindowsVolume),
-			typeof(WindowsProcess), typeof(Tools.Windows.Processes), typeof(WindowsSystemInformation), typeof(WindowsComputer), typeof(FileHandleService),
+			typeof(Tools.Windows.EventLogs), typeof(Tools.Windows.Environment), typeof(Tools.Windows.SecurityDescriptors), typeof(WindowsFile), typeof(WindowsVolume),
+			typeof(WindowsProcess), typeof(Tools.Windows.Processes), typeof(WindowsSystemInformation), typeof(WindowsComputer),
 			typeof(WindowsFileInspectionService), typeof(ProcessCommandService), typeof(ProcessSignalService), typeof(WindowMessageSender), typeof(WindowsWindow) };
 		var violations = types.SelectMany(type => type.GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
 			.Where(method => method.GetParameters().Any(parameter => parameter.ParameterType == typeof(CancellationToken)) && !HasAsyncCompletion(method.ReturnType))

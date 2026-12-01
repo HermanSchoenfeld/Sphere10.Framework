@@ -357,7 +357,7 @@ dotnet test tests/Sphere10.Framework.Tests/Sphere10.Framework.Tests.csproj -c Re
 
 ## Building and publishing packages
 
-Build the full package set on Windows with the .NET 11 SDK to include every supported runtime target: `net8.0` to `net11.0` for most packages, and `net10.0` and `net11.0` for the UI packages listed under [Prerequisites](#prerequisites). `Sphere10.Framework.Windows` references the ILSpy decompiler packages (`ICSharpCode.Decompiler` and `ICSharpCode.BamlDecompiler` 11.2.0.10050) only on `net10.0` and later, so its `Tools.Windows.Assemblies` utility exists only in those builds.
+Build the full package set on Windows with the .NET 11 SDK to include every supported runtime target: `net8.0` to `net11.0` for most packages, and `net10.0` and `net11.0` for the UI packages listed under [Prerequisites](#prerequisites).
 
 ### Versions
 

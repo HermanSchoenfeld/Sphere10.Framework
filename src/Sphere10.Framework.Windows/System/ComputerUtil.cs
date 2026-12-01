@@ -27,16 +27,6 @@ public static partial class Windows {
 
 		public static Task<WindowsSystemCounters> GetSystemCountersAsync(CancellationToken cancellationToken = default) => Task.Run(GetSystemCounters, cancellationToken);
 
-		/// <summary>Creates a fresh lazy power-plan inventory without starting a poller.</summary>
-		public static WindowsPowerPlanDataSource CreatePowerPlanDataSource() => new WindowsPowerPlanDataSource();
-
-		public static WindowsPowerSettingDataSource CreatePowerSettingDataSource(Guid planId) => new WindowsPowerSettingDataSource(planId);
-
-		public static WindowsPowerDiagnosticDataSource CreatePowerDiagnosticDataSource() => new WindowsPowerDiagnosticDataSource();
-
-		/// <summary>Creates a caller-owned executable wrapper. No powercfg process or report is started until requested.</summary>
-		public static PowerCfgSentry CreatePowerCfgSentry() => new PowerCfgSentry();
-
 		public static WindowsComputerInfo Query() => WindowsComputer.Query();
 
 		public static Task<WindowsComputerInfo> QueryAsync(CancellationToken cancellationToken = default) => WindowsComputer.QueryAsync(cancellationToken);
@@ -89,11 +79,6 @@ public static partial class Windows {
 
 		public static Task<WindowsPrinterInfo[]> GetPrintersAsync(CancellationToken cancellationToken = default) => WindowsComputer.GetPrintersAsync(cancellationToken);
 
-		/// <summary>Reads the installed Windows product, its build and its product keys from the registry and the firmware.</summary>
-		public static WindowsProductInfo GetProductInfo() => WindowsProductKeys.Read();
-
-		public static Task<WindowsProductInfo> GetProductInfoAsync(CancellationToken cancellationToken = default) => WindowsProductKeys.ReadAsync(cancellationToken);
-
 		public static void Rename(string expectedCurrentName, string newName) => WindowsComputer.Rename(expectedCurrentName, newName);
 
 		public static Task RenameAsync(string expectedCurrentName, string newName, CancellationToken cancellationToken = default) => WindowsComputer.RenameAsync(expectedCurrentName, newName, cancellationToken);
@@ -101,18 +86,6 @@ public static partial class Windows {
 		public static WindowsPowerCapabilities GetPowerCapabilities() => new(WinAPI.POWRPROF.IsPwrSuspendAllowed(), WinAPI.POWRPROF.IsPwrHibernateAllowed(), WinAPI.POWRPROF.IsPwrShutdownAllowed());
 
 		public static Task<WindowsPowerCapabilities> GetPowerCapabilitiesAsync(CancellationToken cancellationToken = default) => Task.Run(GetPowerCapabilities, cancellationToken);
-
-		public static WindowsPowerPlanInfo[] GetPowerPlans(CancellationToken cancellationToken = default) => WindowsPowerInventory.GetPlans(cancellationToken);
-
-		public static Task<WindowsPowerPlanInfo[]> GetPowerPlansAsync(CancellationToken cancellationToken = default) => Task.Run(() => GetPowerPlans(cancellationToken), cancellationToken);
-
-		public static WindowsPowerSettingInfo[] GetPowerSettings(Guid planId, CancellationToken cancellationToken = default) => WindowsPowerInventory.GetSettings(planId, cancellationToken);
-
-		public static Task<WindowsPowerSettingInfo[]> GetPowerSettingsAsync(Guid planId, CancellationToken cancellationToken = default) => Task.Run(() => GetPowerSettings(planId, cancellationToken), cancellationToken);
-
-		public static WindowsPowerDiagnosticInfo[] GetPowerDiagnostics(CancellationToken cancellationToken = default) => WindowsPowerInventory.GetDiagnostics(cancellationToken);
-
-		public static Task<WindowsPowerDiagnosticInfo[]> GetPowerDiagnosticsAsync(CancellationToken cancellationToken = default) => Task.Run(() => GetPowerDiagnostics(cancellationToken), cancellationToken);
 
 		/// <summary>Requests power-off. Acceptance does not guarantee completion; the interactive user or another application may veto shutdown.</summary>
 		public static void Shutdown(uint reason, bool forceIfHung = false) => RequestShutdown(8, reason, forceIfHung);

@@ -16,11 +16,6 @@
 		<ProjectReference Include="..\..\src\Sphere10.Framework\Sphere10.Framework.csproj" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<None Update="Resources/Baml/OwnedBamlFixture.bin" CopyToOutputDirectory="PreserveNewest" />
-		<EmbeddedResource Include="Resources/Baml/SimpleDictionary.baml" LogicalName="Owned.SimpleDictionary.baml" />
-	</ItemGroup>
-
   <!-- These APIs require Windows; expose that contract to callers and analyzers. -->
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">

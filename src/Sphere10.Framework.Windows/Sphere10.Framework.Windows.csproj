@@ -11,11 +11,6 @@
 
 	<ItemGroup>
 		<None Include="README.md" Pack="true" PackagePath="\" />
-		<None Update="THIRD-PARTY-NOTICES.md;ThirdParty/**/*" Pack="true"
-			PackagePath="licenses;contentFiles/any/any/Licenses/Sphere10.Framework.Windows"
-			PackageCopyToOutput="true" PackageFlatten="false" BuildAction="None"
-			CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
-		<None Update="buildTransitive/Sphere10.Framework.Windows.targets" Pack="true" PackagePath="buildTransitive/Sphere10.Framework.Windows.targets" />
 	</ItemGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
@@ -26,14 +21,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
-  <!-- The decompiler supports only .NET 10 and later, so Tools.Windows.Assemblies exists only in those builds. -->
-  <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
-    <PackageReference Include="ICSharpCode.BamlDecompiler" />
-    <PackageReference Include="ICSharpCode.Decompiler" />
-  </ItemGroup>
-
   <ItemGroup>
-    <PackageReference Include="Microsoft.Diagnostics.Runtime" />
     <PackageReference Include="Microsoft.Win32.Registry.AccessControl" />
     <PackageReference Include="System.CodeDom" />
     <PackageReference Include="System.Diagnostics.EventLog" />

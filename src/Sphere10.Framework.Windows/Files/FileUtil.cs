@@ -21,33 +21,19 @@ public static partial class Windows {
 
 	/// <summary>Windows file resource operations, including named alternate data streams.</summary>
 	public static class Files {
-		/// <summary>Creates a fresh service using the existing current-entry-assembly host selection. No capture is started.</summary>
-		public static FileHandleService CreateHandleService() => new FileHandleService();
-
-		/// <summary>Creates a fresh service using the caller's diagnostic host. The existing constructor rejects an explicit null host.</summary>
-		public static FileHandleService CreateHandleService(WindowsProcessWorkerHost workerHost) => new FileHandleService(workerHost);
-
 		/// <summary>Creates a fresh on-demand inspection service without opening an inspected file.</summary>
 		public static WindowsFileInspectionService CreateInspectionService() => new WindowsFileInspectionService();
 
-		/// <summary>Routes the existing file-handle helper command before the application starts. Unrelated arguments are left to the caller.</summary>
-		public static bool TryRunHandleWorker(string[] args, out int exitCode) => FileHandleService.TryRunWorker(args, out exitCode);
-
-		/// <summary>Reads PE structure without loading the image. Malformed optional tables remain explicit issues on the detached result.</summary>
-		public static PortableExecutableInfo InspectPortableExecutable(string filePath) => PortableExecutableReader.Read(filePath, null);
-
-		public static Task<PortableExecutableInfo> InspectPortableExecutableAsync(string filePath, CancellationToken cancellationToken = default)
-			=> Task.Run(() => PortableExecutableReader.Read(filePath, cancellationToken.ThrowIfCancellationRequested), cancellationToken);
-
 		/// <summary>Reads a bounded slice without materializing the complete file. EOF returns the available suffix.</summary>
 		public static Task<byte[]> ReadFileRangeAsync(string filePath, long offset, int count, CancellationToken cancellationToken = default)
-			=> ReadFileRangeCoreAsync(filePath, offset, count, null, cancellationToken);
+			=> ReadFileRangeCoreAsync(filePath, offset, count, null, null, cancellationToken);
 
-		/// <summary>Reads against the captured image revision, rejecting a changed path before interpreting a captured file offset.</summary>
-		public static Task<byte[]> ReadPortableExecutableRangeAsync(PortableExecutableInfo image, long offset, int count, CancellationToken cancellationToken = default) {
-			Guard.ArgumentNotNull(image, nameof(image));
-			return ReadFileRangeCoreAsync(image.FilePath, offset, count, image, cancellationToken);
-		}
+		/// <summary>
+		/// Reads a bounded slice of a file revision the caller inspected earlier. A file whose length or last write time differs from the
+		/// expected ones is rejected before any offset is interpreted.
+		/// </summary>
+		public static Task<byte[]> ReadFileRangeAsync(string filePath, long offset, int count, long expectedLength, DateTime expectedLastWriteUtc,
+			CancellationToken cancellationToken = default) => ReadFileRangeCoreAsync(filePath, offset, count, expectedLength, expectedLastWriteUtc, cancellationToken);
 
 		public static WindowsFileInspection Inspect(string filePath) => new WindowsFileInspectionService().Inspect(filePath);
 
@@ -87,16 +73,17 @@ public static partial class Windows {
 			await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
 		}, cancellationToken);
 
-		private static Task<byte[]> ReadFileRangeCoreAsync(string filePath, long offset, int count, PortableExecutableInfo expected, CancellationToken cancellationToken) {
+		private static Task<byte[]> ReadFileRangeCoreAsync(string filePath, long offset, int count, long? expectedLength, DateTime? expectedLastWriteUtc,
+			CancellationToken cancellationToken) {
 			Guard.ArgumentNotNullOrEmpty(filePath, nameof(filePath));
 			Guard.ArgumentGTE(offset, 0, nameof(offset));
 			Guard.ArgumentInRange(count, 1, 1048576, nameof(count));
 			return Task.Run(async () => {
 				Debug.AssertNotMainThread();
 				await using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-				if (expected != null)
-					Guard.Ensure(stream.Length == expected.FileLength && File.GetLastWriteTimeUtc(filePath) == expected.LastWriteUtc,
-						"The binary file changed after structural inspection. Refresh before reading captured offsets.");
+				if (expectedLength.HasValue)
+					Guard.Ensure(stream.Length == expectedLength.Value && File.GetLastWriteTimeUtc(filePath) == expectedLastWriteUtc,
+						"The file changed after it was inspected. Refresh before reading captured offsets.");
 				Guard.ArgumentLTE(offset, stream.Length, nameof(offset));
 				stream.Position = offset;
 				var bytes = new byte[(int)Math.Min(count, stream.Length - offset)];
