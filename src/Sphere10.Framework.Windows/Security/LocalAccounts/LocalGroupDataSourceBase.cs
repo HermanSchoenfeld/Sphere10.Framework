@@ -152,7 +152,7 @@ public abstract class LocalGroupDataSourceBase : PollingDataSource<LocalGroupEnt
 				// Validate the proposed values
 				EnsureOwned(entity, action != CrudAction.Create);
 				LocalAccountsService.ValidateName(entity.Name, true);
-				LocalAccountsService.ValidateText(entity.Description, 256, "Description");
+				LocalAccountsService.ValidateText(entity.Description, LocalAccountsService.MaximumDescriptionLength, "Description");
 
 				// Check the group against Windows, then confirm
 				var current = await _service.ReadGroupAsync(entity.Name, _lifetime).ConfigureAwait(false);

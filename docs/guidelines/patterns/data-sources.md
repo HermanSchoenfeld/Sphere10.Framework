@@ -361,6 +361,35 @@ Presentation factories and templates are documented with
 Keep child acquisition in the source and use presentation callbacks to choose the
 detail control or fragment.
 
+## Names, verbs and limits are constants
+
+A data source and its consumers agree on names, verbs and limits. Write each one
+once, at its owner, and refer to it everywhere else.
+
+- **A sort or property name that is a row property is `nameof`.** A source sets
+  `DefaultSortProperty = nameof(Row.Property)`, switches on `case nameof(Row.Property):`
+  and a grid column passes `SortName = nameof(Row.Property)`.
+- **A sort name that is not a row property is a constant of the source.** Declare a
+  nested `public static class Columns` of `const string` values and use them in the
+  source's own switch and in every consumer.
+  [ProcessDataSource](../../../src/Sphere10.Framework.Application/Environment/ProcessDataSource.cs)
+  sorts BCL `Process` rows by `Columns.ProcessId`, `Columns.MemoryMB` and the rest.
+- **Protocol verbs and preference keys are constants.** Both ends of a protocol read
+  the same constants class
+  ([WebSocketsDataSourceVerbs](../../../src/Sphere10.Framework.Communications/DataSource/WebSocketsDataSourceVerbs.cs)),
+  and a grid column's `PreferenceKey` is a named constant of its screen.
+- **A status the source itself reports is a public constant of the source**, so a
+  consumer compares against that constant and never types
+  the text.
+- **A closed set of display values is an enum** whose members carry `[Description]`
+  for their display text, never a set of strings.
+- **A numeric limit has a name.** The owner of the limit declares it
+  (`AlternateDataStreamContent.MaximumEditBytes`,
+  `LocalAccountsService.MaximumDescriptionLength`); its guards, messages and
+  consumers use the name.
+- **Grid captions stay literals.** A caption is display text for one column and is
+  not shared.
+
 ## Debugging foreground-thread data work
 
 Set `Debug.MainThread = Thread.CurrentThread` once in the application's entry

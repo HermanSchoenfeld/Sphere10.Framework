@@ -52,34 +52,34 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 		mutatedItems.TotalItems = totalItems; // this is the count of all items, not just the count of the returned items
 		switch (returnPacket.Tokens[0]) {
 
-			case "newreturn":
-			case "createreturn":
+			case WebSocketsDataSourceVerbs.NewReturn:
+			case WebSocketsDataSourceVerbs.CreateReturn:
 				foreach (var returnItem in returnData) {
 					mutatedItems.UpdatedItems.Add(new CrudActionItem<TItem>(CrudAction.Create, returnItem));
 				}
 				break;
 
-			case "readreturn":
-			case "refreshreturn":
+			case WebSocketsDataSourceVerbs.ReadReturn:
+			case WebSocketsDataSourceVerbs.RefreshReturn:
 				foreach (var returnItem in returnData) {
 					mutatedItems.UpdatedItems.Add(new CrudActionItem<TItem>(CrudAction.Read, returnItem));
 				}
 				break;
 
-			case "updatereturn":
-			case "validatereturn":
+			case WebSocketsDataSourceVerbs.UpdateReturn:
+			case WebSocketsDataSourceVerbs.ValidateReturn:
 				foreach (var returnItem in returnData) {
 					mutatedItems.UpdatedItems.Add(new CrudActionItem<TItem>(CrudAction.Update, returnItem));
 				}
 				break;
 
-			case "deletereturn":
+			case WebSocketsDataSourceVerbs.DeleteReturn:
 				foreach (var returnItem in returnData) {
 					mutatedItems.UpdatedItems.Add(new CrudActionItem<TItem>(CrudAction.Delete, returnItem));
 				}
 				break;
 
-			case "countreturn":
+			case WebSocketsDataSourceVerbs.CountReturn:
 				// the total items have already been filled in 
 				break;
 
@@ -96,7 +96,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
     public void NewDelayed(int count) {
 		var id = ((ClientWebSocketsChannel)ProtocolChannel).Id;
 
-		var sendPacket = new WebSocketsPacket(id, $"new {count}");
+		var sendPacket = new WebSocketsPacket(id, $"{WebSocketsDataSourceVerbs.New} {count}");
 		SendBytes(sendPacket.ToBytes());
 	}
 
@@ -121,7 +121,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 				var returnPacket = new WebSocketsPacket(message.ToArray());
 
 				var totalItems = 0;
-				if (returnPacket.Tokens.Length != 2 && returnPacket.Tokens[0] != "readreturn" && !int.TryParse(returnPacket.Tokens[1], out totalItems))
+				if (returnPacket.Tokens.Length != 2 && returnPacket.Tokens[0] != WebSocketsDataSourceVerbs.ReadReturn && !int.TryParse(returnPacket.Tokens[1], out totalItems))
 					throw new Exception("ClientWebSocketsDataSource Read() received bad message");
 
 				totalItems = int.Parse(returnPacket.Tokens[1]);
@@ -142,7 +142,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 			var id = ((ClientWebSocketsChannel)ProtocolChannel).Id;
 
 			// if the search term has a comma, we're screwed
-			var sendPacket = new WebSocketsPacket(id, $"read {searchTerm} {pageLength} {usePage} {sortProperty} {sortDirection}");
+			var sendPacket = new WebSocketsPacket(id, $"{WebSocketsDataSourceVerbs.Read} {searchTerm} {pageLength} {usePage} {sortProperty} {sortDirection}");
 			SendBytes(sendPacket.ToBytes());
 
 			tcs.Task.Wait();
@@ -172,7 +172,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 		var id = ((ClientWebSocketsChannel)ProtocolChannel).Id;
 
 		// if the search term has a comma, we're screwed
-		var sendPacket = new WebSocketsPacket(id, $"read {searchTerm} {pageLength} {usePage} {sortProperty} {sortDirection}");
+		var sendPacket = new WebSocketsPacket(id, $"{WebSocketsDataSourceVerbs.Read} {searchTerm} {pageLength} {usePage} {sortProperty} {sortDirection}");
 		SendBytes(sendPacket.ToBytes());
 	}
 
@@ -182,7 +182,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
   public void RefreshDelayed(IEnumerable<TItem> entities) {
 		var jsonData = JsonConvert.SerializeObject(entities);
 		var id = ((ClientWebSocketsChannel)ProtocolChannel).Id;
-		var sendPacket = new WebSocketsPacket(id, $"refresh {entities.Count()}", jsonData);
+		var sendPacket = new WebSocketsPacket(id, $"{WebSocketsDataSourceVerbs.Refresh} {entities.Count()}", jsonData);
 		SendBytes(sendPacket.ToBytes());
 	}
 
@@ -195,7 +195,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 			ProtocolChannel.ReceivedBytes += message => {
 				var returnPacket = new WebSocketsPacket(message.ToArray());
 				var totalItems = 0;
-				if (returnPacket.Tokens.Length != 2 && returnPacket.Tokens[0] != "updatereturn" && !int.TryParse(returnPacket.Tokens[1], out totalItems))
+				if (returnPacket.Tokens.Length != 2 && returnPacket.Tokens[0] != WebSocketsDataSourceVerbs.UpdateReturn && !int.TryParse(returnPacket.Tokens[1], out totalItems))
 					throw new Exception("ClientWebSocketsDataSource New received bad message");
 
 				totalItems = int.Parse(returnPacket.Tokens[1]);
@@ -203,7 +203,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 				var mutatedItems = new DataSourceMutatedItems<TItem>();
 				mutatedItems.TotalItems = totalItems;
 
-				// don't send the actual items to the Event 
+				// don't send the actual items to the Event
 				//foreach (var returnItem in returnData) {
 				//	mutatedItems.UpdatedItems.Add(new CrudActionItem<TItem>(CrudAction.Create, returnItem));
 				//}
@@ -224,7 +224,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
    public void UpdateDelayed(IEnumerable<TItem> entities) {
 		var jsonData = JsonConvert.SerializeObject(entities);
 		var id = ((ClientWebSocketsChannel)ProtocolChannel).Id;
-		var sendPacket = new WebSocketsPacket(id, $"update {entities.Count()}", jsonData);
+		var sendPacket = new WebSocketsPacket(id, $"{WebSocketsDataSourceVerbs.Update} {entities.Count()}", jsonData);
 		SendBytes(sendPacket.ToBytes());
 	}
 
@@ -234,7 +234,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
    public void DeleteDelayed(IEnumerable<TItem> entities) {
 		var jsonData = JsonConvert.SerializeObject(entities);
 		var id = ((ClientWebSocketsChannel)ProtocolChannel).Id;
-		var sendPacket = new WebSocketsPacket(id, $"delete {entities.Count()}", jsonData);
+		var sendPacket = new WebSocketsPacket(id, $"{WebSocketsDataSourceVerbs.Delete} {entities.Count()}", jsonData);
 		SendBytes(sendPacket.ToBytes());
 	}
 

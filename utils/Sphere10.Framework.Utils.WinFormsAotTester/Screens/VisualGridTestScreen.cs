@@ -22,6 +22,9 @@ namespace Sphere10.Framework.Utils.WinFormsTester;
 
 /// <summary>Demonstrates employee CRUD, reference editors and worker-produced live snapshots with composed grid preferences.</summary>
 public partial class VisualGridTestScreen : ApplicationScreen {
+	private const string LocationPreferenceKey = "Location";
+	private const string EditCommandPreferenceKey = "EditCommand";
+	private const string IconPreferenceKey = "Icon";
 	private static readonly string[] _subjects = new string[] { "Subject 1", "Subject 2", "Subject 3", "Subject 4", "Subject 5", "Subject 6", "Subject 7", "Subject 8", "Subject 9", "Subject 10" };
 	private static readonly string[] _streets = new string[] { "Alpha", "Beta", "Gamma", "Delta", "Omega", "Phi", "Psi", "Andromeda", "Milky Way", "Ursur Minor" };
 	private static readonly string[] _streetTypes = new string[] { "St", "Rd", "Way", "Pde", "Ct" };
@@ -57,7 +60,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 		_gridBindings = new[] {
 			new VisualGridColumn<Employee> {
 				ColumnName = "ID",
-				SortName = "ID",
+				SortName = nameof(Employee.ID),
 				PropertyValue = e => e.ID,
 				DataType = typeof(int),
 				DisplayType = VisualGridCellDisplayType.Text,
@@ -65,7 +68,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "Name",
-				SortName = "Name",
+				SortName = TestCrudDataSource.Columns.Name,
 				DataType = typeof(string),
 				PropertyValue = e => string.Format("{0} {1} {2}", e.Title ?? string.Empty, e.FirstName ?? string.Empty, e.LastName ?? string.Empty),
 				DisplayType = VisualGridCellDisplayType.Text,
@@ -74,7 +77,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "DOB",
-				SortName = "DateOfBirth",
+				SortName = nameof(Employee.DateOfBirth),
 				DataType = typeof(DateTime),
 				PropertyValue = e => e.DateOfBirth,
 				DisplayType = VisualGridCellDisplayType.Date,
@@ -84,7 +87,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "Salary",
-				SortName = "Salary",
+				SortName = nameof(Employee.Salary),
 				DataType = typeof(decimal),
 				PropertyValue = e => e.Salary,
 				DisplayType = VisualGridCellDisplayType.Currency,
@@ -93,7 +96,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "Unsigned Int Field",
-				SortName = "UIntField",
+				SortName = nameof(Employee.UIntField),
 				DataType = typeof(uint),
 				PropertyValue = e => e.UIntField,
 				DisplayType = VisualGridCellDisplayType.Numeric,
@@ -102,7 +105,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "Supervisor",
-				SortName = "Supervisor",
+				SortName = nameof(Employee.Supervisor),
 				DataType = typeof(bool),
 				PropertyValue = e => e.Supervisor,
 				DisplayType = VisualGridCellDisplayType.Boolean,
@@ -111,7 +114,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "Start Work Time",
-				SortName = "StartWorkTime",
+				SortName = nameof(Employee.StartWorkTime),
 				DataType = typeof(DateTime),
 				PropertyValue = e => e.StartWorkTime,
 				DisplayType = VisualGridCellDisplayType.Time,
@@ -121,7 +124,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "Address (Street)",
-				SortName = "Address",
+				SortName = nameof(Employee.Address),
 				DataType = typeof(string),
 				PropertyValue = employee => employee.Address?.Street,
 				DisplayType = VisualGridCellDisplayType.Text,
@@ -131,7 +134,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "Location",
-				PreferenceKey = "Location",
+				PreferenceKey = LocationPreferenceKey,
 				DataType = typeof(string),
 				PropertyHasValue = employee => employee.Address != null,
 				PropertyValue = employee => $"{employee.Address.City} {employee.Address.State}, {employee.Address.PostCode}",
@@ -140,7 +143,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			},
 			new VisualGridColumn<Employee> {
 				ColumnName = "Notes",
-				SortName = "Notes",
+				SortName = nameof(Employee.Notes),
 				DataType = typeof(string),
 				PropertyValue = e => e.Notes,
 				DisplayType = VisualGridCellDisplayType.Text,
@@ -151,7 +154,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			new VisualGridColumn<Employee> {
 				ColumnName = "Manager",
 				PropertyName = nameof(Employee.Manager),
-				SortName = "Manager",
+				SortName = nameof(Employee.Manager),
 				DataType = typeof(Employee),
 				PropertyValue = e => e.Manager,
 				DisplayType = VisualGridCellDisplayType.DropDownList,
@@ -161,7 +164,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 				SetPropertyValue = (e, o) => e.Manager = (Employee)o
 			},
 			new VisualGridColumn<Employee> {
-				PreferenceKey = "EditCommand",
+				PreferenceKey = EditCommandPreferenceKey,
 				DisplayType = VisualGridCellDisplayType.EditCommand,
 			}
 		};
@@ -169,7 +172,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 			_gridBindings.Single(column => column.SortName == nameof(Employee.ID)),
 			new VisualGridColumn<Employee> {
 				ColumnName = "Name",
-				SortName = "Name",
+				SortName = TestCrudDataSource.Columns.Name,
 				DataType = typeof(string),
 				PropertyValue = employee => $"{employee.Title} {employee.FirstName} {employee.LastName}".Trim(),
 				ExpandsToFit = true
@@ -191,7 +194,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 		};
 		_liveImageColumn = new VisualGridColumn<LiveSample> {
 			ColumnName = "Image",
-			PreferenceKey = "Icon",
+			PreferenceKey = IconPreferenceKey,
 			DataType = typeof(Image),
 			DisplayType = VisualGridCellDisplayType.Image,
 			PropertyValue = sample => sample.Icon

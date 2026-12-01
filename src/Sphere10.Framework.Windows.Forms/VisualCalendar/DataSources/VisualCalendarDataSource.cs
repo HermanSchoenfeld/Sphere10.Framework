@@ -46,11 +46,11 @@ public class VisualCalendarDataSource : IVisualCalendarDataSource {
 
 	public virtual void Reschedule(Appointment appointment, AppointmentColumn sourceColumn, AppointmentColumn destColumn, DateTime newStartTime, DateTime newEndTime) {
 		if (appointment == null)
-			throw new ArgumentNullException("appointment");
+			throw new ArgumentNullException(nameof(appointment));
 		if (sourceColumn == null)
-			throw new ArgumentNullException("sourceColumn");
+			throw new ArgumentNullException(nameof(sourceColumn));
 		if (destColumn == null)
-			throw new ArgumentNullException("destColumn");
+			throw new ArgumentNullException(nameof(destColumn));
 
 		var sourceColumnIsUnallocated = sourceColumn is UnallocatedColumn;
 		var destColumnIsUnallocated = destColumn is UnallocatedColumn;
@@ -89,7 +89,7 @@ public class VisualCalendarDataSource : IVisualCalendarDataSource {
 
 	public Appointment NewAppointment(AppointmentColumn column, string id, DateTime startTime, DateTime endTime, string subject, string locationPart1, string locationPart2, string notes, Color color, object userObject) {
 		if (column == null)
-			throw new ArgumentNullException("column");
+			throw new ArgumentNullException(nameof(column));
 
 		var appointment = new Appointment {
 			ID = id,
@@ -113,7 +113,7 @@ public class VisualCalendarDataSource : IVisualCalendarDataSource {
 
 	public virtual void DeleteAppointment(AppointmentColumn column, Appointment appointment) {
 		if (column == null)
-			throw new ArgumentNullException("column");
+			throw new ArgumentNullException(nameof(column));
 
 		if (column is UnallocatedColumn) {
 			_unallocatedAppointments.Remove(appointment);
@@ -129,7 +129,7 @@ public class VisualCalendarDataSource : IVisualCalendarDataSource {
 
 	public IEnumerable<Appointment> GetAppointments(AppointmentColumn column) {
 		if (column == null)
-			throw new ArgumentNullException("column");
+			throw new ArgumentNullException(nameof(column));
 
 		if (column is UnallocatedColumn) {
 			return _unallocatedAppointments;
@@ -141,7 +141,7 @@ public class VisualCalendarDataSource : IVisualCalendarDataSource {
 
 	public bool IsTimeAvailable(AppointmentColumn column, Appointment appointment, DateTime startTime, DateTime endTime) {
 		if (column == null)
-			throw new ArgumentNullException("column");
+			throw new ArgumentNullException(nameof(column));
 
 		CheckColumnExists(column);
 		var overlappingAppointments =

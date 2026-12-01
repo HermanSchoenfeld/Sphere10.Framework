@@ -19,6 +19,18 @@ public sealed class LocalAccountsService {
 	private readonly ILocalAccountsBackend _backend;
 	private readonly AsyncSynchronizedGate _admission = new();
 
+	/// <summary>The longest logon name accepted for a local user.</summary>
+	public const int MaximumUserNameLength = 20;
+
+	/// <summary>The longest name accepted for a local group.</summary>
+	public const int MaximumGroupNameLength = 256;
+
+	/// <summary>The longest full name accepted for a local user.</summary>
+	public const int MaximumFullNameLength = 256;
+
+	/// <summary>The longest description accepted for a local user or group.</summary>
+	public const int MaximumDescriptionLength = 256;
+
 	internal const UserFlags EditableFlags = UserFlags.AccountDisable | UserFlags.DontExpirePassword | UserFlags.PasswordNotRequired;
 
 	public LocalAccountsService()
@@ -56,8 +68,8 @@ public sealed class LocalAccountsService {
 
 	public async Task<LocalUserInfo> CreateUserAsync(LocalUserInfo proposed, string password, ILogger logger, CancellationToken cancellationToken = default) {
 		ValidateName(proposed?.Name, false);
-		ValidateText(proposed.FullName, 256, "Full name");
-		ValidateText(proposed.Description, 256, "Description");
+		ValidateText(proposed.FullName, MaximumFullNameLength, "Full name");
+		ValidateText(proposed.Description, MaximumDescriptionLength, "Description");
 		Guard.Ensure(!string.IsNullOrEmpty(password) || proposed.Flags.HasFlag(UserFlags.PasswordNotRequired), "Enter an initial password, or explicitly choose Password not required.");
 		using var scope = await _admission.EnterScopeAsync(cancellationToken).ConfigureAwait(false);
 		Guard.Ensure(await _backend.ReadUserAsync(proposed.Name, cancellationToken).ConfigureAwait(false) == null, "A user with this name already exists.");
@@ -68,8 +80,8 @@ public sealed class LocalAccountsService {
 	}
 
 	public async Task<LocalUserInfo> UpdateUserAsync(LocalUserInfo expected, LocalUserInfo proposed, ILogger logger, CancellationToken cancellationToken = default) {
-		ValidateText(proposed.FullName, 256, "Full name");
-		ValidateText(proposed.Description, 256, "Description");
+		ValidateText(proposed.FullName, MaximumFullNameLength, "Full name");
+		ValidateText(proposed.Description, MaximumDescriptionLength, "Description");
 		Guard.Ensure(string.Equals(expected.Name, proposed.Name, StringComparison.OrdinalIgnoreCase), "An existing account's logon name cannot be changed in this editor.");
 		using var scope = await _admission.EnterScopeAsync(cancellationToken).ConfigureAwait(false);
 		await RequireUserAsync(expected, cancellationToken).ConfigureAwait(false);
@@ -107,7 +119,7 @@ public sealed class LocalAccountsService {
 
 	public async Task<LocalGroupInfo> CreateGroupAsync(LocalGroupInfo proposed, ILogger logger, CancellationToken cancellationToken = default) {
 		ValidateName(proposed?.Name, true);
-		ValidateText(proposed.Description, 256, "Description");
+		ValidateText(proposed.Description, MaximumDescriptionLength, "Description");
 		using var scope = await _admission.EnterScopeAsync(cancellationToken).ConfigureAwait(false);
 		Guard.Ensure(await _backend.ReadGroupAsync(proposed.Name, cancellationToken).ConfigureAwait(false) == null, "A group with this name already exists.");
 		var result = await _backend.CreateGroupAsync(proposed with { Host = HostName }, cancellationToken).ConfigureAwait(false);
@@ -116,7 +128,7 @@ public sealed class LocalAccountsService {
 	}
 
 	public async Task<LocalGroupInfo> UpdateGroupAsync(LocalGroupInfo expected, LocalGroupInfo proposed, ILogger logger, CancellationToken cancellationToken = default) {
-		ValidateText(proposed.Description, 256, "Description");
+		ValidateText(proposed.Description, MaximumDescriptionLength, "Description");
 		Guard.Ensure(string.Equals(expected.Name, proposed.Name, StringComparison.OrdinalIgnoreCase), "An existing group's name cannot be changed in this editor.");
 		using var scope = await _admission.EnterScopeAsync(cancellationToken).ConfigureAwait(false);
 		await RequireGroupAsync(expected, false, cancellationToken).ConfigureAwait(false);
@@ -175,7 +187,8 @@ public sealed class LocalAccountsService {
 	}
 
 	public static void ValidateName(string name, bool group) {
-		Guard.Ensure(!string.IsNullOrWhiteSpace(name) && name == name.Trim() && name.Length <= (group ? 256 : 20), group ? "Enter a group name of 1-256 characters without leading/trailing whitespace." : "Enter a local logon name of 1-20 characters without leading/trailing whitespace.");
+		Guard.Ensure(!string.IsNullOrWhiteSpace(name) && name == name.Trim() && name.Length <= (group ? MaximumGroupNameLength : MaximumUserNameLength),
+			group ? $"Enter a group name of 1-{MaximumGroupNameLength} characters without leading/trailing whitespace." : $"Enter a local logon name of 1-{MaximumUserNameLength} characters without leading/trailing whitespace.");
 		Guard.Ensure(name.IndexOfAny("\\/\"[]:;|=,+*?<>".ToCharArray()) < 0 && !name.Any(char.IsControl) && !name.EndsWith('.') && !name.All(character => character == '.'), "Account names cannot contain control characters or \\/\"[]:;|=,+*?<>, or end with a period.");
 	}
 

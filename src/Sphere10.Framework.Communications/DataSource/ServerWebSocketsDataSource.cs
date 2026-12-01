@@ -50,10 +50,10 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 			return;
 
 		switch (packet.Tokens[0]) {
-			case "new":
+			case WebSocketsDataSourceVerbs.New:
 				NewRange(int.Parse(packet.Tokens[1]));
 				break;
-			case "read": {
+			case WebSocketsDataSourceVerbs.Read: {
 				var searchTerm = packet.Tokens[1];
 				var pageLength = int.Parse(packet.Tokens[2]);
 				var page = int.Parse(packet.Tokens[3]);
@@ -62,12 +62,12 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 				Read(searchTerm, pageLength, ref page, sortProperty, sortDirection, out _);
 			}
 				break;
-			case "update": {
+			case WebSocketsDataSourceVerbs.Update: {
 				var toUpdate = JsonConvert.DeserializeObject<List<TItem>>(packet.JsonData);
 				UpdateRange(toUpdate);
 			}
 				break;
-			case "delete": {
+			case WebSocketsDataSourceVerbs.Delete: {
 				var toDelete = JsonConvert.DeserializeObject<List<TItem>>(packet.JsonData);
 				DeleteRange(toDelete);
 			}
@@ -94,7 +94,7 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 			SystemLog.Info("New: " + JsonConvert.SerializeObject(newInstance));
 		}
 
-		var message = $"newreturn {Items.Count}";
+		var message = $"{WebSocketsDataSourceVerbs.NewReturn} {Items.Count}";
 		var jsonData = JsonConvert.SerializeObject(newItems);
 		var returnPacket = new WebSocketsPacket(ReceivedId, message, jsonData);
 		SendPacket(returnPacket, false);
@@ -119,7 +119,7 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 				count = list.Count - first;
 
 			var readItems = list.GetRange(first, count);
-			var message = $"readreturn {list.Count}";
+			var message = $"{WebSocketsDataSourceVerbs.ReadReturn} {list.Count}";
 			var jsonData = JsonConvert.SerializeObject(readItems);
 			var returnPacket = new WebSocketsPacket(ReceivedId, message, jsonData);
 			SendPacket(returnPacket, false);
@@ -136,7 +136,7 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 				Items[id] = entity;
 				created.Add(entity);
 			}
-			var packet = new WebSocketsPacket(ReceivedId, $"createreturn {Items.Count}", JsonConvert.SerializeObject(created));
+			var packet = new WebSocketsPacket(ReceivedId, $"{WebSocketsDataSourceVerbs.CreateReturn} {Items.Count}", JsonConvert.SerializeObject(created));
 			SendPacket(packet, true);
 		});
 	}
@@ -183,7 +183,7 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 				SystemLog.Info("Updated: " + JsonConvert.SerializeObject(entity));
 			}
 
-			var message = $"updatereturn {Items.Count}";
+			var message = $"{WebSocketsDataSourceVerbs.UpdateReturn} {Items.Count}";
 			var jsonData = JsonConvert.SerializeObject(updatedEntities);
 			var returnPacket = new WebSocketsPacket(ReceivedId, message, jsonData);
 			SendPacket(returnPacket, true);
@@ -202,7 +202,7 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 				SystemLog.Info("Deleted: " + JsonConvert.SerializeObject(entity));
 			}
 
-			var message = $"deletereturn {Items.Count}";
+			var message = $"{WebSocketsDataSourceVerbs.DeleteReturn} {Items.Count}";
 			var jsonData = JsonConvert.SerializeObject(deletedEntities);
 			var returnPacket = new WebSocketsPacket(ReceivedId, message, jsonData);
 			SendPacket(returnPacket, true);

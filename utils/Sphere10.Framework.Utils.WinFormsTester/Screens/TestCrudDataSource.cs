@@ -66,7 +66,7 @@ public class TestCrudDataSource : ListDataSource<Employee> {
 		var totalItems = query.Count();
 
 		switch (sortProperty) {
-			case "ID":
+			case nameof(Employee.ID):
 				switch (sortDirection) {
 					case SortDirection.Ascending:
 						query = query.OrderBy(e => e.ID);
@@ -76,7 +76,7 @@ public class TestCrudDataSource : ListDataSource<Employee> {
 						break;
 				}
 				break;
-			case "Name":
+			case Columns.Name:
 				switch (sortDirection) {
 					case SortDirection.Ascending:
 						query = query.OrderBy(e => string.Format("{0}{1}{2}", e.Title ?? string.Empty, e.FirstName ?? string.Empty, e.LastName ?? string.Empty));
@@ -86,7 +86,7 @@ public class TestCrudDataSource : ListDataSource<Employee> {
 						break;
 				}
 				break;
-			case "DateOfBirth":
+			case nameof(Employee.DateOfBirth):
 				switch (sortDirection) {
 					case SortDirection.Ascending:
 						query = query.OrderBy(e => string.Format("{0:yyyy-MM-dd}", e.DateOfBirth));
@@ -96,7 +96,7 @@ public class TestCrudDataSource : ListDataSource<Employee> {
 						break;
 				}
 				break;
-			case "Address":
+			case nameof(Employee.Address):
 				switch (sortDirection) {
 					case SortDirection.Ascending:
 						query = query.OrderBy(e => e.Address != null ? string.Format("{0} {1} {2}, {3}", e.Address.Street, e.Address.City, e.Address.State, e.Address.PostCode) : string.Empty);
@@ -161,4 +161,13 @@ public class TestCrudDataSource : ListDataSource<Employee> {
 		}
 		return result;
 	}
+
+	#region Inner Types
+
+	/// <summary>The sort names <see cref="ReadRange"/> accepts that are not properties of <see cref="Employee"/>.</summary>
+	public static class Columns {
+		public const string Name = "Name";
+	}
+
+	#endregion
 }

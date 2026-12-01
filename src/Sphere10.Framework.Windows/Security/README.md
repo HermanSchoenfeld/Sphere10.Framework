@@ -51,7 +51,7 @@ foreach (var profile in await Tools.Windows.Security.ReadUserProfilesAsync())
 | [`ActionLocalGroupDataSource`](LocalAccounts/ActionLocalGroupDataSource.cs) | class | Local group data source whose change confirmation and logger are supplied as delegates |
 | [`ActionLocalUserDataSource`](LocalAccounts/ActionLocalUserDataSource.cs) | class | Local user data source whose change confirmation and logger are supplied as delegates |
 | [`ILocalAccountsBackend`](LocalAccounts/ILocalAccountsBackend.cs) | interface | Async boundary for reading, creating, updating and deleting local users and groups and their members, replaceable in tests |
-| [`LocalAccountsService`](LocalAccounts/LocalAccountsService.cs) | class | Serialized user and group workflows with expected-state checks, name validation and change logging |
+| [`LocalAccountsService`](LocalAccounts/LocalAccountsService.cs) | class | Serialized user and group workflows with expected-state checks, name validation and change logging; its `Maximum...Length` constants are the name, full-name and description limits it enforces |
 | [`LocalGroupDataSourceBase`](LocalAccounts/LocalGroupDataSourceBase.cs) | abstract class | Template CRUD data source over the local groups with nested `Inventories` and `Inventory` captures and an abstract `ConfirmAsync` |
 | [`LocalGroupEntry`](LocalAccounts/LocalGroupEntry.cs) | class | Editable group row with name and description, its captured `LocalGroupInfo` baseline and owner |
 | [`LocalGroupInfo`](LocalAccounts/LocalGroupInfo.cs) | record | Detached local group with host, SID, description and members |

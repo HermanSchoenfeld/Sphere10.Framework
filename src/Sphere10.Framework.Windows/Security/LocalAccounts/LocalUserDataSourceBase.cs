@@ -152,8 +152,8 @@ public abstract class LocalUserDataSourceBase : PollingDataSource<LocalUserEntry
 				// Validate the proposed values
 				EnsureOwned(entity, action != CrudAction.Create);
 				LocalAccountsService.ValidateName(entity.Name, false);
-				LocalAccountsService.ValidateText(entity.Description, 256, "Description");
-				LocalAccountsService.ValidateText(entity.FullName, 256, "Full name");
+				LocalAccountsService.ValidateText(entity.Description, LocalAccountsService.MaximumDescriptionLength, "Description");
+				LocalAccountsService.ValidateText(entity.FullName, LocalAccountsService.MaximumFullNameLength, "Full name");
 				if (action == CrudAction.Create && entity.PasswordRequired && string.IsNullOrEmpty(entity.InitialPassword))
 					result.AddError("Enter an initial password or explicitly choose Password not required.");
 
