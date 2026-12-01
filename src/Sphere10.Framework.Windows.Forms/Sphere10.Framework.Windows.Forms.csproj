@@ -29,12 +29,12 @@
 	<ItemGroup>
 		<None Include="README.md" Pack="true" PackagePath="\" />
 		<Compile Update="VisualGrid\VisualGrid.*.cs"><SubType>Code</SubType><DependentUpon>VisualGrid.cs</DependentUpon></Compile>
-		<Compile Update="Charts\Controls\TelemetryChart.cs"><SubType>UserControl</SubType></Compile>
-		<Compile Update="Charts\Controls\TelemetryChart.Designer.cs"><DependentUpon>TelemetryChart.cs</DependentUpon></Compile>
-		<Compile Update="Charts\Controls\GraphChart.cs"><SubType>UserControl</SubType></Compile>
-		<Compile Update="Charts\Controls\GraphChart.Designer.cs"><DependentUpon>GraphChart.cs</DependentUpon></Compile>
-		<Compile Update="Charts\Controls\BarChart.cs"><SubType>UserControl</SubType></Compile>
-		<Compile Update="Charts\Controls\BarChart.Designer.cs"><DependentUpon>BarChart.cs</DependentUpon></Compile>
+		<Compile Update="Charts\TelemetryChart.cs"><SubType>UserControl</SubType></Compile>
+		<Compile Update="Charts\TelemetryChart.Designer.cs"><DependentUpon>TelemetryChart.cs</DependentUpon></Compile>
+		<Compile Update="Charts\GraphChart.cs"><SubType>UserControl</SubType></Compile>
+		<Compile Update="Charts\GraphChart.Designer.cs"><DependentUpon>GraphChart.cs</DependentUpon></Compile>
+		<Compile Update="Charts\BarChart.cs"><SubType>UserControl</SubType></Compile>
+		<Compile Update="Charts\BarChart.Designer.cs"><DependentUpon>BarChart.cs</DependentUpon></Compile>
 	</ItemGroup>
 	<ItemGroup>
 		<None Remove="SourceGrid\Grid.bmp" />
@@ -63,10 +63,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Compile Update="Application\Controls\ApplicationScreenTabControl.cs">
+		<Compile Update="Application\ApplicationScreenTabControl.cs">
 			<SubType>Component</SubType>
 		</Compile>
-		<Compile Update="Application\Controls\ApplicationScreenTabControl.Designer.cs">
+		<Compile Update="Application\ApplicationScreenTabControl.Designer.cs">
 			<DependentUpon>ApplicationScreenTabControl.cs</DependentUpon>
 		</Compile>
 		<Compile Update="Forms\ReviewTextDialog.cs">
@@ -75,64 +75,64 @@
 		<Compile Update="Forms\ReviewTextDialog.Designer.cs">
 			<DependentUpon>ReviewTextDialog.cs</DependentUpon>
 		</Compile>
-		<Compile Update="HexEditor\Controls\HexEditorControl.cs"><SubType>UserControl</SubType></Compile>
-		<Compile Update="HexEditor\Controls\HexEditorControl.Designer.cs"><DependentUpon>HexEditorControl.cs</DependentUpon></Compile>
-		<Compile Update="HexEditor\Forms\HexEditorForm.cs"><SubType>Form</SubType></Compile>
-		<Compile Update="HexEditor\Forms\HexEditorForm.Designer.cs"><DependentUpon>HexEditorForm.cs</DependentUpon></Compile>
-		<Compile Update="HexEditor\Forms\HexEditorFindDialog.cs"><SubType>Form</SubType></Compile>
-		<Compile Update="HexEditor\Forms\HexEditorFindDialog.Designer.cs"><DependentUpon>HexEditorFindDialog.cs</DependentUpon></Compile>
-		<Compile Update="HexEditor\Forms\HexEditorGoToDialog.cs"><SubType>Form</SubType></Compile>
-		<Compile Update="HexEditor\Forms\HexEditorGoToDialog.Designer.cs"><DependentUpon>HexEditorGoToDialog.cs</DependentUpon></Compile>
-		<Compile Update="HexEditor\Controls\HexEditorView.cs"><SubType>Component</SubType></Compile>
-		<Compile Update="Logging\Controls\LogOutputSelectorControl.cs">
+		<Compile Update="HexEditor\HexEditorControl.cs"><SubType>UserControl</SubType></Compile>
+		<Compile Update="HexEditor\HexEditorControl.Designer.cs"><DependentUpon>HexEditorControl.cs</DependentUpon></Compile>
+		<Compile Update="HexEditor\HexEditorForm.cs"><SubType>Form</SubType></Compile>
+		<Compile Update="HexEditor\HexEditorForm.Designer.cs"><DependentUpon>HexEditorForm.cs</DependentUpon></Compile>
+		<Compile Update="HexEditor\HexEditorFindDialog.cs"><SubType>Form</SubType></Compile>
+		<Compile Update="HexEditor\HexEditorFindDialog.Designer.cs"><DependentUpon>HexEditorFindDialog.cs</DependentUpon></Compile>
+		<Compile Update="HexEditor\HexEditorGoToDialog.cs"><SubType>Form</SubType></Compile>
+		<Compile Update="HexEditor\HexEditorGoToDialog.Designer.cs"><DependentUpon>HexEditorGoToDialog.cs</DependentUpon></Compile>
+		<Compile Update="HexEditor\HexEditorView.cs"><SubType>Component</SubType></Compile>
+		<Compile Update="Logging\LogOutputSelectorControl.cs">
 			<SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Logging\Controls\LogOutputSelectorControl.Designer.cs">
+		<Compile Update="Logging\LogOutputSelectorControl.Designer.cs">
 			<DependentUpon>LogOutputSelectorControl.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Logging\Controls\LogOutputSelectorControl.Preferences.cs">
+		<Compile Update="Logging\LogOutputSelectorControl.Preferences.cs">
 			<DependentUpon>LogOutputSelectorControl.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputConfigurationDialog.cs">
+		<Compile Update="Logging\LogOutputConfigurationDialog.cs">
 			<SubType>Form</SubType>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputConfigurationDialog.Designer.cs">
+		<Compile Update="Logging\LogOutputConfigurationDialog.Designer.cs">
 			<DependentUpon>LogOutputConfigurationDialog.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputWizardScreen.cs">
+		<Compile Update="Logging\LogOutputWizardScreen.cs">
 			<SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputWizardScreen.Designer.cs">
+		<Compile Update="Logging\LogOutputWizardScreen.Designer.cs">
 			<DependentUpon>LogOutputWizardScreen.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputDestinationWizardScreen.cs">
+		<Compile Update="Logging\LogOutputDestinationWizardScreen.cs">
 			<SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputDestinationWizardScreen.Designer.cs">
+		<Compile Update="Logging\LogOutputDestinationWizardScreen.Designer.cs">
 			<DependentUpon>LogOutputDestinationWizardScreen.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputFileWizardScreen.cs">
+		<Compile Update="Logging\LogOutputFileWizardScreen.cs">
 			<SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputFileWizardScreen.Designer.cs">
+		<Compile Update="Logging\LogOutputFileWizardScreen.Designer.cs">
 			<DependentUpon>LogOutputFileWizardScreen.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputRollingWizardScreen.cs">
+		<Compile Update="Logging\LogOutputRollingWizardScreen.cs">
 			<SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputRollingWizardScreen.Designer.cs">
+		<Compile Update="Logging\LogOutputRollingWizardScreen.Designer.cs">
 			<DependentUpon>LogOutputRollingWizardScreen.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputFormattingWizardScreen.cs">
+		<Compile Update="Logging\LogOutputFormattingWizardScreen.cs">
 			<SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputFormattingWizardScreen.Designer.cs">
+		<Compile Update="Logging\LogOutputFormattingWizardScreen.Designer.cs">
 			<DependentUpon>LogOutputFormattingWizardScreen.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputReviewWizardScreen.cs">
+		<Compile Update="Logging\LogOutputReviewWizardScreen.cs">
 			<SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Logging\Forms\LogOutputReviewWizardScreen.Designer.cs">
+		<Compile Update="Logging\LogOutputReviewWizardScreen.Designer.cs">
 			<DependentUpon>LogOutputReviewWizardScreen.cs</DependentUpon>
 		</Compile>
 		<Compile Update="Controls\ImageAttachmentSelectorControl.cs" />
@@ -144,50 +144,50 @@
 			<DependentUpon>FormApplicationIconProvider.cs</DependentUpon>
 		</Compile>
 		<Compile Update="Misc\PlaceHolderExtender.cs" />
-		<Compile Update="Application\Controls\ApplicationBanner.cs" />
-		<Compile Update="Application\Controls\ApplicationBannerHost.cs"><SubType>UserControl</SubType></Compile>
-		<Compile Update="Application\Controls\ApplicationBannerHost.Designer.cs"><DependentUpon>ApplicationBannerHost.cs</DependentUpon></Compile>
-		<Compile Update="Application\Controls\ApplicationBanner.Designer.cs">
+		<Compile Update="Application\ApplicationBanner.cs" />
+		<Compile Update="Application\ApplicationBannerHost.cs"><SubType>UserControl</SubType></Compile>
+		<Compile Update="Application\ApplicationBannerHost.Designer.cs"><DependentUpon>ApplicationBannerHost.cs</DependentUpon></Compile>
+		<Compile Update="Application\ApplicationBanner.Designer.cs">
 			<DependentUpon>ApplicationBanner.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Services\Controls\ServiceStatusControl.cs">
+		<Compile Update="Services\ServiceStatusControl.cs">
 		  <SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Application\Controls\BasicContactDetailsControl.cs">
+		<Compile Update="Application\BasicContactDetailsControl.cs">
 		  <SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Application\Controls\BasicContactDetailsControl.designer.cs">
+		<Compile Update="Application\BasicContactDetailsControl.designer.cs">
 		  <DependentUpon>BasicContactDetailsControl.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Application\Forms\ProductProductReportBugDialog.cs" />
-		<Compile Update="Application\Forms\ProductProductRequestFeatureDialog.cs" />
-		<Compile Update="Application\Forms\ProductProductSendCommentsDialog.cs" />
-		<Compile Update="Application\Controls\WhoAreYouControl.cs">
+		<Compile Update="Application\ProductProductReportBugDialog.cs" />
+		<Compile Update="Application\ProductProductRequestFeatureDialog.cs" />
+		<Compile Update="Application\ProductProductSendCommentsDialog.cs" />
+		<Compile Update="Application\WhoAreYouControl.cs">
 		  <SubType>UserControl</SubType>
 		</Compile>
-		<Compile Update="Application\Controls\WhoAreYouControl.Designer.cs">
+		<Compile Update="Application\WhoAreYouControl.Designer.cs">
 		  <DependentUpon>WhoAreYouControl.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Application\Forms\ApplicationForm.cs" />
-		<Compile Update="Dialogs\Forms\ExceptionDialog.cs" />
-		<Compile Update="Application\Forms\LiteMainForm.cs" />
-		<Compile Update="Application\Forms\LiteMainForm.Designer.cs">
+		<Compile Update="Application\ApplicationForm.cs" />
+		<Compile Update="Dialogs\ExceptionDialog.cs" />
+		<Compile Update="Application\LiteMainForm.cs" />
+		<Compile Update="Application\LiteMainForm.Designer.cs">
 			<DependentUpon>LiteMainForm.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Application\Forms\ServerPostBackForm.cs" />
-		<Compile Update="Application\Forms\ServerPostBackForm.Designer.cs">
+		<Compile Update="Application\ServerPostBackForm.cs" />
+		<Compile Update="Application\ServerPostBackForm.Designer.cs">
 			<DependentUpon>ServerPostBackForm.cs</DependentUpon>
 		</Compile>
-		<Compile Update="VisualCalendar\Controls\VisualCalendar.cs" />
-		<Compile Update="VisualCalendar\Controls\BaseVisualCalendar.cs" />
-		<Compile Update="VisualCalendar\Controls\BaseVisualCalendar.Designer.cs">
+		<Compile Update="VisualCalendar\VisualCalendar.cs" />
+		<Compile Update="VisualCalendar\BaseVisualCalendar.cs" />
+		<Compile Update="VisualCalendar\BaseVisualCalendar.Designer.cs">
 			<DependentUpon>BaseVisualCalendar.cs</DependentUpon>
 		</Compile>
-		<Compile Update="VisualCalendar\Controls\UnallocatedCalendar.cs" />
-		<Compile Update="VisualCalendar\Controls\CalendarRecurrenceEditor.cs"><SubType>UserControl</SubType></Compile>
-		<Compile Update="VisualCalendar\Controls\CalendarRecurrenceEditor.Designer.cs"><DependentUpon>CalendarRecurrenceEditor.cs</DependentUpon></Compile>
-		<Compile Update="Application\Forms\BlockMainForm.cs" />
-		<Compile Update="Application\Forms\BlockMainForm.Designer.cs">
+		<Compile Update="VisualCalendar\UnallocatedCalendar.cs" />
+		<Compile Update="VisualCalendar\CalendarRecurrenceEditor.cs"><SubType>UserControl</SubType></Compile>
+		<Compile Update="VisualCalendar\CalendarRecurrenceEditor.Designer.cs"><DependentUpon>CalendarRecurrenceEditor.cs</DependentUpon></Compile>
+		<Compile Update="Application\BlockMainForm.cs" />
+		<Compile Update="Application\BlockMainForm.Designer.cs">
 			<DependentUpon>BlockMainForm.cs</DependentUpon>
 		</Compile>
 		<Compile Update="Controls\BitmapButton.cs" />
@@ -203,9 +203,9 @@
 		</Compile>
 		<Compile Update="Controls\CheckedListBoxEx.cs" />
 		<Compile Update="Controls\FlagsCheckedListBox.cs" />
-		<Compile Update="ComboBoxes\Controls\ComboBoxEx.cs" />
-		<Compile Update="ComboBoxes\Controls\CustomComboBox.cs" />
-		<Compile Update="ComboBoxes\Controls\EnumComboBox.cs" />
+		<Compile Update="ComboBoxes\ComboBoxEx.cs" />
+		<Compile Update="ComboBoxes\CustomComboBox.cs" />
+		<Compile Update="ComboBoxes\EnumComboBox.cs" />
 		<Compile Update="VisualGridDropDown\VisualGridDropDown.cs" />
 		<Compile Update="VisualGridDialog\VisualGridDialog.cs" />
 		<Compile Update="VisualGridDialog\VisualGridDialog.Designer.cs">
@@ -223,65 +223,65 @@
 		<Compile Update="VisualEntityEditor\VisualEntityEditor.Designer.cs">
 			<DependentUpon>VisualEntityEditor.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Database\Controls\ConnectionBarBase.cs" />
-		<Compile Update="Database\Controls\ConnectionBarBase.Designer.cs">
+		<Compile Update="Database\ConnectionBarBase.cs" />
+		<Compile Update="Database\ConnectionBarBase.Designer.cs">
 			<DependentUpon>ConnectionBarBase.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Database\Controls\ConnectionPanelBase.cs" />
-		<Compile Update="Database\Controls\ConnectionPanelBase.Designer.cs">
+		<Compile Update="Database\ConnectionPanelBase.cs" />
+		<Compile Update="Database\ConnectionPanelBase.Designer.cs">
 			<DependentUpon>ConnectionPanelBase.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Database\Controls\DatabaseConnectionBar.cs" />
-		<Compile Update="Database\Controls\DatabaseConnectionBar.Designer.cs">
+		<Compile Update="Database\DatabaseConnectionBar.cs" />
+		<Compile Update="Database\DatabaseConnectionBar.Designer.cs">
 			<DependentUpon>DatabaseConnectionBar.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Database\Controls\DatabaseConnectionPanel.cs" />
-		<Compile Update="Database\Controls\DatabaseConnectionPanel.Designer.cs">
+		<Compile Update="Database\DatabaseConnectionPanel.cs" />
+		<Compile Update="Database\DatabaseConnectionPanel.Designer.cs">
 			<DependentUpon>DatabaseConnectionPanel.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Drawing\Forms\ExpandingCircle.cs" />
-		<Compile Update="ExplorerBar\Controls\Expando.cs" />
-		<Compile Update="ExplorerBar\Controls\RoundedPanel.cs" />
-		<Compile Update="ExplorerBar\Controls\RoundedPanel.designer.cs">
+		<Compile Update="Drawing\ExpandingCircle.cs" />
+		<Compile Update="ExplorerBar\Expando.cs" />
+		<Compile Update="ExplorerBar\RoundedPanel.cs" />
+		<Compile Update="ExplorerBar\RoundedPanel.designer.cs">
 			<DependentUpon>RoundedPanel.cs</DependentUpon>
 		</Compile>
-		<Compile Update="ExplorerBar\Controls\TaskItem.cs" />
-		<Compile Update="ExplorerBar\Controls\TaskPane.cs" />
-		<Compile Update="ListMerger\Controls\ListMerger.cs" />
-		<Compile Update="ListMerger\Controls\ListMerger.designer.cs">
+		<Compile Update="ExplorerBar\TaskItem.cs" />
+		<Compile Update="ExplorerBar\TaskPane.cs" />
+		<Compile Update="ListMerger\ListMerger.cs" />
+		<Compile Update="ListMerger\ListMerger.designer.cs">
 			<DependentUpon>ListMerger.cs</DependentUpon>
 		</Compile>
-		<Compile Update="LoadingCircle\Controls\LoadingCircle.cs" />
-		<Compile Update="LoadingCircle\Controls\LoadingCircle.designer.cs">
+		<Compile Update="LoadingCircle\LoadingCircle.cs" />
+		<Compile Update="LoadingCircle\LoadingCircle.designer.cs">
 			<DependentUpon>LoadingCircle.cs</DependentUpon>
 		</Compile>
-		<Compile Update="LoadingCircle\Controls\LoadingCircleToolStripMenuItem.cs" />
-		<Compile Update="ToolStrips\Controls\MergeableMenuStrip.cs" />
-		<Compile Update="ToolStrips\Controls\MergeableStatusStrip.cs" />
-		<Compile Update="ToolStrips\Controls\MergeableToolStrip.cs" />
+		<Compile Update="LoadingCircle\LoadingCircleToolStripMenuItem.cs" />
+		<Compile Update="ToolStrips\MergeableMenuStrip.cs" />
+		<Compile Update="ToolStrips\MergeableStatusStrip.cs" />
+		<Compile Update="ToolStrips\MergeableToolStrip.cs" />
 		<Compile Update="ToolStrips\ToolStripVisualInheritanceFixer.cs" />
-		<Compile Update="PathSelector\Controls\PathSelectorControl.cs" />
-		<Compile Update="PathSelector\Controls\PathSelectorControl.Designer.cs">
+		<Compile Update="PathSelector\PathSelectorControl.cs" />
+		<Compile Update="PathSelector\PathSelectorControl.Designer.cs">
 			<DependentUpon>PathSelectorControl.cs</DependentUpon>
 		</Compile>
 		<Compile Update="Controls\PictureBoxEx.cs" />
-		<Compile Update="ProgressBar\Controls\ProgressBarEx.cs" />
+		<Compile Update="ProgressBar\ProgressBarEx.cs" />
 		<Compile Update="Controls\RadioButtonPanel.cs" />
 		<Compile Update="Controls\RadioGroupBox.cs" />
 		<Compile Update="Controls\RadioGroupBox.Designer.cs">
 			<DependentUpon>RadioGroupBox.cs</DependentUpon>
 		</Compile>
-		<Compile Update="MultiSelection\Controls\MultiSelectionButton.cs" />
+		<Compile Update="MultiSelection\MultiSelectionButton.cs" />
 		<Compile Update="Controls\ColorPicker.cs" />
 		<Compile Update="Controls\MaskedTextBoxEx.cs" />
 		<Compile Update="Controls\NumericUpDownEx.cs" />
 		<Compile Update="Controls\ValidatedTextBoxButton.cs" />
-		<Compile Update="DropDown\Forms\DropDownForm.cs" />
-		<Compile Update="DropDown\Controls\DropDownButton.cs" />
+		<Compile Update="DropDown\DropDownForm.cs" />
+		<Compile Update="DropDown\DropDownButton.cs" />
 		<Compile Update="Controls\EditableControl.cs" />
 		<Compile Update="Controls\HeaderGroupBox.cs" />
 		<Compile Update="Controls\ImageNavigator.cs" />
-		<Compile Update="Separator\Controls\SeparatorLine.cs" />
+		<Compile Update="Separator\SeparatorLine.cs" />
 		<Compile Update="Controls\ImageLinkLabel.cs" />
 		<Compile Update="Controls\TextBoxUITypeEditor.cs" />
 		<Compile Update="SourceGrid.Extensions\ArrayGrid.cs" />
@@ -303,41 +303,41 @@
 		<Compile Update="Controls\NumericTextBoxBase.cs" />
 		<Compile Update="Controls\SearchTextBox.cs" />
 		<Compile Update="Controls\TextBoxEx.cs" />
-		<Compile Update="Logging\Controls\TextLog.cs" />
-		<Compile Update="Logging\Controls\TextLog.Designer.cs">
+		<Compile Update="Logging\TextLog.cs" />
+		<Compile Update="Logging\TextLog.Designer.cs">
 			<DependentUpon>TextLog.cs</DependentUpon>
 		</Compile>
-		<Compile Update="StateEvent\Controls\UserControlEx.cs" />
-		<Compile Update="ValidationIndicator\Controls\ValidationIndicator.cs" />
-		<Compile Update="ValidationIndicator\Controls\ValidationIndicator.Designer.cs">
+		<Compile Update="StateEvent\UserControlEx.cs" />
+		<Compile Update="ValidationIndicator\ValidationIndicator.cs" />
+		<Compile Update="ValidationIndicator\ValidationIndicator.Designer.cs">
 			<DependentUpon>ValidationIndicator.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Dialogs\Forms\DialogEx.cs" />
-		<Compile Update="Dialogs\Forms\DialogEx.designer.cs">
+		<Compile Update="Dialogs\DialogEx.cs" />
+		<Compile Update="Dialogs\DialogEx.designer.cs">
 			<DependentUpon>DialogEx.cs</DependentUpon>
 		</Compile>
 		<Compile Update="Forms\EnterTextDialog.cs" />
 		<Compile Update="Forms\EnterTextDialog.Designer.cs">
 			<DependentUpon>EnterTextDialog.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Database\Forms\ExecuteScriptForm.cs" />
-		<Compile Update="Database\Forms\ExecuteScriptForm.designer.cs">
+		<Compile Update="Database\ExecuteScriptForm.cs" />
+		<Compile Update="Database\ExecuteScriptForm.designer.cs">
 			<DependentUpon>ExecuteScriptForm.cs</DependentUpon>
 		</Compile>
 		<Compile Update="Forms\GenericEditorForm.cs" />
 		<Compile Update="Forms\GenericEditorForm.Designer.cs">
 			<DependentUpon>GenericEditorForm.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Drawing\Forms\LayeredWindow.cs" />
-		<Compile Update="Authentication\Forms\LogonDialog.cs" />
-		<Compile Update="Authentication\Forms\LogonDialog.designer.cs">
+		<Compile Update="Drawing\LayeredWindow.cs" />
+		<Compile Update="Authentication\LogonDialog.cs" />
+		<Compile Update="Authentication\LogonDialog.designer.cs">
 			<DependentUpon>LogonDialog.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Authentication\Forms\PasswordDialog.cs" />
-		<Compile Update="Authentication\Forms\PasswordDialog.designer.cs">
+		<Compile Update="Authentication\PasswordDialog.cs" />
+		<Compile Update="Authentication\PasswordDialog.designer.cs">
 			<DependentUpon>PasswordDialog.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Drawing\Forms\PerPixelAlphaForm.cs" />
+		<Compile Update="Drawing\PerPixelAlphaForm.cs" />
 		<Compile Update="Forms\TextEditorForm.cs" />
 		<Compile Update="Forms\TextEditorForm.Designer.cs">
 			<DependentUpon>TextEditorForm.cs</DependentUpon>
@@ -350,12 +350,12 @@
 			<DesignTime>True</DesignTime>
 			<AutoGen>True</AutoGen>
 		</Compile>
-		<Compile Update="Wizard\Forms\DefaultWinFormsWizardScreen.cs" />
-		<Compile Update="Wizard\Forms\WinFormsWizardDialog.cs" />
-		<Compile Update="Wizard\Forms\WinFormsWizardDialog.Designer.cs">
+		<Compile Update="Wizard\DefaultWinFormsWizardScreen.cs" />
+		<Compile Update="Wizard\WinFormsWizardDialog.cs" />
+		<Compile Update="Wizard\WinFormsWizardDialog.Designer.cs">
 			<DependentUpon>WinFormsWizardDialog.cs</DependentUpon>
 		</Compile>
-		<Compile Update="Wizard\Forms\WinFormsWizardScreen.cs" />
+		<Compile Update="Wizard\WinFormsWizardScreen.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -363,31 +363,31 @@
 			<SubType>Designer</SubType>
 			<DependentUpon>ImageAttachmentSelectorControl.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Application\Controls\ApplicationBanner.resx">
+		<EmbeddedResource Update="Application\ApplicationBanner.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>ApplicationBanner.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Application\Controls\WhoAreYouControl.resx">
+		<EmbeddedResource Update="Application\WhoAreYouControl.resx">
 		  <SubType>Designer</SubType>
 		  <DependentUpon>WhoAreYouControl.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Application\Forms\LiteMainForm.resx">
+		<EmbeddedResource Update="Application\LiteMainForm.resx">
 			<DependentUpon>LiteMainForm.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Application\Forms\ServerPostBackForm.resx">
+		<EmbeddedResource Update="Application\ServerPostBackForm.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>ServerPostBackForm.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="VisualCalendar\Controls\VisualCalendar.resx">
+		<EmbeddedResource Update="VisualCalendar\VisualCalendar.resx">
 			<DependentUpon>VisualCalendar.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="VisualCalendar\Controls\BaseVisualCalendar.resx">
+		<EmbeddedResource Update="VisualCalendar\BaseVisualCalendar.resx">
 			<DependentUpon>BaseVisualCalendar.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="VisualCalendar\Controls\UnallocatedCalendar.resx">
+		<EmbeddedResource Update="VisualCalendar\UnallocatedCalendar.resx">
 			<DependentUpon>UnallocatedCalendar.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Application\Forms\BlockMainForm.resx">
+		<EmbeddedResource Update="Application\BlockMainForm.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>BlockMainForm.cs</DependentUpon>
 		</EmbeddedResource>
@@ -407,31 +407,31 @@
 		<EmbeddedResource Update="VisualEntityEditor\VisualEntityEditor.resx">
 			<DependentUpon>VisualEntityEditor.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Database\Controls\ConnectionBarBase.resx">
+		<EmbeddedResource Update="Database\ConnectionBarBase.resx">
 			<DependentUpon>ConnectionBarBase.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Database\Controls\ConnectionPanelBase.resx">
+		<EmbeddedResource Update="Database\ConnectionPanelBase.resx">
 			<DependentUpon>ConnectionPanelBase.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Database\Controls\DatabaseConnectionBar.resx">
+		<EmbeddedResource Update="Database\DatabaseConnectionBar.resx">
 			<DependentUpon>DatabaseConnectionBar.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Database\Controls\DatabaseConnectionPanel.resx">
+		<EmbeddedResource Update="Database\DatabaseConnectionPanel.resx">
 			<DependentUpon>DatabaseConnectionPanel.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="ExplorerBar\Controls\TaskItem.resx">
+		<EmbeddedResource Update="ExplorerBar\TaskItem.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>TaskItem.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="ListMerger\Controls\ListMerger.resx">
+		<EmbeddedResource Update="ListMerger\ListMerger.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>ListMerger.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="PathSelector\Controls\PathSelectorControl.resx">
+		<EmbeddedResource Update="PathSelector\PathSelectorControl.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>PathSelectorControl.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="MultiSelection\Controls\MultiSelectionButton.resx">
+		<EmbeddedResource Update="MultiSelection\MultiSelectionButton.resx">
 			<DependentUpon>MultiSelectionButton.cs</DependentUpon>
 		</EmbeddedResource>
 		<EmbeddedResource Update="Controls\ColorPicker.resx">
@@ -443,10 +443,10 @@
 		<EmbeddedResource Update="Controls\ValidatedTextBoxButton.resx">
 			<DependentUpon>ValidatedTextBoxButton.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="DropDown\Forms\DropDownForm.resx">
+		<EmbeddedResource Update="DropDown\DropDownForm.resx">
 			<DependentUpon>DropDownForm.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="DropDown\Controls\DropDownButton.resx">
+		<EmbeddedResource Update="DropDown\DropDownButton.resx">
 			<DependentUpon>DropDownButton.cs</DependentUpon>
 		</EmbeddedResource>
 		<EmbeddedResource Update="Controls\EditableControl.resx">
@@ -455,7 +455,7 @@
 		<EmbeddedResource Update="Controls\ImageNavigator.resx">
 			<DependentUpon>ImageNavigator.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Separator\Controls\SeparatorLine.resx">
+		<EmbeddedResource Update="Separator\SeparatorLine.resx">
 			<DependentUpon>SeparatorLine.cs</DependentUpon>
 		</EmbeddedResource>
 		<EmbeddedResource Update="Controls\ImageLinkLabel.resx">
@@ -479,31 +479,31 @@
 		<EmbeddedResource Update="Controls\TextBoxEx.resx">
 			<DependentUpon>TextBoxEx.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Logging\Controls\TextLog.resx">
+		<EmbeddedResource Update="Logging\TextLog.resx">
 			<DependentUpon>TextLog.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="ValidationIndicator\Controls\ValidationIndicator.resx">
+		<EmbeddedResource Update="ValidationIndicator\ValidationIndicator.resx">
 			<DependentUpon>ValidationIndicator.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Dialogs\Forms\DialogEx.resx">
+		<EmbeddedResource Update="Dialogs\DialogEx.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>DialogEx.cs</DependentUpon>
 		</EmbeddedResource>
 		<EmbeddedResource Update="Forms\EnterTextDialog.resx">
 			<DependentUpon>EnterTextDialog.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Database\Forms\ExecuteScriptForm.resx">
+		<EmbeddedResource Update="Database\ExecuteScriptForm.resx">
 			<DependentUpon>ExecuteScriptForm.cs</DependentUpon>
 		</EmbeddedResource>
 		<EmbeddedResource Update="Forms\GenericEditorForm.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>GenericEditorForm.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Authentication\Forms\LogonDialog.resx">
+		<EmbeddedResource Update="Authentication\LogonDialog.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>LogonDialog.cs</DependentUpon>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Authentication\Forms\PasswordDialog.resx">
+		<EmbeddedResource Update="Authentication\PasswordDialog.resx">
 			<SubType>Designer</SubType>
 			<DependentUpon>PasswordDialog.cs</DependentUpon>
 		</EmbeddedResource>
@@ -520,7 +520,7 @@
 			<Generator>PublicResXFileCodeGenerator</Generator>
 			<CustomToolNamespace>Sphere10.Framework.Windows.Forms</CustomToolNamespace>
 		</EmbeddedResource>
-		<EmbeddedResource Update="Wizard\Forms\WinFormsWizardDialog.resx">
+		<EmbeddedResource Update="Wizard\WinFormsWizardDialog.resx">
 			<DependentUpon>WinFormsWizardDialog.cs</DependentUpon>
 		</EmbeddedResource>
 	</ItemGroup>
