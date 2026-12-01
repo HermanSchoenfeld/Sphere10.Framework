@@ -1,3 +1,4 @@
+import contextlib
 import importlib.util
 import io
 import json
@@ -194,6 +195,20 @@ class PackageTests(unittest.TestCase):
 
         release.publish(self.directory, push, fetch=fetch, wait_seconds=30, sleep=lambda seconds: None)
         self.assertEqual(answers["busy"], 0)
+
+    def test_an_expired_wait_is_reported_as_an_annotation(self):
+        self.seal()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "indexing is pending"):
+            release.publish(self.directory, lambda path: 0, fetch=lambda url: None, wait_seconds=0, sleep=lambda seconds: None)
+        self.assertRegex(output.getvalue(), r"::error title=NuGet indexing is pending::\d+ of \d+ accepted files")
+
+    def test_a_refused_push_is_reported_as_an_annotation(self):
+        self.seal()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "Push failed"):
+            release.publish(self.directory, lambda path: 1, fetch=lambda url: None, wait_seconds=0, sleep=lambda seconds: None)
+        self.assertIn("::error title=NuGet push failed::", output.getvalue())
 
     def test_disposable_validation_batch_cannot_publish(self):
         manifest = self.seal()

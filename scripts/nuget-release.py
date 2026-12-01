@@ -181,7 +181,13 @@ def matches_remote(directory, entry, version, fetch=download):
     return True
 
 
-def publish(directory, push, fetch=download, wait_seconds=900, sleep=time.sleep):
+def annotate(level, title, message):
+    """Writes a GitHub run annotation, which is readable without the job's log. Outside of GitHub it is an ordinary line."""
+    escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::{level} title={title}::{escaped}", flush=True)
+
+
+def publish(directory, push, fetch=download, wait_seconds=2700, sleep=time.sleep):
     manifest = verify(directory)
     if manifest["version"].startswith("0.0.0-validation."):
         raise ValueError("Disposable validation packages must never be published.")
@@ -200,6 +206,7 @@ def publish(directory, push, fetch=download, wait_seconds=900, sleep=time.sleep)
             deadline = time.monotonic() + wait_seconds
             while not matches_remote(directory, entry, manifest["version"], fetch):
                 if time.monotonic() >= deadline:
+                    annotate("error", "NuGet push failed", f"{entry['name']}: the push ended with {status} and the package is not readable.")
                     raise RuntimeError("Push failed or package is not yet readable. Retry the original artifact: " + entry["name"])
                 sleep(15)
     deadline = time.monotonic() + wait_seconds
@@ -207,6 +214,9 @@ def publish(directory, push, fetch=download, wait_seconds=900, sleep=time.sleep)
         pending = [(entry, status) for entry, status in pending if not matches_remote(directory, entry, manifest["version"], fetch)]
         if pending:
             if time.monotonic() >= deadline:
+                waiting = [entry["name"] for entry, _ in pending]
+                annotate("error", "NuGet indexing is pending", f"{len(waiting)} of {len(manifest['files'])} accepted files of "
+                         f"{manifest['version']} are not readable after {wait_seconds} seconds: " + ", ".join(waiting[:5]))
                 raise RuntimeError("NuGet indexing is pending. Retry the original artifact to verify publication.")
             sleep(15)
     print(f"Verified {len(manifest['files'])} published packages/symbols for {manifest['version']}.", flush=True)
@@ -257,7 +267,10 @@ def main():
             if path.suffix == ".nupkg":
                 arguments.append("--no-symbols")
             result = subprocess.run(arguments, capture_output=True, text=True)
-            print((result.stdout + result.stderr).replace(key, "***"), flush=True)
+            output = (result.stdout + result.stderr).replace(key, "***")
+            print(output, flush=True)
+            if result.returncode != 0:
+                annotate("warning", "NuGet push refused", f"{path.name}: {output.strip()[-600:]}")
             return result.returncode
 
         publish(args.directory, push)
