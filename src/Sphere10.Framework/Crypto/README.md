@@ -18,6 +18,10 @@ var machinePassword = PasswordGenerator.Generate();
 ```csharp
 byte[] digest = Hashers.Hash(CHF.SHA2_256, data);
 
+// A stream is hashed in blocks from its position, so a large file never has to fit in memory.
+using var file = File.OpenRead(path);
+byte[] fileDigest = Hashers.Hash(CHF.SHA2_256, file);
+
 var privateKey = Signers.GeneratePrivateKey(DSS.PQC_WAMS);
 var publicKey = Signers.DerivePublicKey(DSS.PQC_WAMS, privateKey, signerNonce: 0);
 var signature = Signers.Sign(DSS.PQC_WAMS, privateKey, message, signerNonce: 0);

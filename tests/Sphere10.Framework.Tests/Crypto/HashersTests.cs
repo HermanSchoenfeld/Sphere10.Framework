@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.IO;
 using NUnit.Framework;
 using System.Linq;
 namespace Sphere10.Framework.Tests;
@@ -31,6 +32,36 @@ public class HashersTests {
 
 		Assert.That(Hashers.Aggregate(CHF.SHA2_256, items), Is.EqualTo(expected));
 	}
+
+	/// <summary>A stream hashes to what its bytes hash to, whatever the block size, and stays open.</summary>
+	[Test]
+	public void AStreamHashesLikeItsBytes([Values(0, 1, 31, 32, 33, 1000)] int length, [Values(1, 32, 81920)] int blockSize) {
+		// Hash the same bytes both ways.
+		var bytes = new Random(31337 * (length + 1)).NextBytes(length);
+		using var stream = new MemoryStream(bytes);
+		var hash = Hashers.Hash(CHF.SHA2_256, stream, blockSize);
+
+		// The stream was read to its end and not closed.
+		Assert.That(hash, Is.EqualTo(Hashers.Hash(CHF.SHA2_256, bytes)));
+		Assert.That(stream.Position, Is.EqualTo(length));
+		Assert.That(stream.CanRead, Is.True);
+	}
+
+	/// <summary>A stream is hashed from where it stands, so what was read before is left out.</summary>
+	[Test]
+	public void AStreamIsHashedFromItsPosition() {
+		// Skip the first ten bytes.
+		var bytes = new Random(31337).NextBytes(100);
+		using var stream = new MemoryStream(bytes) { Position = 10 };
+
+		// Only the rest is hashed.
+		Assert.That(Hashers.Hash(CHF.SHA2_256, stream), Is.EqualTo(Hashers.Hash(CHF.SHA2_256, bytes.AsSpan(10))));
+	}
+
+	/// <summary>An algorithm without a fixed digest size cannot hash a stream.</summary>
+	[Test]
+	public void AStreamNeedsADigestOfFixedSize()
+		=> Assert.Throws<ArgumentException>(() => Hashers.Hash(CHF.ConcatBytes, new MemoryStream([1, 2, 3])));
 
 }
 

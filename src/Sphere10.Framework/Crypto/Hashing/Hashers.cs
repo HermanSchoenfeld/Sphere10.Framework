@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -84,6 +85,39 @@ public static class Hashers {
 		} finally {
 			hashers.Push(hasher);
 		}
+	}
+
+	/// <summary>
+	/// Hashes everything that <paramref name="stream"/> holds from its current position. The stream is read in blocks, so a large file never has
+	/// to fit in memory, and it is left open at its end.
+	/// </summary>
+	/// <param name="blockSize">How many bytes are read at a time.</param>
+	/// <exception cref="ArgumentException">The algorithm has no fixed digest size.</exception>
+	public static byte[] Hash(CHF algorithm, Stream stream, int blockSize = 81920) {
+		// A digest of fixed size is what makes the result comparable.
+		Guard.ArgumentNotNull(stream, nameof(stream));
+		Guard.ArgumentGT(blockSize, 0, nameof(blockSize));
+		var digestSizeBytes = DigestByteSizes[(int)algorithm];
+		Guard.Argument(digestSizeBytes > 0, nameof(algorithm), "Dynamically sized digest hash functions cannot hash a stream");
+		var hashers = HasherStack[(int)algorithm];
+		Guard.Ensure(hashers is not null, $"No implementation for {algorithm} found");
+		if (!hashers.TryPop(out var hasher))
+			hasher = Constructors[(int)algorithm].Invoke();
+		else
+			hasher.Reset();
+
+		// Feed the hash function one block at a time.
+		var result = new byte[digestSizeBytes];
+		var block = new byte[blockSize];
+		try {
+			int read;
+			while ((read = stream.Read(block, 0, block.Length)) > 0)
+				hasher.Transform(block.AsSpan(0, read));
+			hasher.GetResult(result);
+		} finally {
+			hashers.Push(hasher);
+		}
+		return result;
 	}
 
 	public static byte[] ZeroHash(CHF algorithm) => new byte[DigestByteSizes[(int)algorithm]];  // must be new instance since arrays are mutable and can lead to attack vectors
