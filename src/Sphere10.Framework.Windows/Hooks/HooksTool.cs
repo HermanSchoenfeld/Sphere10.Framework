@@ -59,37 +59,8 @@ public static class HooksTool {
 					}
 				}
 			);
-		} else {
-
-			WinAPI.USER32.MOUSEEVENTF buttonFlag;
-			switch (button) {
-				case MouseButton.Left:
-					buttonFlag = state == MouseButtonState.Down ? WinAPI.USER32.MOUSEEVENTF.LEFTDOWN : WinAPI.USER32.MOUSEEVENTF.LEFTUP;
-					break;
-				case MouseButton.Middle:
-					buttonFlag = state == MouseButtonState.Down ? WinAPI.USER32.MOUSEEVENTF.MIDDLEDOWN : WinAPI.USER32.MOUSEEVENTF.MIDDLEUP;
-					break;
-				case MouseButton.Right:
-					buttonFlag = state == MouseButtonState.Down ? WinAPI.USER32.MOUSEEVENTF.RIGHTDOWN : WinAPI.USER32.MOUSEEVENTF.RIGHTUP;
-					break;
-				default:
-					buttonFlag = 0;
-					break;
-			}
-
-			inputs.Add(
-				new WinAPI.USER32.INPUT {
-					type = WinAPI.USER32.INPUT_TYPE.INPUT_MOUSE,
-					di = new WinAPI.USER32.DEVICEINPUTUNION {
-						mi = {
-							dx = x,
-							dy = y,
-							dwFlags = WinAPI.USER32.MOUSEEVENTF.ABSOLUTE | buttonFlag
-						}
-					}
-				}
-			);
-		}
+		} else
+			inputs.Add(CreateMouseButtonInput(button, state));
 
 
 		if (WinAPI.USER32.SendInput((uint)inputs.Count, inputs.ToArray(), WinAPI.USER32.INPUT.Size) == 0) {
@@ -115,6 +86,31 @@ public static class HooksTool {
 		if (WinAPI.USER32.SendInput((uint)inputs.Length, inputs, WinAPI.USER32.INPUT.Size) != inputs.Length)
 			throw new WindowsException(WinAPI.KERNEL32.GetLastError(), "Windows could not emulate mouse wheel input.");
 	}
+
+	/// <summary>Builds a mouse button press or release that acts at the current pointer position.</summary>
+	/// <remarks>
+	/// The event carries no coordinates and no ABSOLUTE flag. Windows positions the pointer only for events flagged MOVE, so
+	/// a button event's coordinates never place the click. Pixel coordinates flagged ABSOLUTE are also not a valid absolute
+	/// position (that range is 0 to 65535), and clients that read injected input directly, such as remote desktop and
+	/// virtual machine windows, can receive them as one.
+	/// </remarks>
+	internal static WinAPI.USER32.INPUT CreateMouseButtonInput(MouseButton button, MouseButtonState state)
+		=> new() {
+			type = WinAPI.USER32.INPUT_TYPE.INPUT_MOUSE,
+			di = new WinAPI.USER32.DEVICEINPUTUNION {
+				mi = {
+					dwFlags = (button, state) switch {
+						(MouseButton.Left, MouseButtonState.Down) => WinAPI.USER32.MOUSEEVENTF.LEFTDOWN,
+						(MouseButton.Left, _) => WinAPI.USER32.MOUSEEVENTF.LEFTUP,
+						(MouseButton.Middle, MouseButtonState.Down) => WinAPI.USER32.MOUSEEVENTF.MIDDLEDOWN,
+						(MouseButton.Middle, _) => WinAPI.USER32.MOUSEEVENTF.MIDDLEUP,
+						(MouseButton.Right, MouseButtonState.Down) => WinAPI.USER32.MOUSEEVENTF.RIGHTDOWN,
+						(MouseButton.Right, _) => WinAPI.USER32.MOUSEEVENTF.RIGHTUP,
+						_ => 0
+					}
+				}
+			}
+		};
 
 }
 

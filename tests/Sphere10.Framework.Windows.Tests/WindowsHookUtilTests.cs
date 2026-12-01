@@ -87,6 +87,20 @@ public class WindowsHookUtilTests {
 		Assert.That(monitor.Subscriptions, Is.Zero);
 	}
 
+	[TestCase(MouseButton.Left, MouseButtonState.Down, WinAPI.USER32.MOUSEEVENTF.LEFTDOWN)]
+	[TestCase(MouseButton.Left, MouseButtonState.Up, WinAPI.USER32.MOUSEEVENTF.LEFTUP)]
+	[TestCase(MouseButton.Middle, MouseButtonState.Down, WinAPI.USER32.MOUSEEVENTF.MIDDLEDOWN)]
+	[TestCase(MouseButton.Middle, MouseButtonState.Up, WinAPI.USER32.MOUSEEVENTF.MIDDLEUP)]
+	[TestCase(MouseButton.Right, MouseButtonState.Down, WinAPI.USER32.MOUSEEVENTF.RIGHTDOWN)]
+	[TestCase(MouseButton.Right, MouseButtonState.Up, WinAPI.USER32.MOUSEEVENTF.RIGHTUP)]
+	public void MouseButtonInputActsAtThePointerWithoutCoordinates(MouseButton button, MouseButtonState state, WinAPI.USER32.MOUSEEVENTF expectedFlags) {
+		var input = HooksTool.CreateMouseButtonInput(button, state);
+		Assert.That(input.type, Is.EqualTo(WinAPI.USER32.INPUT_TYPE.INPUT_MOUSE));
+		Assert.That(input.di.mi.dwFlags, Is.EqualTo(expectedFlags), "A button event carries only its button flag, without MOVE or ABSOLUTE");
+		Assert.That(input.di.mi.dx, Is.Zero, "A button event carries no coordinates");
+		Assert.That(input.di.mi.dy, Is.Zero, "A button event carries no coordinates");
+	}
+
 	#region Inner Types
 
 	private sealed class TrackingMonitor : IActiveApplicationMonitor, IDisposable {
