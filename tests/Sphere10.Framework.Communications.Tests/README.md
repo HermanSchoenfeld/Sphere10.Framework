@@ -41,6 +41,14 @@ The channel, RPC and disposal fixtures.
 
 `RPCSimpleTests.cs` and `RPCComplexTests.cs` are fully commented out. They contain no compiled fixtures.
 
+### Frames
+
+Tests for the [frames domain](../../src/Sphere10.Framework.Communications/Frames/README.md), against frames written out by hand from the header layouts.
+
+| Fixture | Purpose |
+| --- | --- |
+| [NetworkFrameDecoderTests](Frames/NetworkFrameDecoderTests.cs) | Ethernet with VLAN tags, IEEE 802.11 data and other frames, IPv4 and IPv6 with extension headers, TCP and UDP, large send offload and every place decoding stops. |
+
 ### Misc
 
 | Fixture | Purpose |

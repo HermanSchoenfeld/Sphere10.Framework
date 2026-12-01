@@ -243,6 +243,12 @@ public static class Network {
 			}
 		}, cancellationToken);
 
+	/// <summary>Decodes the headers of a captured frame: the link layer, the IPv4 or IPv6 header and the TCP or UDP header. The frame says
+	/// where decoding stopped, in <see cref="NetworkFrame.Limit"/>, and holds every layer read before that.</summary>
+	/// <param name="linkType">What the frame begins with, as the capture records it.</param>
+	/// <param name="frame">The captured bytes.</param>
+	public static NetworkFrame DecodeFrame(NetworkLinkType linkType, byte[] frame) => NetworkFrameDecoder.Decode(linkType, frame);
+
 	/// <summary>Projects one complete bounded DNS message; malformed/unsupported input returns false without inferring fields.</summary>
 	public static bool TryDecodeDnsMessage(ReadOnlySpan<byte> data, out DnsMessage message) => NetworkProtocolDecoder.TryDns(data, out message);
 
