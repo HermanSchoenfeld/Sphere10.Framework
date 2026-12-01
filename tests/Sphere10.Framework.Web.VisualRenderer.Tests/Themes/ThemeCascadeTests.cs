@@ -118,6 +118,21 @@ public class ThemeCascadeTests {
 		Assert.That(parsed.QuerySelector(".carousel .shape-bottom svg"), Is.Not.Null);
 	}
 
+	[TestCase(false)]
+	[TestCase(true)]
+	public void TypedHeadingTakesItsShadowFromTheHeadingShadowInclude(bool shadow) {
+		var document = new DocumentBlock {
+			RenderFrame = false,
+			Themes = shadow ? ["cms", "h1_typed", "h1_shadow"] : ["cms", "h1_typed"],
+			Children = [new HeadingBlock { Level = 1, Text = [new TextInline { Text = "First|Second" }] }]
+		};
+		var html = new HtmlRenderer().Render(document, new RenderOptions { Environment = RenderEnvironment.Offline }).Html;
+		var typed = new HtmlParser().ParseDocument(html).QuerySelector("span[data-typed]");
+		Assert.That(typed, Is.Not.Null, "The typed theme replaces the heading text with its typed span");
+		Assert.That(typed.ParentElement.LocalName, Is.EqualTo("h1"));
+		Assert.That(typed.ParentElement.ClassList.Contains("text-shadow"), Is.EqualTo(shadow), "Only a selected heading shadow theme adds the shadow class");
+	}
+
 	[Test]
 	public void DecorativeFooterThemesPreserveColumnTypographyAndSpacing([Values] RenderEnvironment environment) {
 		var document = new DocumentBlock {
