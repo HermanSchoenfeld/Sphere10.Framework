@@ -22,6 +22,12 @@ public abstract class RepositoryBase<TEntity, TIdentity> : Disposable, IReposito
 	public event EventHandlerEx<TEntity> Updating;
 	public event EventHandlerEx<TEntity> Updated;
 
+	/// <inheritdoc />
+	public event EventHandlerEx<TIdentity> Deleting;
+
+	/// <inheritdoc />
+	public event EventHandlerEx<TIdentity> Deleted;
+
 	public virtual bool Contains(TIdentity identity)
 		=> TryGet(identity, out _);
 
@@ -78,6 +84,14 @@ public abstract class RepositoryBase<TEntity, TIdentity> : Disposable, IReposito
 	protected virtual void OnUpdated(TEntity entity) {
 	}
 
+	/// <summary>Runs before <see cref="Deleting"/> is raised.</summary>
+	protected virtual void OnDeleting(TIdentity identity) {
+	}
+
+	/// <summary>Runs before <see cref="Deleted"/> is raised.</summary>
+	protected virtual void OnDeleted(TIdentity identity) {
+	}
+
 	protected void NotifyChanging(TEntity entity) {
 		OnChanging(entity);
 		Changing?.Invoke(entity);
@@ -126,6 +140,18 @@ public abstract class RepositoryBase<TEntity, TIdentity> : Disposable, IReposito
 	protected void NotifyUpdated(TEntity entity) {
 		OnUpdated(entity);
 		Updated?.Invoke(entity);
+	}
+
+	/// <summary>Tells the subclass and then the subscribers that the entity with an identity is about to be deleted.</summary>
+	protected void NotifyDeleting(TIdentity identity) {
+		OnDeleting(identity);
+		Deleting?.Invoke(identity);
+	}
+
+	/// <summary>Tells the subclass and then the subscribers that the entity with an identity was deleted.</summary>
+	protected void NotifyDeleted(TIdentity identity) {
+		OnDeleted(identity);
+		Deleted?.Invoke(identity);
 	}
 
 }

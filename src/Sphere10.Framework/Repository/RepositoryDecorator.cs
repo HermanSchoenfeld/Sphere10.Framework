@@ -63,6 +63,18 @@ public class RepositoryDecorator<TEntity, TIdentity, TConcrete> : IRepository<TE
 		remove => InternalCollection.Updated -= value;
 	}
 
+	/// <inheritdoc />
+	public event EventHandlerEx<TIdentity> Deleting {
+		add => InternalCollection.Deleting += value;
+		remove => InternalCollection.Deleting -= value;
+	}
+
+	/// <inheritdoc />
+	public event EventHandlerEx<TIdentity> Deleted {
+		add => InternalCollection.Deleted += value;
+		remove => InternalCollection.Deleted -= value;
+	}
+
 	public RepositoryDecorator(TConcrete innerRepository) {
 		Guard.ArgumentNotNull(innerRepository, nameof(innerRepository));
 		InternalCollection = innerRepository;

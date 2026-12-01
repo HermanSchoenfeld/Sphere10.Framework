@@ -23,6 +23,12 @@ public interface IRepository<TEntity, TIdentity> : IDisposable, IAsyncDisposable
 	event EventHandlerEx<TEntity> Updating;
 	event EventHandlerEx<TEntity> Updated;
 
+	/// <summary>Raised before the entity with an identity is deleted. It carries the identity, since deleting needs no entity.</summary>
+	event EventHandlerEx<TIdentity> Deleting;
+
+	/// <summary>Raised after the entity with an identity was deleted.</summary>
+	event EventHandlerEx<TIdentity> Deleted;
+
 	bool Contains(TIdentity identity);
 
 	Task<bool> ContainsAsync(TIdentity identity);

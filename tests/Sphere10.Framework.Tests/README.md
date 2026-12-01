@@ -562,7 +562,11 @@ Tests for the repository's [pack and publish scripts](../../scripts).
 
 ### Repository
 
-The folder holds only `RepositoryDemoTest.cs`, which is commented out. It contains no fixture.
+Tests for the [repository domain](../../src/Sphere10.Framework/Repository). `RepositoryDemoTest.cs` is commented out.
+
+| Fixture | Purpose |
+|---|---|
+| [RepositoryEventTests](Repository/RepositoryEventTests.cs) | Change events of `RepositoryBase`: hook before subscribers, deletions carrying the identity, and forwarding by `RepositoryDecorator` and `SynchronizedRepository`. |
 
 ### Scheduler
 
