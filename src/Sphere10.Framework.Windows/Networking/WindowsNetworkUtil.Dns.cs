@@ -56,6 +56,13 @@ public static partial class Windows {
 			return records;
 		}
 
+		/// <summary>Creates a data source whose first load asks for each of the record types of a name, as <see cref="QueryDns"/> does.</summary>
+		public static WindowsDnsQueryDataSource CreateDnsQueryDataSource(string name, WindowsDnsRecordType[] types, IPAddress server = null, bool bypassCache = false)
+			=> new(name, types, server, bypassCache);
+
+		/// <summary>Creates a data source whose first load reads the DNS client cache, as <see cref="GetDnsCache"/> does.</summary>
+		public static WindowsDnsCacheDataSource CreateDnsCacheDataSource() => new();
+
 		public static Task<WindowsDnsRecord[]> QueryDnsAsync(string name, WindowsDnsRecordType type, IPAddress server = null, bool bypassCache = false, CancellationToken cancellationToken = default)
 			=> Task.Run(() => QueryDns(name, type, server, bypassCache), cancellationToken);
 

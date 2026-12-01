@@ -150,9 +150,20 @@ public static partial class Windows {
 				row.HardwareError = hardwareError;
 				Tools.Exceptions.ExecuteCapturingException(() => {
 					var properties = adapter.GetIPProperties();
-					row.Addresses = properties.UnicastAddresses.Select(address => address.Address).ToArray();
+					var unicast = properties.UnicastAddresses.ToArray();
+					row.Addresses = unicast.Select(address => address.Address).ToArray();
+					row.UnicastAddresses = unicast.Select(ToInterfaceAddress).ToArray();
 					row.Gateways = properties.GatewayAddresses.Select(address => address.Address).ToArray();
 					row.DnsServers = properties.DnsAddresses.ToArray();
+					row.DnsSuffix = properties.DnsSuffix ?? string.Empty;
+
+					// An interface without IPv4, such as a tunnel, has no DHCP settings to read, which leaves them unknown.
+					Tools.Exceptions.ExecuteCapturingException<NetworkInformationException>(() => {
+						var ipv4 = properties.GetIPv4Properties();
+						row.IsDhcpEnabled = ipv4?.IsDhcpEnabled;
+						row.IPv4InterfaceIndex = ipv4?.Index;
+						row.DhcpServers = properties.DhcpServerAddresses.ToArray();
+					}, out _);
 				}, out var addressError);
 				row.AddressError = addressError;
 				rows.Add(row);
@@ -161,6 +172,10 @@ public static partial class Windows {
 				return null;
 			return rows.ToArray();
 		}
+
+		// Only an IPv4 address has a subnet mask.
+		private static WindowsInterfaceAddress ToInterfaceAddress(UnicastIPAddressInformation address)
+			=> new(address.Address, address.Address.AddressFamily == AddressFamily.InterNetwork ? address.IPv4Mask : null);
 
 		private static Task<T[]> CaptureAsync<T>(Func<Func<bool>, T[]> capture, CancellationToken cancellationToken)
 			=> Task.Run(() => {

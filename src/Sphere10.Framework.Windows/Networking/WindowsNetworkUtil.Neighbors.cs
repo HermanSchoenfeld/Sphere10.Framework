@@ -62,6 +62,9 @@ public static partial class Windows {
 			}
 		}
 
+		/// <summary>Creates a data source whose first load reads the neighbour table, as <see cref="GetNeighbors"/> does.</summary>
+		public static WindowsNetworkNeighborDataSource CreateNeighborDataSource() => new();
+
 		public static Task<WindowsNetworkNeighbor[]> GetNeighborsAsync(CancellationToken cancellationToken = default) => Task.Run(GetNeighbors, cancellationToken);
 
 		/// <summary>Asks the local network which hardware (MAC) address answers for an IPv4 address, by sending an ARP request.
