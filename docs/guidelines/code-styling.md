@@ -176,8 +176,16 @@ several statements or comments between logical steps. Property syntax follows th
 rules below. Apply these conventions to source, tests, utilities and C# examples.
 
 ```csharp
-public Task LoadAsync(CancellationToken cancellationToken = default) => Task.Run(Load, cancellationToken);
+public bool Contains(TKey key) => TryGet(key, out _);
 ```
+
+### Asynchronous methods
+
+An `...Async` method performs asynchronous work; it is never synchronous code
+wrapped in `Task.Run`. Expose the synchronous method when the work is synchronous
+and let the caller schedule it. Follow
+[asynchronous methods perform asynchronous work](patterns/sync-async.md#asynchronous-methods-perform-asynchronous-work),
+which also describes the directional `Sync...Base` adapter exception.
 
 ### Custom events
 

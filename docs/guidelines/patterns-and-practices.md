@@ -15,7 +15,7 @@ and source headers. These topic files describe the implementation practices.
 | Choosing interfaces, abstract bases, concrete products or decorators | [Type hierarchies](patterns/type-hierarchies.md) |
 | Adding or changing EventHandlerEx contracts, notification hooks, subscriptions or asynchronous event consumers | [Event notifications and template hooks](patterns/type-hierarchies.md#event-notifications-and-template-hooks) |
 | Adapting typed serializers, collections, data sources, caches or comparers to another representation | [Projection adapters](patterns/projections.md) |
-| Paired synchronous/asynchronous APIs, adapters or disposal | [Sync/async implementation hierarchies](patterns/sync-async.md) |
+| Any `...Async` method, paired synchronous/asynchronous APIs, adapters or disposal | [Sync/async implementation hierarchies](patterns/sync-async.md) |
 | External command-line tool wrappers, ProcessSentry or Sentry versus native utility ownership | [Process Sentries](patterns/process-sentries.md) |
 | Deferred, lazy, reloadable, background-fetched or projected values | [Futures and deferred values](patterns/futures.md) |
 | Specialized interfaces projecting base properties | [Inline interface bridges](patterns/interface-bridges.md) |

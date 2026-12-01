@@ -27,6 +27,45 @@ not permission to reproduce synchronous CancellationToken signatures. Preserve
 external contracts unless their migration is in scope; use this rule for new
 and updated operation methods.
 
+## Asynchronous methods perform asynchronous work
+
+An `...Async` method does asynchronous work. Its body awaits, or returns the task
+of, operations that are themselves asynchronous: stream, file, network, XML
+reader and writer, database and similar APIs. Never write an `...Async` method
+whose body is synchronous code wrapped in `Task.Run`, `Task.Factory.StartNew` or
+`Task.FromResult`. Such a wrapper only moves blocking work to another thread. It
+gives the method an asynchronous signature without an asynchronous
+implementation, and it takes the scheduling decision away from the caller.
+
+```csharp
+// Wrong: synchronous work behind an asynchronous name.
+public Task<AssemblyInfo> InspectAsync(string path) => Task.Run(() => Inspect(path));
+
+// Right: expose the synchronous operation.
+public AssemblyInfo Inspect(string path) {
+	// Read and decode the file.
+}
+
+// Right: asynchronous work written with asynchronous APIs.
+public async Task ExportAsync(string path, Stream destination, CancellationToken cancellationToken = default) {
+	await using var source = File.OpenRead(path);
+	await source.CopyToAsync(destination, cancellationToken);
+}
+```
+
+When an operation has only synchronous work, expose the synchronous method and
+nothing else. A caller that needs it off its own thread writes
+`Task.Run(() => Tools.Foo.Operation(...))` at the call site, where the cost is
+visible and the caller controls scheduling, batching and cancellation. When
+asynchronous APIs exist for the underlying work, write the `...Async` method with
+them; do not wrap the synchronous path.
+
+The directional adapter described below is the one exception. A `Sync...Base`
+class implements the asynchronous half of a paired contract by scheduling its
+synchronous primitive, once per abstraction, so that an interface declaring both
+directions can be implemented from either. That adapter does not permit
+`Task.Run` wrappers on utilities, tools, services or concrete classes.
+
 ## Directional implementation
 
 The established architectural reference is
