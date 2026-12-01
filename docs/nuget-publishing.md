@@ -191,7 +191,7 @@ stop publication. There is no unconditional `--skip-duplicate` path in sealed mo
 2. Use **Re-run failed jobs**. The publishing job downloads the original validated
    batch and skips only archives whose published payload matches it.
 3. An indexing delay can make an accepted upload temporarily unreadable. The job
-   waits up to 45 minutes for each failed upload and for final batch verification.
+   waits up to two hours for each failed upload and for final batch verification.
    A refused push and an expired wait are reported as annotations of the run, which
    are readable without the job's log. If it still fails, wait for NuGet indexing
    and retry the original artifact.

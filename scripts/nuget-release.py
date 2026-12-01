@@ -187,7 +187,7 @@ def annotate(level, title, message):
     print(f"::{level} title={title}::{escaped}", flush=True)
 
 
-def publish(directory, push, fetch=download, wait_seconds=2700, sleep=time.sleep):
+def publish(directory, push, fetch=download, wait_seconds=7200, sleep=time.sleep):
     manifest = verify(directory)
     if manifest["version"].startswith("0.0.0-validation."):
         raise ValueError("Disposable validation packages must never be published.")
