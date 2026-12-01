@@ -6,6 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System.Linq;
 using AngleSharp.Html.Parser;
 using NUnit.Framework;
 
@@ -39,5 +40,34 @@ public class BookmarkRenderingTests {
 		var document = new HtmlParser().ParseDocument(result.Html);
 		Assert.That(document.QuerySelectorAll(".ln-bookmark img"), Is.Empty);
 		Assert.That(document.QuerySelector(".ln-bookmark-title").TextContent, Is.EqualTo("https://example.test/"));
+	}
+
+	/// <summary>A host that stored the preview image and the site icon addresses them by a relative path, which the card shows.</summary>
+	[Test]
+	public void StoredPreviewFilesAreShownByTheirPath() {
+		// The paths lead from the page to the host's files.
+		var block = new BookmarkBlock { Url = "https://example.test/", ImageUrl = "../files/one/preview image.png", IconUrl = "files/two/icon.ico" };
+		var document = new HtmlParser().ParseDocument(new HtmlRenderer().RenderSnippet(block).Html);
+
+		// Both are images of the card.
+		Assert.That(document.QuerySelectorAll(".ln-bookmark img").Select(image => image.GetAttribute("src")),
+			Is.EquivalentTo(new[] { "../files/one/preview image.png", "files/two/icon.ico" }));
+	}
+
+	/// <summary>An address with a scheme other than http or https, or one that starts at the root or names a host, is not shown as a preview or icon.</summary>
+	[TestCase("javascript:alert(1)")]
+	[TestCase("data:image/png;base64,AAAA")]
+	[TestCase("file:///C:/secret.png")]
+	[TestCase("C:/secret.png")]
+	[TestCase("/files/preview.png")]
+	[TestCase("//example.test/preview.png")]
+	[TestCase("vbscript:msgbox")]
+	public void OtherAddressesAreNotShown(string address) {
+		// The same address as preview and as icon.
+		var block = new BookmarkBlock { Url = "https://example.test/", ImageUrl = address, IconUrl = address };
+		var document = new HtmlParser().ParseDocument(new HtmlRenderer().RenderSnippet(block).Html);
+
+		// The card has no image.
+		Assert.That(document.QuerySelectorAll(".ln-bookmark img"), Is.Empty);
 	}
 }

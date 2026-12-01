@@ -359,3 +359,8 @@ pre[class*="language-"] {
     .ln-bookmark-content { padding: .8rem; }
 }
 /* End web bookmarks */
+
+/* Offline pages */
+/* A page rendered for viewing from disk has no search: it would hand the query to a web search of an address the page does not have. */
+.ln-offline .ln-articles-search, .ln-offline .ln-library-search { display: none; }
+/* End offline pages */

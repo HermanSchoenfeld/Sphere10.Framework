@@ -34,6 +34,9 @@ public class ThemeHostingTests {
 		"https://rumble.com/embed/",
 		"https://player.vimeo.com/video/",
 		"https://www.youtube.com/embed/",
+		"https://www.youtube.com/watch?v=",
+		"https://vimeo.com/",
+		"https://www.bitchute.com/video/",
 		"https://www.google.com/search?"
 	];
 

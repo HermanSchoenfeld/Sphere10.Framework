@@ -234,7 +234,7 @@ In offline mode, resource references use the bundle beneath `RenderOptions.Asset
 
 An assembly update cannot update an old file at a remote CDN URL. To adopt changed bytes, publish the corresponding resource there, use the intended hosted URL, or select a Theme that delivers the file through the emitted bundle. Previously extracted files are also ordinary overrides and can mask newly embedded fixes. The consumer must decide which owned overrides to refresh; the library must not overwrite independent user configuration.
 
-Offline output is HTML plus a resource bundle, not necessarily a self-contained HTML file. External content images, video and social embeds retain their own network requirements. The host must choose meaningful `AssetBaseUrl` and content URLs for its actual browser base address.
+Offline output is HTML plus a resource bundle, not necessarily a self-contained HTML file. External content images retain their own network requirements. A video or social embed loads nothing in an offline page: the `embed_*.offline.html` templates show its address as a link, and only an online page has the player or the post. The host must choose meaningful `AssetBaseUrl` and content URLs for its actual browser base address.
 
 ### Browser behaviors
 

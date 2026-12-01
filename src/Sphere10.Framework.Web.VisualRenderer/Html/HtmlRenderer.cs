@@ -815,8 +815,13 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		string WebUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
 			(uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
 				? Encode(value, true, false, false) : string.Empty;
-		var image = WebUrl(block.ImageUrl);
-		var icon = WebUrl(block.IconUrl);
+		// The preview image and the site icon are on the web, or files that the host stored and addresses by a path. Nothing else is shown,
+		// because both addresses come from the bookmarked page.
+		string ImageUrl(string value) => WebUrl(value) is { Length: > 0 } web ? web
+			: !string.IsNullOrWhiteSpace(value) && !value.StartsWith('/') && !value.Contains(':') && Uri.TryCreate(value, UriKind.Relative, out _)
+				? Encode(value, true, false, false) : string.Empty;
+		var image = ImageUrl(block.ImageUrl);
+		var icon = ImageUrl(block.IconUrl);
 		return RenderTemplate("bookmark", new RenderTokens(block) {
 			["url"] = WebUrl(block.Url),
 			["title"] = Encode(string.IsNullOrWhiteSpace(block.Title) ? block.Url : block.Title, true, false, false),
