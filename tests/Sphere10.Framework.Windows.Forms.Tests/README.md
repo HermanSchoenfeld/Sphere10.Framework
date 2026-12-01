@@ -213,7 +213,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [WindowTitleBarButtonsTests](WindowTitleBarButtonsTests.cs) | A title-bar button's placement beside the caption buttons, moving left of title-bar content and staying put without room, its menu opening beneath it on every display, following its window, click reporting, restart and the own-window default. |
 | [WindowsFormsToolTests](WindowsFormsToolTests.cs) | WinForms tool discovery and factories for charts, grids, inputs, pickers and review dialogs. |
 | [WindowsInteropTests](WindowsInteropTests.cs) | Native structure layouts, rich edit formatting, cursor hotspots and device hook cleanup. |
-| [WindowsWindowLayeringTests](WindowsWindowLayeringTests.cs) | Passive overlay detection above reference windows. |
+| [WindowsWindowLayeringTests](WindowsWindowLayeringTests.cs) | Passive overlay detection above reference windows, and restoring overlays above a window placed over them. |
 | [WindowsReleaseServerProductUpdaterTests](WindowsReleaseServerProductUpdaterTests.cs) | The release server's Windows updater downloads, verifies and starts the installer with the update's arguments and owner window and requires exit, starts nothing after a failed download, maps BITS states to installation stages, and is registered by `UseProductUpdates` unless the host chose an updater. The transfer and the process start are substituted. |
 | [WizardDemoTests](WizardDemoTests.cs) | The demo wizard's validation, model updates, back navigation and completion. |
 | [XmlDigitalSignatureTests](XmlDigitalSignatureTests.cs) | XML digital signature signing, verification and lookup. |

@@ -48,6 +48,38 @@ public class WindowsWindowLayeringTests {
 	}
 
 	[Test]
+	public void OverlaysAWindowWasPlacedOverAreRestoredAboveItInTheirOrder() {
+		// Three overlays shown above a reference window, the one shown last highest
+		using var host = new OverlayProbeForm(clickThrough: true);
+		using var lower = new OverlayProbeForm(clickThrough: true);
+		using var upper = new OverlayProbeForm(clickThrough: true);
+		using var closed = new OverlayProbeForm(clickThrough: true);
+		host.Show();
+		lower.Show();
+		upper.Show();
+		closed.Show();
+		var references = new[] { host.Handle };
+		var owned = new[] { host.Handle, lower.Handle, upper.Handle, closed.Handle };
+		var before = WindowsWindowLayering.GetPassiveOverlaysAbove(references).Where(owned.Contains).ToArray();
+		Assert.That(before, Is.EqualTo(new[] { closed.Handle, upper.Handle, lower.Handle }), "The window shown last is highest.");
+		Assert.That(WindowsWindowLayering.GetTopmostPassiveOverlays().Where(owned.Contains), Is.EqualTo(new[] { closed.Handle, upper.Handle, lower.Handle, host.Handle }));
+
+		// Nothing is moved while every overlay is still above.
+		Assert.That(WindowsWindowLayering.RestoreAbove(before, references), Is.Zero);
+
+		// Placing the reference in the topmost band again puts it over them all, as a capture window placed again is.
+		Assert.That(WinAPI.USER32.SetWindowPos(host.Handle, WinAPI.USER32.HWND_TOPMOST, 0, 0, 0, 0, WinAPI.USER32.SetWindowPosFlags.SWP_NOMOVE | WinAPI.USER32.SetWindowPosFlags.SWP_NOSIZE | WinAPI.USER32.SetWindowPosFlags.SWP_NOACTIVATE), Is.True);
+		Assert.That(WindowsWindowLayering.GetPassiveOverlaysAbove(references).Where(owned.Contains), Is.Empty);
+		closed.Hide();
+
+		// The overlays that are still shown return above the reference in their order, and nothing else is moved.
+		Assert.That(WindowsWindowLayering.RestoreAbove(before, references), Is.EqualTo(2), "A hidden overlay is left as it is.");
+		Assert.That(WindowsWindowLayering.GetPassiveOverlaysAbove(references).Where(owned.Contains), Is.EqualTo(new[] { upper.Handle, lower.Handle }));
+		Assert.That(WindowsWindowLayering.RestoreAbove(Array.Empty<IntPtr>(), references), Is.Zero);
+		Assert.That(WindowsWindowLayering.RestoreAbove(new[] { new IntPtr(0x7FFF0001) }, references), Is.Zero, "A handle that is no window is left alone.");
+	}
+
+	[Test]
 	public void WithoutReferenceWindowsNothingIsAbove() {
 		Assert.That(WindowsWindowLayering.GetPassiveOverlaysAbove(null), Is.Empty);
 		Assert.That(WindowsWindowLayering.GetPassiveOverlaysAbove(Array.Empty<IntPtr>()), Is.Empty);

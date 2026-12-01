@@ -82,6 +82,6 @@ Geometry consumers can call `Tools.Windows.Windowing.EnumerateAsync(includeProce
 | [`WindowsWindowEnumerationScope`](WindowsWindowEnumerationScope.cs) | enum | Flags selecting top-level, descendant and message-only windows for enumeration. |
 | [`WindowsWindowInfo`](WindowsWindowInfo.cs) | record | Detached window snapshot with handle, title, class, process, thread, start time, visibility, styles and DPI. |
 | [`WindowsWindowExclusionTracker`](WindowsWindowExclusionTracker.cs) | internal class | Event-driven visible-window regions for magnifier exclusions, with coalesced worker queries and verified executable-path caching. |
-| [`WindowsWindowLayering`](WindowsWindowLayering.cs) | static class | Finds visible click-through layered overlays above given windows and tests whether a window is one. |
+| [`WindowsWindowLayering`](WindowsWindowLayering.cs) | static class | Finds visible click-through layered overlays above given windows, tests whether a window is one, and puts overlays back above windows that were placed over them. |
 | [`WindowsWindowTarget`](WindowsWindowTarget.cs) | record | A window and its highlight bounds, with empty bounds when the owning process could not be verified. |
 | [`Tools.Windows.Windowing`](WindowsWindowUtil.cs) | static class | Instance facade over window queries, verified bounds reads, verified messaging and foreground hand-off, exposed as `Tools.Windows.Windowing`. |
