@@ -731,6 +731,7 @@ public class ApplicationLifecycleTests {
 	private static void RunOnDedicatedStaThread(Action test) {
 		ExceptionDispatchInfo failure = null;
 		var thread = new Thread(() => {
+			NoUiExceptionDialogsAttribute.GuardThisThread();
 			try {
 				test();
 			} catch (Exception error) {
