@@ -12,6 +12,7 @@ Queries, configures and controls Windows services and drivers through the Servic
 |---|---|---|
 | [`NssmSentry`](NssmSentry.cs) | class | `ProcessSentry` for `nssm.exe` that installs, removes, starts and stops services and checks whether NSSM can run |
 | [`ServiceControlManagerSentry`](ServiceControlManagerSentry.cs) | class | `ProcessSentry` for `sc.exe` that creates a service with a start type and removes a service |
+| [`ServiceControlRights`](ServiceControlRights.cs) | enum | What Windows lets the calling account do to one service: start, stop, pause and continue, change its configuration |
 | [`ServiceStatus`](ServiceStatus.cs) | enum | Coarse service state from not installed through started, stopped or error |
 | [`Tools.Windows.Services`](ServiceUtil.cs) | static class | `Tools.Windows.Services` service and driver reads, configuration queries, start-mode changes, state control and status waits |
 | [`WindowsServiceAdvancedConfiguration`](WindowsServiceAdvancedConfiguration.cs) | record | Optional SCM configuration: delayed start, SID type, preshutdown timeout, launch protection, required privileges, failure actions, triggers and read issues |

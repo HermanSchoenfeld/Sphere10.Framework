@@ -55,6 +55,30 @@ public class ServiceUtilTests {
 	public void ServiceImageResolutionRejectsImplicitSearchAndMalformedQuotedRegistrations(string command)
 		=> Assert.That(() => Tools.Windows.Services.ResolveExecutablePath(command), Throws.InstanceOf<ArgumentException>());
 
+	/// <summary>The rights of a service are those Windows grants the calling account, which a per-user service of its session gives an ordinary process.</summary>
+	[Test]
+	public void ControlRightsAreWhatWindowsGrantsOnEachService() {
+		// Windows refuses an ordinary process the event log and grants an elevated one its start.
+		using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+		var elevated = new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+		var eventLog = Tools.Windows.Services.ReadControlRights("EventLog");
+		Assert.That(eventLog.HasFlag(ServiceControlRights.Start), Is.EqualTo(elevated));
+		Assert.That(Tools.Windows.Services.ReadService("EventLog").ControlRights, Is.EqualTo(eventLog));
+
+		// A per-user service of this session may be stopped by its user.
+		using var perUser = ServiceController.GetServices().FirstOrDefault(service =>
+			service.ServiceName.StartsWith("PimIndexMaintenanceSvc_", StringComparison.OrdinalIgnoreCase));
+		if (perUser == null)
+			Assert.Ignore("This session has no Contact Data service.");
+		Assert.That(Tools.Windows.Services.ReadControlRights(perUser.ServiceName).HasFlag(ServiceControlRights.Start | ServiceControlRights.Stop), Is.True);
+	}
+
+	/// <summary>A missing service is an error and not a service without rights.</summary>
+	[Test]
+	public void ControlRightsOfAMissingServiceAreAnError()
+		=> Assert.That(() => Tools.Windows.Services.ReadControlRights("Sphere10-Missing-" + Guid.NewGuid().ToString("N")),
+			Throws.TypeOf<System.ComponentModel.Win32Exception>().With.Property("NativeErrorCode").EqualTo(1060));
+
 	[Test]
 	public void ExistingFacadeQueriesUseTheNativeUtilityAndReturnOwnedControllers() {
 		Assert.That(Tools.Windows.Services.IsServiceInstalled("eventlog"), Is.True);

@@ -67,6 +67,27 @@ public static partial class Windows {
 		public static WindowsServiceAdvancedConfiguration ReadAdvancedConfiguration(string name, Action checkpoint = null)
 			=> ReadAdvancedConfigurationCore(name, checkpoint);
 
+		/// <summary>Reads what the calling account may do to a service, by asking Windows for each right. The service is not changed.</summary>
+		public static ServiceControlRights ReadControlRights(string name) {
+			Guard.ArgumentNotNullOrWhitespace(name, nameof(name));
+
+			// The service must exist and be readable, so that a missing service is not reported as one without rights.
+			using var manager = OpenManager();
+			using var service = OpenService(manager, name, WinAPI.ADVAPI32.SERVICE_QUERY_STATUS);
+
+			// Each right is asked for alone, because a request for several is refused when one is missing.
+			var rights = ServiceControlRights.None;
+			foreach (var (right, access) in new[] {
+				(ServiceControlRights.Start, WinAPI.ADVAPI32.SERVICE_START),
+				(ServiceControlRights.Stop, WinAPI.ADVAPI32.SERVICE_STOP),
+				(ServiceControlRights.PauseAndContinue, WinAPI.ADVAPI32.SERVICE_PAUSE_CONTINUE),
+				(ServiceControlRights.ChangeConfiguration, WinAPI.ADVAPI32.SERVICE_CHANGE_CONFIG)
+			})
+				if (IsAccessGranted(manager, name, access))
+					rights |= right;
+			return rights;
+		}
+
 		public static WindowsServiceConfiguration ReadConfiguration(string name) {
 			Guard.ArgumentNotNullOrWhitespace(name, nameof(name));
 			using var manager = OpenManager();
@@ -270,6 +291,8 @@ public static partial class Windows {
 				dependents = children.Select(child => child.ServiceName).ToArray();
 			}, out var dependencyError, error => error is Win32Exception or InvalidOperationException { InnerException: Win32Exception });
 			checkpoint?.Invoke();
+			ServiceControlRights? rights = null;
+			Tools.Exceptions.ExecuteCapturingException<Win32Exception>(() => rights = ReadControlRights(name), out _);
 			return new WindowsServiceInfo {
 				Name = name, DisplayName = configuration?.DisplayName ?? name, Description = description,
 				BinaryPath = configuration?.BinaryPath, Account = configuration?.Account, ServiceType = configuration?.ServiceType ?? 0,
@@ -277,6 +300,7 @@ public static partial class Windows {
 				ProcessId = status?.ProcessId, Win32ExitCode = status?.Win32ExitCode,
 				CanStop = status.HasValue ? (status.Value.ControlsAccepted & 1) != 0 : null,
 				CanPause = status.HasValue ? (status.Value.ControlsAccepted & 2) != 0 : null,
+				ControlRights = rights,
 				Dependencies = configuration?.Dependencies ?? System.Array.Empty<string>(), DependentServices = dependents,
 				ConfigurationErrorCode = configurationError?.NativeErrorCode ?? 0, StatusErrorCode = statusError?.NativeErrorCode ?? 0,
 				DescriptionErrorCode = descriptionError?.NativeErrorCode ?? 0,
@@ -373,6 +397,18 @@ public static partial class Windows {
 				start = index + 1;
 			}
 			throw new InvalidOperationException("The native dependency string is not terminated.");
+		}
+
+		// Whether a service opens with one access right. Only a refusal means that it is not granted.
+		private static bool IsAccessGranted(ServiceHandle manager, string name, uint access) {
+			const int AccessDenied = 5;
+			var service = WinAPI.ADVAPI32.OpenServiceW(manager.DangerousGetHandle(), name, access);
+			if (service != IntPtr.Zero) {
+				WinAPI.ADVAPI32.CloseServiceHandle(service);
+				return true;
+			}
+			var error = Marshal.GetLastWin32Error();
+			return error == AccessDenied ? false : throw new Win32Exception(error);
 		}
 
 		private static ServiceHandle OpenManager() => ServiceHandle.From(WinAPI.ADVAPI32.OpenSCManagerW(null, null, WinAPI.ADVAPI32.SC_MANAGER_CONNECT));

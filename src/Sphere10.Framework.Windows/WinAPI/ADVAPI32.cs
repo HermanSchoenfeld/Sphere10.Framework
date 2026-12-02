@@ -521,7 +521,9 @@ public static partial class WinAPI {
 		public const uint SERVICE_QUERY_CONFIG = 1;
 		public const uint SERVICE_CHANGE_CONFIG = 2;
 		public const uint SERVICE_QUERY_STATUS = 4;
+		public const uint SERVICE_START = 0x10;
 		public const uint SERVICE_STOP = 0x20;
+		public const uint SERVICE_PAUSE_CONTINUE = 0x40;
 		public const uint SERVICE_CONTROL_STOP = 1;
 		public const uint SERVICE_NO_CHANGE = uint.MaxValue;
 		public const uint SERVICE_CONFIG_DESCRIPTION = 1;

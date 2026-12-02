@@ -25,6 +25,9 @@ public sealed record WindowsServiceInfo {
 	public uint? Win32ExitCode { get; init; }
 	public bool? CanStop { get; init; }
 	public bool? CanPause { get; init; }
+
+	/// <summary>What the calling account may do to the service, or null when the service could not be reached.</summary>
+	public ServiceControlRights? ControlRights { get; init; }
 	public string[] Dependencies { get; init; } = Array.Empty<string>();
 	public string[] DependentServices { get; init; } = Array.Empty<string>();
 	public int ConfigurationErrorCode { get; init; }
