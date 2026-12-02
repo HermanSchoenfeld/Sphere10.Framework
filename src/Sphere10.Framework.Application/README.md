@@ -817,6 +817,7 @@ The framework registers these services by default:
 | `IProductUsageServices` | Usage tracking and statistics |
 | `IHelpServices` | Help file/URL launching |
 | `IWebsiteLauncher` | Open URLs in default browser |
+| `IScheduler` | The shared `Scheduler.Asynchronous`, registered as an instance so the container never disposes it; a host may register its own first |
 | `IDuplicateProcessDetector` | Detect multiple instances |
 | `IProductInstancesCounter` | Count running instances |
 | `IAutoRunServices` | Windows startup registration; `SetAutoRunEnabled(type, name, executable, enabled)` makes it match a "Start with Windows" option and touches it only when it differs |

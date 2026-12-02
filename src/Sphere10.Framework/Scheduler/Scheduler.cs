@@ -449,7 +449,7 @@ public class Scheduler<TJob> : Scheduler<TJob, IJobSchedule> where TJob : class,
 }
 
 
-public class Scheduler : Scheduler<IJob, IJobSchedule> {
+public class Scheduler : Scheduler<IJob, IJobSchedule>, IScheduler {
 	private static volatile Scheduler _asynchronousScheduler;
 	private static volatile Scheduler _synchronousScheduler;
 

@@ -47,6 +47,10 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 		if (!serviceCollection.HasImplementationFor<IProductUsageServices>())
 			serviceCollection.AddSingleton<IProductUsageServices, ProductUsageServices>();
 
+		// The shared asynchronous scheduler, registered as an instance so that the container never disposes it.
+		if (!serviceCollection.HasImplementationFor<IScheduler>())
+			serviceCollection.AddSingleton<IScheduler>(Scheduler.Asynchronous);
+
 		if (!serviceCollection.HasImplementationFor<IWebsiteLauncher>())
 			serviceCollection.AddTransient<IWebsiteLauncher, StandardWebsiteLauncher>();
 
