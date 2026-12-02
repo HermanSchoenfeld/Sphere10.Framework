@@ -53,6 +53,7 @@ Every folder of `Sphere10.Framework.Windows` is a domain with its own README, wh
 | [Networking](Networking/README.md) | Reads TCP and UDP endpoint tables, network interfaces and interface counters, reads and changes the neighbour (ARP) table and resolves a hardware address by ARP, queries DNS and reads and flushes the DNS client cache, releases and renews DHCP leases and closes verified TCP connections. | [source](Networking/) |
 | [Objects](Objects/README.md) | Typed COM wrappers for Shell, Task Scheduler, BITS, WMI, UI Automation and accessibility objects, which work under Native AOT without runtime COM activation. | [source](Objects/) |
 | [Pipes](Pipes/README.md) | Lists local named pipes and reports the process at the other end of a connected pipe stream. | [source](Pipes/) |
+| [Printing](Printing/README.md) | Reads printers and print jobs, controls them, follows their changes and clears the print spooler's folder |
 | [Processes](Processes/README.md) | Lists, opens, inspects and controls Windows processes and threads, tied to verified process and thread instances. | [source](Processes/) |
 | [Registry](Registry/README.md) | Reads and edits the Windows registry by exact hive, view and key path, and captures bounded key trees with their raw values. | [source](Registry/) |
 | [ScheduledTasks](ScheduledTasks/README.md) | Reads and changes this computer's Windows scheduled tasks through Task Scheduler, with a task definition that round-trips the task XML and triggers that convert to and from calendar recurrence rules. | [source](ScheduledTasks/) |
