@@ -25,6 +25,7 @@
     <None Include="Themes/default/resources/mathjax/LICENSE" Pack="true" PackagePath="third-party/MathJax/" Visible="false" />
     <None Include="Themes/.mermaid/resources/mermaid/LICENSE.txt" Pack="true" PackagePath="third-party/Mermaid/" Visible="false" />
     <None Include="Themes/.mermaid/resources/mermaid/DOMPurify-LICENSE.txt" Pack="true" PackagePath="third-party/Mermaid/" Visible="false" />
+    <None Include="Themes/cms/resources/swup/LICENSE" Pack="true" PackagePath="third-party/Swup/" Visible="false" />
   </ItemGroup>
   <!-- Source references retain the same legal notices as the NuGet buildTransitive target. -->
   <ItemGroup>
@@ -33,6 +34,7 @@
     <None Update="Themes/default/resources/mathjax/LICENSE" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/MathJax/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Update="Themes/.mermaid/resources/mermaid/LICENSE.txt" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/Mermaid/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Update="Themes/.mermaid/resources/mermaid/DOMPurify-LICENSE.txt" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/Mermaid/DOMPurify-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="Themes/cms/resources/swup/LICENSE" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/Swup/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <Import Project="build/EmbeddedThemes.targets" />
 </Project>
