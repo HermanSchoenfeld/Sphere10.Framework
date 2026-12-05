@@ -13,19 +13,49 @@ using System.Text;
 
 namespace Sphere10.Framework;
 
+/// <summary>
+/// Formats strings with <c>{Name}</c> tokens beside the positional items of <see cref="string.Format(string, object[])"/>. A token is answered by
+/// the caller's resolver, when one is given, and then by the registered <see cref="ITokenResolver"/> instances in the order they were registered.
+/// </summary>
+/// <remarks>
+/// The built-in resolver, registered first, answers <c>CurrentDate</c>, <c>CurrentYear</c> and <c>StartPath</c>. A started Framework registers
+/// its application module's resolvers (the product, company and data folders) and unregisters them when it ends. A token that nothing answers
+/// is left as written.
+/// </remarks>
 public static class StringFormatter {
 	private static readonly char TokenStartChar = '{';
 	private static readonly char TokenEndChar = '}';
 	private static readonly char[] TokenTrimDelimitters = { TokenStartChar, TokenEndChar };
 
-	// TODO: add ApplicationInitializers in appropriate modules to add other resolvers
-	private static readonly HashSet<ITokenResolver> _resolvers = new(new[] { new DefaultTokenResolver() });
+	// Answer in registration order, so that the first resolver to know a token decides it.
+	private static readonly SynchronizedList<ITokenResolver> _resolvers = new(new List<ITokenResolver> { new DefaultTokenResolver() });
 
-	public static void RegisterResolvers(IEnumerable<ITokenResolver> resolvers)
-		=> _resolvers.AddRange(resolvers);
+	/// <summary>Adds <paramref name="resolvers"/> after those already registered. A resolver already registered keeps its place.</summary>
+	public static void RegisterResolvers(IEnumerable<ITokenResolver> resolvers) {
+		Guard.ArgumentNotNull(resolvers, nameof(resolvers));
+		using (_resolvers.EnterWriteScope()) {
+			foreach (var resolver in resolvers)
+				if (!_resolvers.Contains(resolver))
+					_resolvers.Add(resolver);
+		}
+	}
 
+	/// <summary>Adds <paramref name="resolver"/> after those already registered, unless it is registered already.</summary>
 	public static void RegisterResolver(ITokenResolver resolver)
-		=> _resolvers.AddRange(new[] { resolver });
+		=> RegisterResolvers(new[] { resolver });
+
+	/// <summary>Removes <paramref name="resolvers"/>, so that they no longer answer tokens. A resolver that is not registered is ignored.</summary>
+	public static void UnregisterResolvers(IEnumerable<ITokenResolver> resolvers) {
+		Guard.ArgumentNotNull(resolvers, nameof(resolvers));
+		using (_resolvers.EnterWriteScope()) {
+			foreach (var resolver in resolvers)
+				_resolvers.Remove(resolver);
+		}
+	}
+
+	/// <summary>Removes <paramref name="resolver"/>, so that it no longer answers tokens.</summary>
+	public static void UnregisterResolver(ITokenResolver resolver)
+		=> UnregisterResolvers(new[] { resolver });
 
 	public static string FormatEx(string formatString, params object[] formatArgs) => FormatEx(formatString, ResolveInternalToken, true, formatArgs);
 
@@ -213,15 +243,18 @@ public static class StringFormatter {
 		return false;
 	}
 
-	private static object ResolveInternalToken(string token) {
-		if (!TryResolveInternalToken(token, out var value))
-			return token;
-		return value;
-	}
+	// A token that no registered resolver knows stays as written, as it does when the caller's resolver does not know it.
+	private static object ResolveInternalToken(string token)
+		=> TryResolveInternalToken(token, out var value) ? value : null;
 
 	private static bool TryResolveInternalToken(string token, out object value) {
+		// Ask a copy of the registrations, so that a resolver is never called while the list is locked.
+		ITokenResolver[] resolvers;
+		using (_resolvers.EnterReadScope()) {
+			resolvers = _resolvers.ToArray();
+		}
 		value = default;
-		foreach (var resolver in _resolvers)
+		foreach (var resolver in resolvers)
 			if (resolver.TryResolve(token, out value))
 				return true;
 		return false;

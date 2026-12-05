@@ -4,7 +4,24 @@ Product identity read from assembly attributes or supplied in code, usage counte
 
 `IProductInformationProvider` supplies a `ProductInformation` object. By default `AssemblyAttributesProductInformationProvider` reads it once from the entry assembly's [product attributes](../Attributes/README.md). `Sphere10FrameworkBuilder.UseAssemblyInfo` and `WithProductInformation` select another assembly or a supplied object through `ProductServicesServiceCollectionExtensions`. `IProductServicesProvider` combines product information with `IProductUsageServices` and `IProductInstancesCounter`, and its default implementation, `ProductServicesProvider`, is in [Core application services](../Core/README.md).
 
-`ProductUsageServices` keeps first-run dates and run counts for the current user and for the machine in two `UsageSettings` records, and it saves both on each increment. It also exposes per-user and per-machine dictionaries that are stored as an encrypted JSON string, so they need an application secret, as [Settings](../Settings/README.md#encryption) describes. The three token resolvers let `StringFormatter` and `Tools.Text.FormatEx` expand tokens such as `{ProductName}`, `{UserDataDir}` and `{NumberOfUsesByUser}`. The module registers them when the framework starts. `BugReport` and `ProductComment` are records for the support transport in [Product support requests](../Support/README.md).
+`ProductUsageServices` keeps first-run dates and run counts for the current user and for the machine in two `UsageSettings` records, and it saves both on each increment. It also exposes per-user and per-machine dictionaries that are stored as an encrypted JSON string, so they need an application secret, as [Settings](../Settings/README.md#encryption) describes. `BugReport` and `ProductComment` are records for the support transport in [Product support requests](../Support/README.md).
+
+## Tokens
+
+The application module registers three `ITokenResolver` services. When the framework starts, it plugs them into [`Tools.Text.FormatEx`](../../Sphere10.Framework/Text/README.md#token-formatting), after the built-in resolver, and it unplugs them when the framework ends. So while the framework runs, any text can name the product's details, and a later start answers for its own product. The first resolver that knows a token answers it:
+
+| Token | Answered by | Value |
+|---|---|---|
+| `{ProductName}`, `{ProductDescription}`, `{CompanyName}`, `{CompanyNumber}`, `{CopyrightNotice}` | `ApplicationTokenResolver` | The `ProductInformation` field of that name |
+| `{ProductVersion}` | `ApplicationTokenResolver` | `Major.Minor`, such as `1.8` |
+| `{ProductLongVersion}` | `ApplicationTokenResolver` | `Major.Minor.Build.Revision`, such as `1.8.1.0` |
+| `{ProductCode}` | `ApplicationTokenResolver` | The product code's 32 hexadecimal digits, without hyphens or braces |
+| `{CompanyUrl}`, `{ProductUrl}`, `{ProductPurchaseUrl}` | `ApplicationTokenResolver` | The product's links |
+| `{UserDataDir}`, `{SystemDataDir}` | `ApplicationTokenResolver` | The local application data folder, and the common one (the local one on Linux) |
+| `{StartPath}`, `{CurrentYear}`, `{CurrentDate}` | The built-in resolver | The executable's folder, the year and the date and time |
+| `{FirstUsedDateByUserUTC}`, `{DaysUsedByUser}`, `{NumberOfUsesByUser}` and their `BySystem` forms | `ProductUsageInformationTokenResolver` | The usage counters of `IProductUsageServices` |
+
+`ProductInformationTokenResolver` knows the same product tokens, but `ApplicationTokenResolver` answers them first. A product field that is null counts as unknown and goes on to the next resolver, and a token that no resolver knows stays as written. A field's own value may hold tokens, such as an `[AssemblyCopyright]` of `"Copyright 2015 - {CurrentYear}"`, and is formatted in turn. A product that should be described whatever assembly hosts it names itself with `UseAssemblyInfo(typeof(Program).Assembly)`, so that a test runner or another host does not become the product.
 
 ## Contents
 

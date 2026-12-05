@@ -24,6 +24,34 @@ public class StringFormatterTests {
 	}
 
 	[Test]
+	public void RegisteredResolversAnswerInTheOrderTheyWereRegisteredUntilUnregistered() {
+		// A token no other test knows, so that the global registrations of parallel tests cannot answer it.
+		var token = "Token" + Guid.NewGuid().ToString("N");
+		var first = new DictionaryTokenResolver(new Dictionary<string, object> { [token] = "first" });
+		var second = new DictionaryTokenResolver(new Dictionary<string, object> { [token] = "second" });
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => StringFormatter.UnregisterResolvers(new[] { first, second }));
+
+		// The first registration decides a token both know, and registering it again keeps its place.
+		StringFormatter.RegisterResolvers(new[] { first, second });
+		StringFormatter.RegisterResolver(first);
+		Assert.That(Tools.Text.FormatEx($"<{{{token}}}>"), Is.EqualTo("<first>"));
+
+		// Unregistering hands the token to the next resolver, and with none left the token stays as written.
+		StringFormatter.UnregisterResolver(first);
+		Assert.That(Tools.Text.FormatEx($"<{{{token}}}>"), Is.EqualTo("<second>"));
+		StringFormatter.UnregisterResolver(second);
+		Assert.That(Tools.Text.FormatEx($"<{{{token}}}>"), Is.EqualTo($"<{{{token}}}>"));
+	}
+
+	[Test]
+	public void ACallersResolverAnswersBeforeTheRegisteredOnes() {
+		// The caller's function decides the tokens it knows, and the registered resolvers answer the rest.
+		var year = DateTime.Now.Year.ToString();
+		Assert.That(Tools.Text.FormatEx("{CurrentYear} {Name}", token => token == "Name" ? "Tool" : null), Is.EqualTo(year + " Tool"));
+		Assert.That(Tools.Text.FormatEx("{CurrentYear}", token => token == "CurrentYear" ? "Mine" : null), Is.EqualTo("Mine"));
+	}
+
+	[Test]
 	public void SimpleTest_1() => Assert.That(Tools.Text.FormatEx("{0}", 1), Is.EqualTo(string.Format("{0}", 1)));
 
 	[Test]

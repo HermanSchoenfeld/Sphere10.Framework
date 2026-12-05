@@ -8,12 +8,15 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 
 
 namespace Sphere10.Framework.Application;
 
 public class ModuleConfiguration : ModuleConfigurationBase {
+	// The token resolvers this start plugged into the formatter, which its end unplugs.
+	private ITokenResolver[] _tokenResolvers = Array.Empty<ITokenResolver>();
 
 	public override int Priority => int.MinValue; // last to execute
 
@@ -116,10 +119,17 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 		}
 		GlobalSettings.Provider = serviceProvider.GetService<Global<ISettingsProvider>>()?.Item;
 		UserSettings.Provider = serviceProvider.GetService<Local<ISettingsProvider>>()?.Item;
-		StringFormatter.RegisterResolvers(serviceProvider.GetServices<ITokenResolver>()); // this should be after provider
+		// Plug the registered token resolvers into the formatter, after the settings providers they may read.
+		_tokenResolvers = serviceProvider.GetServices<ITokenResolver>().ToArray();
+		StringFormatter.RegisterResolvers(_tokenResolvers);
 	}
 
-	public override void OnFinalize(IServiceProvider serviceProvider) => base.OnFinalize(serviceProvider);
+	public override void OnFinalize(IServiceProvider serviceProvider) {
+		// The resolvers answer for this start's product only, so a later start registers its own.
+		StringFormatter.UnregisterResolvers(_tokenResolvers);
+		_tokenResolvers = Array.Empty<ITokenResolver>();
+		base.OnFinalize(serviceProvider);
+	}
 
 }
 
