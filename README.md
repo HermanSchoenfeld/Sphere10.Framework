@@ -308,10 +308,10 @@ Some projects keep third-party code under its original license, such as [Sphere1
 |---|---|---|
 | `FrameworkTargetFrameworks` | `net8.0`, `net9.0`, `net10.0`, `net11.0` | Core, Application, Communications, Data and its providers, Windows, Windows.LevelDB, Drawing, Web, Web.AspNetCore, Web.AspNetCore.MVC, Web.VisualRenderer, CryptoEx, Consensus, NUnit, NUnit.DB and their tests |
 | `FrameworkWindowsStoreTargetFrameworks` | `net8.0` to `net11.0`, each with `-windows10.0.19041.0` | Windows.Store and its tests |
-| `FrameworkUITargetFrameworks` | `net10.0`, `net11.0` | Web.AspNetCore.Blazor, its tests and the Blazor tester |
-| `FrameworkWindowsUITargetFrameworks` | `net10.0-windows`, `net11.0-windows` | Windows.Forms, the six Windows.Forms database editors, their tests and the WinForms tester |
+| `FrameworkUITargetFrameworks` | `net8.0`, `net9.0`, `net10.0`, `net11.0` | Web.AspNetCore.Blazor, its tests and the Blazor tester |
+| `FrameworkWindowsUITargetFrameworks` | `net8.0-windows` to `net11.0-windows` | Windows.Forms, Windows.Forms.DataVisualization, the six Windows.Forms database editors, their tests and the WinForms tester |
 
-The UI packages need .NET 10: Windows Forms dialogs use `Form.ShowDialogAsync` behind `IApplicationDialog`, and the Blazor library relies on the .NET 10 ASP.NET Core static web assets. Windows.Forms.DataVisualization uses its own list with the same `net10.0-windows` and `net11.0-windows` targets. The WinForms AOT, MVC and Workflow testers target `net11.0` only.
+The UI lists have the same targets as the library lists. On .NET 8, the `FormExtensions` and `ControlExtensions` extension methods and the default members of `IApplicationDialog` supply `Form.ShowDialogAsync` and `Control.InvokeAsync`, which Windows Forms adds in .NET 9, and Blazor themes link their stylesheets by path instead of through the .NET 9 static asset collection. The .NET 9 builds use the Windows Forms APIs that .NET 9 marks experimental (`WFO5002`). Windows.Forms.DataVisualization keeps its own `DataVisualizationTargetFrameworks` property, which defaults to the Windows UI list. The Generators project targets `netstandard2.0`, as Roslyn requires, and HashLib4CSharp targets `netstandard2.1`. The WinForms AOT, MVC and Workflow testers are applications and target `net11.0` only.
 
 ### NuGet packages
 

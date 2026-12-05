@@ -28,9 +28,18 @@ public static class Program {
 			builder.Configuration.GetValue("Demo:EmptyScreenLifetime", ScreenActivationMode.SingleInstance));
 
 		var app = builder.Build();
+#if NET10_0_OR_GREATER
 		app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+#else
+		app.UseStatusCodePagesWithReExecute("/not-found");
+#endif
+#if !NET9_0_OR_GREATER
+		app.UseStaticFiles();
+#endif
 		app.UseAntiforgery();
+#if NET9_0_OR_GREATER
 		app.MapStaticAssets();
+#endif
 		app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 		app.Run();
 	}

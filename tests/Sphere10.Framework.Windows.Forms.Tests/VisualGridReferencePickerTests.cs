@@ -336,7 +336,7 @@ public class VisualGridReferencePickerTests {
 			Finished = true;
 			Watchdog.Stop();
 			using var CloseOwner = Tools.Scope.ExecuteOnDispose(Owner.Close);
-			foreach (var Dialog in Owner.OwnedForms.Reverse().ToArray())
+			foreach (var Dialog in Enumerable.Reverse(Owner.OwnedForms).ToArray())
 				Dialog.Dispose();
 			// Closing this plain owner also disposes its PropertyGrid/inline editors and their native popup holders.
 		}

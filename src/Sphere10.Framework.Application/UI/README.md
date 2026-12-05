@@ -53,7 +53,8 @@ token unchanged. Console reports complete after writing; WinForms fatal reportin
 requests exit after dismissal, while Blazor retains its existing report-only policy.
 
 WinForms dispatches through native `Control.InvokeAsync` and shows the owned
-`DialogEx` or `ExceptionDialog` with .NET 10 `Form.ShowDialogAsync`. Cancellation
+`DialogEx` or `ExceptionDialog` with `Form.ShowDialogAsync` (which the WinForms
+library supplies on .NET 8). Cancellation
 closes the dialog and awaits that same native modal task before disposing it,
 so the owner is re-enabled before reporting completes. Blazor dispatches through
 the attached renderer and awaits `Modal.ViewService`, forwarding cancellation to

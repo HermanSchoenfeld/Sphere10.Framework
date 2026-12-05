@@ -41,17 +41,18 @@
     <FrameworkTargetFrameworks Condition="'$(FrameworkTargetFrameworks)' == ''">net8.0;net9.0;net10.0</FrameworkTargetFrameworks>
     <FrameworkWindowsTargetFrameworks Condition="'$(FrameworkWindowsTargetFrameworks)' == '' and '$(FrameworkBuildSupportsNet11)' == 'true'">net8.0-windows;net9.0-windows;net10.0-windows;net11.0-windows</FrameworkWindowsTargetFrameworks>
     <FrameworkWindowsTargetFrameworks Condition="'$(FrameworkWindowsTargetFrameworks)' == ''">net8.0-windows;net9.0-windows;net10.0-windows</FrameworkWindowsTargetFrameworks>
-    <!-- UI libraries build on .NET 10 UI APIs, such as Form.ShowDialogAsync for WinForms dialogs and ASP.NET Core static web assets for
-         Blazor, so they start at .NET 10. -->
-    <FrameworkUITargetFrameworks Condition="'$(FrameworkUITargetFrameworks)' == '' and '$(FrameworkBuildSupportsNet11)' == 'true'">net10.0;net11.0</FrameworkUITargetFrameworks>
-    <FrameworkUITargetFrameworks Condition="'$(FrameworkUITargetFrameworks)' == ''">net10.0</FrameworkUITargetFrameworks>
-    <FrameworkWindowsUITargetFrameworks Condition="'$(FrameworkWindowsUITargetFrameworks)' == '' and '$(FrameworkBuildSupportsNet11)' == 'true'">net10.0-windows;net11.0-windows</FrameworkWindowsUITargetFrameworks>
-    <FrameworkWindowsUITargetFrameworks Condition="'$(FrameworkWindowsUITargetFrameworks)' == ''">net10.0-windows</FrameworkWindowsUITargetFrameworks>
-    <FrameworkWindowsStoreUITargetFrameworks Condition="'$(FrameworkWindowsStoreUITargetFrameworks)' == '' and '$(FrameworkBuildSupportsNet11)' == 'true'">net10.0-windows10.0.19041.0;net11.0-windows10.0.19041.0</FrameworkWindowsStoreUITargetFrameworks>
-    <FrameworkWindowsStoreUITargetFrameworks Condition="'$(FrameworkWindowsStoreUITargetFrameworks)' == ''">net10.0-windows10.0.19041.0</FrameworkWindowsStoreUITargetFrameworks>
     <!-- Libraries that call Windows Runtime APIs, such as the Windows Store updater, name a Windows SDK version; the SDK supplies their projection. -->
     <FrameworkWindowsStoreTargetFrameworks Condition="'$(FrameworkWindowsStoreTargetFrameworks)' == '' and '$(FrameworkBuildSupportsNet11)' == 'true'">net8.0-windows10.0.19041.0;net9.0-windows10.0.19041.0;net10.0-windows10.0.19041.0;net11.0-windows10.0.19041.0</FrameworkWindowsStoreTargetFrameworks>
     <FrameworkWindowsStoreTargetFrameworks Condition="'$(FrameworkWindowsStoreTargetFrameworks)' == ''">net8.0-windows10.0.19041.0;net9.0-windows10.0.19041.0;net10.0-windows10.0.19041.0</FrameworkWindowsStoreTargetFrameworks>
+    <!-- UI libraries reach the same .NET versions. Before .NET 9, Windows Forms has no Form.ShowDialogAsync or Control.InvokeAsync, which
+         FormExtensions, ControlExtensions and IApplicationDialog's default members supply, and Blazor themes link their stylesheets by path instead of through the
+         static asset collection. -->
+    <FrameworkUITargetFrameworks Condition="'$(FrameworkUITargetFrameworks)' == ''">$(FrameworkTargetFrameworks)</FrameworkUITargetFrameworks>
+    <FrameworkWindowsUITargetFrameworks Condition="'$(FrameworkWindowsUITargetFrameworks)' == ''">$(FrameworkWindowsTargetFrameworks)</FrameworkWindowsUITargetFrameworks>
+    <FrameworkWindowsStoreUITargetFrameworks Condition="'$(FrameworkWindowsStoreUITargetFrameworks)' == ''">$(FrameworkWindowsStoreTargetFrameworks)</FrameworkWindowsStoreUITargetFrameworks>
+    <!-- .NET 9 shipped those Windows Forms async APIs as experimental (WFO5002); they cannot change within .NET 9 and are stable from
+         .NET 10, so the .NET 9 builds use them. -->
+    <NoWarn Condition="$(TargetFramework.StartsWith('net9.0'))">$(NoWarn);WFO5002</NoWarn>
 
     <!-- NuGet Packaging -->
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>

@@ -23,4 +23,13 @@ public partial class ThemeProvider {
 
 	[Parameter]
 	public string Style { get; set; }
+
+	// From .NET 9 the stylesheet resolves to its fingerprinted static web asset; earlier versions serve it at its own path,
+	// which is also what the asset collection returns for a path it does not map.
+	private string StylesheetHref =>
+#if NET9_0_OR_GREATER
+		Assets[CurrentTheme.StylesheetPath];
+#else
+		CurrentTheme.StylesheetPath;
+#endif
 }

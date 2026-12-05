@@ -780,7 +780,7 @@ public class VisualGridAutoPageSizeTests {
 
 		public override Task<DataSourceItems<string>> ReadRangeAsync(string searchTerm, int pageLength, int page, string sortProperty, SortDirection sortDirection) {
 			Requests.Add((pageLength, page, sortProperty, sortDirection));
-			var query = sortDirection == SortDirection.Descending ? _items.Reverse() : _items.AsEnumerable();
+			var query = sortDirection == SortDirection.Descending ? Enumerable.Reverse(_items) : _items.AsEnumerable();
 			if (!string.IsNullOrWhiteSpace(searchTerm))
 				query = query.Where(item => item.Contains(searchTerm, StringComparison.OrdinalIgnoreCase));
 			var filtered = query.ToArray();

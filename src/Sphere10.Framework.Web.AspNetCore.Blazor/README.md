@@ -2,7 +2,7 @@
 
 # Sphere10.Framework.Web.AspNetCore.Blazor
 
-Razor components for .NET 10 Blazor Web Apps using Interactive Server rendering. The library brings Sphere10's ApplicationBlock navigation and `IDataSource<T>` CRUD patterns to the browser.
+Razor components for Blazor Web Apps using Interactive Server rendering. The library brings Sphere10's ApplicationBlock navigation and `IDataSource<T>` CRUD patterns to the browser.
 
 ## Features
 
@@ -20,7 +20,7 @@ Start with [hosting](#current-blazor-hosting-and-assets), then the [complete gri
 
 ## Installation
 
-Requires the .NET 10 SDK and a Blazor Web App host. The package targets `net10.0`, plus `net11.0` when a .NET 11 SDK builds it, because it builds on the .NET 10 ASP.NET Core static web asset support; the `Web`, `Web.AspNetCore` and `Web.AspNetCore.MVC` packages also target `net8.0` and `net9.0`. This package references the shared ASP.NET Core layer and `Microsoft.AspNetCore.App`; it is not a standalone WebAssembly package. See the [project dependency guide](../Sphere10.Framework.Web.AspNetCore/README.md) for the other web layers.
+Requires a Blazor Web App host. The package targets `net8.0`, `net9.0` and `net10.0`, plus `net11.0` when a .NET 11 SDK builds it, like the `Web`, `Web.AspNetCore` and `Web.AspNetCore.MVC` packages. The examples below use a .NET 10 host with `MapStaticAssets` and `ImportMap`, which ASP.NET Core adds in .NET 9; a .NET 8 host serves the same assets with `app.UseStaticFiles()`, and the theme stylesheet links resolve by path there. This package references the shared ASP.NET Core layer and `Microsoft.AspNetCore.App`; it is not a standalone WebAssembly package. See the [project dependency guide](../Sphere10.Framework.Web.AspNetCore/README.md) for the other web layers.
 
 From the directory where you want to create the sample host:
 

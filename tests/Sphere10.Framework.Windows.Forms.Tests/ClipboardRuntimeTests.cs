@@ -22,6 +22,8 @@ namespace Sphere10.Framework.Windows.Forms.Tests;
 [NonParallelizable]
 [Apartment(ApartmentState.STA)]
 public class ClipboardRuntimeTests {
+#if NET9_0_OR_GREATER
+	// System.Drawing loads its clipboard serialization through System.Private.Windows.Core, which Windows Forms has from .NET 9.
 	[TestCase("System.Reflection.Metadata")]
 	[TestCase("System.Collections.Immutable")]
 	[TestCase("System.Formats.Nrbf")]
@@ -32,6 +34,7 @@ public class ClipboardRuntimeTests {
 		var resolved = Assembly.Load(dependency);
 		Assert.That(resolved.GetName().Version, Is.GreaterThanOrEqualTo(dependency.Version));
 	}
+#endif
 
 	[Test]
 	public void UnicodeTextRoundTripsWithTheResolvedDrawingRuntime() => RunWithMessageLoop(() => {

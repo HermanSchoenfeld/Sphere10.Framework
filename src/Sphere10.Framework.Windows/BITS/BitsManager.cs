@@ -8,7 +8,6 @@
 
 using System;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.Marshalling;
 using System.Threading;
 
 namespace Sphere10.Framework.Windows.BITS;
@@ -205,7 +204,7 @@ public class BitsManager : IDisposable {
 		if (!this.disposed) {
 			if (disposing) {
 				// The callback is managed; only the unique native manager wrapper owns a releaseable COM reference.
-				((ComObject)(object)manager)?.FinalRelease();
+				Tools.Windows.COM.Release(manager);
 				notificationHandler = null;
 				manager = null;
 			}

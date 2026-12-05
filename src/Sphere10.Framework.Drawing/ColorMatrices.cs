@@ -34,7 +34,7 @@ public static class ColorMatrices {
 			for (var column = 0; column < Size; column++) {
 				var value = values[row, column];
 				Guard.Argument(!float.IsNaN(value) && !float.IsInfinity(value), nameof(values), "Color matrix values must be finite.");
-				matrix[row, column] = value;
+				matrix.SetElement(row, column, value);
 			}
 		return matrix;
 	}
@@ -50,8 +50,8 @@ public static class ColorMatrices {
 			for (var column = 0; column < Size; column++) {
 				var sum = 0.0f;
 				for (var index = 0; index < Size; index++)
-					sum += first[row, index] * second[index, column];
-				result[row, column] = sum;
+					sum += first.GetElement(row, index) * second.GetElement(index, column);
+				result.SetElement(row, column, sum);
 			}
 		return result;
 	}
@@ -231,7 +231,7 @@ public static class ColorMatrices {
 		}
 		for (var row = 0; row < Size; row++)
 			for (var column = 0; column < Size; column++)
-				destination[row, column] = from[row, column] + (to[row, column] - from[row, column]) * progress;
+				destination.SetElement(row, column, from.GetElement(row, column) + (to.GetElement(row, column) - from.GetElement(row, column)) * progress);
 	}
 
 	/// <summary>Whether two matrices agree within <paramref name="tolerance"/> in every element.</summary>
@@ -242,7 +242,7 @@ public static class ColorMatrices {
 			return false;
 		for (var row = 0; row < Size; row++)
 			for (var column = 0; column < Size; column++)
-				if (Math.Abs(first[row, column] - second[row, column]) > tolerance)
+				if (Math.Abs(first.GetElement(row, column) - second.GetElement(row, column)) > tolerance)
 					return false;
 		return true;
 	}

@@ -6,7 +6,7 @@ Sphere10.Framework.NUnit provides reusable NUnit assertions and randomized integ
 
 ## NuGet usage
 
-Install `Sphere10.Framework.NUnit` in a .NET 10 test project. Its `Sphere10.Framework` and NUnit dependencies restore automatically, and the package is built against NUnit 5.0.0. Test discovery still requires the NUnit test adapter and Microsoft.NET.Test.Sdk in the consuming test project.
+Install `Sphere10.Framework.NUnit` in a .NET 8 or later test project. Its `Sphere10.Framework` and NUnit dependencies restore automatically, and the package is built against NUnit 5.0.0. Test discovery still requires the NUnit test adapter and Microsoft.NET.Test.Sdk in the consuming test project.
 
 Test projects inside this repository reference `src/Sphere10.Framework.NUnit/Sphere10.Framework.NUnit.csproj` instead.
 

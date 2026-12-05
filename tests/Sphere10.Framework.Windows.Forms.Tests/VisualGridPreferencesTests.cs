@@ -281,7 +281,7 @@ public class VisualGridPreferencesTests {
 			using var crud = CreateGrid(owner, "Ordered columns");
 			var declared = crud.GridBindings;
 			var values = Preferences(2, width: 171);
-			values.Columns = values.Columns.Reverse().ToArray();
+			values.Columns = Enumerable.Reverse(values.Columns).ToArray();
 			crud.Preferences = values;
 			await crud.SetDataSource(new ProbeSource());
 			await crud.RefreshGrid();
@@ -305,7 +305,7 @@ public class VisualGridPreferencesTests {
 			using var crud = CreateGrid(owner, "Rebound columns");
 			var declared = crud.GridBindings.ToArray();
 			var values = Preferences(2, width: 171);
-			values.Columns = values.Columns.Reverse().ToArray();
+			values.Columns = Enumerable.Reverse(values.Columns).ToArray();
 			crud.Preferences = values;
 			await crud.SetDataSource(new ProbeSource());
 			await crud.RefreshGrid();
@@ -385,7 +385,7 @@ public class VisualGridPreferencesTests {
 			// Options changes cannot replace the active column or trigger a read before the draft ends.
 			var reads = source.Requests.Length;
 			var values = Preferences(pageSize: 4, width: 185);
-			values.Columns = values.Columns.Reverse().ToArray();
+			values.Columns = Enumerable.Reverse(values.Columns).ToArray();
 			crud.ApplyGridPreferences(values);
 			await crud.RefreshGrid();
 			Assert.That(context.IsEditing(), Is.True);
@@ -608,7 +608,7 @@ public class VisualGridPreferencesTests {
 
 		public override Task<DataSourceItems<Row>> ReadRangeAsync(string searchTerm, int pageLength, int page, string sortProperty, SortDirection sortDirection) {
 			_requests.Add(new QueryRequest(pageLength, page, sortProperty, sortDirection));
-			var rows = sortDirection == SortDirection.Descending ? Rows.Reverse().ToArray() : Rows;
+			var rows = sortDirection == SortDirection.Descending ? Enumerable.Reverse(Rows).ToArray() : Rows;
 			page = Math.Min(page, (rows.Length - 1) / pageLength);
 			return Task.FromResult(new DataSourceItems<Row> { Items = rows.Skip(page * pageLength).Take(pageLength).ToArray(), Page = page, TotalCount = rows.Length });
 		}

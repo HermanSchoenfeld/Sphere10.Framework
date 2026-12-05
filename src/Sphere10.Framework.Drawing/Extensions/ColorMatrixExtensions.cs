@@ -29,7 +29,7 @@ public static class ColorMatrixExtensions {
 		Guard.ArgumentNotNull(destination, nameof(destination));
 		for (var row = 0; row < ColorMatrices.Size; row++)
 			for (var column = 0; column < ColorMatrices.Size; column++)
-				destination[row, column] = matrix[row, column];
+				destination.SetElement(row, column, matrix.GetElement(row, column));
 	}
 
 	/// <summary>Returns the matrix as a 5x5 array indexed [row, column].</summary>
@@ -38,7 +38,7 @@ public static class ColorMatrixExtensions {
 		var values = new float[ColorMatrices.Size, ColorMatrices.Size];
 		for (var row = 0; row < ColorMatrices.Size; row++)
 			for (var column = 0; column < ColorMatrices.Size; column++)
-				values[row, column] = matrix[row, column];
+				values[row, column] = matrix.GetElement(row, column);
 		return values;
 	}
 
@@ -49,7 +49,7 @@ public static class ColorMatrixExtensions {
 		for (var row = 0; row < ColorMatrices.Size; row++) {
 			values[row] = new float[ColorMatrices.Size];
 			for (var column = 0; column < ColorMatrices.Size; column++)
-				values[row][column] = matrix[row, column];
+				values[row][column] = matrix.GetElement(row, column);
 		}
 		return values;
 	}
@@ -72,7 +72,7 @@ public static class ColorMatrixExtensions {
 		for (var column = 0; column < 4; column++) {
 			var sum = 0f;
 			for (var row = 0; row < ColorMatrices.Size; row++)
-				sum += input[row] * matrix[row, column];
+				sum += input[row] * matrix.GetElement(row, column);
 			output[column] = sum;
 		}
 		return Color.FromArgb(ToChannel(output[3]), ToChannel(output[0]), ToChannel(output[1]), ToChannel(output[2]));
@@ -100,4 +100,56 @@ public static class ColorMatrixExtensions {
 	public static bool ApproximatelyEquals(this ColorMatrix matrix, ColorMatrix other, float tolerance = 0.00001f) => ColorMatrices.AreEqual(matrix, other, tolerance);
 
 	private static int ToChannel(float value) => (int)(Math.Clamp(value, 0f, 1f) * 255f + 0.5f);
+
+	// System.Drawing 8 copies the whole matrix on every indexer access, while its named coefficients are plain fields; from .NET 9 the indexer
+	// reads the coefficient in place.
+	internal static float GetElement(this ColorMatrix matrix, int row, int column) {
+#if NET9_0_OR_GREATER
+		return matrix[row, column];
+#else
+		return (row * ColorMatrices.Size + column) switch {
+			0 => matrix.Matrix00, 1 => matrix.Matrix01, 2 => matrix.Matrix02, 3 => matrix.Matrix03, 4 => matrix.Matrix04,
+			5 => matrix.Matrix10, 6 => matrix.Matrix11, 7 => matrix.Matrix12, 8 => matrix.Matrix13, 9 => matrix.Matrix14,
+			10 => matrix.Matrix20, 11 => matrix.Matrix21, 12 => matrix.Matrix22, 13 => matrix.Matrix23, 14 => matrix.Matrix24,
+			15 => matrix.Matrix30, 16 => matrix.Matrix31, 17 => matrix.Matrix32, 18 => matrix.Matrix33, 19 => matrix.Matrix34,
+			20 => matrix.Matrix40, 21 => matrix.Matrix41, 22 => matrix.Matrix42, 23 => matrix.Matrix43, 24 => matrix.Matrix44,
+			_ => throw new ArgumentOutOfRangeException(nameof(column))
+		};
+#endif
+	}
+
+	internal static void SetElement(this ColorMatrix matrix, int row, int column, float value) {
+#if NET9_0_OR_GREATER
+		matrix[row, column] = value;
+#else
+		switch (row * ColorMatrices.Size + column) {
+			case 0: matrix.Matrix00 = value; break;
+			case 1: matrix.Matrix01 = value; break;
+			case 2: matrix.Matrix02 = value; break;
+			case 3: matrix.Matrix03 = value; break;
+			case 4: matrix.Matrix04 = value; break;
+			case 5: matrix.Matrix10 = value; break;
+			case 6: matrix.Matrix11 = value; break;
+			case 7: matrix.Matrix12 = value; break;
+			case 8: matrix.Matrix13 = value; break;
+			case 9: matrix.Matrix14 = value; break;
+			case 10: matrix.Matrix20 = value; break;
+			case 11: matrix.Matrix21 = value; break;
+			case 12: matrix.Matrix22 = value; break;
+			case 13: matrix.Matrix23 = value; break;
+			case 14: matrix.Matrix24 = value; break;
+			case 15: matrix.Matrix30 = value; break;
+			case 16: matrix.Matrix31 = value; break;
+			case 17: matrix.Matrix32 = value; break;
+			case 18: matrix.Matrix33 = value; break;
+			case 19: matrix.Matrix34 = value; break;
+			case 20: matrix.Matrix40 = value; break;
+			case 21: matrix.Matrix41 = value; break;
+			case 22: matrix.Matrix42 = value; break;
+			case 23: matrix.Matrix43 = value; break;
+			case 24: matrix.Matrix44 = value; break;
+			default: throw new ArgumentOutOfRangeException(nameof(column));
+		}
+#endif
+	}
 }

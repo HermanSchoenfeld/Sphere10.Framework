@@ -94,9 +94,12 @@ public static partial class Windows {
 			=> _wrappers.GetOrCreateObjectForComInstance(pointer, CreateObjectFlags.UniqueInstance);
 
 		internal static void Release(object value) {
-			if (value is ComObject generated)
+			if (value is ComObject generated) {
 				generated.FinalRelease();
-			else if (value != null && Marshal.IsComObject(value))
+				// The .NET 8 ComObject finalizer releases the native reference again even after FinalRelease, which crashes the finalizer
+				// thread once the object is gone; nothing is left for the finalizer to do on any version.
+				GC.SuppressFinalize(generated);
+			} else if (value != null && Marshal.IsComObject(value))
 				Marshal.ReleaseComObject(value);
 		}
 

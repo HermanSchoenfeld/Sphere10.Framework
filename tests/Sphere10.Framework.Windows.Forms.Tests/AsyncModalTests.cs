@@ -370,9 +370,17 @@ public class AsyncModalTests {
 
 	[Test]
 	public void ApplicationDialogInheritsWinFormsAsyncMethods() {
+#if NET9_0_OR_GREATER
 		var AsyncMethods = typeof(ProbeDialog).GetMethods().Where(Method => Method.Name == nameof(Form.ShowDialogAsync)).ToArray();
 		Assert.That(AsyncMethods, Has.Length.EqualTo(2));
 		Assert.That(AsyncMethods.All(Method => Method.DeclaringType == typeof(Form)), Is.True, "No framework modal wrapper should intercept WinForms async dialogs.");
+#else
+		// .NET 8 forms have no ShowDialogAsync, so the interface's default members supply it and the form declares none.
+		Assert.That(typeof(ProbeDialog).GetMethods().Any(Method => Method.Name == "ShowDialogAsync"), Is.False);
+		var AsyncMethods = typeof(IApplicationDialog).GetMethods().Where(Method => Method.Name == "ShowDialogAsync").ToArray();
+		Assert.That(AsyncMethods, Has.Length.EqualTo(2));
+		Assert.That(AsyncMethods.All(Method => !Method.IsAbstract), Is.True);
+#endif
 	}
 
 	[TestCase(false)]

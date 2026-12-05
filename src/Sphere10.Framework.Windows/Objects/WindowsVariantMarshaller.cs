@@ -92,7 +92,7 @@ public static class WindowsVariantMarshaller {
 		} catch {
 			foreach (var item in result) {
 				if (item is ComObject com)
-					com.FinalRelease();
+					Tools.Windows.COM.Release(com);
 				else if (item is IDisposable disposable)
 					disposable.Dispose();
 			}

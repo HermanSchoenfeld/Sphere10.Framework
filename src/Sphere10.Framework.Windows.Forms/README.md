@@ -95,10 +95,9 @@ fork's runtime fixes. Its licenses and third-party notices are retained.
 Source builds reference the project within Framework; NuGet builds use its matching
 Framework package. A separate charting checkout is not required.
 
-The library builds for `net10.0-windows`, and also for `net11.0-windows` with the
-.NET 11 SDK, the same targets as this project. A .NET 10 SDK builds only
-`net10.0-windows`. Build and pack the absorbed project within Framework to check
-both targets. Runtime code, enums, helpers and resources
+The library builds for `net8.0-windows` to `net10.0-windows`, and also for
+`net11.0-windows` with the .NET 11 SDK, the same targets as this project. Build and
+pack the absorbed project within Framework to check every target. Runtime code, enums, helpers and resources
 are consolidated into one assembly; the legacy designer pipeline was removed.
 
 ## Local CHM help
@@ -336,7 +335,7 @@ use detached data only. Superseding filters/publications reject stale selection;
 the optional `clearSearch` is an explicit caller choice. It does not capture
 resources or recursively search child panels.
 
-## Async modal dialogs (.NET 10)
+## Async modal dialogs
 
 Await modal operations from UI event handlers or methods returning `Task`:
 
@@ -352,9 +351,9 @@ Use `ShowAsync` on `DialogEx`, `ExceptionDialog`, `EnterTextDialog`, `ReviewText
 
 `DialogEx` fits its message when shown on the owner's monitor. Short messages retain the designer's small size; longer confirmations grow the form and text viewport, widening when that reduces wrapping. Growth is bounded by the monitor working area and a 900 × 780 logical-pixel window limit, or a smaller caller-supplied `MaximumSize`. Text scrolls vertically once that limit is reached, with command buttons kept outside the scroll area. The existing 5,000-character text limit remains; use `ReviewTextDialog` for full reports.
 
-Custom forms use .NET WinForms directly: `using var dialog = new MyDialog(); var result = await dialog.ShowDialogAsync(this);`. `InvokeAsyncEx` remains a UI dispatch convenience over native `Control.InvokeAsync`, propagating completion, exceptions, and cancellation; it does not implement a modal loop.
+Custom forms use .NET WinForms directly: `using var dialog = new MyDialog(); var result = await dialog.ShowDialogAsync(this);`. `InvokeAsyncEx` remains a UI dispatch convenience over native `Control.InvokeAsync`, propagating completion, exceptions, and cancellation; it does not implement a modal loop. Windows Forms adds `Form.ShowDialogAsync` and `Control.InvokeAsync` in .NET 9, so on .NET 8 the `FormExtensions` and `ControlExtensions` extension methods supply them with the same signatures and behaviour, and the same code compiles on every target.
 
-`IApplicationDialog` declares the native `ShowDialogAsync` overloads, implemented directly by the inherited `Form` methods. There is no legacy synchronous fallback. The caller retains ownership of an existing dialog. CRUD create, edit, and delete methods return `Task`; SourceGrid deletion uses `DeleteSelectedRowsAsync`. Custom `DialogEx` button behavior overrides `OnProcessButtonAsync`.
+`IApplicationDialog` declares the native `ShowDialogAsync` overloads, implemented directly by the inherited `Form` methods; on .NET 8 the interface implements them itself through `FormExtensions`. There is no legacy synchronous fallback. The caller retains ownership of an existing dialog. CRUD create, edit, and delete methods return `Task`; SourceGrid deletion uses `DeleteSelectedRowsAsync`. Custom `DialogEx` button behavior overrides `OnProcessButtonAsync`.
 
 `await wizard.Start(owner)` on `IWinFormsWizard<TModel>` also awaits native `Form.ShowDialogAsync`, keeping its owner disabled until completion or cancellation and disposing the wizard dialog afterward.
 
@@ -2066,7 +2065,7 @@ its content again when it opens on a display with another DPI.
 ## ✅ Status & Compatibility
 
 - **Maturity**: Production-tested for Windows desktop applications
-- **.NET Targets**: `net10.0-windows`, plus `net11.0-windows` when built with a .NET 11 SDK. The library builds on .NET 10 Windows Forms APIs such as `Form.ShowDialogAsync`, which its `IApplicationDialog` dialogs use, so it has no .NET 8 or 9 build; the non-UI `Sphere10.Framework.Windows` and core packages it uses also target .NET 8 and 9
+- **.NET Targets**: `net8.0-windows`, `net9.0-windows` and `net10.0-windows`, plus `net11.0-windows` when built with a .NET 11 SDK. On `net8.0-windows` the library supplies `Form.ShowDialogAsync` and `Control.InvokeAsync`, which Windows Forms adds in .NET 9
 - **Platform**: Windows only (Windows Forms)
 
 ## ⚖️ License

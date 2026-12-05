@@ -12,7 +12,7 @@ The old .NET Framework 4.7.2 designer client and its custom editor/server integr
 
 The internal chart-type registry retains each registered renderer's public parameterless constructor through an annotated registration entry and activates that retained `Type` directly. This supports the built-in renderer activation path when trimming removes otherwise unused constructors; it preserves lazy, case-insensitive caching. It does not establish full Native AOT compatibility for WinForms or the chart engine's other reflection, serialization and interop paths.
 
-Build and package this project with the usual Framework commands. SDK 10 builds `net10.0-windows`; SDK 11 also builds `net11.0-windows`. .NET 11 RC 2 support is a prerelease. `DataVisualizationTargetFrameworks` can restrict the targets explicitly. Build outputs and intermediates can be redirected with `--artifacts-path`.
+Build and package this project with the usual Framework commands. It targets the Framework's Windows UI list: SDK 10 builds `net8.0-windows` to `net10.0-windows`, and SDK 11 adds `net11.0-windows`. `DataVisualizationTargetFrameworks` can restrict the targets explicitly. Build outputs and intermediates can be redirected with `--artifacts-path`.
 
 ```powershell
 dotnet build src/Sphere10.Framework.Windows.Forms.DataVisualization/Sphere10.Framework.Windows.Forms.DataVisualization.csproj -c Release -p:BuildRevision=0

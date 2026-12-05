@@ -233,6 +233,48 @@ public static class ControlExtensions {
 		return Invoker.InvokeAsync(Token => new ValueTask(asyncFunc(Token)), cancellationToken);
 	}
 
+#if !NET9_0_OR_GREATER
+	/// <summary>Runs <paramref name="callback"/> on the control's UI thread and completes when it has run, as <c>Control.InvokeAsync</c> does from .NET 9.</summary>
+	public static Task InvokeAsync(this Control control, Action callback, CancellationToken cancellationToken = default) {
+		Guard.ArgumentNotNull(callback, nameof(callback));
+		return control.InvokeAsync(_ => {
+			callback();
+			return default;
+		}, cancellationToken);
+	}
+
+	/// <summary>Runs <paramref name="callback"/> on the control's UI thread and returns its result, as <c>Control.InvokeAsync</c> does from .NET 9.</summary>
+	public static Task<T> InvokeAsync<T>(this Control control, Func<T> callback, CancellationToken cancellationToken = default) {
+		Guard.ArgumentNotNull(callback, nameof(callback));
+		return control.InvokeAsync(_ => new ValueTask<T>(callback()), cancellationToken);
+	}
+
+	/// <summary>Runs the asynchronous <paramref name="callback"/> on the control's UI thread and completes when it does, as <c>Control.InvokeAsync</c> does from .NET 9.</summary>
+	public static async Task InvokeAsync(this Control control, Func<CancellationToken, ValueTask> callback, CancellationToken cancellationToken = default) {
+		await control.InvokeAsync(async token => {
+			await callback(token).ConfigureAwait(false);
+			return true;
+		}, cancellationToken).ConfigureAwait(false);
+	}
+
+	/// <summary>Runs the asynchronous <paramref name="callback"/> on the control's UI thread and returns its result, as <c>Control.InvokeAsync</c> does from .NET 9.</summary>
+	public static async Task<T> InvokeAsync<T>(this Control control, Func<CancellationToken, ValueTask<T>> callback, CancellationToken cancellationToken = default) {
+		Guard.ArgumentNotNull(control, nameof(control));
+		Guard.ArgumentNotNull(callback, nameof(callback));
+		cancellationToken.ThrowIfCancellationRequested();
+		var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+		using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken), useSynchronizationContext: false);
+		control.BeginInvoke(async () => {
+			try {
+				completion.TrySetResult(await callback(cancellationToken).ConfigureAwait(false));
+			} catch (Exception error) {
+				completion.TrySetException(error);
+			}
+		});
+		return await completion.Task.ConfigureAwait(false);
+	}
+#endif
+
 	private static Control GetAsyncInvoker(Control Control) {
 		ObjectDisposedException.ThrowIf(Control.IsDisposed, Control);
 		if (Control.IsHandleCreated)

@@ -68,7 +68,7 @@ public class ScreenSettingsOwnershipTests {
 		Assert.That(properties, Has.Length.EqualTo(2));
 		foreach (var property in properties) {
 			var grid = (VisualGridSettings)property.GetValue(settings);
-			grid.Columns = grid.Columns.Reverse().Skip(1).ToArray();
+			grid.Columns = Enumerable.Reverse(grid.Columns).Skip(1).ToArray();
 			foreach (var column in grid.Columns) {
 				column.Width = 237;
 				column.ExpandsToFit = true;

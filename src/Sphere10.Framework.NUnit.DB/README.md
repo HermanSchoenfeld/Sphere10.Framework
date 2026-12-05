@@ -6,7 +6,7 @@ Sphere10.Framework.NUnit.DB provides `DACTestFixture`, an NUnit base fixture for
 
 ## NuGet usage
 
-Install `Sphere10.Framework.NUnit.DB` in a .NET 10 test project. The package depends on `Sphere10.Framework.NUnit`, `Sphere10.Framework.Data`, `Sphere10.Framework.Data.Sqlite`, `Sphere10.Framework.Data.MSSQL` and NUnit, which restore automatically. Test discovery still requires the NUnit test adapter and Microsoft.NET.Test.Sdk in the consuming test project.
+Install `Sphere10.Framework.NUnit.DB` in a .NET 8 or later test project. The package depends on `Sphere10.Framework.NUnit`, `Sphere10.Framework.Data`, `Sphere10.Framework.Data.Sqlite`, `Sphere10.Framework.Data.MSSQL` and NUnit, which restore automatically. Test discovery still requires the NUnit test adapter and Microsoft.NET.Test.Sdk in the consuming test project.
 
 Inside this repository, `tests/Sphere10.Framework.Data.Tests` references `src/Sphere10.Framework.NUnit.DB/Sphere10.Framework.NUnit.DB.csproj` instead.
 

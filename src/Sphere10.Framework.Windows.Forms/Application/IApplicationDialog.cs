@@ -17,9 +17,19 @@ public interface IApplicationDialog {
 
 	DialogResult ShowDialog(IWin32Window parent);
 
+#if NET9_0_OR_GREATER
 	Task<DialogResult> ShowDialogAsync();
 
 	Task<DialogResult> ShowDialogAsync(IWin32Window owner);
+#else
+	// .NET 8 forms have no ShowDialogAsync, so a form implementing this interface shows itself through the Framework's equivalent.
+	Task<DialogResult> ShowDialogAsync() => ShowDialogAsync(null);
+
+	Task<DialogResult> ShowDialogAsync(IWin32Window owner) {
+		Guard.Ensure(this is Form, "Only a form can show itself as a dialog.");
+		return FormExtensions.ShowDialogAsync((Form)this, owner);
+	}
+#endif
 
 	FormStartPosition StartPosition { get; set; }
 

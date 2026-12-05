@@ -77,7 +77,7 @@ public partial class ShellLink : IDisposable {
 	/// </summary>
 	public void Dispose() {
 		if (linkW != null) {
-			((ComObject)(object)linkW).FinalRelease();
+			Tools.Windows.COM.Release(linkW);
 			linkW = null;
 		}
 	}
