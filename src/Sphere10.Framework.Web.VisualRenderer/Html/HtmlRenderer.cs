@@ -64,6 +64,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			var runtime = session.Expand(session.GetTemplate("mermaid_runtime"));
 			html = html[..runtimeIndex] + runtime + html[(runtimeIndex + _mermaidRuntimeMarker.Length)..].Replace(_mermaidRuntimeMarker, string.Empty, StringComparison.Ordinal);
 		}
+		if (document.RenderFrame)
+			html = AddDocumentHeaderAndFooter(html, options.DocumentHeader, options.DocumentFooter);
 		return new HtmlRenderResult(html, _assets.Values.OrderBy(asset => asset.RelativePath, StringComparer.Ordinal).ToArray()) {
 			SuppressFormatting = SuppressFormatting
 		};
@@ -1071,6 +1073,32 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			_assets.TryAdd(asset.RelativePath, asset);
 		SuppressFormatting |= session.SuppressFormatting;
 		return session;
+	}
+
+	// The header goes after the document type declaration, which must stay first for the browser to keep the document's mode, and each part
+	// takes a line of its own, with the line endings of the page.
+	private static string AddDocumentHeaderAndFooter(string html, string header, string footer) {
+		var newline = html.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+		header = header?.ReplaceLineEndings(newline);
+		footer = footer?.ReplaceLineEndings(newline);
+		if (!string.IsNullOrEmpty(header)) {
+			var start = 0;
+			while (start < html.Length && (html[start] == '\uFEFF' || char.IsWhiteSpace(html[start])))
+				start++;
+			var position = 0;
+			if (string.Compare(html, start, "<!DOCTYPE", 0, 9, StringComparison.OrdinalIgnoreCase) == 0) {
+				var end = html.IndexOf('>', start);
+				position = end < 0 ? html.Length : end + 1;
+				if (html.AsSpan(position).StartsWith(newline, StringComparison.Ordinal))
+					position += newline.Length;
+				else
+					header = newline + header;
+			}
+			html = html[..position] + header + newline + html[position..];
+		}
+		if (!string.IsNullOrEmpty(footer))
+			html += (html.EndsWith('\n') ? string.Empty : newline) + footer + newline;
+		return html;
 	}
 
 	private static string CssUrl(string value)

@@ -20,4 +20,16 @@ public sealed record RenderOptions {
 
 	/// <summary>Where online output loads its theme files from.</summary>
 	public ThemeHosting ThemeHosting { get; init; } = ThemeHosting.Cdn;
+
+	/// <summary>
+	/// HTML that a rendered page begins with, after its document type declaration, such as a comment that names the program that wrote it.
+	/// It is inserted as given. A fragment (<see cref="DocumentBlock.RenderFrame"/> false) does not get it.
+	/// </summary>
+	public string DocumentHeader { get; init; }
+
+	/// <summary>
+	/// HTML that a rendered page ends with, such as a comment that identifies the document it was rendered from. It is inserted as given. A
+	/// fragment (<see cref="DocumentBlock.RenderFrame"/> false) does not get it.
+	/// </summary>
+	public string DocumentFooter { get; init; }
 }
