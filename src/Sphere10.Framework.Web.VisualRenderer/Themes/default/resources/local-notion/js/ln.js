@@ -2,6 +2,9 @@
 // Initialization
 /////////////////////////
 
+// Page lifecycle shared by every script of a page (see "Page lifecycle" below)
+InitializePageLifecycle();
+
 // Initialize native tabs
 InitializeTabs();
 
@@ -13,24 +16,128 @@ feather.replace();
 
 // Apply some cosmetic fixes
 $(document).ready(function () {
-    // remove empty block children
-    $(".ln-block-children:not(:has(*))").remove();
-    $(".ln-callout-children:not(:has(*))").remove();
+    RemoveEmptyBlockChildren();
 });
 
 // Render database frames (ensure async loaded script is loaded first)
 $(document).ready(function () {
+    InitializeDatabases();
+});
+
+// TOC initialization
+$(document).ready(function () {
+    InitializeTableOfContents();
+});
+
+// The same, for the content of every later page that site navigation shows in this document
+LocalNotion.onNavigated(function () {
+    InitializeTabs();
+    InitializeCodeBlocks();
+    feather.replace();
+    RemoveEmptyBlockChildren();
+    InitializeDatabases();
+    InitializeTableOfContents();
+    RefreshContentLibraries();
+});
+
+////////////////////////////////////
+// Global Functions
+////////////////////////////////////
+
+////////////////////////////////////
+// Page lifecycle
+////////////////////////////////////
+
+/* The scripts of a page start their work through LocalNotion.onPage. A website whose pages are swapped into the open document by site
+   navigation (cms_navigation.js) never loads them again, so a script that set up its page also runs for every later page:
+     LocalNotion.onPage(start)       start(document) when the page's content is ready, and again for every page shown later
+     LocalNotion.onNavigated(start)  only for the pages shown later, for scripts that set up the first page themselves
+     LocalNotion.onLeave(stop)       once, before the content of the current page is removed: stop its timers and observers
+     LocalNotion.navigationType()    "navigate", "reload" or "back_forward" for the page now shown
+   The document raises "ln:page-leave" and "ln:page-load" at the same moments. */
+function InitializePageLifecycle() {
+    "use strict";
+    if (window.LocalNotion && window.LocalNotion.onPage) return;
+    const starters = [];
+    const followers = [];
+    let leavers = [];
+    let shown = false;
+    let navigationType = "navigate";
+    try {
+        const entry = window.performance && window.performance.getEntriesByType("navigation")[0];
+        if (entry && entry.type) navigationType = entry.type;
+    } catch { /* Navigation Timing is optional. */ }
+    function run(work) {
+        try { work(document); } catch (error) { console.error(error); }
+    }
+    window.LocalNotion = Object.assign(window.LocalNotion || {}, {
+        onPage(start) {
+            starters.push(start);
+            if (shown) run(start);
+        },
+        onNavigated(start) {
+            followers.push(start);
+        },
+        onLeave(stop) {
+            leavers.push(stop);
+        },
+        navigationType() {
+            return navigationType;
+        },
+        // Site navigation calls these two around the replacement of the content.
+        leavePage() {
+            const stopping = leavers;
+            leavers = [];
+            shown = false;
+            stopping.reverse().forEach(run);
+            document.dispatchEvent(new CustomEvent("ln:page-leave"));
+        },
+        enterPage(type) {
+            navigationType = type || "navigate";
+            shown = true;
+            followers.forEach(run);
+            starters.slice().forEach(run);
+            document.dispatchEvent(new CustomEvent("ln:page-load", { detail: { navigationType } }));
+        }
+    });
+    function enterFirstPage() {
+        shown = true;
+        starters.slice().forEach(run);
+        document.dispatchEvent(new CustomEvent("ln:page-load", { detail: { navigationType } }));
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", enterFirstPage, { once: true });
+    else enterFirstPage();
+}
+
+////////////////////////////////////
+// Page content
+////////////////////////////////////
+
+function RemoveEmptyBlockChildren() {
+    $(".ln-block-children:not(:has(*))").remove();
+    $(".ln-callout-children:not(:has(*))").remove();
+}
+
+function InitializeDatabases() {
     // Initialize the datatables (after lazy loaded datatables script loads)
     var maxRetries = 50; // Maximum number of polling attempts
     var interval = 100; // Polling interval in milliseconds
+    var tables = $('.ln-database');
+    if (!tables.length) return;
+    var timer = null;
+    LocalNotion.onLeave(function () {
+        clearTimeout(timer);
+        if (typeof $.fn.DataTable !== 'undefined')
+            tables.each(function () { if ($.fn.DataTable.isDataTable(this)) $(this).DataTable().destroy(); });
+    });
 
     function SetDataTables(retries) {
         if (typeof $.fn.DataTable !== 'undefined') {
             // DataTables is loaded, initialize it
-            $('.ln-database').DataTable();
+            tables.DataTable();
         } else if (retries > 0) {
             // DataTables is not loaded, check again after a delay
-            setTimeout(function () {
+            timer = setTimeout(function () {
                 SetDataTables(retries - 1);
             }, interval);
         } else {
@@ -40,11 +147,9 @@ $(document).ready(function () {
     }
     // Start polling with the maximum number of retries
     SetDataTables(maxRetries);
-});
+}
 
-
-// TOC initialization
-$(document).ready(function () {
+function InitializeTableOfContents() {
     let heading = $("main .ln-page-content").find(":header").not("[data-toc-skip]");
     for (let i = 0; i < heading.length; i++) {
         const head = heading[i];
@@ -60,11 +165,22 @@ $(document).ready(function () {
         const this_head = `<li class="py-1 ln-behaviour-hover-highlight" style="transform: rotate(0);"><a ${spacing} class="text-secondary stretched-link" href="#${id}">${head.innerText}</a></li>`
         $('.ln-toc').append(this_head)
     }
-});
+}
 
-////////////////////////////////////
-// Global Functions
-////////////////////////////////////
+// The libraries that a loaded page sets up by itself when they arrive: code highlighting, mathematics, diagrams and embedded posts and
+// forms. Content shown later by site navigation asks them again, when they are there.
+function RefreshContentLibraries() {
+    const main = document.querySelector("main") || document.body;
+    if (window.Prism && typeof window.Prism.highlightAllUnder === "function") window.Prism.highlightAllUnder(main);
+    if (window.MathJax && typeof window.MathJax.typesetPromise === "function") {
+        window.MathJax.typesetPromise([main]).catch(error => console.error(error));
+        LocalNotion.onLeave(() => {
+            if (typeof window.MathJax.typesetClear === "function") window.MathJax.typesetClear([main]);
+        });
+    }
+    if (window.Sphere10Mermaid) window.Sphere10Mermaid.render(document);
+    if (window.twttr && window.twttr.widgets && typeof window.twttr.widgets.load === "function") window.twttr.widgets.load(main);
+}
 
 ////////////////////////////////////
 // Code block clipboard
@@ -148,7 +264,11 @@ function DoSearch(event) {
 /* Sphere10.VisualRenderer native tabs. MIT license. */
 function InitializeTabs() {
     "use strict";
-    if (window.localNotionTabs) return;
+    // Content that site navigation shows later is set up by the controller that the first page made.
+    if (window.localNotionTabs) {
+        window.localNotionTabs.initialize();
+        return;
+    }
     const controllers = new WeakMap();
     let nextId = 0;
     function uniqueId() {

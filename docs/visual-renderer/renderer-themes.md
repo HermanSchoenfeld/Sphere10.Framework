@@ -285,6 +285,40 @@ The stylesheet gives a cover of the page its height as a share of the window (`2
 page without a document type takes a height in percent from the nearest box of a known height, which is the window on an ordinary page and the
 middle column inside the frame. That column is as long as the article, so the cover of a long page would otherwise fill several screens.
 
+Moving between the pages of one library keeps the topic list in place: the script keeps the index markup it received, so a page that site
+navigation swaps in shows the list at once, and only the article and its rail fade.
+
+## Site navigation
+
+Online pages of the `cms` theme and `page_minimalist` move between the pages of a site with [Swup](https://swup.js.org) 4 and its Preload,
+Progress, Head, A11y and Scroll plugins. They are vendored in `cms/resources/swup` as one bundle, with their licences and npm provenance. A link
+to another page of the same origin fetches it and swaps the two containers of the page template, `#ln-navbar` around `{page_navbar}` and
+`#ln-content` around `{page_header}`, `<main>` and `{page_footer}`. The head takes the title, descriptions and stylesheets of the new page;
+scripts, and what scripts added to the head, stay. A page whose containers differ, such as a protected page that answers 401, loads as before.
+The fetch omits credentials, so it never raises the browser's sign-in dialog.
+
+`resources/js/cms_navigation.js` reads its settings from the JSON script `#ln-navigation-config`, which the template fills with the
+`page_navigation` token: empty for the defaults, `off` for ordinary page loads, or a JSON object of `transition` (`fade` or `none`),
+`duration`, `progress`, `progressDelay`, `preload`, `ignore` and `pageViews`. The `cms` theme sets the token to `off` offline and empty online,
+and the script stays off on `file:` pages and pages with the `ln-offline` body class. The fade animates elements marked
+`data-ln-navigation-animate`; `cms.css` times it with `--ln-navigation-duration` and drops it under `prefers-reduced-motion`.
+
+Scripts that set up a page do it through the lifecycle of `ln.js`. `LocalNotion.onPage(start)` runs `start` for the current page and every page
+that arrives later, `LocalNotion.onNavigated(start)` only for later ones, and `LocalNotion.onLeave(stop)` runs `stop` once before the content
+goes. `LocalNotion.navigationType()` is `navigate` or `back_forward` for a swapped page and the Navigation Timing type otherwise. The page
+also raises `ln:page-load` and `ln:page-leave` on the document. The built-in scripts use it for tabs, code blocks, feather icons, data tables
+and their timers, tables of contents, Prism, MathJax, Mermaid, X embeds, AOS, typed headings, isotope galleries, BigPicture, carousels,
+particles, articles and libraries. Scripts inside the new content run in order after it is in place; external scripts that the document
+already loaded do not load again.
+
+```js
+LocalNotion.onPage(function () {
+	var observer = new ResizeObserver(layout);
+	observer.observe(document.querySelector('main'));
+	LocalNotion.onLeave(function () { observer.disconnect(); });
+});
+```
+
 ## Publishing the result
 
 ### Code block headers

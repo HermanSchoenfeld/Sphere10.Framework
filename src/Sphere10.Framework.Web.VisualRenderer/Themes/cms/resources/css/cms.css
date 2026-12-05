@@ -600,3 +600,55 @@ html {
         background-color: var(--bs-primary);
         color: var(--bs-white);
     }
+
+/* SITE NAVIGATION (cms_navigation.js) */
+
+/* The menu and the content are each one element for site navigation. The menu's element leaves no box, so that a sticky menu still sticks to the page. */
+#ln-navbar {
+    display: contents;
+}
+
+/* The content fades out, the next page's content fades in. */
+html.is-leaving [data-ln-navigation-animate] {
+    transition: opacity var(--ln-navigation-duration, 200ms) ease-in;
+}
+
+html.is-rendering [data-ln-navigation-animate] {
+    transition: opacity calc(var(--ln-navigation-duration, 200ms) * 1.5) ease-out;
+}
+
+html.is-animating [data-ln-navigation-animate] {
+    opacity: 0;
+}
+
+/* An element inside the fading content does not fade again, except that the article fades alone when the reader moves within a library. */
+html.is-changing [data-ln-navigation-animate] [data-ln-navigation-animate],
+html.is-changing.ln-navigation-library #ln-content {
+    transition: none;
+    opacity: 1;
+}
+
+html.is-changing.ln-navigation-library.is-leaving #ln-content [data-ln-navigation-animate] {
+    transition: opacity var(--ln-navigation-duration, 200ms) ease-in;
+}
+
+html.is-changing.ln-navigation-library.is-rendering #ln-content [data-ln-navigation-animate] {
+    transition: opacity calc(var(--ln-navigation-duration, 200ms) * 1.5) ease-out;
+}
+
+html.is-changing.ln-navigation-library.is-animating #ln-content [data-ln-navigation-animate] {
+    opacity: 0;
+}
+
+/* A page that takes a while shows a thin bar at the top. */
+.ln-navigation-progress {
+    background-color: var(--bs-primary);
+    height: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.is-changing [data-ln-navigation-animate] {
+        transition: none !important;
+        opacity: 1 !important;
+    }
+}

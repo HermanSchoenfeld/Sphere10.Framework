@@ -95,6 +95,9 @@ function InitializeNestedDropdowns() {
     for (let i = 0; i < nestedDropdowns.length; i++) {
         const submenu = nestedDropdowns[i];
         const parentLink = submenu.querySelector('.dropdown-toggle');
+        if (!parentLink || parentLink.dataset.lnNestedDropdown)
+            continue;
+        parentLink.dataset.lnNestedDropdown = 'true';
 
         parentLink.addEventListener('click', function (event) {
             event.preventDefault();
@@ -190,6 +193,7 @@ function InitializeSectionSeparatorShapes() {
 
 function InitializeTypedText() {
     const toggles = document.querySelectorAll('[data-typed]');
+    const typed = [];
     toggles.forEach((toggle) => {
         const elementOptions = toggle.dataset.typed ? JSON.parse(toggle.dataset.typed) : {};
 
@@ -205,9 +209,12 @@ function InitializeTypedText() {
             ...elementOptions,
         };
 
-        new Typed(toggle, options);
+        typed.push(new Typed(toggle, options));
     });
-
+    // Typed keeps typing with timers until it is destroyed.
+    LocalNotion.onLeave(function () {
+        typed.forEach(function (instance) { instance.destroy(); });
+    });
 }
 
 function InitializeAnimateOnScroll() {
@@ -222,16 +229,31 @@ function InitializeAnimateOnScroll() {
     window.AOS = AOS; // Make available globally
 }
 
+// AOS keeps the elements it found when it started. Content shown later by site navigation is found again, and shows at once what is in view.
+function RefreshAnimateOnScroll() {
+    if (window.AOS && typeof window.AOS.refreshHard === 'function')
+        window.AOS.refreshHard();
+}
+
 function InitializeGalleries() {
     const toggles = document.querySelectorAll('[data-isotope]');
     const filters = document.querySelectorAll('[data-filter]');
 
+    const galleries = [];
+    let leaving = false;
     toggles.forEach(function (toggle) {
         imagesLoaded(toggle, function () {
+            if (leaving)
+                return;
             const options = JSON.parse(toggle.dataset.isotope);
 
-            new Isotope(toggle, options);
+            galleries.push(new Isotope(toggle, options));
         });
+    });
+    // Isotope lays out again on every resize of the window until it is destroyed.
+    LocalNotion.onLeave(function () {
+        leaving = true;
+        galleries.forEach(function (gallery) { gallery.destroy(); });
     });
 
     filters.forEach(function (filter) {
@@ -280,6 +302,37 @@ function InitializeBigPictures() {
     window.BigPicture = BigPicture;
 }
 
+// Bootstrap starts a carousel that rides by itself when the window loads. Content shown later by site navigation starts its own.
+function StartCarousels() {
+    if (!window.bootstrap || !window.bootstrap.Carousel)
+        return;
+    document.querySelectorAll('[data-bs-ride="carousel"]').forEach(function (element) {
+        window.bootstrap.Carousel.getOrCreateInstance(element).cycle();
+    });
+}
+
+// Carousels and particles move with timers and animation frames, which stop only when they are paused and disposed of: disposing of a
+// carousel alone leaves its timer running.
+function StopMovingHeaders() {
+    LocalNotion.onLeave(function () {
+        if (window.bootstrap && window.bootstrap.Carousel)
+            document.querySelectorAll('.carousel').forEach(function (element) {
+                const carousel = window.bootstrap.Carousel.getInstance(element);
+                if (carousel) {
+                    carousel.pause();
+                    carousel.dispose();
+                }
+            });
+        if (Array.isArray(window.pJSDom)) {
+            window.pJSDom.forEach(function (particles) {
+                if (particles && particles.pJS)
+                    particles.pJS.fn.vendors.destroypJS();
+            });
+            window.pJSDom = [];
+        }
+    });
+}
+
 /************************************************ MAIN **********************************************************************/
 
 PageLoader_Init();
@@ -290,3 +343,17 @@ InitializeTypedText();
 InitializeAnimateOnScroll();
 InitializeGalleries();
 InitializeBigPictures();
+StopMovingHeaders();
+
+// The same for every later page that site navigation shows in this document. The loading overlay belongs to the first load only.
+LocalNotion.onNavigated(function () {
+    SetActiveNavbarItems();
+    InitializeNestedDropdowns();
+    InitializeSectionSeparatorShapes();
+    InitializeTypedText();
+    RefreshAnimateOnScroll();
+    InitializeGalleries();
+    InitializeBigPictures();
+    StartCarousels();
+    StopMovingHeaders();
+});

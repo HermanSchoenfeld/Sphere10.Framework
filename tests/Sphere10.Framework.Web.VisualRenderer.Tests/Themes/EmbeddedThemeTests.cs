@@ -142,13 +142,17 @@ public class EmbeddedThemeTests {
 			"resources/js/imagesloaded.pkgd.min.js",
 			"resources/js/isotope.pkgd.min.js",
 			"resources/js/BigPicture.min.js",
-			"resources/js/cms_post.js"
+			"resources/js/cms_post.js",
+			"resources/swup/swup-4.10.0.bundle.min.js",
+			"resources/js/cms_navigation.js"
 		];
 		const string cdnBaseUrl = "https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/";
 		var expectedUrls = defaultAssets.Select(path => cdnBaseUrl + "default/" + path);
 		if (theme == "cms")
 			expectedUrls = expectedUrls.Concat(cmsAssets.Select(path => cdnBaseUrl + "cms/" + path));
 		Assert.That(assetUrls, Is.EquivalentTo(expectedUrls), "Every stylesheet and script must use its owning theme's CDN, including inherited default assets");
+		if (theme == "cms")
+			Assert.That(parsed.GetElementById("ln-navigation-config")?.TextContent, Is.Empty, "Online CMS pages navigate with the default site navigation settings");
 		Assert.That(parsed.QuerySelector("main").TextContent, Does.Contain("A page served entirely from memory."));
 		Assert.That(result.Assets, Is.Empty, "Standalone online rendering requires no exported local assets");
 		Assert.That(result.Html, Does.Not.Contain("render-assets"));

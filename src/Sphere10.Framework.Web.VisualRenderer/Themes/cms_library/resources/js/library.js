@@ -1,6 +1,10 @@
 // The library presentation. A page carries the way to its own place. The library's index file, when the page names one, holds the whole
 // hierarchy as markup, stored under the library's key in window.localNotionLibraries, and replaces what the page carries.
 (function () {
+    // The hierarchy of each library that this document has already received. Site navigation shows the next page of a library in the same
+    // document, whose topic list then has the whole hierarchy at once instead of the page's own part of it.
+    var received = {};
+
     // Asks for a library's index file and hands its markup on, or nothing when the file cannot be had. A proxy may have told the browser to
     // keep the file, so the request says to check for a newer one. A page opened from disk cannot ask that way and loads the file as a script.
     function loadIndex(url, key, done) {
@@ -38,6 +42,14 @@
             var index = library.querySelector('[data-ln-library-index]');
             if (!sidebar || !tree || !layout)
                 return;
+            // What this page set up outside its own elements, which site navigation removes before it shows another page.
+            var stops = [];
+            function listen(target, type, handler, options) {
+                target.addEventListener(type, handler, options);
+                stops.push(function () { target.removeEventListener(type, handler, options); });
+            }
+            if (typeof received[key] === 'string')
+                tree.innerHTML = received[key];
 
             // The topics that the reader opened and the place of the list are kept while the reader moves through the library.
             var storageKey = 'ln-library:' + key;
@@ -120,7 +132,7 @@
                 });
                 pager.hidden = !shown;
             }
-            window.addEventListener('pagehide', remember);
+            listen(window, 'pagehide', remember);
             tree.addEventListener('click', function (event) {
                 var toggle = event.target.closest('.ln-library-toggle');
                 if (!toggle)
@@ -154,7 +166,7 @@
                 close.addEventListener('click', function () { setDrawer(false); });
             if (backdrop)
                 backdrop.addEventListener('click', function () { setDrawer(false); });
-            document.addEventListener('keydown', function (event) {
+            listen(document, 'keydown', function (event) {
                 if (event.key === 'Escape')
                     setDrawer(false);
             });
@@ -247,24 +259,35 @@
                 }
                 mark();
             }
-            window.addEventListener('scroll', mark, { passive: true });
-            window.addEventListener('resize', mark, { passive: true });
+            listen(window, 'scroll', mark, { passive: true });
+            listen(window, 'resize', mark, { passive: true });
             if (typeof ResizeObserver !== 'undefined') {
                 var observer = new ResizeObserver(measure);
                 navbars.forEach(function (navbar) { observer.observe(navbar); });
+                stops.push(function () { observer.disconnect(); });
             }
             arrange();
             measure();
             if (document.readyState === 'complete')
                 settle();
             else
-                window.addEventListener('load', settle, { once: true });
+                listen(window, 'load', settle, { once: true });
+
+            if (window.LocalNotion && window.LocalNotion.onLeave)
+                window.LocalNotion.onLeave(function () {
+                    remember();
+                    stops.forEach(function (stop) { stop(); });
+                    document.documentElement.style.scrollPaddingTop = '';
+                });
 
             // The whole hierarchy replaces the page's own part of it as soon as it has arrived.
             if (index)
                 loadIndex(index.dataset.lnLibraryIndex, key, function (markup) {
-                    if (typeof markup !== 'string')
+                    if (typeof markup !== 'string' || !tree.isConnected)
                         return;
+                    if (markup === received[key])
+                        return;
+                    received[key] = markup;
                     tree.innerHTML = markup;
                     arrange();
                     if (document.readyState === 'complete')
@@ -272,7 +295,10 @@
                 });
         });
     }
-    if (document.readyState === 'loading')
+    // Every page that shows a library sets it up, also one that site navigation shows later in the same document.
+    if (window.LocalNotion && window.LocalNotion.onPage)
+        window.LocalNotion.onPage(initialize);
+    else if (document.readyState === 'loading')
         document.addEventListener('DOMContentLoaded', initialize, { once: true });
     else
         initialize();
