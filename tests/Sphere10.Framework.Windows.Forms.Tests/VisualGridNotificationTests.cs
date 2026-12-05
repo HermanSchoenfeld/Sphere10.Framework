@@ -29,7 +29,7 @@ public class VisualGridNotificationTests {
 	public void StartFramework() {
 		_started = !Sphere10Framework.Instance.IsStarted;
 		if (_started)
-			Sphere10Framework.Instance.Build().Start();
+			Sphere10Framework.Instance.Build().StartFramework();
 	}
 
 	[OneTimeTearDown]

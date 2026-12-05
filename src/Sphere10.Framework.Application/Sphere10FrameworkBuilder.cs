@@ -88,13 +88,23 @@ public class Sphere10FrameworkBuilder {
 			Module.RegisterComponents(serviceCollection);
 	}
 
-	public void Start() => Start(loggerSelector: null);
+	/// <summary>
+	/// Starts the framework for the scope of a <c>using</c> block, which ends it on leaving: <c>using (Sphere10Framework.Instance.Build()...Start()) { ... }</c>.
+	/// </summary>
+	public SyncScope Start() {
+		StartFramework();
+		return Tools.Scope.EnterSyncScope(_framework.EndFramework);
+	}
 
-	public void Start(IServiceProvider serviceProvider)
+	/// <summary>Starts the framework with a service provider it builds and owns, until <see cref="Sphere10Framework.EndFramework"/> ends it.</summary>
+	public void StartFramework() => StartFramework(loggerSelector: null);
+
+	/// <summary>Starts the framework with the host's service provider, which it borrows and leaves to the host when it ends.</summary>
+	public void StartFramework(IServiceProvider serviceProvider)
 		=> _framework.StartInternal(serviceProvider, _modules.OrderByDescending(m => m.Priority).ToArray(), ownsProvider: false);
 
 	/// <summary>Allows a platform to select its runtime logger after module initialization and before process initializers run.</summary>
-	internal void Start(Func<IServiceProvider, ILogger> loggerSelector) {
+	internal void StartFramework(Func<IServiceProvider, ILogger> loggerSelector) {
 		var ServiceCollection = new ServiceCollection();
 		_framework.FireRegistering();
 		RegisterModules(ServiceCollection);

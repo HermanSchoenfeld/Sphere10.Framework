@@ -40,7 +40,7 @@ public class ChartLogOutputTests {
 	public void RememberedApplicationOutputWaitsForThePreloadedScreensActualHostAndLogger() => RunWithMessageLoop(async owner => {
 		var startedFramework = !Sphere10Framework.Instance.IsStarted;
 		if (startedFramework)
-			Sphere10Framework.Instance.Build().Start();
+			Sphere10Framework.Instance.Build().StartFramework();
 		using var framework = Tools.Scope.ExecuteOnDispose(() => { if (startedFramework) Sphere10Framework.Instance.EndFramework(); });
 		ISettingsProvider previousProvider = null;
 		Tools.Exceptions.ExecuteCapturingException<InvalidOperationException>(() => previousProvider = UserSettings.Provider, out _);

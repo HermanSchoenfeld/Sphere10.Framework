@@ -160,7 +160,7 @@ public static class Sphere10FrameworkExtensions {
 					splash.AttachToFramework();
 					splash.FadeIn();
 				}
-				builder.Start(provider => {
+				builder.StartFramework(provider => {
 					// Module setup must finish before constructing the root; its logger then owns process task diagnostics too.
 					mainForm = provider.GetService<IMainForm>() as Form;
 					Guard.Ensure(mainForm != null, "Registered IMainForm is not a WinForms Form.");

@@ -51,7 +51,7 @@ public class ApplicationProcessLoggingTests {
 		SystemLog.RegisterLogger(logger);
 		using var subscription = Tools.Scope.ExecuteOnDispose(() => SystemLog.DeregisterLogger(logger));
 		var framework = new Sphere10Framework();
-		framework.Build().AddServices(services => services.AddInitializer<NoOpProcessInitializer>()).Start();
+		framework.Build().AddServices(services => services.AddInitializer<NoOpProcessInitializer>()).StartFramework();
 		using var lifetime = Tools.Scope.ExecuteOnDispose(framework.EndFramework);
 		var name = typeof(NoOpProcessInitializer).ToStringCS();
 		Assert.That(logger.Messages, Is.EqualTo(new[] { $"Initializing {name}...", $"Initialized {name}." }));
@@ -72,7 +72,7 @@ public class ApplicationProcessLoggingTests {
 			}));
 			services.AddTransient<IApplicationFinalizer>(_ => new CallbackFinalizer(() => finalizations++));
 		});
-		Tools.Exceptions.ExecuteCapturingException(builder.Start, out var error);
+		Tools.Exceptions.ExecuteCapturingException(builder.StartFramework, out var error);
 		Assert.That(error, Is.SameAs(failure));
 		Assert.That(framework.IsStarted, Is.False);
 		Assert.That(disposed, Is.EqualTo(1));

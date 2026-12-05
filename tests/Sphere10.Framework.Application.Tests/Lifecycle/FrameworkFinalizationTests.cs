@@ -135,12 +135,31 @@ public class FrameworkFinalizationTests {
 			.Build()
 			.AddModule(new RecordingModule("module", events))
 			.AddServices(services => services.AddTransient<IApplicationFinalizer>(_ => throw resolutionError))
-			.Start();
+			.StartFramework();
 		using var cleanup = Tools.Scope.ExecuteOnDispose(() => EndIfStarted(framework));
 		framework.Disposables.Add(() => events.Add("bag"));
 		Tools.Exceptions.ExecuteCapturingException(framework.EndFramework, out var error);
 		Assert.That(error, Is.SameAs(resolutionError));
 		Assert.That(events, Is.EqualTo(new[] { "module", "bag", "finalized" }));
+		Assert.That(framework.IsStarted, Is.False);
+	}
+
+	[Test]
+	public void TheStartScopeEndsTheFrameworkWhenItsBlockIsLeft() {
+		// The framework is started inside the block and ended by leaving it, also when the block throws.
+		var events = new List<string>();
+		var framework = new Sphere10Framework();
+		framework.Finalized += () => events.Add("finalized");
+		using (framework.Build().AddModule(new RecordingModule("module", events)).Start()) {
+			Assert.That(framework.IsStarted, Is.True);
+		}
+		Assert.That(framework.IsStarted, Is.False);
+		Assert.That(events, Is.EqualTo(new[] { "module", "finalized" }));
+		Assert.That(() => {
+			using (framework.Build().Start()) {
+				throw new InvalidOperationException("block");
+			}
+		}, Throws.InvalidOperationException.With.Message.EqualTo("block"));
 		Assert.That(framework.IsStarted, Is.False);
 	}
 
@@ -156,7 +175,7 @@ public class FrameworkFinalizationTests {
 		framework
 			.Build()
 			.AddModule(new RecordingModule("module", events))
-			.Start(provider);
+			.StartFramework(provider);
 		using var cleanup = Tools.Scope.ExecuteOnDispose(() => EndIfStarted(framework));
 		framework.EndFramework();
 		Assert.That(events, Is.EqualTo(new[] { "task", "module" }));
@@ -174,14 +193,14 @@ public class FrameworkFinalizationTests {
 		framework
 			.Build()
 			.AddServices(services => services.AddSingleton<IApplicationFinalizer>(new RecordingFinalizer("first-task", events)))
-			.Start();
+			.StartFramework();
 		framework.Disposables.Add(() => events.Add("first-bag"));
 		GetFinalization(framework)();
 		framework.EndFramework();
 		framework
 			.Build()
 			.AddServices(services => services.AddSingleton<IApplicationFinalizer>(new RecordingFinalizer("second-task", events)))
-			.Start();
+			.StartFramework();
 		framework.Disposables.Add(() => events.Add("second-bag"));
 		framework.EndFramework();
 		Assert.That(events, Is.EqualTo(new[] { "finalizing", "first-task", "first-bag", "finalized", "finalizing", "second-task", "second-bag", "finalized" }));

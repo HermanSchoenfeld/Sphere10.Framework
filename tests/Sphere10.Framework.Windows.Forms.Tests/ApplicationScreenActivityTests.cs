@@ -32,7 +32,7 @@ public class ApplicationScreenActivityTests {
 	public void StartFramework() {
 		_startedFramework = !Sphere10Framework.Instance.IsStarted;
 		if (_startedFramework)
-			Sphere10Framework.Instance.Build().Start();
+			Sphere10Framework.Instance.Build().StartFramework();
 	}
 
 	/// <summary>Ends the framework this fixture started.</summary>

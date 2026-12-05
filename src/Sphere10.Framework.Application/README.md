@@ -12,7 +12,7 @@ Sphere10.Framework.Application enables **rapid application development** by prov
 dotnet add package Sphere10.Framework.Application
 ```
 
-The package depends on [Sphere10.Framework](../Sphere10.Framework/README.md), [Sphere10.Framework.Data](../Sphere10.Framework.Data/README.md), [Sphere10.Framework.Communications](../Sphere10.Framework.Communications/README.md) and Microsoft.Extensions.DependencyInjection. It targets `net8.0`, `net9.0` and `net10.0`, and also `net11.0` when it is built with a .NET 11 SDK.
+The package depends on [Sphere10.Framework](../Sphere10.Framework/README.md), [Sphere10.Framework.Data](../Sphere10.Framework.Data/README.md), [Sphere10.Framework.Communications](../Sphere10.Framework.Communications/README.md), Microsoft.Extensions.DependencyInjection and System.CommandLine. It targets `net8.0`, `net9.0` and `net10.0`, and also `net11.0` when it is built with a .NET 11 SDK.
 
 <!-- domains:begin -->
 ## Domains
@@ -22,6 +22,7 @@ Every folder of `Sphere10.Framework.Application` is a domain with its own README
 | Domain | What it provides | Source |
 |---|---|---|
 | [Attributes](Attributes/README.md) | Assembly attributes that declare a product's identity, links, distribution, help resources and settings secret, and class attributes that declare screen settings and user-editable values. | [source](Attributes/) |
+| [CommandLine](CommandLine/README.md) | Declarative command lines on top of System.CommandLine, whose attributed classes declare args, nested commands and positional values, with defaults, groups, validation, help and a context-dependent message for the person. | [source](CommandLine/) |
 | [Core](Core/README.md) | Running-instance detection, the automatic-start scope enumeration and the default product-services aggregate. | [source](Core/) |
 | [Encryption](Encryption/README.md) | Attribute-driven encryption of string fields and properties with the application secret, used by encrypted settings. | [source](Encryption/) |
 | [Environment](Environment/README.md) | The running processes as a read-only, searchable and sortable data source. | [source](Environment/) |
@@ -45,7 +46,7 @@ Types declared in the project folder itself:
 |---|---|---|
 | [`ModuleConfiguration`](ModuleConfiguration.cs) | class | Application module with priority `int.MinValue` that registers default settings, product, help, website, product-update and duplicate-process services, token resolvers and the usage initializer, then installs the settings providers and the settings secret and plugs the token resolvers into `Tools.Text.FormatEx` until the framework ends |
 | [`Sphere10Framework`](Sphere10Framework.cs) | class | Process framework singleton `Instance` that starts and ends the modules and process tasks, owns its `Disposables`, raises lifecycle events and creates rolling-file application loggers |
-| [`Sphere10FrameworkBuilder`](Sphere10FrameworkBuilder.cs) | class | Fluent framework startup: `AddModule`, `AddServices`, `UseAssemblyInfo`, `WithProductInformation`, `WithOptions`, `RegisterModules` and `Start` with an owned or external service provider |
+| [`Sphere10FrameworkBuilder`](Sphere10FrameworkBuilder.cs) | class | Fluent framework startup: `AddModule`, `AddServices`, `UseAssemblyInfo`, `WithProductInformation`, `WithOptions`, `RegisterModules`, `StartFramework` with an owned or external service provider, and `Start`, which starts it for the scope of a `using` block |
 | [`Sphere10FrameworkOptions`](Sphere10FrameworkOptions.cs) | enum | Framework option flags: `Default` or `EnsureSystemDataDirGloballyAccessible` |
 <!-- domains:end -->
 
@@ -489,18 +490,32 @@ Sphere10Framework.Instance
 	.Build()
 	.AddModule<Sphere10.Framework.Application.ModuleConfiguration>()
 	.AddModule<StartupTasksModule>()
-	.Start();
+	.StartFramework();
 
 var productInformation = Sphere10Framework.Instance.ServiceProvider.GetRequiredService<IProductInformationProvider>();
 // Call EndFramework() during process shutdown after the running application's finalization.
 ```
 
-Modules are explicitly selected with `AddModule<T>()` or `AddModule(instance)`. They are registered and initialized in descending module priority order. `Start()` owns the provider it builds. To use an external provider, register the builder's modules into its service collection with `RegisterModules(services)`, then call `Start(provider)`; that provider remains owned by its host. Platform startup builders compose these operations for their runtime.
+Modules are explicitly selected with `AddModule<T>()` or `AddModule(instance)`. They are registered and initialized in descending module priority order. `StartFramework()` owns the provider it builds. To use an external provider, register the builder's modules into its service collection with `RegisterModules(services)`, then call `StartFramework(provider)`; that provider remains owned by its host. Platform startup builders compose these operations for their runtime.
+
+A console program whose `Main` is the framework's whole lifetime calls `Start()` instead, which starts the framework and returns a scope that ends it when the `using` block is left, normally or by an exception:
+
+```csharp
+public static async Task<int> Main(string[] args) {
+	var framework = Sphere10Framework.Instance
+		.Build()
+		.AddModule<Sphere10.Framework.Application.ModuleConfiguration>();
+
+	using (framework.Start()) {
+		return await RunAsync(args);
+	}
+}
+```
 
 ### Process and application lifecycle
 
 ```
-Sphere10Framework.Instance.Build().AddModule<...>().Start()
+Sphere10Framework.Instance.Build().AddModule<...>().StartFramework()
     ↓
     1. Apply AddServices callbacks and module RegisterComponents()
     2. Build ServiceProvider
@@ -652,7 +667,7 @@ to a screen's typed section when hosted, suppressing their independent record.
 
 ## 🚀 Process initialization and finalization
 
-Unkeyed initializers execute during `Sphere10FrameworkBuilder.Start()` after module initialization, through the same `Tools.Application` runner used by runtime applications. `StartWinFormsApplication` constructs its single application after the module hooks and uses that exact `IApplication.Logger` for global initializer diagnostics before registering blocks or creating screens. Native process tasks can inject this application and log through `application.Logger`. Task progress also raises `Sphere10Framework.Progress`, so a startup splash works with a custom logger.
+Unkeyed initializers execute during `Sphere10FrameworkBuilder.StartFramework()` after module initialization, through the same `Tools.Application` runner used by runtime applications. `StartWinFormsApplication` constructs its single application after the module hooks and uses that exact `IApplication.Logger` for global initializer diagnostics before registering blocks or creating screens. Native process tasks can inject this application and log through `application.Logger`. Task progress also raises `Sphere10Framework.Progress`, so a startup splash works with a custom logger.
 
 Default and ASP.NET Core startup use the registered Sphere10 `ILogger`, with `SystemLog.Logger` as fallback, without constructing a UI application: a browser circuit's application does not exist at this stage. Register that logger as a singleton to share it with `ApplicationBase.Logger` and inject it into portable process tasks that emit their own diagnostics. Unkeyed finalizers execute during process shutdown before module finalization and provider disposal. Use plugin builder helpers for tasks belonging to a running application or Blazor circuit; those named registrations are described under [application initialization and shutdown](#application-initialization-and-shutdown).
 
@@ -747,7 +762,7 @@ Sphere10Framework.Instance
 		product.ProductVersion = new ApplicationVersion { Major = 1 };
 	})
 	.AddModule<Sphere10.Framework.Application.ModuleConfiguration>()
-	.Start();
+	.StartFramework();
 ```
 
 The native `BuildWinFormsApplication()` and web `BuildBlazorApplication()` builders
@@ -782,6 +797,83 @@ var usage = usageServices.ProductUsageInformation;
 SystemLog.Info($"Times launched: {usage.NumberOfUsesByUser}");
 SystemLog.Info($"First used (UTC): {usage.FirstUsedDateByUserUTC}");
 SystemLog.Info($"Days used: {usage.DaysUsedByUser}");
+```
+
+## 📝 Command-Line Parsing
+
+A command line is declared as a class whose attributed properties are its args, commands and positional values. The layer reads it on top of System.CommandLine, and the [command-line guide](CommandLine/README.md) covers names, value policies, groups, validation, help and overrides.
+
+### Defining Options
+
+```csharp
+using Sphere10.Framework.Application;
+
+[CommandLineArguments(Product = "Example", Version = "1.0")]
+public sealed class Options : CommandLineArguments<Options> {
+
+	[CommandLineArg("--verbose", "-v", HelpText = "Enable verbose output")]
+	public bool Verbose { get; set; }
+
+	[CommandLineArg("--input", "-i", Required = true, HelpText = "Input file path")]
+	public string InputFile { get; set; }
+
+	[CommandLineArg("--output", "-o", Default = "output.txt", HelpText = "Output file path")]
+	public string OutputFile { get; set; }
+
+	[CommandLineArg("--count", "-n", Default = 10, HelpText = "Number of items to process")]
+	public int Count { get; set; }
+}
+```
+
+### Parsing Arguments
+
+`TryParse` returns false with the text to show the person when the line is mistaken or asks for help or the version, and an empty line is answered with the help.
+
+```csharp
+if (!Options.TryParse(args, out var options, out var message)) {
+	Console.Error.WriteLine(message);
+	return 1;
+}
+
+Console.WriteLine($"Input: {options.InputFile}");
+Console.WriteLine($"Output: {options.OutputFile}");
+Console.WriteLine($"Verbose: {options.Verbose}");
+```
+
+### Verb Commands
+
+A property whose type derives from `CommandLine` is a command, which stays null unless the line names it.
+
+```csharp
+[CommandLineArgGroup("command", CommandLineArgGroupPolicy.ExactlyOne)]
+public sealed class ListCommandLine : CommandLineArguments<ListCommandLine> {
+
+	[CommandLineArg("add", HelpText = "Add items to the list", Group = "command")]
+	public AddOptions Add { get; set; }
+
+	[CommandLineArg("remove", HelpText = "Remove items from the list", Group = "command")]
+	public RemoveOptions Remove { get; set; }
+}
+
+public sealed class AddOptions : CommandLine {
+
+	[CommandLineValue(0, "item", Required = true, HelpText = "Item to add")]
+	public string Item { get; set; }
+}
+
+public sealed class RemoveOptions : CommandLine {
+
+	[CommandLineValue(0, "item", Required = true, HelpText = "Item to remove")]
+	public string Item { get; set; }
+}
+
+// Parse with verbs
+if (!ListCommandLine.TryParse(args, out var list, out var message))
+	Console.Error.WriteLine(message);
+else if (list.Add != null)
+	AddItem(list.Add.Item);
+else
+	RemoveItem(list.Remove.Item);
 ```
 
 ## 🌐 Token Resolution
@@ -831,7 +923,7 @@ Sphere10Framework.Instance
 	.Build()
 	.WithOptions(Sphere10FrameworkOptions.EnsureSystemDataDirGloballyAccessible)
 	.AddModule<Sphere10.Framework.Application.ModuleConfiguration>()
-	.Start();
+	.StartFramework();
 ```
 
 | Option | Description |

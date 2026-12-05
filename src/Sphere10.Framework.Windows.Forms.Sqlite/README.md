@@ -253,7 +253,7 @@ internal static class Program {
 		framework.Build()
 			.AddModule<WinFormsModule>()
 			.AddModule<ProviderModule>()
-			.Start();
+			.StartFramework();
 		using var shutdown = Tools.Scope.ExecuteOnDispose(framework.EndFramework);
 		using var window = new Form { Text = "Database connection", ClientSize = new Size(660, 220) };
 		var selector = new DatabaseConnectionPanel {

@@ -32,7 +32,7 @@ public class ControlStateEventProviderManagerTests {
 		services.AddControlStateEventProvider<ObservedTextBox, ObservedProvider>();
 		services.AddNamedTransient<IControlStateEventProvider, UnusedProvider>(OptionalControlName);
 		_services = services.BuildServiceProvider();
-		Sphere10Framework.Instance.Build().Start(_services);
+		Sphere10Framework.Instance.Build().StartFramework(_services);
 		ObservedProvider.Constructions = 0;
 		ObservedProvider.ThrowOnConstruction = false;
 		UnusedProvider.Constructions = 0;

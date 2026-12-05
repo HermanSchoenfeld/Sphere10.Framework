@@ -21,7 +21,7 @@ public static class IHostExtensions {
 		var Builder = Sphere10Framework.Instance.PendingBuilder;
 		Guard.Ensure(Builder != null, "AddSphere10Framework must be called before StartSphere10Framework");
 		Sphere10Framework.Instance.SetAspNetCoreHost(host);
-		Builder.Start(host.Services);
+		Builder.StartFramework(host.Services);
 		Sphere10Framework.Instance.PendingBuilder = null;
 		return host;
 	}

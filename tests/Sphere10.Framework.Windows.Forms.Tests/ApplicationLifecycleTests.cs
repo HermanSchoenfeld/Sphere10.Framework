@@ -320,7 +320,7 @@ public class ApplicationLifecycleTests {
 	[TestCase(false)]
 	[TestCase(true)]
 	public void VetoedBlockRegistrationCanRetryBeforeApplicationTasksAreAttempted(bool asynchronous) => RunWithMessageLoop(async () => {
-		Sphere10Framework.Instance.Build().Start();
+		Sphere10Framework.Instance.Build().StartFramework();
 		using var frameworkLifetime = Tools.Scope.ExecuteOnDispose(Sphere10Framework.Instance.EndFramework);
 		using var form = new LifecycleMainForm { ScreenMode = ScreenMode.MultiView };
 		using var emptyBlock = new ApplicationBlockBuilder()
@@ -371,7 +371,7 @@ public class ApplicationLifecycleTests {
 	[TestCase(false, false, true)]
 	[TestCase(true, true, true)]
 	public void NativeLifecycleKeepsAsyncContinuationsOnTheUiThread(bool worker, bool asynchronous, bool disposeToFinalize) => RunWithMessageLoop(async () => {
-		Sphere10Framework.Instance.Build().Start();
+		Sphere10Framework.Instance.Build().StartFramework();
 		using var frameworkLifetime = Tools.Scope.ExecuteOnDispose(Sphere10Framework.Instance.EndFramework);
 		using var form = new LifecycleMainForm();
 		Assert.That(form.IsHandleCreated, Is.False, "Worker startup must find the existing dispatcher before the main window is shown.");
@@ -621,7 +621,7 @@ public class ApplicationLifecycleTests {
 
 	[Test]
 	public void FinalizedApplicationCannotInstallPreviouslyUnregisteredBlocks() {
-		Sphere10Framework.Instance.Build().Start();
+		Sphere10Framework.Instance.Build().StartFramework();
 		using var frameworkLifetime = Tools.Scope.ExecuteOnDispose(Sphere10Framework.Instance.EndFramework);
 		using var form = new LifecycleMainForm();
 		using var block = new ApplicationBlockBuilder()

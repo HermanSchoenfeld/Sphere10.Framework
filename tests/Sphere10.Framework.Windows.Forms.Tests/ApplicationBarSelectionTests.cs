@@ -28,7 +28,7 @@ public class ApplicationBarSelectionTests {
 	[OneTimeSetUp]
 	public void StartFramework() {
 		_startedFramework = !Sphere10Framework.Instance.IsStarted;
-		if (_startedFramework) Sphere10Framework.Instance.Build().Start();
+		if (_startedFramework) Sphere10Framework.Instance.Build().StartFramework();
 	}
 
 	[OneTimeTearDown]

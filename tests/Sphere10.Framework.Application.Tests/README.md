@@ -2,7 +2,7 @@
 
 .NET 10 NUnit tests for the UI-independent application foundation in [Sphere10.Framework.Application](../../src/Sphere10.Framework.Application/README.md). The project references only that library. It runs without a browser, ASP.NET Core host or Windows desktop runtime.
 
-The suite protects the `Application.UI` contracts shared by the Blazor and WinForms application frameworks. These include plugins, blocks, menus, parent ownership, metadata snapshots, builders, definition-owned activation metadata, actions, application interactions, host-owned block navigation, actual screen identity and guarded transitions. Further fixtures cover settings providers and user settings, product information and usage services, and process framework tasks. The suite also covers the application root's initialization, finalization, exit, logger and owned resources separately from process framework tasks. Small neutral classes stand in for the screen contracts and product factories supplied by a UI adapter.
+The suite protects the `Application.UI` contracts shared by the Blazor and WinForms application frameworks. These include plugins, blocks, menus, parent ownership, metadata snapshots, builders, definition-owned activation metadata, actions, application interactions, host-owned block navigation, actual screen identity and guarded transitions. Further fixtures cover settings providers and user settings, product information and usage services, declarative command lines, and process framework tasks. The suite also covers the application root's initialization, finalization, exit, logger and owned resources separately from process framework tasks. Small neutral classes stand in for the screen contracts and product factories supplied by a UI adapter.
 
 ## Run the tests
 
@@ -16,6 +16,12 @@ Run the metadata and builder fixtures while changing shared definitions:
 
 ```powershell
 dotnet test tests/Sphere10.Framework.Application.Tests/Sphere10.Framework.Application.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~ApplicationMetadataTests|FullyQualifiedName~ApplicationBuilderTests"
+```
+
+Run the command-line fixtures while changing the command-line layer:
+
+```powershell
+dotnet test tests/Sphere10.Framework.Application.Tests/Sphere10.Framework.Application.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~Sphere10.Framework.Application.Tests.CommandLine"
 ```
 
 Check the dependency boundary separately:
@@ -59,6 +65,15 @@ The dependency boundary check.
 | Fixture | Purpose |
 | --- | --- |
 | [ApplicationDependencyTests](Architecture/ApplicationDependencyTests.cs) | Application assembly dependency closure remaining independent of UI assemblies. |
+
+### CommandLine
+
+The [declarative command lines](../../src/Sphere10.Framework.Application/CommandLine/README.md), read through System.CommandLine without a console.
+
+| Fixture | Purpose |
+| --- | --- |
+| [CommandLineArgumentsTests](CommandLine/CommandLineArgumentsTests.cs) | Bare and dashed nested commands, lines without commands, defaults and `WasSpecified`, each value policy, global args, enumeration names, groups, `Validate`, exact names, returning the root or a command type, `TryParseExact` and a new instance per parse. |
+| [CommandLineMessageTests](CommandLine/CommandLineMessageTests.cs) | Help for the root and nested commands, the version, the message for an empty, mistaken or help line, the error type, `Parse` throwing what `TryParse` reports, overridden steps, mistakes in the class and definition order. |
 
 ### Lifecycle
 

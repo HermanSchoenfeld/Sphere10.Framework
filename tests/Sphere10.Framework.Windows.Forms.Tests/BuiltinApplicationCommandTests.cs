@@ -34,7 +34,7 @@ public class BuiltinApplicationCommandTests {
 		if (_startedFramework)
 			Sphere10Framework.Instance
 				.Build()
-				.Start();
+				.StartFramework();
 	}
 
 	[OneTimeTearDown]

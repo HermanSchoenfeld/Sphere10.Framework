@@ -34,7 +34,7 @@ public class ApplicationIconProviderTests {
 		builder
 			.UseIcon(configured ? configuredIcon : null)
 			.AddServices(services => services.AddMainForm<IconMainForm>(form => form.ContractIcon = formIcon))
-			.Start();
+			.StartFramework();
 		var provider = Sphere10Framework.Instance.ServiceProvider.GetRequiredService<IApplicationIconProvider>();
 		var expected = configured ? configuredIcon : formIcon;
 		Assert.That(provider.ApplicationIcon, Is.SameAs(expected));

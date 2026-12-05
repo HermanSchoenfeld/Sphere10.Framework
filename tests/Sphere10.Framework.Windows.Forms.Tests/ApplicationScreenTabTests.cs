@@ -35,7 +35,7 @@ public class ApplicationScreenTabTests {
 		if (_startedFramework)
 			Sphere10Framework.Instance
 				.Build()
-				.Start();
+				.StartFramework();
 	}
 
 	[OneTimeTearDown]

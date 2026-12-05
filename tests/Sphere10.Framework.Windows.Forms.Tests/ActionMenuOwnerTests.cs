@@ -30,7 +30,7 @@ public class ActionMenuOwnerTests {
 		if (_startedFramework)
 			Sphere10Framework.Instance
 				.Build()
-				.Start();
+				.StartFramework();
 	}
 
 	[OneTimeTearDown]

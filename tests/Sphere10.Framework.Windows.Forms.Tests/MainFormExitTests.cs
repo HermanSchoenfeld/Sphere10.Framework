@@ -295,7 +295,7 @@ public class MainFormExitTests {
 			Sphere10Framework.Instance
 				.Build()
 				.AddServices(Services => Services.AddSingleton<IProductUsageServices, ProbeUsageServices>())
-				.Start();
+				.StartFramework();
 		using var FrameworkLifetime = Tools.Scope.ExecuteOnDispose(() => {
 			if (StartFramework)
 				Sphere10Framework.Instance.EndFramework();

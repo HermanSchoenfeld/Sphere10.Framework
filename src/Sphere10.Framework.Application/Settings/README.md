@@ -114,7 +114,7 @@ Sphere10Framework.Instance
 		services.AddSingleton(new Global<ISettingsProvider>(new CachedSettingsProvider(new DirectoryFileSettingsProvider("data/shared"))));
 	})
 	.AddModule<Sphere10.Framework.Application.ModuleConfiguration>()
-	.Start();
+	.StartFramework();
 ```
 
 The directories are examples, and a real host chooses its own per-user and shared locations. `DirectoryFileSettingsProvider` also accepts an `IFuture<string>`, so that the directory can be resolved on first access, as the module's defaults are. [Application initialization and shutdown](../README.md#application-initialization-and-shutdown) describes the rest of the start-up sequence.

@@ -34,7 +34,7 @@ public class NativeScreenCommandProviderTests {
 		if (_startedFramework)
 			Sphere10Framework.Instance
 				.Build()
-				.Start();
+				.StartFramework();
 	}
 
 	[OneTimeTearDown]

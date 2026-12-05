@@ -38,7 +38,7 @@ Sphere10Framework.Instance
 	.Build()
 	.AddServices(services => services.AddSingleton(new Local<ISettingsProvider>(new CachedSettingsProvider(new AndroidSettingsProvider()))))
 	.AddModule<Sphere10.Framework.Application.ModuleConfiguration>()
-	.Start();
+	.StartFramework();
 
 var preferences = UserSettings.Get<AppPreferences>();
 preferences.LaunchCount++;

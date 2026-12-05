@@ -35,7 +35,7 @@ public class NavigationPaneTests {
 		if (_startedFramework)
 			Sphere10Framework.Instance
 				.Build()
-				.Start();
+				.StartFramework();
 	}
 
 	[OneTimeTearDown]

@@ -21,7 +21,7 @@ using Sphere10.Framework.Application;
 
 Sphere10Framework.Instance.Build()
 	.AddModule<Sphere10.Framework.CryptoEx.ModuleConfiguration>()
-	.Start();
+	.StartFramework();
 ```
 
 Code without that host, such as a test fixture, calls `Sphere10.Framework.CryptoEx.ModuleConfiguration.InitializeInternal()` directly. An unregistered scheme or hash function fails with a "No implementation" error.

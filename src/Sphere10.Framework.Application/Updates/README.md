@@ -54,7 +54,7 @@ Sphere10Framework.Instance
 	.AddModule<ModuleConfiguration>()
 	.AddServices(services => services.AddSingleton<IProductUpdateService, ReleaseServerUpdateService>())
 	.UseProductUpdateChecks(options => options.Interval = TimeSpan.FromHours(6))
-	.Start();
+	.StartFramework();
 
 var checker = Sphere10Framework.Instance.ServiceProvider.GetRequiredService<ProductUpdateChecker>();
 checker.UpdateAvailable += update => SystemLog.Info($"Version {update.Version} is available.");

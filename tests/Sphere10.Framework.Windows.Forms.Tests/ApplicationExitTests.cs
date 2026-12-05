@@ -415,7 +415,7 @@ public class ApplicationExitTests {
 		Sphere10Framework.Instance
 			.Build()
 			.AddServices(services => services.AddSingleton<IProductUsageServices, ProbeUsageServices>())
-			.Start();
+			.StartFramework();
 		using var frameworkLifetime = Tools.Scope.ExecuteOnDispose(() => Sphere10Framework.Instance.EndFramework());
 		var previousContext = SynchronizationContext.Current;
 		using var uiContext = new WindowsFormsSynchronizationContext();
@@ -569,7 +569,7 @@ public class ApplicationExitTests {
 		Sphere10Framework.Instance
 			.Build()
 			.AddServices(services => services.AddSingleton<IProductUsageServices, ProbeUsageServices>())
-			.Start();
+			.StartFramework();
 		using var frameworkLifetime = Tools.Scope.ExecuteOnDispose(() => Sphere10Framework.Instance.EndFramework());
 		Exception failure = null;
 		var completed = false;
