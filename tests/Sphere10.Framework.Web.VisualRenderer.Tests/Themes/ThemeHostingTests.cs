@@ -40,6 +40,12 @@ public class ThemeHostingTests {
 		"https://www.google.com/search?"
 	];
 
+	// The copyright notice at the top of the stylesheets and scripts names the company and the license, not a theme file.
+	private static readonly string[] _copyrightNotice = [
+		"All rights reserved. (https://sphere10.com)",
+		"LICENSE or visit https://opensource.org/license/mit."
+	];
+
 	private static readonly string[] _ownResources = [
 		"/local-notion/css/ln.css",
 		"/local-notion/css/editable.css",
@@ -303,7 +309,7 @@ public class ThemeHostingTests {
 		Assert.That(archive.Entries.Select(entry => entry.FullName), Is.SupersetOf(new[] { "cms/resources/css/cms.css", "default/resources/local-notion/js/ln.js" }));
 		foreach (var entry in archive.Entries.Where(entry => IsOwnSource(entry.FullName))) {
 			using var reader = new StreamReader(entry.Open());
-			var text = _remoteServices.Aggregate(reader.ReadToEnd(), (value, service) => value.Replace(service, string.Empty));
+			var text = _remoteServices.Concat(_copyrightNotice).Aggregate(reader.ReadToEnd(), (value, service) => value.Replace(service, string.Empty));
 			addresses.AddRange(Regex.Matches(text, """https?://(?!www\.w3\.org/)[^\s"'<>)]+""").Select(match => entry.FullName + ": " + match.Value));
 		}
 		Assert.That(addresses, Is.Empty);

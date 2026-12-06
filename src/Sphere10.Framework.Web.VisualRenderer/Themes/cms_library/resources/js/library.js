@@ -1,3 +1,11 @@
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld <herman@sphere10.com>
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
 // The library presentation. A page carries the way to its own place. The library's index file, when the page names one, holds the whole
 // hierarchy as markup, stored under the library's key in window.localNotionLibraries, and replaces what the page carries.
 (function () {

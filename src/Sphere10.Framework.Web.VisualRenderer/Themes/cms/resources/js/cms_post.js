@@ -1,4 +1,12 @@
-﻿function PageLoader_Init() {
+﻿// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld <herman@sphere10.com>
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
+function PageLoader_Init() {
     // Inject preloader into the body if necessary
     //$("body").prepend('<div id="preloader"><div id="preloader_status"></div></div>');
 

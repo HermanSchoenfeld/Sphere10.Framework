@@ -1,3 +1,11 @@
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld <herman@sphere10.com>
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
 // Site navigation of CMS pages with Swup (https://swup.js.org, resources/swup). A link to another page of the site fetches that page in the
 // background and swaps its menu and content into the open document, so the browser keeps its scripts, styles and fonts. The content fades
 // out and in, a thin bar at the top shows a page that takes a while, and a page under the pointer is fetched before it is clicked. The
