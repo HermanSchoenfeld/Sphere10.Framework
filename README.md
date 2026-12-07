@@ -222,28 +222,9 @@ its first stable version. See [package channels and installation](docs/nuget-pub
 | [**Sphere10.Framework.Android**](src/Sphere10.Framework.Android/README.md) | Legacy Xamarin.Android integration, outside the active solutions | |
 | [**Sphere10.Framework.macOS**](src/Sphere10.Framework.macOS/README.md) | Legacy macOS integration source, outside the active solutions | |
 
-### :test_tube: Test Projects
+### :test_tube: Tests
 
-The [Build workflow](.github/workflows/main.yml) compiles the cross-platform solution and runs the core, Application, CryptoEx, Data, Communications, ASP.NET Core and VisualRenderer test assemblies on .NET 8, 9, 10 and 11, and the Blazor test assembly on .NET 10 and 11 only. Separate jobs run the Blazor wizard browser tests and validate the complete Windows NuGet package set. Run the remaining test projects locally. The Windows, WinForms, LevelDB, Windows Store, HashLib4CSharp and Consensus tests are only in the Windows solution. See the [CI test guide](.github/ci.md) and [NuGet publishing guide](docs/nuget-publishing.md).
-
-| Test Project | Purpose |
-|--------------|---------|
-| [**Sphere10.HashLib4CSharp.Tests**](tests/Sphere10.HashLib4CSharp.Tests) | Tests for hashing algorithms |
-| [**Sphere10.Framework.Communications.Tests**](tests/Sphere10.Framework.Communications.Tests) | Channel disposal, pipe, TCP endpoint, UDP server, RPC dispatch, typed protocol, network diagnostics and loopback mail tests. The networked JSON-RPC fixtures are commented out |
-| [**Sphere10.Framework.Consensus.Tests**](tests/Sphere10.Framework.Consensus.Tests) | Blockchain state, finalization, block-graph and consensus primitive tests |
-| [**Sphere10.Framework.CryptoEx.Tests**](tests/Sphere10.Framework.CryptoEx.Tests) | Cryptography implementation tests |
-| [**Sphere10.Framework.Data.Tests**](tests/Sphere10.Framework.Data.Tests) | Database access layer tests |
-| [**Sphere10.Framework.Tests**](tests/Sphere10.Framework.Tests) | Core framework tests |
-| [**Sphere10.Framework.Application.Tests**](tests/Sphere10.Framework.Application.Tests/README.md) | Shared application model, plugin, block, menu, screen-host and lifecycle tests without UI dependencies |
-| [**Sphere10.Framework.Web.AspNetCore.Tests**](tests/Sphere10.Framework.Web.AspNetCore.Tests) | Shared web and MVC integration regressions |
-| [**Sphere10.Framework.Web.VisualRenderer.Tests**](tests/Sphere10.Framework.Web.VisualRenderer.Tests) | Visual model, HTML/text rendering, embedded themes and renderer assets |
-| [**Sphere10.Framework.Web.AspNetCore.Blazor.Tests**](tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests/README.md) | CRUD grid, table, wizard, plugin, ApplicationBlock and lifecycle regression tests |
-| [**Sphere10.Framework.Windows.Forms.Tests**](tests/Sphere10.Framework.Windows.Forms.Tests/README.md) | WinForms application framework, screen hosts, grids, charts, controls and wizards on a Windows desktop |
-| [**Sphere10.Framework.Windows.LevelDB.Tests**](tests/Sphere10.Framework.Windows.LevelDB.Tests) | LevelDB integration tests |
-| [**Sphere10.Framework.Windows.Store.Tests**](tests/Sphere10.Framework.Windows.Store.Tests) | Windows Store updater decisions over substituted Store answers, and its module registration |
-| [**Sphere10.Framework.Windows.Tests**](tests/Sphere10.Framework.Windows.Tests) | Windows platform tests |
-| [**Sphere10.Framework.Utils.Profiler.Tests**](tests/Sphere10.Framework.Utils.Profiler.Tests/README.md) | Profiler command, ObjectSpace, B-tree, cache and parameter-study tests |
-| [**Sphere10.Framework.NET.Tests**](tests/Sphere10.Framework.NET.Tests) | Math-expression scanner and parser tests for `Sphere10.Framework.Runtime`, outside both solutions |
+The test projects are under [`tests/`](tests). The [Build workflow](.github/workflows/main.yml) runs most of them on every push and pull request; the [CI test guide](.github/ci.md) lists what it covers and what to run locally.
 
 ## Documentation and learning
 
