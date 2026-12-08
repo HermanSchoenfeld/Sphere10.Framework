@@ -124,6 +124,37 @@ public class VisualGridRowDetailsTests {
 		});
 	}
 
+	// Owner, 9 December 2026: "Expanding Grid row causes ugly visual during init". The rows below jumped to make room, an empty band showed
+	// until the detail bound, and the band then resized to the detail's rows; the grid now keeps its previous frame and paints the result once.
+	[Test]
+	public void OpeningADetailPaintsTheGridOnlyOnceItsContentIsShown() {
+		RunWithMessageLoop(async owner => {
+			using var grid = NewGrid();
+			owner.Controls.Add(grid);
+			var rows = new[] { new Row(1, "First"), new Row(2, "Second"), new Row(3, "Third") };
+			var applied = false;
+			grid.DetailIdentity = node => ((Row)node).Id;
+			grid.HasDetail = node => ((Row)node).Id == 1;
+			grid.CreateDetail = _ => new SlowDetail(new Label { Text = "Detail" }, TimeSpan.FromMilliseconds(150), () => applied = true);
+			await grid.SetDataSource(new ArrayDataSource<Row>(rows));
+			await grid.RefreshGrid();
+			var native = Native(grid);
+			native.Update();
+			// Count the native paint requests that reach the grid: an off-screen double-buffered control skips OnPaint, and a paint hold entered
+			// later subclasses the window after this spy, so it answers the requests it holds before they arrive here.
+			var spy = new PaintSpy(() => applied);
+			spy.AssignHandle(native.Handle);
+			using var release = Tools.Scope.ExecuteOnDispose(spy.ReleaseHandle);
+			Assert.That(await grid.SetRowExpandedAsync(rows[0], true), Is.True);
+			native.Update();
+			Assert.Multiple(() => {
+				Assert.That(applied, Is.True);
+				Assert.That(spy.PaintsBefore, Is.Zero, "The grid must not paint the opening detail before its content is shown.");
+				Assert.That(spy.PaintsAfter, Is.GreaterThan(0), "The grid paints the opened detail once its content is shown.");
+			});
+		});
+	}
+
 	[Test]
 	public void CollapsingParentDrainsNestedQueryBeforeReleasingItsSource() {
 		RunWithMessageLoop(async owner => {
@@ -1130,6 +1161,44 @@ public class VisualGridRowDetailsTests {
 	#region Inner Types
 
 	public sealed record Row(int Id, string Name);
+
+	/// <summary>Counts the native paint requests that reach a window, before and after a condition holds.</summary>
+	private sealed class PaintSpy : NativeWindow {
+		private readonly Func<bool> _after;
+
+		public PaintSpy(Func<bool> after) => _after = after;
+
+		public int PaintsBefore { get; private set; }
+
+		public int PaintsAfter { get; private set; }
+
+		protected override void WndProc(ref Message message) {
+			if (message.Msg == WinAPI.USER32.WM_PAINT && WinAPI.USER32.GetUpdateRect(new System.Runtime.InteropServices.HandleRef(this, Handle), out _, false)) {
+				if (_after())
+					PaintsAfter++;
+				else
+					PaintsBefore++;
+			}
+			base.WndProc(ref message);
+		}
+	}
+
+	/// <summary>A detail whose content takes a while to apply, as a child query does.</summary>
+	private sealed class SlowDetail : VisualGridDetailBase {
+		private readonly TimeSpan _delay;
+		private readonly Action _applied;
+
+		public SlowDetail(Control content, TimeSpan delay, Action applied)
+			: base(content) {
+			_delay = delay;
+			_applied = applied;
+		}
+
+		protected override async Task ApplyCoreAsync(object prepared, CancellationToken cancellationToken) {
+			await Task.Delay(_delay, cancellationToken);
+			_applied();
+		}
+	}
 
 	private sealed class ControlledGraphSource : GraphDataSourceBase<GraphNode<Row>, Row> {
 		public ControlledGraphSource(params GraphNode<Row>[] roots)

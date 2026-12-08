@@ -31,6 +31,9 @@ internal sealed class VisualGridRowDetailController : WinFormsSyncDisposableBase
 	// A child window taller than the 16-bit coordinate range misbehaves in Win32, so a fitted detail stops growing here and scrolls its own rows.
 	private const int MaximumFittedHeight = 32000;
 
+	// How long an opening detail may hold the grid's previous frame while its content binds; longer content is revealed while it loads.
+	private static readonly TimeSpan ExpandRevealDelay = TimeSpan.FromMilliseconds(400);
+
 	private readonly VisualGrid _owner;
 	private readonly NativeGrid _native;
 	private readonly Dictionary<object, Entry> _entries = new();
@@ -229,8 +232,21 @@ internal sealed class VisualGridRowDetailController : WinFormsSyncDisposableBase
 			DisposeEntry(_entries[row.Identity]);
 		}
 		Version++;
-		_owner.ReflowRowDetails();
-		await RefreshNewEntriesAsync();
+		if (!expanded) {
+			_owner.ReflowRowDetails();
+			await RefreshNewEntriesAsync();
+			return true;
+		}
+		// Opening a detail makes room for it at the detail height, binds its content and then fits the room to the content's rows. Shown step by
+		// step, the rows below jump and an empty band shows until the content binds, so the grid keeps its previous frame until the content is
+		// shown at its final height. Content slower than ExpandRevealDelay is revealed as it loads, so a slow detail still shows its progress.
+		Task refresh;
+		using (_native.SuspendPainting()) {
+			_owner.ReflowRowDetails();
+			refresh = RefreshNewEntriesAsync();
+			await Task.WhenAny(refresh, Task.Delay(ExpandRevealDelay));
+		}
+		await refresh;
 		return true;
 	}
 
