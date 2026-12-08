@@ -33,7 +33,7 @@ public class DesignerCompatibilityTests {
 		typeof(ProductProductSendCommentsDialog), typeof(ProductAboutBox), typeof(ProductUpdateDialog), typeof(ApplicationBar), typeof(BlockMainForm),
 		typeof(Utils.WinFormsTester.BlockSelectorStylesScreen), typeof(Utils.WinFormsTester.ExplorerBarDesignerScreen),
 		typeof(Utils.WinFormsTester.ExplorerBarThemeExportForm), typeof(Utils.WinFormsTester.VisualCalendarScreen),
-		typeof(HexEditorControl),
+		typeof(HexEditorControl), typeof(VisualEntityEditorDialog),
 		// The day/week/month and unallocated calendars are designed on the surface of the base they inherit.
 		typeof(VisualCalendar.BaseVisualCalendar), typeof(VisualCalendar.VisualCalendar), typeof(VisualCalendar.UnallocatedCalendar),
 		typeof(VisualCalendar.CalendarRecurrenceEditor),

@@ -12,6 +12,7 @@ using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Sphere10.Framework.Data;
 
 namespace Sphere10.Framework.Windows.Forms;
 
@@ -39,6 +40,42 @@ public partial class VisualEntityEditorDialog : Form {
 
 	public bool RequiresGridRefresh { get; protected set; }
 
+	/// <summary>The formatter the Copy button writes the entity with; <see cref="ObjectTextFormatter.Current"/> when null.</summary>
+	[Browsable(false)]
+	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+	public ObjectTextFormatter Formatter {
+		get => _copyButton.Formatter;
+		set => _copyButton.Formatter = value;
+	}
+
+	/// <summary>Shows an object's members in a read-only property grid, with a Copy button that copies or saves it in any text format.</summary>
+	/// <remarks>
+	/// The grid groups the members by category when the type declares categories and otherwise lists them in declared order, with
+	/// the object's own nested objects and lists expanded. The dialog needs no data source, and its only command besides Copy is OK.
+	/// </remarks>
+	/// <param name="owner">The window the dialog is modal to.</param>
+	/// <param name="title">The dialog's caption, also the heading of a Text or Markdown copy.</param>
+	/// <param name="entity">The object to show.</param>
+	/// <param name="formatter">The formatter the Copy button writes with; <see cref="ObjectTextFormatter.Current"/> when null.</param>
+	public static async Task ShowReadOnlyAsync(IWin32Window owner, string title, object entity, ObjectTextFormatter formatter = null) {
+		// Declared categories group the members, otherwise the type's own order lists them, and the help pane shows only when there is help to read.
+		Guard.ArgumentNotNull(entity, nameof(entity));
+		var properties = TypeDescriptor.GetProperties(entity).Cast<PropertyDescriptor>().ToArray();
+		var editor = new VisualEntityEditor {
+			AutoExpandFirstLevel = true,
+			PropertySort = properties.Any(property => property.Category != CategoryAttribute.Default.Category) ? PropertySort.Categorized : PropertySort.NoSort,
+			HelpVisible = properties.Any(property => !string.IsNullOrWhiteSpace(property.Description))
+		};
+
+		// Reading alone leaves the dialog with OK and Copy.
+		using var dialog = new VisualEntityEditorDialog();
+		dialog.SetEntityEditor(null, new VisualEntityEditorAdapter<object>(editor), DataSourceCapabilities.CanRead, entity, false);
+		dialog.Text = title;
+		dialog._copyButton.Title = title;
+		dialog.Formatter = formatter;
+		await dialog.ShowDialogAsync(owner);
+	}
+
 	public void SetEntityEditor(IDataSource<object> dataSource, IVisualEntityEditor<object> entityEditor, DataSourceCapabilities capabilities, object entity, bool isNewEntity) {
 		_isNewEntity = isNewEntity;
 		_entity = entity;
@@ -55,13 +92,22 @@ public partial class VisualEntityEditorDialog : Form {
 		editorControl.Dock = DockStyle.Fill;
 		var canSave = (isNewEntity && _capabilities.HasFlag(DataSourceCapabilities.CanCreate)) || (!isNewEntity && _capabilities.HasFlag(DataSourceCapabilities.CanUpdate));
 		var actionName = isNewEntity ? "Create" : canSave ? "Edit" : "View";
-		Text = $"{actionName} {entity.GetType().Name}";
+		var typeName = entity.GetType().Name;
+		Text = $"{actionName} {Tools.Text.ToTitleCaseWords(typeName.Contains('`') ? typeName[..typeName.IndexOf('`')] : typeName)}";
 		_entityEditorControlPanel.Controls.Add(editorControl);
-		_deleteButton.Visible = _capabilities.HasFlag(DataSourceCapabilities.CanDelete) && !isNewEntity;
+		var canDelete = _capabilities.HasFlag(DataSourceCapabilities.CanDelete) && !isNewEntity;
+		_deleteButton.Visible = canDelete;
+		// A saved entity can be copied as text, from beside Delete or in its place.
+		_copyButton.Visible = !isNewEntity;
+		_copyButton.Source = entity;
+		_copyButton.Title = Text;
+		if (!canDelete)
+			_copyButton.Location = _deleteButton.Location;
+		// Without Save the dialog only closes, so its OK keeps the corner and answers Enter.
 		_saveButton.Visible = canSave;
 		if (!canSave) {
 			_cancelButton.Text = "OK";
-			_cancelButton.Location = _saveButton.Location;
+			AcceptButton = _cancelButton;
 		}
 		entityEditor.SetEntity(capabilities, entity, isNewEntity);
 	}

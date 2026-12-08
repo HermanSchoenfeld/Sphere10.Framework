@@ -15,6 +15,7 @@ using System.Globalization;
 using System.Linq;
 using Sphere10.Framework.Application;
 using Sphere10.Framework.Application.UI;
+using Sphere10.Framework.Data;
 
 namespace Sphere10.Framework.Windows.Forms;
 
@@ -134,6 +135,9 @@ internal sealed class VisualEntityTypeDescriptor : CustomTypeDescriptor {
 
 		public string Path => _parent == null ? Name : $"{_parent.Path}.{Name}";
 
+		// Whether the whole editor only shows its entity, as an inspection does.
+		public bool InReadOnlyView => _session._readOnly;
+
 		public bool IsActive => _parent == null || _parent.IsActive && ReferenceEquals(_parent.GetValue(null), Owner);
 
 		public bool IsCircular {
@@ -152,7 +156,10 @@ internal sealed class VisualEntityTypeDescriptor : CustomTypeDescriptor {
 
 		public bool CanCreate => CanExpandAutomatically && !IsReadOnly && !PropertyType.IsAbstract && PropertyType.GetConstructor(Type.EmptyTypes) != null;
 
-		public override string DisplayName => _property.DisplayName;
+		// A member without a declared display name reads as its name in Title Case words; list and dictionary entries keep their labels.
+		public override string DisplayName => _property is ListValueProperty or DictionaryValueProperty || _property.DisplayName != _property.Name
+			? _property.DisplayName
+			: Tools.Text.ToTitleCaseWords(_property.Name);
 
 		public override Type ComponentType => _property.ComponentType;
 
@@ -184,7 +191,8 @@ internal sealed class VisualEntityTypeDescriptor : CustomTypeDescriptor {
 
 		public override bool CanResetValue(object component) => !IsReadOnly && _property.CanResetValue(Owner);
 
-		public override bool ShouldSerializeValue(object component) => _property.ShouldSerializeValue(Owner);
+		// A changed value is bold while editing; a read-only view has nothing to tell apart.
+		public override bool ShouldSerializeValue(object component) => !_session._readOnly && _property.ShouldSerializeValue(Owner);
 
 		public override object GetEditor(Type editorBaseType) {
 			if (_session._readOnly)
@@ -334,9 +342,12 @@ internal sealed class VisualEntityTypeDescriptor : CustomTypeDescriptor {
 					return value;
 				var summary = value.ToString();
 				var valueType = value.GetType();
-				// Preserve entity captions and meaningful ToString overrides; marked options use an expansion prompt.
+				// Preserve entity captions and meaningful ToString overrides; marked options use an expansion prompt, and anything else reads as
+				// its type while editing and as its members on one line in a read-only view.
 				if (summary == valueType.FullName || string.IsNullOrWhiteSpace(summary))
-					summary = valueType.IsDefined(typeof(UserEditableAttribute), true) ? "Expand to edit" : valueType.Name;
+					summary = valueType.IsDefined(typeof(UserEditableAttribute), true) ? "Expand to edit"
+						: _property.InReadOnlyView ? ObjectTextFormatter.ToFlatSingleLine(value)
+						: valueType.Name;
 				return _property.IsCircular ? $"{summary} (already shown)" : summary;
 			}
 			return _converter.ConvertTo(context, culture, value, destinationType);

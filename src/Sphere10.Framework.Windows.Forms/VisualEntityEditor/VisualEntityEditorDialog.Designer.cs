@@ -37,6 +37,7 @@ namespace Sphere10.Framework.Windows.Forms {
 			this._saveButton = new System.Windows.Forms.Button();
 			this._cancelButton = new System.Windows.Forms.Button();
 			this._deleteButton = new System.Windows.Forms.Button();
+			this._copyButton = new Sphere10.Framework.Windows.Forms.ObjectTextCopyButton();
 			this._tableLayoutPanel = new System.Windows.Forms.TableLayoutPanel();
 			this._buttonPanel = new System.Windows.Forms.Panel();
 			this._errorRichTextBox = new System.Windows.Forms.RichTextBox();
@@ -51,13 +52,13 @@ namespace Sphere10.Framework.Windows.Forms {
             | System.Windows.Forms.AnchorStyles.Right)));
 			this._entityEditorControlPanel.Location = new System.Drawing.Point(3, 3);
 			this._entityEditorControlPanel.Name = "_entityEditorControlPanel";
-			this._entityEditorControlPanel.Size = new System.Drawing.Size(290, 293);
+			this._entityEditorControlPanel.Size = new System.Drawing.Size(374, 293);
 			this._entityEditorControlPanel.TabIndex = 0;
 			// 
 			// _saveButton
 			// 
 			this._saveButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-			this._saveButton.Location = new System.Drawing.Point(131, 1);
+			this._saveButton.Location = new System.Drawing.Point(215, 1);
 			this._saveButton.Name = "_saveButton";
 			this._saveButton.Size = new System.Drawing.Size(75, 23);
 			this._saveButton.TabIndex = 1;
@@ -69,7 +70,7 @@ namespace Sphere10.Framework.Windows.Forms {
 			// 
 			this._cancelButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
 			this._cancelButton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-			this._cancelButton.Location = new System.Drawing.Point(212, 1);
+			this._cancelButton.Location = new System.Drawing.Point(296, 1);
 			this._cancelButton.Name = "_cancelButton";
 			this._cancelButton.Size = new System.Drawing.Size(75, 23);
 			this._cancelButton.TabIndex = 2;
@@ -88,6 +89,15 @@ namespace Sphere10.Framework.Windows.Forms {
 			this._deleteButton.UseVisualStyleBackColor = true;
 			this._deleteButton.Click += new System.EventHandler(this._deleteButton_Click);
 			// 
+			// _copyButton
+			// 
+			this._copyButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this._copyButton.Location = new System.Drawing.Point(84, 1);
+			this._copyButton.Name = "_copyButton";
+			this._copyButton.Size = new System.Drawing.Size(75, 23);
+			this._copyButton.TabIndex = 4;
+			this._copyButton.UseVisualStyleBackColor = true;
+			// 
 			// _tableLayoutPanel
 			// 
 			this._tableLayoutPanel.ColumnCount = 1;
@@ -102,7 +112,7 @@ namespace Sphere10.Framework.Windows.Forms {
 			this._tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
 			this._tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 0F));
 			this._tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 30F));
-			this._tableLayoutPanel.Size = new System.Drawing.Size(296, 329);
+			this._tableLayoutPanel.Size = new System.Drawing.Size(380, 329);
 			this._tableLayoutPanel.TabIndex = 4;
 			// 
 			// _buttonPanel
@@ -110,10 +120,11 @@ namespace Sphere10.Framework.Windows.Forms {
 			this._buttonPanel.Controls.Add(this._saveButton);
 			this._buttonPanel.Controls.Add(this._deleteButton);
 			this._buttonPanel.Controls.Add(this._cancelButton);
+			this._buttonPanel.Controls.Add(this._copyButton);
 			this._buttonPanel.Dock = System.Windows.Forms.DockStyle.Fill;
 			this._buttonPanel.Location = new System.Drawing.Point(3, 302);
 			this._buttonPanel.Name = "_buttonPanel";
-			this._buttonPanel.Size = new System.Drawing.Size(290, 24);
+			this._buttonPanel.Size = new System.Drawing.Size(374, 24);
 			this._buttonPanel.TabIndex = 1;
 			// 
 			// _errorRichTextBox
@@ -124,7 +135,7 @@ namespace Sphere10.Framework.Windows.Forms {
 			this._errorRichTextBox.Location = new System.Drawing.Point(3, 302);
 			this._errorRichTextBox.Name = "_errorRichTextBox";
 			this._errorRichTextBox.ReadOnly = true;
-			this._errorRichTextBox.Size = new System.Drawing.Size(290, 1);
+			this._errorRichTextBox.Size = new System.Drawing.Size(374, 1);
 			this._errorRichTextBox.TabIndex = 2;
 			this._errorRichTextBox.Text = "";
 			this._errorRichTextBox.WordWrap = false;
@@ -135,10 +146,10 @@ namespace Sphere10.Framework.Windows.Forms {
 			this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
 			this.CancelButton = this._cancelButton;
-			this.ClientSize = new System.Drawing.Size(296, 329);
+			this.ClientSize = new System.Drawing.Size(380, 329);
 			this.Controls.Add(this._tableLayoutPanel);
 			this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.SizableToolWindow;
-			this.MinimumSize = new System.Drawing.Size(265, 228);
+			this.MinimumSize = new System.Drawing.Size(396, 228);
 			this.Name = "VisualEntityEditorDialog";
 			this.StartPosition = System.Windows.Forms.FormStartPosition.CenterParent;
 			this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.EntityEditorDialog_FormClosing);
@@ -154,6 +165,7 @@ namespace Sphere10.Framework.Windows.Forms {
 		private System.Windows.Forms.Button _saveButton;
 		private System.Windows.Forms.Button _cancelButton;
 		private System.Windows.Forms.Button _deleteButton;
+		private Sphere10.Framework.Windows.Forms.ObjectTextCopyButton _copyButton;
 		private System.Windows.Forms.TableLayoutPanel _tableLayoutPanel;
 		private System.Windows.Forms.Panel _buttonPanel;
 		private System.Windows.Forms.RichTextBox _errorRichTextBox;

@@ -20,6 +20,8 @@ read-only session offers no browse button.
 `VisualEntityEditorDialog` hosts an editor and an `IDataSource<object>`, validates
 create/update/delete operations and commits through that source. It accepts the
 edit baseline only after persistence succeeds; cancellation undoes changes.
+Without a Save command, as when an object is inspected read-only, the dialog
+only closes, so its OK button keeps the right-hand corner and answers Enter.
 `VisualEntityEditorAdapter<TEntity>` supplies the existing typed-to-object bridge
 when a caller hosts a typed editor directly. The source remains caller-owned;
 the dialog owns its child editor control.
