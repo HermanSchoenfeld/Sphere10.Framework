@@ -55,6 +55,24 @@ public class WindowsNetworkUtilTests {
 	}
 
 	[Test, Category("Integration")]
+	public async Task AdapterStatesNameEveryEnabledNetworkConnectionsAdapterByItsInterfaceId() {
+		// Reading needs no administrator rights; every enabled adapter that Network Connections lists has an interface with the same GUID.
+		var states = await Task.Run(Tools.Windows.Network.GetAdapterStates);
+		var interfaces = NetworkInterface.GetAllNetworkInterfaces().Select(adapter => Guid.Parse(adapter.Id)).ToHashSet();
+		Assert.That(states, Is.Not.Empty, "This computer has at least one adapter in Network Connections.");
+		foreach (var state in states) {
+			Assert.That(state.Id, Does.Match("^\\{[0-9A-F-]{36}\\}$"));
+			Assert.That(state.Name, Is.Not.Empty);
+			if (state.Enabled)
+				Assert.That(interfaces, Does.Contain(Guid.Parse(state.Id)), state.Name);
+		}
+	}
+
+	[Test]
+	public void AdapterChangesNeedAnInterfaceGuid()
+		=> Assert.That(() => Task.Run(() => Tools.Windows.Network.SetAdapterEnabled("Ethernet", false)).GetAwaiter().GetResult(), Throws.ArgumentException);
+
+	[Test, Category("Integration")]
 	public void NativeInterfaceCountersKeepTheGuidLuidAndUnsignedTotals() {
 		var interfaces = Tools.Windows.Network.GetInterfaces();
 		var available = 0;
