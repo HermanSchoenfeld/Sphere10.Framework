@@ -23,7 +23,7 @@ Each class extends one target type or family, and its name says which. The membe
 | [`DecoratorExtensions`](DecoratorExtensions.cs) | static class | Activates decorators, adapters and projections over collections, dictionaries, sets, comparers, streams and serializers. |
 | [`DirectoryInfoExtensions`](DirectoryInfoExtensions.cs) | static class | Lists the subfolder names of a `DirectoryInfo`. |
 | [`EnumExtensions`](EnumExtensions.cs) | static class | Enum attributes and descriptions, display text (`GetDisplayText`), default values and flag set, clear, test and combine operations. |
-| [`ExceptionExtensions`](ExceptionExtensions.cs) | static class | Flattens inner and aggregate exceptions, finds the innermost one and formats display and diagnostic text. |
+| [`ExceptionExtensions`](ExceptionExtensions.cs) | static class | Flattens inner and aggregate exceptions, finds the innermost one and formats display and diagnostic text. `ToUserMessage` is the message an error dialog shows: the exception's own, without the "(Parameter 'name')" ending of an argument exception, which `ToDisplayString` leaves out too. |
 | [`ExpressionExtensions`](ExpressionExtensions.cs) | static class | Resolves the member that a lambda expression accesses. |
 | [`FileInfoExtensions`](FileInfoExtensions.cs) | static class | `GetMimeType` returns the file's MIME type from its extension, through `Tools.FileSystem.GetMimeType`. |
 | [`GuidExtensions`](GuidExtensions.cs) | static class | Formats a `Guid` as its hexadecimal digits without dashes or braces. |

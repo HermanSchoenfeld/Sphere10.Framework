@@ -78,8 +78,9 @@ public partial class ApplicationScreen {
 			await ReportActionErrorAsync(action, error);
 	}
 
-	/// <summary>Tells the user that a command failed, in the application's error dialog with the error's message, and logs the error to
-	/// the application's log. A screen overrides it to word the message for its product.</summary>
+	/// <summary>Tells the user that a command failed, in the application's error dialog with the error's
+	/// <see cref="ExceptionExtensions.ToUserMessage"/>, and logs the error to the application's log. A screen overrides it to word the message
+	/// for its product.</summary>
 	protected virtual Task ReportActionErrorAsync(string action, Exception error) {
 		// The full error goes to the log.
 		(Block?.Parent?.Logger ?? SystemLog.Logger).Exception(error, action);
@@ -87,7 +88,7 @@ public partial class ApplicationScreen {
 		// The user reads the message, unless the screen has gone.
 		if (_destroyed || IsDisposed || Host?.UserInterfaceServices is not { } userInterface)
 			return Task.CompletedTask;
-		var message = (error is AggregateException { InnerExceptions.Count: 1 } aggregate ? aggregate.InnerExceptions[0] : error).Message;
+		var message = error.ToUserMessage();
 		return userInterface.ReportErrorAsync(action, message);
 	}
 

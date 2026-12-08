@@ -67,7 +67,7 @@ public struct CellContext {
 				}
 				return Cell.Editor.ValueToDisplayString(val);
 			} catch (Exception exception) {
-				return "Error:" + exception.Message;
+				return "Error:" + exception.ToUserMessage();
 			}
 		}
 	}

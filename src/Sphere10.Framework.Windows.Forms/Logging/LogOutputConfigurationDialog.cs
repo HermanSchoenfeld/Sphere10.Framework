@@ -54,7 +54,7 @@ public partial class LogOutputConfigurationDialog : Form {
 		});
 		if (error != null) {
 			if (!IsDisposed)
-				await DialogEx.ShowAsync(this, SystemIconType.Error, "Logging Configuration", error.Message, "OK");
+				await DialogEx.ShowAsync(this, SystemIconType.Error, "Logging Configuration", error.ToUserMessage(), "OK");
 		}
 	}
 
@@ -79,7 +79,7 @@ public partial class LogOutputConfigurationDialog : Form {
 				await _selector.ConfigureAsync(this);
 		});
 		if (error != null && !IsDisposed)
-			await DialogEx.ShowAsync(this, SystemIconType.Error, "Logging Configuration", error.Message, "OK");
+			await DialogEx.ShowAsync(this, SystemIconType.Error, "Logging Configuration", error.ToUserMessage(), "OK");
 	}
 
 	private void LoggingStateChanged() => UpdateDetails();

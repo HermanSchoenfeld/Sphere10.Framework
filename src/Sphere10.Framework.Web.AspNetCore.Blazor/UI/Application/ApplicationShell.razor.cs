@@ -540,7 +540,7 @@ public partial class ApplicationShell : ComponentBase, IDisposable, IAsyncDispos
 		} catch (OperationCanceledException) {
 			throw;
 		} catch (Exception error) {
-			_routeError = "The screen could not be closed. " + error.Message;
+			_routeError = "The screen could not be closed. " + error.ToUserMessage();
 			Tools.Exceptions.ExecuteIgnoringException(() => Application.Logger.Exception(error));
 			return false;
 		}
@@ -616,7 +616,7 @@ public partial class ApplicationShell : ComponentBase, IDisposable, IAsyncDispos
 			context.PreventNavigation();
 		} catch (Exception error) {
 			context.PreventNavigation();
-			_routeError = "Preferences could not be saved before leaving. " + error.Message;
+			_routeError = "Preferences could not be saved before leaving. " + error.ToUserMessage();
 			Tools.Exceptions.ExecuteIgnoringException(() => Application.Logger.Exception(error));
 			StateHasChanged();
 		}

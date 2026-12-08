@@ -128,7 +128,7 @@ public class VisualGridReferencePicker : UserControlEx {
 			if (error != null) {
 				LoadError = error;
 				if (!IsDisposed)
-					_status.Text = $"Unable to load records: {error.Message}";
+					_status.Text = $"Unable to load records: {error.ToUserMessage()}";
 			}
 		}
 	}

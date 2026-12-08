@@ -92,7 +92,7 @@ public class ObjectTextCopyToolStripButton : ToolStripSplitButton {
 		base.OnButtonClick(e);
 		Tools.Exceptions.ExecuteCapturingException<Exception>(Copy, out var error);
 		if (error != null)
-			await DialogEx.ShowAsync(Owner?.FindForm(), SystemIconType.Error, "Copy", error.Message, "OK");
+			await DialogEx.ShowAsync(Owner?.FindForm(), SystemIconType.Error, "Copy", error.ToUserMessage(), "OK");
 	}
 
 	/// <summary>Ticks the current format before the drop-down opens.</summary>
@@ -128,7 +128,7 @@ public class ObjectTextCopyToolStripButton : ToolStripSplitButton {
 			if (await ObjectTextCopyCommands.SaveAsAsync(owner, CreateTitle(), Format, format => CreateText(format) ?? string.Empty) is { } saved)
 				Format = saved;
 		} catch (Exception error) {
-			await DialogEx.ShowAsync(owner, SystemIconType.Error, "Save As", error.Message, "OK");
+			await DialogEx.ShowAsync(owner, SystemIconType.Error, "Save As", error.ToUserMessage(), "OK");
 		}
 	}
 

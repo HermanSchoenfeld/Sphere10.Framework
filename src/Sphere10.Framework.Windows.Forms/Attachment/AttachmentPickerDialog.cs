@@ -109,7 +109,7 @@ internal sealed class AttachmentPickerDialog : FormEx {
 			ShowSelection();
 		} catch (Exception error) when (error is IOException or UnauthorizedAccessException or ExternalException or ArgumentException or InvalidOperationException) {
 			_status.ForeColor = Color.Firebrick;
-			_status.Text = error.Message;
+			_status.Text = error.ToUserMessage();
 		}
 	}
 

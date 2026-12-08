@@ -56,7 +56,7 @@ public partial class HexEditorFindDialog : Form {
 			Search = IsHexPattern ? HexEditorSearch.ForHex(_patternTextBox.Text) : HexEditorSearch.ForText(_patternTextBox.Text, Encoding.UTF8);
 		}, out var error);
 		if (error != null) {
-			_errorLabel.Text = error.Message;
+			_errorLabel.Text = error.ToUserMessage();
 			return;
 		}
 		DialogResult = DialogResult.OK;

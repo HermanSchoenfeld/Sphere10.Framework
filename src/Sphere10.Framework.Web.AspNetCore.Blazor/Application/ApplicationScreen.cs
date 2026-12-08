@@ -116,7 +116,7 @@ public abstract partial class ApplicationScreen : ComponentBase, IApplicationScr
 			_settingsError = null;
 		} catch (Exception error) {
 			_settingsDirty = true;
-			_settingsError = error.Message;
+			_settingsError = error.ToUserMessage();
 			NotifyScreenChanged();
 			throw;
 		}
@@ -274,7 +274,7 @@ public abstract partial class ApplicationScreen : ComponentBase, IApplicationScr
 					await OnSettingsChangedAsync(ScreenSettings);
 					_settingsError = null;
 				} catch (Exception error) {
-					_settingsError = error.Message;
+					_settingsError = error.ToUserMessage();
 					SystemLog.Exception(error);
 				}
 				if (!_disposed)

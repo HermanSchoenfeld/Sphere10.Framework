@@ -478,7 +478,7 @@ public partial class HexEditorControl : ApplicationControl {
 	private async void RunCommand(Func<Task> action) {
 		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(action);
 		if (error != null && !IsDisposed && !Disposing)
-			await DialogEx.ShowAsync(this, SystemIconType.Error, "Hex Editor", error.Message, "OK");
+			await DialogEx.ShowAsync(this, SystemIconType.Error, "Hex Editor", error.ToUserMessage(), "OK");
 	}
 
 	private void UpdatePresentation() {

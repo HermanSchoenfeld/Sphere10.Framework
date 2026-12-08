@@ -153,7 +153,7 @@ public partial class ApplicationSettingsDialog : Form {
 			_status.Text = "Settings saved.";
 			return true;
 		} catch (Exception error) {
-			ShowError(error.Message);
+			ShowError(error.ToUserMessage());
 			return false;
 		} finally {
 			_applying = false;
@@ -218,7 +218,7 @@ public partial class ApplicationSettingsDialog : Form {
 		try {
 			CreateEditor();
 		} catch (Exception error) {
-			ShowError(error.Message);
+			ShowError(error.ToUserMessage());
 		}
 		UpdateButtons();
 	}
@@ -483,7 +483,7 @@ public partial class ApplicationSettingsDialog : Form {
 				ResetDefaults(targets);
 		});
 		if (error != null && !IsDisposed)
-			ShowError(error.Message);
+			ShowError(error.ToUserMessage());
 	}
 
 	// Discard only unapplied local edits; previously accepted saves remain authoritative.

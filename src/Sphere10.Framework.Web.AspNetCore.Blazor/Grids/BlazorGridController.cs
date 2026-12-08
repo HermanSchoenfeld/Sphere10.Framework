@@ -439,7 +439,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 			});
 			if (error != null) {
 				if (IsCurrentEdit(edit, configuration))
-					_errorMessage = error.Message;
+					_errorMessage = error.ToUserMessage();
 			}
 		}
 		if (saved)
@@ -487,7 +487,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 			});
 			if (error != null) {
 				if (IsCurrentConfiguration(configuration))
-					_errorMessage = error.Message;
+					_errorMessage = error.ToUserMessage();
 			}
 		}
 		if (deleted)
@@ -655,7 +655,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 		});
 		if (error != null) {
 			if (IsCurrentQuery(version))
-				_errorMessage = error.Message;
+				_errorMessage = error.ToUserMessage();
 		}
 		if (sourceChanged && !_disposed && ReferenceEquals(source, _source) && !IsCurrentQuery(version))
 			Interlocked.Exchange(ref _sourceChangePending, 1);
@@ -709,7 +709,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 		});
 		if (error != null) {
 			if (IsCurrentQuery(version) && view == _viewVersion) {
-				_errorMessage = error.Message;
+				_errorMessage = error.ToUserMessage();
 				OnChanged();
 			}
 		}
@@ -728,7 +728,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 			Interlocked.Increment(ref _queryVersion);
 		}, out var error);
 		if (error != null) {
-			_errorMessage = error.Message;
+			_errorMessage = error.ToUserMessage();
 		}
 		OnChanged();
 	}
@@ -757,7 +757,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 			}, out var error);
 			if (error != null) {
 				if (!_disposed && ReferenceEquals(_edit, edit))
-					_errorMessage = $"Could not restore {column.ColumnName}: {error.Message}";
+					_errorMessage = $"Could not restore {column.ColumnName}: {error.ToUserMessage()}";
 			}
 		}
 	}
@@ -844,7 +844,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 		});
 		if (error != null && !_disposed) {
 			Interlocked.Exchange(ref _sourceChangePending, 0);
-			_errorMessage = error.Message;
+			_errorMessage = error.ToUserMessage();
 			OnChanged();
 		}
 	}

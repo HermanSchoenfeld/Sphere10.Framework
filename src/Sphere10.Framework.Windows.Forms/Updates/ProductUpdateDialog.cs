@@ -282,7 +282,7 @@ public partial class ProductUpdateDialog : ApplicationForm {
 		// The application keeps running: the notice returns to its choices, and a failure (not a cancellation or a decline) is reported.
 		SetInstalling(false);
 		if (error != null && error is not OperationCanceledException)
-			await DialogEx.ShowAsync(this, SystemIconType.Error, "Update Not Installed", $"The update could not be installed.{Environment.NewLine}{Environment.NewLine}{error.Message}", "OK");
+			await DialogEx.ShowAsync(this, SystemIconType.Error, "Update Not Installed", $"The update could not be installed.{Environment.NewLine}{Environment.NewLine}{error.ToUserMessage()}", "OK");
 	}
 
 	private void _cancelButton_Click(object sender, EventArgs e) => _installation?.Cancel();

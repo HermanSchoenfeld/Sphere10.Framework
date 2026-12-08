@@ -138,7 +138,7 @@ public partial class BlazorGrid<TItem> {
 					break;
 				} catch (Exception error) {
 					if (IsCurrentDetail(key, state) && revision == state.Revision)
-						state.Error = error.Message;
+						state.Error = error.ToUserMessage();
 				} finally {
 					if (child != null && !ReferenceEquals(child, source))
 						await ReleaseChildSourceAsync(child);

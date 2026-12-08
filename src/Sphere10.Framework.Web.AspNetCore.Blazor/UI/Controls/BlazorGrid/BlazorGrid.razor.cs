@@ -696,7 +696,7 @@ public partial class BlazorGrid<TItem> : IAsyncDisposable {
 		});
 		if (error != null) {
 			if (!_disposed)
-				_operationError = error.Message;
+				_operationError = error.ToUserMessage();
 		}
 	}
 
@@ -715,7 +715,7 @@ public partial class BlazorGrid<TItem> : IAsyncDisposable {
 			_editErrors.Remove(column);
 		}, out var error);
 		if (error != null) {
-			_editErrors[column] = error.Message;
+			_editErrors[column] = error.ToUserMessage();
 		}
 		StateHasChanged();
 		return Task.CompletedTask;

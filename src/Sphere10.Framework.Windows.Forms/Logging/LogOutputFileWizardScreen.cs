@@ -21,7 +21,7 @@ public partial class LogOutputFileWizardScreen : LogOutputWizardScreen {
 			proposed.RollingEnabled = false;
 			_ = proposed.ValidateAndNormalize();
 		}, out var error);
-		return Task.FromResult(error == null ? Result.Success : Result.Error(error.Message));
+		return Task.FromResult(error == null ? Result.Success : Result.Error(error.ToUserMessage()));
 	}
 
 	public override Task OnNext() {

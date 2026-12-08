@@ -133,7 +133,7 @@ public partial class BlazorGrid<TItem> {
 			await PreferencesChanged.InvokeAsync(CaptureGridPreferences());
 			_settingsDraft = null;
 		} catch (Exception error) {
-			_settingsErrors = new[] { error.Message };
+			_settingsErrors = new[] { error.ToUserMessage() };
 		} finally {
 			_savingPreferences = false;
 		}

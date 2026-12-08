@@ -116,7 +116,7 @@ public class ObjectTextCopyButton : SplitButton {
 		base.OnClick(e);
 		Tools.Exceptions.ExecuteCapturingException<Exception>(Copy, out var error);
 		if (error != null && !IsDisposed)
-			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Copy", error.Message, "OK");
+			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Copy", error.ToUserMessage(), "OK");
 	}
 
 	/// <summary>Releases the button's drop-down and its handlers.</summary>
@@ -154,7 +154,7 @@ public class ObjectTextCopyButton : SplitButton {
 				Format = saved;
 		} catch (Exception error) {
 			if (!IsDisposed)
-				await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Save As", error.Message, "OK");
+				await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Save As", error.ToUserMessage(), "OK");
 		}
 	}
 }

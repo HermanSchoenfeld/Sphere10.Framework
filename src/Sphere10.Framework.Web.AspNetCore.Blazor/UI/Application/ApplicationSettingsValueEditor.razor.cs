@@ -65,7 +65,7 @@ public partial class ApplicationSettingsValueEditor : ComponentBase {
 				property.SetValue(Value, parsed);
 			Errors.Remove(path);
 		} catch (Exception error) when (error is ArgumentException or FormatException or OverflowException or NotSupportedException) {
-			Errors[path] = error.Message;
+			Errors[path] = error.ToUserMessage();
 		}
 		await Changed.InvokeAsync();
 	}
@@ -81,7 +81,7 @@ public partial class ApplicationSettingsValueEditor : ComponentBase {
 			items[index] = parsed;
 			Errors.Remove(path);
 		} catch (Exception error) when (error is ArgumentException or FormatException or OverflowException or NotSupportedException) {
-			Errors[path] = error.Message;
+			Errors[path] = error.ToUserMessage();
 		}
 		await Changed.InvokeAsync();
 	}
@@ -97,7 +97,7 @@ public partial class ApplicationSettingsValueEditor : ComponentBase {
 			items[key] = parsed;
 			Errors.Remove(path);
 		} catch (Exception error) when (error is ArgumentException or FormatException or OverflowException or NotSupportedException) {
-			Errors[path] = error.Message;
+			Errors[path] = error.ToUserMessage();
 		}
 		await Changed.InvokeAsync();
 	}

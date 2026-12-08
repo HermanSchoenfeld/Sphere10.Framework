@@ -48,7 +48,7 @@ public sealed class LogOutputSelectorPreferences : SettingsObject {
 		}
 		Tools.Exceptions.ExecuteCapturingException<Exception>(() => Configuration.ValidateOptionsAndNormalize(), out var error);
 		if (error != null)
-			result.AddError(error.Message);
+			result.AddError(error.ToUserMessage());
 		return result;
 	}
 

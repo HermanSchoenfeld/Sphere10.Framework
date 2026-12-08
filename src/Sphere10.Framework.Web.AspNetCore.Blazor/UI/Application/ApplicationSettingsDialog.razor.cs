@@ -171,7 +171,7 @@ public partial class ApplicationSettingsDialog : ModalComponent {
 			_dirty.Remove(settings);
 			return true;
 		} catch (Exception error) {
-			_errors = new[] { "Preferences could not be saved. Correct the problem and try again. " + error.Message };
+			_errors = new[] { "Preferences could not be saved. Correct the problem and try again. " + error.ToUserMessage() };
 			return false;
 		} finally {
 			_saving = false;

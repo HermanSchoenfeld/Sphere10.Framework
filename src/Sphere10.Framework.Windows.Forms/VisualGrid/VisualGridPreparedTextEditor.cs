@@ -31,7 +31,7 @@ internal sealed class VisualGridPreparedTextEditor : EditorBase {
 		string text = null;
 		Tools.Exceptions.ExecuteCapturingException(() => text = base.ValueToDisplayString(value), out var error);
 		// Match CellContext.DisplayText's normal presentation of a failed conversion.
-		return error == null ? text : "Error:" + error.Message;
+		return error == null ? text : "Error:" + error.ToUserMessage();
 	}
 
 	/// <summary>Copies prepared converter metadata for one native cell's retained value.</summary>

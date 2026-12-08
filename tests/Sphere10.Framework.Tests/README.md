@@ -413,6 +413,7 @@ Tests for the [extensions domain](../../src/Sphere10.Framework/Extensions).
 |---|---|
 | [DebugExtensionsTests](Extensions/DebugExtensionsTests.cs) | Main-thread debug assertions and data source work kept off the captured main thread. This fixture is non-parallel. |
 | [GraphTraversalTests](Extensions/GraphTraversalTests.cs) | Depth-first `Visit` order, shared visited state, pruning, lazy enumeration and cleanup. |
+| [ExceptionExtensionsTests](Extensions/ExceptionExtensionsTests.cs) | `ToUserMessage` and `ToDisplayString` without the parameter name of an argument exception, the actual value of an out-of-range one and single wrapped aggregates. |
 | [TaskExtensionsTests](Extensions/TaskExtensionsTests.cs) | `WaitSafe` and `ResultSafe` results, failures and cancellation, and `AsyncLoadableBase` synchronous loads. |
 
 ### FileSystem

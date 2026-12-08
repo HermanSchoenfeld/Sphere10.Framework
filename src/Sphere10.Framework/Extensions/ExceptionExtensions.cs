@@ -17,6 +17,19 @@ namespace Sphere10.Framework;
 public static class ExceptionExtensions {
 
 	/// <summary>
+	/// The message an exception gives a user, such as in an error dialog: its own message, without the parameter name an argument
+	/// exception appends ("(Parameter 'WebsiteUrl')"), which names code the user never sees. A single exception wrapped in an aggregate
+	/// gives its own message.
+	/// </summary>
+	public static string ToUserMessage(this Exception exception) {
+		// A single exception wrapped in an aggregate speaks for itself.
+		Guard.ArgumentNotNull(exception, nameof(exception));
+		if (exception is AggregateException { InnerExceptions.Count: 1 } aggregate)
+			exception = aggregate.InnerExceptions[0];
+		return OwnMessage(exception);
+	}
+
+	/// <summary>
 	/// Gets a sentenced-formatted paragraph of this exception and it's nested inner exceptions messages.
 	/// </summary>
 	/// <param name="exception">Source exception</param>
@@ -46,7 +59,7 @@ public static class ExceptionExtensions {
 		var message = new StringBuilder();
 		var currException = exception;
 		while (currException != null) {
-			var currMsg = currException.Message.Trim();
+			var currMsg = OwnMessage(currException).Trim();
 			if (currMsg.Length > 0) {
 				if (message.Length > 0) {
 					message.Append(" ");
@@ -160,6 +173,20 @@ public static class ExceptionExtensions {
 			return exception;
 
 		return exception.InnerException.InnerMostException();
+	}
+
+	// An exception's message without the parameter name an argument exception appends. The runtime words that ending in its own language,
+	// so the ending is taken from an argument exception with an empty message and the same parameter.
+	private static string OwnMessage(Exception exception) {
+		// Only an argument exception that names its parameter appends one.
+		var message = exception.Message;
+		if (exception is not ArgumentException { ParamName.Length: > 0 } argument)
+			return message;
+
+		// The ending is removed where it stands, which is before the actual value an out-of-range exception adds.
+		var ending = new ArgumentException(string.Empty, argument.ParamName).Message;
+		var index = message.LastIndexOf(ending, StringComparison.Ordinal);
+		return index < 0 ? message : message.Remove(index, ending.Length);
 	}
 }
 

@@ -217,7 +217,7 @@ public partial class ReviewTextDialog : Form {
 		}, out var error);
 		if (error != null) {
 			if (!IsDisposed && !Disposing)
-				await DialogEx.ShowAsync(this, SystemIconType.Error, "Copy Reviewed Text", error.Message, "OK");
+				await DialogEx.ShowAsync(this, SystemIconType.Error, "Copy Reviewed Text", error.ToUserMessage(), "OK");
 		}
 	}
 
@@ -234,7 +234,7 @@ public partial class ReviewTextDialog : Form {
 		} catch (OperationCanceledException) {
 		} catch (Exception error) {
 			if (!IsDisposed && !Disposing)
-				await DialogEx.ShowAsync(this, SystemIconType.Error, "Save Reviewed Text", error.Message, "OK");
+				await DialogEx.ShowAsync(this, SystemIconType.Error, "Save Reviewed Text", error.ToUserMessage(), "OK");
 		}
 	}
 }

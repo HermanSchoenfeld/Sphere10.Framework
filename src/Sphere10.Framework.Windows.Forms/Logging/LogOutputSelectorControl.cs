@@ -404,7 +404,7 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 				var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(() => ApplyConfigurationAsync(selected));
 				if (error != null)
 					LoggingFailed?.Invoke(error);
-				return error == null ? Result.Success : Result.Error(error.Message);
+				return error == null ? Result.Success : Result.Error(error.ToUserMessage());
 			})
 			.OnCancelled(_ => Result.Success)
 			.Build();
@@ -474,7 +474,7 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 			Volatile.Write(ref _lastError, error);
 			UpdateUiState();
 			LoggingFailed?.Invoke(error);
-			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Log Output", error.Message, "OK");
+			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Log Output", error.ToUserMessage(), "OK");
 		}
 	}
 
@@ -486,7 +486,7 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 			Volatile.Write(ref _lastError, error);
 			UpdateUiState();
 			LoggingFailed?.Invoke(error);
-			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Log Output", error.Message, "OK");
+			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Log Output", error.ToUserMessage(), "OK");
 		}
 	}
 

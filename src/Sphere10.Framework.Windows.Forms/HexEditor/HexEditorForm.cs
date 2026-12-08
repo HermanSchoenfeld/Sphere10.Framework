@@ -236,7 +236,7 @@ public partial class HexEditorForm : Form {
 	private async void RunCommand(Func<Task> action) {
 		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(action);
 		if (error != null && !IsDisposed && !Disposing)
-			await DialogEx.ShowAsync(this, SystemIconType.Error, DefaultTitle, error.Message, "OK");
+			await DialogEx.ShowAsync(this, SystemIconType.Error, DefaultTitle, error.ToUserMessage(), "OK");
 	}
 
 	private void EditorDocumentChanged() {

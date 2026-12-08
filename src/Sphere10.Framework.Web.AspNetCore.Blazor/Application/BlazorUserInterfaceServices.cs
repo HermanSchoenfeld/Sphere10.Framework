@@ -95,7 +95,7 @@ public class BlazorUserInterfaceServices : ApplicationUserInterfaceServices, IBl
 
 	public override Task ReportErrorAsync(Exception error, CancellationToken cancellationToken = default) {
 		Guard.ArgumentNotNull(error, nameof(error));
-		return ReportErrorAsync("Error", error.Message, cancellationToken);
+		return ReportErrorAsync("Error", error.ToUserMessage(), cancellationToken);
 	}
 
 	public override Task ReportFatalErrorAsync(string title, string message, CancellationToken cancellationToken = default)
