@@ -31,6 +31,8 @@ public partial class ProductAboutBox : ApplicationForm, IAboutBox {
 			var icon = Sphere10Framework.Instance.ServiceProvider.GetService<IApplicationIconProvider>()?.ApplicationIcon;
 			if (icon != null)
 				Icon = icon;
+			// The product's banner names the full version here, as the version line beneath it does
+			_applicationBannerHost.Banner.Version = _label3.Text;
 			Text = StringFormatter.FormatEx(this.Text);
 			_label1.Text = StringFormatter.FormatEx(_label1.Text);
 			_label4.Text = StringFormatter.FormatEx(_label4.Text);
@@ -82,7 +84,7 @@ public partial class ProductAboutBox : ApplicationForm, IAboutBox {
 		var productWidth = productLabels.Max(label => label.PreferredSize.Width);
 		var captionWidth = usageCaptions.Max(label => label.PreferredSize.Width);
 		var valueWidth = usageValues.Max(label => label.PreferredSize.Width);
-		var bodyTop = applicationBanner1.Bottom + LogicalToDeviceUnits(20);
+		var bodyTop = _applicationBannerHost.Bottom + LogicalToDeviceUnits(20);
 		var bodyBottom = bodyTop + productLabels.Length * rowHeight;
 		var usageWidth = _showsUsage ? columnGap + captionWidth + valueGap + valueWidth : 0;
 		var minimumWidth = margin * 2 + productWidth + usageWidth;
@@ -102,12 +104,14 @@ public partial class ProductAboutBox : ApplicationForm, IAboutBox {
 
 		// Retain space for inherited details and additional information controls and bottom-anchored commands.
 		foreach (Control control in Controls)
-			if (control != okButton && control != applicationBanner1 && !bodyLabels.Contains(control)
+			if (control != okButton && control != _applicationBannerHost &&!bodyLabels.Contains(control)
 				&& control.Dock == DockStyle.None && !control.Anchor.HasFlag(AnchorStyles.Bottom))
 				bodyBottom = Math.Max(bodyBottom, control.Bottom);
-		var minimumHeight = bodyBottom + LogicalToDeviceUnits(6) + okButton.Height + LogicalToDeviceUnits(13);
-		if (ClientSize.Height < minimumHeight)
-			ClientSize = new Size(ClientSize.Width, minimumHeight);
+		// The height is exactly what the content needs: a height that only grew kept the surplus a DPI rescale of the designer size left
+		// above OK
+		var contentHeight = bodyBottom + LogicalToDeviceUnits(6) + okButton.Height + LogicalToDeviceUnits(13);
+		if (ClientSize.Height != contentHeight)
+			ClientSize = new Size(ClientSize.Width, contentHeight);
 		okButton.Location = new Point(ClientSize.Width - margin - okButton.Width, ClientSize.Height - LogicalToDeviceUnits(13) - okButton.Height);
 	}
 

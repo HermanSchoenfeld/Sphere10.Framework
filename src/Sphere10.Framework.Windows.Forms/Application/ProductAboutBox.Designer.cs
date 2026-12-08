@@ -31,7 +31,7 @@ partial class ProductAboutBox {
 	/// </summary>
 	private void InitializeComponent() {
 		okButton = new System.Windows.Forms.Button();
-		applicationBanner1 = new ApplicationBanner();
+		_applicationBannerHost = new ApplicationBannerHost();
 		_label5 = new System.Windows.Forms.Label();
 		_label6 = new System.Windows.Forms.Label();
 		_label7 = new System.Windows.Forms.Label();
@@ -59,21 +59,16 @@ partial class ProductAboutBox {
 		okButton.TabIndex = 31;
 		okButton.Text = "&OK";
 		// 
-		// applicationBanner1
-		// 
-		applicationBanner1.CompanyName = "{CompanyName}";
-		applicationBanner1.Dock = System.Windows.Forms.DockStyle.Top;
-		applicationBanner1.EnableStateChangeEvent = false;
-		applicationBanner1.FromColor = System.Drawing.Color.RoyalBlue;
-		applicationBanner1.Location = new System.Drawing.Point(0, 0);
-		applicationBanner1.Margin = new System.Windows.Forms.Padding(6, 3, 6, 3);
-		applicationBanner1.MaximumSize = new System.Drawing.Size(9999, 111);
-		applicationBanner1.Name = "applicationBanner1";
-		applicationBanner1.Size = new System.Drawing.Size(559, 111);
-		applicationBanner1.TabIndex = 32;
-		applicationBanner1.Title = "{ProductName}";
-		applicationBanner1.ToColor = System.Drawing.Color.LightBlue;
-		applicationBanner1.Version = "Version {ProductLongVersion}";
+		// _applicationBannerHost
+		//
+		_applicationBannerHost.Dock = System.Windows.Forms.DockStyle.Top;
+		_applicationBannerHost.EnableStateChangeEvent = false;
+		_applicationBannerHost.Location = new System.Drawing.Point(0, 0);
+		_applicationBannerHost.Margin = new System.Windows.Forms.Padding(6, 3, 6, 3);
+		_applicationBannerHost.MaximumSize = new System.Drawing.Size(9999, 111);
+		_applicationBannerHost.Name = "_applicationBannerHost";
+		_applicationBannerHost.Size = new System.Drawing.Size(559, 111);
+		_applicationBannerHost.TabIndex = 32;
 		// 
 		// _label5
 		// 
@@ -244,7 +239,7 @@ partial class ProductAboutBox {
 		Controls.Add(_label3);
 		Controls.Add(_label2);
 		Controls.Add(_label1);
-		Controls.Add(applicationBanner1);
+		Controls.Add(_applicationBannerHost);
 		Controls.Add(okButton);
 		FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
 		Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
@@ -262,7 +257,7 @@ partial class ProductAboutBox {
 	#endregion
 
 	protected System.Windows.Forms.Button okButton;
-	protected ApplicationBanner applicationBanner1;
+	protected ApplicationBannerHost _applicationBannerHost;
 	protected System.Windows.Forms.Label _label5;
 	protected System.Windows.Forms.Label _label6;
 	protected System.Windows.Forms.Label _label7;

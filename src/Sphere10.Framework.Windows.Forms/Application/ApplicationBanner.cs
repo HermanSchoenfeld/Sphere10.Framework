@@ -29,7 +29,8 @@ public partial class ApplicationBanner : ApplicationControl {
 		CompanyName = _companyNameLabel.Text;
 		Version = _versionLabel.Text;
 		Title = _productNameLabel.Text;
-		ApplicationIcon = Tools.Values.Future.LazyLoad(() => Sphere10Framework.Instance.ServiceProvider.GetService<IApplicationIconProvider>()?.ApplicationIcon);
+		// A design surface has no started Framework, so a banner there shows no icon
+		ApplicationIcon = Tools.Values.Future.LazyLoad(() => Sphere10Framework.Instance.IsStarted ? Sphere10Framework.Instance.ServiceProvider.GetService<IApplicationIconProvider>()?.ApplicationIcon : null);
 		Disposables.Add(() => {
 			_iconImage?.Dispose();
 			_iconImage = null;

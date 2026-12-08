@@ -41,7 +41,7 @@ public partial class ProductUpdateDialog : ApplicationForm {
 
 	public ProductUpdateDialog() {
 		InitializeComponent();
-		applicationBanner1.SizeChanged += ApplicationBannerSizeChanged;
+		_applicationBannerHost.SizeChanged += ApplicationBannerSizeChanged;
 	}
 
 	/// <summary>The updater that installs <see cref="AvailableUpdate"/>. Assign it before the notice is shown.</summary>
@@ -152,10 +152,10 @@ public partial class ProductUpdateDialog : ApplicationForm {
 		// The width follows the DPI alone, so a notice created on one monitor and moved to another matches one created there.
 		var width = LogicalToDeviceUnits(LogicalClientWidth);
 		var contentWidth = width - margin * 2;
-		applicationBanner1.Bounds = new Rectangle(0, 0, width, applicationBanner1.Height);
+		_applicationBannerHost.Bounds = new Rectangle(0, 0, width, _applicationBannerHost.Height);
 
 		// The message wraps to the content width.
-		var top = applicationBanner1.Bottom + margin;
+		var top = _applicationBannerHost.Bottom + margin;
 		_messageLabel.Bounds = new Rectangle(margin, top, contentWidth, Math.Max(_messageLabel.Font.Height, _messageLabel.GetPreferredSize(new Size(contentWidth, 0)).Height));
 		top = _messageLabel.Bottom + gap;
 
@@ -204,7 +204,7 @@ public partial class ProductUpdateDialog : ApplicationForm {
 
 	// A late WinForms rescale can resize the banner after the content was arranged; keep it spanning the notice.
 	private void ApplicationBannerSizeChanged(object sender, EventArgs e) {
-		if (_contentLayoutInitialized && !_arrangingContent && applicationBanner1.Width != ClientSize.Width)
+		if (_contentLayoutInitialized && !_arrangingContent && _applicationBannerHost.Width != ClientSize.Width)
 			ArrangeContent();
 	}
 

@@ -16,7 +16,7 @@ public partial class ProductProductReportBugDialog : ProductSupportDialog, IProd
 
 	public ProductProductReportBugDialog() {
 		InitializeComponent();
-		InitializeSupportLayout(applicationBanner1, groupBox2, [groupBox3, _attachmentsGroupBox, groupBox1], _sendButton, _cancelButton, _loadingCircle);
+		InitializeSupportLayout(_applicationBannerHost, groupBox2, [groupBox3, _attachmentsGroupBox, groupBox1], _sendButton, _cancelButton, _loadingCircle);
 	}
 
 	// Resolved when used, so the dialog also constructs on a design surface, where no framework runs.

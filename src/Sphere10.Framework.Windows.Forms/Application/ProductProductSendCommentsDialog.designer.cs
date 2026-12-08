@@ -38,7 +38,7 @@ namespace Sphere10.Framework.Windows.Forms {
             this._commentTextBox = new System.Windows.Forms.TextBox();
             this._cancelButton = new System.Windows.Forms.Button();
             this._sendButton = new System.Windows.Forms.Button();
-			this.applicationBanner1 = new Sphere10.Framework.Windows.Forms.ApplicationBanner();
+			this._applicationBannerHost = new Sphere10.Framework.Windows.Forms.ApplicationBannerHost();
             this.groupBox3 = new System.Windows.Forms.GroupBox();
 			this._whoAreYouControl = new Sphere10.Framework.Windows.Forms.WhoAreYouControl();
             this._attachmentsGroupBox = new System.Windows.Forms.GroupBox();
@@ -116,15 +116,14 @@ namespace Sphere10.Framework.Windows.Forms {
             this._sendButton.UseVisualStyleBackColor = true;
             this._sendButton.Click += new System.EventHandler(this._sendButton_Click);
             // 
-            // applicationBanner1
+            // _applicationBannerHost
             // 
-            this.applicationBanner1.EnableStateChangeEvent = false;
-			this.applicationBanner1.Text = "Send Comment";
-            this.applicationBanner1.Dock = System.Windows.Forms.DockStyle.Top;
-            this.applicationBanner1.Location = new System.Drawing.Point(0, 0);
-            this.applicationBanner1.Name = "applicationBanner1";
-            this.applicationBanner1.Size = new System.Drawing.Size(552, 96);
-            this.applicationBanner1.TabIndex = 12;
+            this._applicationBannerHost.EnableStateChangeEvent = false;
+            this._applicationBannerHost.Dock = System.Windows.Forms.DockStyle.Top;
+            this._applicationBannerHost.Location = new System.Drawing.Point(0, 0);
+            this._applicationBannerHost.Name = "_applicationBannerHost";
+            this._applicationBannerHost.Size = new System.Drawing.Size(552, 96);
+            this._applicationBannerHost.TabIndex = 12;
             // 
             // groupBox3
             // 
@@ -200,7 +199,7 @@ namespace Sphere10.Framework.Windows.Forms {
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(552, 663);
             this.Controls.Add(this.groupBox3);
-            this.Controls.Add(this.applicationBanner1);
+            this.Controls.Add(this._applicationBannerHost);
             this.Controls.Add(this._sendButton);
             this.Controls.Add(this._cancelButton);
             this.Controls.Add(this.groupBox2);
@@ -234,7 +233,7 @@ namespace Sphere10.Framework.Windows.Forms {
         private AttachmentControl _firstAttachmentControl;
         private AttachmentControl _secondAttachmentControl;
         private LoadingCircle _loadingCircle;
-        private ApplicationBanner applicationBanner1;
+        private ApplicationBannerHost _applicationBannerHost;
         private System.Windows.Forms.GroupBox groupBox3;
         private Sphere10.Framework.Windows.Forms.WhoAreYouControl _whoAreYouControl;
     }

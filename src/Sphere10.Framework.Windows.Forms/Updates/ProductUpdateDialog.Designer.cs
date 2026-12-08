@@ -31,7 +31,7 @@ namespace Sphere10.Framework.Windows.Forms {
 		/// the contents of this method with the code editor.
 		/// </summary>
 		private void InitializeComponent() {
-			applicationBanner1 = new Sphere10.Framework.Windows.Forms.ApplicationBanner();
+			_applicationBannerHost = new Sphere10.Framework.Windows.Forms.ApplicationBannerHost();
 			_messageLabel = new System.Windows.Forms.Label();
 			_currentVersionCaptionLabel = new System.Windows.Forms.Label();
 			_currentVersionLabel = new System.Windows.Forms.Label();
@@ -48,18 +48,13 @@ namespace Sphere10.Framework.Windows.Forms {
 			_releaseNotesGroupBox.SuspendLayout();
 			SuspendLayout();
 			//
-			// applicationBanner1
+			// _applicationBannerHost
 			//
-			applicationBanner1.CompanyName = "{CompanyName}";
-			applicationBanner1.FromColor = System.Drawing.Color.RoyalBlue;
-			applicationBanner1.Location = new System.Drawing.Point(0, 0);
-			applicationBanner1.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
-			applicationBanner1.Name = "applicationBanner1";
-			applicationBanner1.Size = new System.Drawing.Size(560, 111);
-			applicationBanner1.TabIndex = 0;
-			applicationBanner1.Title = "{ProductName}";
-			applicationBanner1.ToColor = System.Drawing.Color.LightBlue;
-			applicationBanner1.Version = "Version {ProductVersion}";
+			_applicationBannerHost.Location = new System.Drawing.Point(0, 0);
+			_applicationBannerHost.Margin = new System.Windows.Forms.Padding(4, 3, 4, 3);
+			_applicationBannerHost.Name = "_applicationBannerHost";
+			_applicationBannerHost.Size = new System.Drawing.Size(560, 111);
+			_applicationBannerHost.TabIndex = 0;
 			//
 			// _messageLabel
 			//
@@ -198,7 +193,7 @@ namespace Sphere10.Framework.Windows.Forms {
 			Controls.Add(_currentVersionLabel);
 			Controls.Add(_currentVersionCaptionLabel);
 			Controls.Add(_messageLabel);
-			Controls.Add(applicationBanner1);
+			Controls.Add(_applicationBannerHost);
 			FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
 			MaximizeBox = false;
 			MinimizeBox = false;
@@ -214,7 +209,7 @@ namespace Sphere10.Framework.Windows.Forms {
 
 		#endregion
 
-		private Sphere10.Framework.Windows.Forms.ApplicationBanner applicationBanner1;
+		private Sphere10.Framework.Windows.Forms.ApplicationBannerHost _applicationBannerHost;
 		private System.Windows.Forms.Label _messageLabel;
 		private System.Windows.Forms.Label _currentVersionCaptionLabel;
 		private System.Windows.Forms.Label _currentVersionLabel;
