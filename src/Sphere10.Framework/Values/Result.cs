@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Runtime.Serialization;
@@ -27,6 +28,15 @@ namespace Sphere10.Framework;
 [DataContract]
 public class Result : IEquatable<Result> {
 
+	/// <summary>
+	/// Creates a successful result without codes.
+	/// </summary>
+	/// <remarks>
+	/// A serializer creates <see cref="ResultCode"/> entries only through reflection, so a trimmed or Native AOT application keeps them with every result.
+	/// </remarks>
+	[DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties, typeof(ResultCode))]
+	public Result() {
+	}
 
 	//[XmlIgnore]
 	//[IgnoreDataMember]

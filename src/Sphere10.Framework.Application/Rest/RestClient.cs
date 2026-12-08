@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using System.Text;
 using System.Threading;
@@ -42,7 +43,7 @@ public class RestClient : IRestClient, IDisposable {
 
 	public string BaseUrl { get; }
 
-	public async Task<T> GetAsync<T>(
+	public async Task<T> GetAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] T>(
 		string urlPostfix,
 		IDictionary<string, string> queryParams = null,
 		IDictionary<string, string> headers = null,
@@ -52,7 +53,7 @@ public class RestClient : IRestClient, IDisposable {
 		return await response.ParseStreamAsync<T>(serializerSettings);
 	}
 
-	public async Task<T> PostAsync<T>(string urlPostfix, object body, IDictionary<string, string> queryParams = null, IDictionary<string, string> headers = null, JsonSerializerSettings responseSerializerSettings = null,
+	public async Task<T> PostAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] T>(string urlPostfix, object body, IDictionary<string, string> queryParams = null, IDictionary<string, string> headers = null, JsonSerializerSettings responseSerializerSettings = null,
 	                                  CancellationToken cancellationToken = default) {
 		void AttachContent(HttpRequestMessage httpRequest)
 			=> httpRequest.Content = new StringContent(JsonConvert.SerializeObject(body, _defaultSerializerSettings), Encoding.UTF8, "application/json");
@@ -62,7 +63,7 @@ public class RestClient : IRestClient, IDisposable {
 		return await response.ParseStreamAsync<T>(responseSerializerSettings);
 	}
 
-	public async Task<T> PatchAsync<T>(string urlPostfix, object body, IDictionary<string, string> queryParams = null, IDictionary<string, string> headers = null, JsonSerializerSettings responseSerializerSettings = null,
+	public async Task<T> PatchAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields)] T>(string urlPostfix, object body, IDictionary<string, string> queryParams = null, IDictionary<string, string> headers = null, JsonSerializerSettings responseSerializerSettings = null,
 	                                   CancellationToken cancellationToken = default) {
 		void AttachContent(HttpRequestMessage httpRequest) {
 			var serializedBody = JsonConvert.SerializeObject(body, _defaultSerializerSettings);

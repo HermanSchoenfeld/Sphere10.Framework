@@ -6,6 +6,10 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 namespace Sphere10.Framework.Tests;
 
@@ -69,6 +73,21 @@ public class ResultTests {
 		var actual = Tools.Json.ReadFromString<Result<Result<int>>>(json);
 
 		Assert.That(actual, Is.EqualTo(expected));
+	}
+
+	/// <summary>
+	/// A serializer creates result codes only through reflection, so trimming removed them and a Native AOT client could not read
+	/// any reply ("Unable to find a constructor to use for type Result`1", 7 December 2026). Every result keeps them.
+	/// </summary>
+	[Test]
+	public void ResultKeepsItsCodesUnderTrimming() {
+		// Read what constructing a result keeps.
+		var dependency = typeof(Result).GetConstructor(Type.EmptyTypes)!.GetCustomAttributes<DynamicDependencyAttribute>().SingleOrDefault(x => x.Type == typeof(Result.ResultCode));
+
+		// The codes keep their constructors and properties.
+		Assert.That(dependency, Is.Not.Null);
+		Assert.That(dependency!.MemberTypes.HasFlag(DynamicallyAccessedMemberTypes.PublicConstructors), Is.True);
+		Assert.That(dependency.MemberTypes.HasFlag(DynamicallyAccessedMemberTypes.PublicProperties), Is.True);
 	}
 }
 
