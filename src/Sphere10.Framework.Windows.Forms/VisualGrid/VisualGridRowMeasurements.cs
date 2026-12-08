@@ -57,6 +57,13 @@ internal sealed class VisualGridRowMeasurements {
 		_columnWidths = columnWidths;
 	}
 
+	/// <summary>Invalidates the measurements of a row and every row after it, whose native rows were removed or moved.</summary>
+	/// <remarks>A native row created later at a removed index has SourceGrid's default height, whatever content it shows.</remarks>
+	internal void Forget(int firstRow) {
+		if (firstRow < _signatures.Length)
+			_signatures = _signatures[..Math.Max(0, firstRow)];
+	}
+
 	/// <summary>Releases retained layout identities and invalidates every previous measurement.</summary>
 	internal void Clear() {
 		_dataSource = null;

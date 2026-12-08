@@ -655,6 +655,11 @@ public partial class VisualGrid {
 		);
 	}
 
+	// A page can shrink without its measuring pass completing (a superseded binding, a minimized window). The rows a later page grows back are
+	// new native rows at SourceGrid's default height, so the removed rows' measurements go with them rather than when a pass completes.
+	/// <summary>Invalidates the measurements of removed native rows and of the rows that moved into their places.</summary>
+	private void GridRowsRemoved(object sender, SourceGrid.IndexRangeEventArgs args) => _rowMeasurements.Forget(args.StartIndex);
+
 	// Release borrowed source and visual references when the binding or control lifetime ends.
 	/// <summary>Invalidates retained native row geometry and content signatures.</summary>
 	private void ResetRowHeightMeasurements() => _rowMeasurements.Clear();

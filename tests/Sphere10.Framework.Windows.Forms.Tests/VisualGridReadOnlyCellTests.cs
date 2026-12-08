@@ -121,6 +121,33 @@ public class VisualGridReadOnlyCellTests {
 		Assert.That(large.Height, Is.EqualTo(64));
 	});
 
+	/// <summary>
+	/// A page can shrink without its measuring pass completing, such as when a window is minimized while the page binds. The rows it later
+	/// grows back are new native rows at SourceGrid's default height, so the measurements of the removed rows must not be reused for them.
+	/// </summary>
+	[TestCase(false)]
+	[TestCase(true)]
+	public void RowsAddedAfterAnUnmeasuredShrinkAreMeasured(bool prepared) => RunWithMessageLoop(async owner => {
+		using var crud = NewGrid(owner);
+		crud.AutoSizeRowsOnRefresh = false;
+		crud.PrepareReadOnlyCellsInBackground = prepared;
+		crud.PageMode = VisualGridPageMode.Single;
+		var source = new ArrayDataSource<Row>();
+		source.ReplaceData(Enumerable.Range(0, 13).Select(index => new Row { Value = $"Process {index}" }).ToArray());
+		crud.GridBindings = new[] { new VisualGridColumn<Row> { ColumnName = "Value", DataType = typeof(string), PropertyValue = entity => entity.Value } };
+		await crud.SetDataSource(source, source.Capabilities);
+		await crud.RefreshGrid();
+		var native = FindGrid(crud);
+		var measuredHeight = native.Rows[1].Height;
+		Assert.That(measuredHeight, Is.Not.EqualTo(native.DefaultHeight), "The fixture needs a measured height that differs from an unmeasured row's.");
+		// The shrink that the interrupted pass published: the native rows go, and no measuring pass records it.
+		native.Redim(2, native.ColumnsCount);
+		await crud.RefreshGrid();
+		Assert.That(native.RowsCount, Is.EqualTo(14));
+		Assert.That(Enumerable.Range(1, 13).Select(row => native.Rows[row].Height), Is.All.EqualTo(measuredHeight),
+			"Rows created again after a shrink are new native rows and must be measured.");
+	});
+
 	[Test]
 	public void PreservedRowsRemeasureAfterFontsWidthsBindingsAndMultilineValuesChange() => RunWithMessageLoop(async owner => {
 		using var crud = NewGrid(owner);
