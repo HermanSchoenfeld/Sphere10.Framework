@@ -8,191 +8,77 @@
 
 using System;
 using System.IO;
-using System.Linq;
-using System.Xml.Serialization;
 using System.Text;
-using System.Xml;
 using Sphere10.Framework;
-using Sphere10.Framework.Data;
+using XmlSerializer = Sphere10.Framework.Data.XmlSerializer;
 
 namespace Tools;
 
 /// <summary>
-/// Provides XML object-to-xml and xml-to-object serialization services.
-/// This class simplifies already existing .NET functionality and uses
-/// caching for performance.
+/// XML helpers: object serialization, which forwards to <see cref="XmlSerializer"/>, and a check for XML files.
 /// </summary>
-/// <remarks>
-/// 		Alternative to deep serialization is to use DataContractSerializer
-///	 public static class SerializationExtensions {
-///    public static string Serialize<T>(this T obj) {
-///        var serializer = new DataContractSerializer(obj.GetType());
-///        using (var writer = new StringWriter())
-///        using (var stm = new XmlTextWriter(writer)) {
-///            serializer.WriteObject(stm, obj);
-///            return writer.ToString();
-///        }
-///    }
-///    public static T Deserialize<T>(this string serialized) {
-///        var serializer = new DataContractSerializer(typeof(T));
-///        using (var reader = new StringReader(serialized))
-///        using (var stm = new XmlTextReader(reader)) {
-///            return (T)serializer.ReadObject(stm);
-///        }
-///    }
-///}
-/// </remarks>
 public class Xml {
-	public static readonly ICache<Type, XmlSerializer> CachedSerializers;
+	/// <summary>The .NET serializer of each type, created on first use.</summary>
+	public static ICache<Type, System.Xml.Serialization.XmlSerializer> CachedSerializers => XmlSerializer.CachedSerializers;
 
+	/// <inheritdoc cref="XmlSerializer.ReadFromString{T}(string)"/>
+	public static T ReadFromString<T>(string stringValue) => XmlSerializer.ReadFromString<T>(stringValue);
 
-	static Xml() {
-		CachedSerializers = new ActionCache<Type, XmlSerializer>(
-			valueFetcher:
-			(type) => new XmlSerializer(type)
-		);
-	}
+	/// <inheritdoc cref="XmlSerializer.ReadFromString(Type, string)"/>
+	public static object ReadFromString(Type type, string stringValue) => XmlSerializer.ReadFromString(type, stringValue);
 
-	public static T ReadFromString<T>(string stringValue) {
-		using (TextReader reader = new StringReader(stringValue)) {
-			return Read<T>(reader);
-		}
-	}
+	/// <inheritdoc cref="XmlSerializer.ReadFromFile{T}(string)"/>
+	public static T ReadFromFile<T>(string filename) => XmlSerializer.ReadFromFile<T>(filename);
 
-	public static object ReadFromString(Type type, string stringValue) {
-		using (TextReader reader = new StringReader(stringValue)) {
-			return Read(type, reader);
-		}
-	}
+	/// <inheritdoc cref="XmlSerializer.ReadFromFile{T}(string, Encoding)"/>
+	public static T ReadFromFile<T>(string filename, Encoding encoding) => XmlSerializer.ReadFromFile<T>(filename, encoding);
 
-	public static T ReadFromFile<T>(string filename) {
-		return ReadFromFile<T>(filename, Encoding.Unicode);
-	}
+	/// <inheritdoc cref="XmlSerializer.ReadFromFile(Type, string)"/>
+	public static object ReadFromFile(Type type, string filename) => XmlSerializer.ReadFromFile(type, filename);
 
-	/// <summary>
-	/// Reads the specified type from an XML file.
-	/// </summary>
-	/// <typeparam name="T">The object type to serialize.</typeparam>
-	/// <param name="filename"></param>
-	/// <param name="encoding"></param>
-	/// <returns></returns>
-	public static T ReadFromFile<T>(string filename, Encoding encoding) {
-		using (var stream = new FileStream(filename, FileMode.Open)) {
-			using (var reader = new StreamReader(stream, encoding)) {
-				return Read<T>(reader);
-			}
-		}
-	}
+	/// <inheritdoc cref="XmlSerializer.ReadFromFile(Type, string, Encoding)"/>
+	public static object ReadFromFile(Type type, string filename, Encoding encoding) => XmlSerializer.ReadFromFile(type, filename, encoding);
 
+	/// <inheritdoc cref="XmlSerializer.Read{T}(TextReader)"/>
+	public static T Read<T>(TextReader reader) => XmlSerializer.Read<T>(reader);
 
-	/// <summary>
-	/// Reads the specified type from an XML file.
-	/// </summary>
-	/// <param name="filename"></param>
-	/// <returns></returns>
-	public static object ReadFromFile(Type type, string filename) {
-		return ReadFromFile(type, filename, Encoding.Unicode);
-	}
+	/// <inheritdoc cref="XmlSerializer.Read(Type, TextReader)"/>
+	public static object Read(Type type, TextReader reader) => XmlSerializer.Read(type, reader);
 
-	/// <summary>
-	/// Reads the specified type from an XML file.
-	/// </summary>
-	/// <param name="filename"></param>
-	/// <param name="encoding"></param>
-	/// <returns></returns>
-	public static object ReadFromFile(Type type, string filename, Encoding encoding) {
-		using (var stream = new FileStream(filename, FileMode.Open)) {
-			using (var reader = new StreamReader(stream, encoding)) {
-				return Read(type, reader);
-			}
-		}
-	}
+	/// <inheritdoc cref="XmlSerializer.WriteToString{T}(T)"/>
+	public static string WriteToString<T>(T obj) => XmlSerializer.WriteToString(obj);
 
-	/// <summary>
-	/// Reads the specified type in XML form from a text reader.
-	/// </summary>
-	/// <typeparam name="T"></typeparam>
-	/// <param name="reader"></param>
-	/// <returns></returns>
-	public static T Read<T>(TextReader reader) {
-		//return (T)GetXmlSerializer(typeof(T)).Deserialize(reader);
-		return (T)Read(typeof(T), reader);
-	}
+	/// <inheritdoc cref="XmlSerializer.WriteToString{T}(T, Encoding)"/>
+	public static string WriteToString<T>(T obj, Encoding encoding) => XmlSerializer.WriteToString(obj, encoding);
 
-	public static object Read(Type type, TextReader reader) {
-		return CachedSerializers[type].Deserialize(reader);
-	}
+	/// <inheritdoc cref="XmlSerializer.WriteToFile{T}(string, T, FileMode)"/>
+	public static void WriteToFile<T>(string filename, T obj, FileMode fileMode = FileMode.Create) => XmlSerializer.WriteToFile(filename, obj, fileMode);
 
-	public static string WriteToString<T>(T obj)
-		=> WriteToString(obj, Encoding.UTF8);
+	/// <inheritdoc cref="XmlSerializer.WriteToFile{T}(string, T, Encoding, FileMode, string)"/>
+	public static void WriteToFile<T>(string filename, T obj, Encoding encoding, FileMode fileMode = FileMode.Create, string xmlNamespace = null)
+		=> XmlSerializer.WriteToFile(filename, obj, encoding, fileMode, xmlNamespace);
 
-	public static string WriteToString<T>(T obj, Encoding encoding) {
-		string retval = string.Empty;
-		using (TextWriter writer = new StringWriterEx(encoding)) {
-			Write(obj, encoding, writer);
-			retval = writer.ToString();
-		}
-		return retval;
-	}
+	/// <inheritdoc cref="XmlSerializer.Write{T}(T, Encoding, TextWriter)"/>
+	public static void Write<T>(T obj, Encoding encoding, TextWriter writer) => XmlSerializer.Write(obj, encoding, writer);
 
-	public static void WriteToFile<T>(string filename, T obj, FileMode fileMode = FileMode.Create) {
-		WriteToFile<T>(filename, obj, Encoding.UTF8, fileMode);
-	}
+	/// <inheritdoc cref="XmlSerializer.DeepWriteToString{T}(T)"/>
+	public static string DeepWriteToString<T>(T obj) => XmlSerializer.DeepWriteToString(obj);
 
-	public static void WriteToFile<T>(string filename, T obj, Encoding encoding, FileMode fileMode = FileMode.Create, string xmlNamespace = null) {
-		using (var stream = new FileStream(filename, fileMode)) {
-			using (var writer = new StreamWriter(stream, encoding)) {
-				Write(obj, encoding, writer);
-				writer.Close();
-			}
-		}
-	}
+	/// <inheritdoc cref="XmlSerializer.DeepWriteToFile{T}(string, T)"/>
+	public static void DeepWriteToFile<T>(string filename, T obj) => XmlSerializer.DeepWriteToFile(filename, obj);
 
-	public static void Write<T>(T obj, Encoding encoding, TextWriter writer) {
-		Guard.ArgumentNotNull(obj, nameof(obj));
-		Guard.ArgumentNotNull(encoding, nameof(encoding));
-		Guard.ArgumentNotNull(writer, nameof(writer));
+	/// <inheritdoc cref="XmlSerializer.DeepReadFromFile{T}(string)"/>
+	public static T DeepReadFromFile<T>(string filename) => XmlSerializer.DeepReadFromFile<T>(filename);
 
-		using (var xmlWriter = XmlWriter.Create(writer, new XmlWriterSettings { Indent = true, Encoding = encoding })) {
-			var xmlns = XmlQualifiedName.Empty;
-			var xmlRoot = obj.GetType().GetCustomAttributesOfType<XmlRootAttribute>(true).FirstOrDefault();
-			if (xmlRoot != null && !string.IsNullOrWhiteSpace(xmlRoot.Namespace)) {
-				xmlns = new XmlQualifiedName("", xmlRoot.Namespace);
-			}
-			CachedSerializers[obj.GetType()].Serialize(xmlWriter, obj, new XmlSerializerNamespaces(new[] { xmlns }));
-		}
-	}
-
-	public static string DeepWriteToString<T>(T obj) {
-		var deepSerializer = new XmlDeepSerializer();
-		var stringBuilder = new StringBuilder();
-		deepSerializer.Serialize(obj, new StringWriter(stringBuilder));
-		return stringBuilder.ToString();
-	}
-
-
-	public static void DeepWriteToFile<T>(string filename, T obj) {
-		var deepSerializer = new XmlDeepSerializer();
-		deepSerializer.Serialize(obj, filename);
-	}
-
-	public static T DeepReadFromFile<T>(string filename) {
-		var deepDeserializer = new XmlDeepDeserializer();
-		return (T)deepDeserializer.Deserialize(filename);
-	}
-
+	/// <summary>Whether a file's first non-blank line is an XML declaration.</summary>
 	public static bool IsXmlFile(string file) {
-		using var fs = new FileStream(file, FileMode.Open, FileAccess.Read);
-		;
-		using var textReader = new StreamReader(fs);
-
+		// Skip blank lines, then look for the declaration.
+		using var stream = new FileStream(file, FileMode.Open, FileAccess.Read);
+		using var reader = new StreamReader(stream);
 		string text;
 		do {
-			text = textReader.ReadLine();
+			text = reader.ReadLine();
 		} while (text.Trim() == string.Empty);
-
 		return text.Trim().StartsWith("<?xml");
-
 	}
 }
-
