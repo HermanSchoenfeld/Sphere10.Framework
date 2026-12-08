@@ -20,6 +20,7 @@ public class UserControlEx : UserControl, IUpdatable {
 
 	private bool _updating;
 	private bool _changedDuringUpdateScope;
+	private ControlRenderingScope _rendering;
 	private readonly IControlStateEventProvider _stateEventProvider;
 
 	/// <summary>Creates an ordinary control without requiring application services or a native handle.</summary>
@@ -87,6 +88,11 @@ public class UserControlEx : UserControl, IUpdatable {
 			return;
 		_updating = true;
 		_changedDuringUpdateScope = false;
+
+		// The control's paint requests are held during the update and the area they covered is painted once when it ends, while its windows
+		// keep their input. A designer surface, an update begun off the UI thread and a disposed control paint as before.
+		if (!DesignMode && !Tools.Runtime.IsDesignMode && !IsDisposed && !Disposing && !InvokeRequired)
+			_rendering = this.EnterRenderingScope(RenderingSuppression.Paint, repaintImmediately: false);
 	}
 
 	// Keep completion copies inside the gate, then publish the requested notification once.
@@ -104,8 +110,12 @@ public class UserControlEx : UserControl, IUpdatable {
 					CopyModelToUI();
 			}
 		} finally {
+			// The held painting ends with the update, before observers hear of it, so a handler that opens a dialog finds the control painting.
 			_updating = false;
 			_changedDuringUpdateScope = false;
+			var rendering = _rendering;
+			_rendering = null;
+			rendering?.Dispose();
 		}
 
 		if (changed && behaviour.HasFlag(FinishedUpdateBehaviour.NotifyStateChanged))

@@ -1064,6 +1064,7 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 
 	private sealed class ScreenTransitionScope : WinFormsSyncDisposableBase, IScope {
 		private readonly ApplicationScreenHost _owner;
+		private ControlRenderingScope _window;
 		private ControlRenderingScope _rendering;
 		private ActionScope? _notifications;
 
@@ -1079,12 +1080,19 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 					return;
 				Tools.Exceptions.ExecuteIgnoringException(() => _notifications?.Dispose());
 				Tools.Exceptions.ExecuteIgnoringException(() => _rendering?.Dispose());
+				Tools.Exceptions.ExecuteIgnoringException(() => _window?.Dispose());
 				_owner._updateDepth--;
 				_owner._updating = false;
 				_owner._activeSelectionChanged = false;
 			});
-			if (!_owner._disposing)
-				_rendering = ((Control)_owner.FindForm() ?? _owner).EnterRenderingScope(repaintImmediately);
+			if (!_owner._disposing) {
+				// The host's tree, which the transition changes, is redrawn whole. The window around it holds its paint requests instead, so its
+				// menus, tool bars and status strip repaint only what the transition changed in them.
+				var window = _owner.FindForm();
+				if (window != null && !window.IsDisposed && !window.Disposing)
+					_window = window.EnterRenderingScope(RenderingSuppression.Layout | RenderingSuppression.Paint, repaintImmediately);
+				_rendering = _owner.EnterRenderingScope(repaintImmediately);
+			}
 			_notifications = _owner._engine.DeferChanges();
 			entered = true;
 		}
@@ -1092,6 +1100,8 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 		protected override void DisposeInternal() {
 			if (--_owner._updateDepth > 0)
 				return;
+			// The window's scope ends last, so the host is released and painted together with the window's held areas.
+			using var window = _window;
 			using var rendering = _rendering;
 			try {
 				using var state = Tools.Scope.ExecuteOnDispose(() => {

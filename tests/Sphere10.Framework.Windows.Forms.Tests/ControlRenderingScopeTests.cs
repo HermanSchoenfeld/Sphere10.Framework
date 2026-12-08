@@ -357,6 +357,191 @@ public class ControlRenderingScopeTests {
 		Assert.That(Sphere10.Framework.Windows.WinAPI.USER32.IsWindowVisible(child.Handle), Is.EqualTo(!hideChild), "Showing a retained parent must restore requested native visibility without resurrecting explicitly hidden children.");
 	}
 
+	/// <summary>A paint scope answers paint requests without painting, keeps the window visible with its redraw on and repaints only the area asked for.</summary>
+	[Test]
+	public void PaintScopeKeepsTheWindowVisibleAndRepaintsOnlyTheRequestedArea() {
+		// A shown panel with nothing left to paint
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000), Size = new Size(300, 200) };
+		using var parent = new CountingPanel { Dock = DockStyle.Fill };
+		form.Controls.Add(parent);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+		parent.ResetCounts();
+
+		// A request to paint inside the scope is held while the message loop runs
+		var requested = new Rectangle(10, 10, 40, 30);
+		using (parent.EnterRenderingScope(RenderingSuppression.Paint)) {
+			parent.Invalidate(requested);
+			System.Windows.Forms.Application.DoEvents();
+			Assert.That(parent.PaintCount, Is.Zero, "The held request must not paint.");
+			Assert.That(parent.DisableRedrawCount, Is.Zero, "A paint scope leaves native redraw on.");
+			Assert.That(WinAPI.USER32.IsWindowVisible(parent.Handle), Is.True, "A paint scope keeps the window visible, so it still takes input.");
+		}
+
+		// The end paints the requested area once, at once
+		Assert.Multiple(() => {
+			Assert.That(parent.PaintCount, Is.EqualTo(1));
+			Assert.That(parent.LastUpdateRegion, Is.EqualTo(requested), "Only the held area is painted again.");
+			Assert.That(parent.EnableRedrawCount, Is.Zero);
+		});
+	}
+
+	/// <summary>A paint scope over an update that asked for no paint ends without painting anything.</summary>
+	[Test]
+	public void PaintScopeThatHeldNothingPaintsNothing() {
+		// A shown panel with nothing left to paint
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000) };
+		using var parent = new CountingPanel { Dock = DockStyle.Fill };
+		using var child = new CountingPanel { Dock = DockStyle.Fill };
+		form.Controls.Add(parent);
+		parent.Controls.Add(child);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+		parent.ResetCounts();
+		child.ResetCounts();
+
+		// A scope with no change, then the message loop
+		using (parent.EnterRenderingScope(RenderingSuppression.Paint))
+			System.Windows.Forms.Application.DoEvents();
+		System.Windows.Forms.Application.DoEvents();
+		Assert.That(parent.PaintCount + child.PaintCount, Is.Zero);
+	}
+
+	/// <summary>A scope that repaints immediately paints, before its dispose returns, a window invalidated inside it whose paint request never
+	/// arrived, and leaves the windows that did not change alone.</summary>
+	[Test]
+	public void ImmediateScopePaintsAnAreaInvalidatedWithoutAPaintRequestBeforeItEnds() {
+		// A shown panel and child with nothing left to paint
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000) };
+		using var parent = new CountingPanel { Dock = DockStyle.Fill };
+		using var child = new CountingPanel { Dock = DockStyle.Fill };
+		form.Controls.Add(parent);
+		parent.Controls.Add(child);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+		parent.ResetCounts();
+		child.ResetCounts();
+
+		// The child invalidated inside a scope that never reaches the message loop
+		using (parent.EnterRenderingScope(RenderingSuppression.Paint))
+			child.Invalidate();
+		Assert.That(child.PaintCount, Is.EqualTo(1));
+		Assert.That(parent.PaintCount, Is.Zero);
+	}
+
+	/// <summary>A paint scope may span an await: the window stays visible while the message loop runs, and the held paint follows the scope's end.</summary>
+	[Test]
+	public void PaintScopeSpansAnAwait() => RunWithMessageLoop(async owner => {
+		// A shown panel with nothing left to paint
+		using var panel = new CountingPanel { Dock = DockStyle.Fill };
+		owner.Controls.Add(panel);
+		await Task.Delay(50);
+		panel.ResetCounts();
+
+		// The request is held across the await, during which the loop dispatches the window's paint message
+		using (panel.EnterRenderingScope(RenderingSuppression.Paint, repaintImmediately: false)) {
+			panel.Invalidate();
+			await Task.Delay(100);
+			Assert.That(panel.PaintCount, Is.Zero);
+			Assert.That(WinAPI.USER32.IsWindowVisible(panel.Handle), Is.True);
+		}
+
+		// The next paint cycle paints the panel once
+		await Task.Delay(100);
+		Assert.That(panel.PaintCount, Is.EqualTo(1));
+		Assert.That(panel.LastUpdateRegion, Is.EqualTo(panel.ClientRectangle));
+	});
+
+	/// <summary>An inner paint scope under an outer redraw scope leaves the release to the outer one, which repaints the whole tree once.</summary>
+	[Test]
+	public void OuterRedrawScopeRepaintsTheWholeTreeOverAnInnerPaintScope() {
+		// A shown panel with nothing left to paint
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000) };
+		using var parent = new CountingPanel { Dock = DockStyle.Fill };
+		form.Controls.Add(parent);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+		parent.ResetCounts();
+
+		// The inner scope ends while the outer one still holds the panel
+		using (parent.EnterRenderingScope()) {
+			using (parent.EnterRenderingScope(RenderingSuppression.Paint))
+				parent.Invalidate(new Rectangle(1, 1, 5, 5));
+			System.Windows.Forms.Application.DoEvents();
+			Assert.That(parent.PaintCount, Is.Zero);
+			Assert.That(parent.EnableRedrawCount, Is.Zero);
+		}
+
+		// The outer end repaints the whole panel once
+		Assert.Multiple(() => {
+			Assert.That(parent.DisableRedrawCount, Is.EqualTo(1));
+			Assert.That(parent.EnableRedrawCount, Is.EqualTo(1));
+			Assert.That(parent.PaintCount, Is.EqualTo(1));
+			Assert.That(parent.LastUpdateRegion, Is.EqualTo(parent.ClientRectangle));
+		});
+	}
+
+	/// <summary>A user control's and a form's update scopes hold their painting, keep the windows visible and paint the held area once afterwards.</summary>
+	[TestCase(false)]
+	[TestCase(true)]
+	public void UpdateScopeHoldsPaintingUntilItEnds(bool form) {
+		// A shown counting control, either a UserControlEx or the client of a FormEx
+		using var host = form ? new CountingFormEx() : new Form();
+		using var userControl = form ? null : new CountingUserControl { Dock = DockStyle.Fill };
+		host.StartPosition = FormStartPosition.Manual;
+		host.Location = new Point(-19000, -19000);
+		host.Size = new Size(300, 200);
+		if (userControl != null)
+			host.Controls.Add(userControl);
+		host.Show();
+		System.Windows.Forms.Application.DoEvents();
+		var counter = form ? (IPaintCounter)host : userControl;
+		var updatable = form ? (IUpdatable)host : userControl;
+		var target = form ? host : (Control)userControl;
+		counter.ResetCounts();
+
+		// A request to paint inside the update is held
+		var requested = new Rectangle(20, 20, 30, 10);
+		using (Tools.Scope.EnterUpdateScope(updatable, FinishedUpdateBehaviour.DoNothing)) {
+			target.Invalidate(requested);
+			System.Windows.Forms.Application.DoEvents();
+			Assert.That(counter.PaintCount, Is.Zero);
+			Assert.That(WinAPI.USER32.IsWindowVisible(target.Handle), Is.True);
+		}
+
+		// The held area is painted once in the next paint cycle
+		System.Windows.Forms.Application.DoEvents();
+		Assert.That(counter.PaintCount, Is.EqualTo(1));
+		Assert.That(counter.LastUpdateRegion, Is.EqualTo(requested));
+	}
+
+	/// <summary>A suspended grid keeps its window visible and paints what changed once its painting resumes.</summary>
+	[Test]
+	public void SuspendedGridPaintsOnceWhenResumed() {
+		// A shown grid with nothing left to paint
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000), Size = new Size(300, 200) };
+		using var grid = new CountingGrid { Dock = DockStyle.Fill };
+		form.Controls.Add(grid);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+		grid.ResetCounts();
+
+		// Two changes while suspended paint nothing
+		using (grid.SuspendPainting()) {
+			grid.Invalidate(new Rectangle(0, 0, 10, 10));
+			System.Windows.Forms.Application.DoEvents();
+			grid.Invalidate(new Rectangle(50, 50, 10, 10));
+			System.Windows.Forms.Application.DoEvents();
+			Assert.That(grid.PaintCount, Is.Zero);
+			Assert.That(WinAPI.USER32.IsWindowVisible(grid.Handle), Is.True);
+		}
+
+		// The grid paints the area of both changes once in the next paint cycle
+		System.Windows.Forms.Application.DoEvents();
+		Assert.That(grid.PaintCount, Is.EqualTo(1));
+		Assert.That(grid.LastUpdateRegion, Is.EqualTo(new Rectangle(0, 0, 60, 60)));
+	}
+
 	private static void RunWithMessageLoop(Func<Form, Task> test) {
 		Exception failure = null;
 		var completed = false;
@@ -401,6 +586,85 @@ public class ControlRenderingScopeTests {
 		protected override void OnScopeEnd() {
 			Finalizations++;
 			base.OnScopeEnd();
+		}
+	}
+
+	// The paint counts a fixture reads from a counting control.
+	private interface IPaintCounter {
+		int PaintCount { get; }
+
+		Rectangle LastUpdateRegion { get; }
+
+		void ResetCounts();
+	}
+
+	// A user control that counts its paints and the area of its last native paint.
+	private sealed class CountingUserControl : UserControlEx, IPaintCounter {
+		public int PaintCount { get; private set; }
+
+		public Rectangle LastUpdateRegion { get; private set; }
+
+		public void ResetCounts() {
+			PaintCount = 0;
+			LastUpdateRegion = Rectangle.Empty;
+		}
+
+		protected override void WndProc(ref Message message) {
+			// Record the update area before the base paints and validates it
+			if (message.Msg == WinAPI.USER32.WM_PAINT && WinAPI.USER32.GetUpdateRect(new HandleRef(this, Handle), out var update, false))
+				LastUpdateRegion = Rectangle.FromLTRB(update.Left, update.Top, update.Right, update.Bottom);
+			base.WndProc(ref message);
+		}
+
+		protected override void OnPaint(PaintEventArgs args) {
+			PaintCount++;
+			base.OnPaint(args);
+		}
+	}
+
+	// A form that counts its paints and the area of its last native paint.
+	private sealed class CountingFormEx : FormEx, IPaintCounter {
+		public int PaintCount { get; private set; }
+
+		public Rectangle LastUpdateRegion { get; private set; }
+
+		public void ResetCounts() {
+			PaintCount = 0;
+			LastUpdateRegion = Rectangle.Empty;
+		}
+
+		protected override void WndProc(ref Message message) {
+			// Record the update area before the base paints and validates it
+			if (message.Msg == WinAPI.USER32.WM_PAINT && WinAPI.USER32.GetUpdateRect(new HandleRef(this, Handle), out var update, false))
+				LastUpdateRegion = Rectangle.FromLTRB(update.Left, update.Top, update.Right, update.Bottom);
+			base.WndProc(ref message);
+		}
+
+		protected override void OnPaint(PaintEventArgs args) {
+			PaintCount++;
+			base.OnPaint(args);
+		}
+	}
+
+	// A grid that counts its native paints and their area. A double-buffered control skips OnPaint when its window is off screen, so the native
+	// message is counted.
+	private sealed class CountingGrid : Sphere10.Framework.Windows.Forms.SourceGrid.Grid {
+		public int PaintCount { get; private set; }
+
+		public Rectangle LastUpdateRegion { get; private set; }
+
+		public void ResetCounts() {
+			PaintCount = 0;
+			LastUpdateRegion = Rectangle.Empty;
+		}
+
+		protected override void WndProc(ref Message message) {
+			// Record the update area before the base paints and validates it
+			if (message.Msg == WinAPI.USER32.WM_PAINT && WinAPI.USER32.GetUpdateRect(new HandleRef(this, Handle), out var update, false)) {
+				PaintCount++;
+				LastUpdateRegion = Rectangle.FromLTRB(update.Left, update.Top, update.Right, update.Bottom);
+			}
+			base.WndProc(ref message);
 		}
 	}
 

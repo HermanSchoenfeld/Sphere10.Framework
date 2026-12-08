@@ -353,6 +353,7 @@ public class ApplicationHostRenderingTests {
 		form.ScreenHost.ActivateScreen(block, typeof(CountingScreen));
 		System.Windows.Forms.Application.DoEvents();
 		form.ResetCounts();
+		using var host = new RedrawCounter(form.ScreenHost);
 		var selections = 0;
 		var changes = 0;
 		form.ScreenHost.ScreenSelected += _ => selections++;
@@ -362,8 +363,11 @@ public class ApplicationHostRenderingTests {
 		Assert.That(form.ActiveChangingCount, Is.EqualTo(1));
 		Assert.That(form.ActiveChangedCount, Is.EqualTo(1));
 		Assert.That(form.CommandUpdateCount, Is.EqualTo(1));
-		Assert.That(form.DisableRedrawCount, Is.EqualTo(1));
-		Assert.That(form.EnableRedrawCount, Is.EqualTo(1));
+		// Only the screen host's redraw is turned off; the window around it holds its paint requests and keeps its redraw.
+		Assert.That(host.DisableCount, Is.EqualTo(1));
+		Assert.That(host.EnableCount, Is.EqualTo(1));
+		Assert.That(form.DisableRedrawCount, Is.Zero);
+		Assert.That(form.EnableRedrawCount, Is.Zero);
 		Assert.That(changes, Is.EqualTo(1));
 		Assert.That(selections, Is.EqualTo(1));
 	}
@@ -380,6 +384,7 @@ public class ApplicationHostRenderingTests {
 		var previous = form.ScreenHost.ActivateScreen(block, typeof(CountingScreen));
 		System.Windows.Forms.Application.DoEvents();
 		form.ResetCounts();
+		using var host = new RedrawCounter(form.ScreenHost);
 		var changes = 0;
 		var selections = 0;
 		form.ScreenHost.Changed += () => changes++;
@@ -388,17 +393,23 @@ public class ApplicationHostRenderingTests {
 		var failure = Assert.Throws<InvalidOperationException>(() => form.ScreenHost.ActivateScreen(block, typeof(CountingScreen)));
 		Assert.That(failure, Is.SameAs(failing.Failure));
 		Assert.That(form.ActiveScreen, Is.SameAs(previous));
-		Assert.That(form.DisableRedrawCount, Is.EqualTo(1));
-		Assert.That(form.EnableRedrawCount, Is.EqualTo(1));
+		// The window's scope failed while entering, before the host's redraw was turned off.
+		Assert.That(host.DisableCount, Is.Zero);
+		Assert.That(host.EnableCount, Is.Zero);
+		Assert.That(form.DisableRedrawCount, Is.Zero);
+		Assert.That(form.EnableRedrawCount, Is.Zero);
 		Assert.That(changes, Is.Zero);
 		Assert.That(selections, Is.Zero);
 		form.ResetCounts();
+		host.ResetCounts();
 		var created = form.ScreenHost.ActivateScreen(block, typeof(CountingScreen));
 		Assert.That(form.ActiveScreen, Is.SameAs(created));
 		Assert.That(form.ActiveChangedCount, Is.EqualTo(1));
 		Assert.That(form.CommandUpdateCount, Is.EqualTo(1));
-		Assert.That(form.DisableRedrawCount, Is.EqualTo(1));
-		Assert.That(form.EnableRedrawCount, Is.EqualTo(1));
+		Assert.That(host.DisableCount, Is.EqualTo(1));
+		Assert.That(host.EnableCount, Is.EqualTo(1));
+		Assert.That(form.DisableRedrawCount, Is.Zero);
+		Assert.That(form.EnableRedrawCount, Is.Zero);
 		Assert.That(changes, Is.EqualTo(1));
 		Assert.That(selections, Is.EqualTo(1));
 	}
@@ -853,6 +864,28 @@ public class ApplicationHostRenderingTests {
 		protected override void OnShow() {
 			ShowCount++;
 			base.OnShow();
+		}
+	}
+
+	// Counts the WM_SETREDRAW messages a control's window receives.
+	private sealed class RedrawCounter : NativeWindow, IDisposable {
+		public RedrawCounter(Control control) => AssignHandle(control.Handle);
+
+		public int DisableCount { get; private set; }
+		public int EnableCount { get; private set; }
+
+		public void ResetCounts() => DisableCount = EnableCount = 0;
+
+		public void Dispose() => ReleaseHandle();
+
+		protected override void WndProc(ref Message message) {
+			if (message.Msg == 0x000B) {
+				if (message.WParam == IntPtr.Zero)
+					DisableCount++;
+				else
+					EnableCount++;
+			}
+			base.WndProc(ref message);
 		}
 	}
 

@@ -24,6 +24,7 @@ public class RichTextBoxEx : System.Windows.Forms.RichTextBox {
 	private Sphere10.Framework.IValidator _validator = null;
 	private int _updating = 0;
 	private int _oldEventMask = 0;
+	private ControlRenderingScope _rendering;
 
 	/// <summary>
 	/// Gets or sets the underline style to apply to the
@@ -212,8 +213,8 @@ public class RichTextBoxEx : System.Windows.Forms.RichTextBox {
 		// Prevent the control from raising any events.
 		_oldEventMask = Tools.Windows.Win32.SendMessage(new HandleRef(this, Handle), WinAPI.RICHEDIT.EM_SETEVENTMASK, 0, 0);
 
-		// Prevent the control from redrawing itself.
-		Tools.Windows.Win32.SendMessage(new HandleRef(this, Handle), WinAPI.RICHEDIT.WM_SETREDRAW, 0, 0);
+		// Prevent the control from redrawing itself; the rendering scope repaints it once when the update ends.
+		_rendering = this.EnterRenderingScope();
 	}
 
 	/// <summary>
@@ -231,14 +232,13 @@ public class RichTextBoxEx : System.Windows.Forms.RichTextBox {
 		if (_updating > 0)
 			return;
 
-		// Allow the control to redraw itself.
-		Tools.Windows.Win32.SendMessage(new HandleRef(this, Handle), WinAPI.RICHEDIT.WM_SETREDRAW, 1, 0);
-
 		// Allow the control to raise event messages.
 		Tools.Windows.Win32.SendMessage(new HandleRef(this, Handle), WinAPI.RICHEDIT.EM_SETEVENTMASK, 0, _oldEventMask);
 
-		// is needed, as otherwise last action has not been performed
-		Refresh();
+		// Allow the control to redraw itself and paint the last action at once.
+		var rendering = _rendering;
+		_rendering = null;
+		rendering?.Dispose();
 	}
 
 	/// <summary>

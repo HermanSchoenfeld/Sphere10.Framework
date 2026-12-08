@@ -53,7 +53,6 @@ public partial class ApplicationScreenTabControl : TabControl {
 	private bool _undockPreviewVisible;
 	private bool _completingDrag;
 	private bool _updatingCaptions;
-	private bool _deferringInputRendering;
 	private bool _refreshAfterRecreate;
 	private bool _creatingHandle;
 	private int _originalIndex;
@@ -403,24 +402,11 @@ public partial class ApplicationScreenTabControl : TabControl {
 	}
 
 	protected override void WndProc(ref Message message) {
-		if (_deferringInputRendering && message.Msg == WinAPI.USER32.WM_PAINT) {
-			// Native selection can request synchronous painting even with WM_SETREDRAW disabled.
-			// Validate this intermediate frame; the input rendering scope invalidates the final selection afterward.
-			WinAPI.USER32.ValidateRect(new HandleRef(this, Handle), IntPtr.Zero);
-			message.Result = IntPtr.Zero;
-			return;
-		}
-		if (_deferringInputRendering && message.Msg == WinAPI.USER32.WM_ERASEBKGND) {
-			message.Result = (IntPtr)1;
-			return;
-		}
 		if (message.Msg == WinAPI.USER32.WM_LBUTTONDOWN) {
-			// The native tab control can paint while committing its selection after managed Selecting handlers return.
-			// Keep its redraw suppressed until that input message has completed, then queue the final paint.
-			var wasDeferring = _deferringInputRendering;
-			_deferringInputRendering = true;
-			using var input = Tools.Scope.ExecuteOnDispose(() => _deferringInputRendering = wasDeferring);
-			using var rendering = this.EnterRenderingScope(repaintImmediately: false);
+			// The native tab control can paint while committing its selection after managed Selecting handlers return, and it asks for
+			// synchronous painting even with WM_SETREDRAW disabled. Hold its redraw and its paint requests until that input message has completed,
+			// then queue the final paint.
+			using var rendering = this.EnterRenderingScope(RenderingSuppression.Default | RenderingSuppression.Paint, repaintImmediately: false);
 			base.WndProc(ref message);
 			return;
 		}

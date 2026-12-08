@@ -30,6 +30,10 @@ public static class ControlExtensions {
 	/// <summary>Defers layout and drawing, optionally leaving the final paint to the next native paint cycle.</summary>
 	public static ControlRenderingScope EnterRenderingScope(this Control control, bool repaintImmediately) => new(control, repaintImmediately);
 
+	/// <summary>Holds back what <paramref name="suppression"/> names for this control tree until the outermost scope over it ends.</summary>
+	public static ControlRenderingScope EnterRenderingScope(this Control control, RenderingSuppression suppression, bool repaintImmediately = true)
+		=> new(control, suppression, repaintImmediately);
+
 	/// <summary>Defers layout of this control tree and lays it out once when the scope ends, without suspending its painting.</summary>
 	public static ControlLayoutScope EnterLayoutScope(this Control control) => new(control);
 

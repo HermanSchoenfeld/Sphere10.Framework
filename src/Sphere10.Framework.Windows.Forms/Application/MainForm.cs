@@ -190,7 +190,8 @@ public partial class MainForm : LiteMainForm, IMainForm {
 			return;
 		_rebuildingCommands = true;
 		using var rebuild = Tools.Scope.ExecuteOnDispose(() => _rebuildingCommands = false);
-		using var rendering = this.EnterRenderingScope();
+		// Hold the window's paint requests rather than its redraw, so only the strips whose items changed are painted again.
+		using var rendering = this.EnterRenderingScope(RenderingSuppression.Layout | RenderingSuppression.Paint);
 
 		// Activate the form's own definitions before contextual items enter its visible strips.
 		CaptureApplicationCommands();

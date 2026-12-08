@@ -18,26 +18,43 @@ using System.Windows.Forms;
 
 namespace Sphere10.Framework.Windows.Forms;
 
-/// <summary>Defers layout and native drawing for a control tree until its outermost rendering scope ends.</summary>
+/// <summary>
+/// Defers layout and drawing for a control tree until its outermost rendering scope ends. The <see cref="RenderingSuppression"/> chosen
+/// decides what is held back: the default suspends layout and native redraw, which must end before the thread returns to the message loop,
+/// while <see cref="RenderingSuppression.Paint"/> holds paint requests and leaves the windows able to take input, so it may span an await.
+/// </summary>
 public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 	// Native callbacks share this registration identity while controls are added, moved or recreated.
 	private const int SetRedrawMessage = 0x000B;
 	private static readonly ConditionalWeakTable<Control, RenderingState> _states = new();
 	private static readonly PropertyDescriptor _visibleProperty = TypeDescriptor.GetProperties(typeof(Control))[nameof(Control.Visible)];
 	private readonly int _threadId;
+	private readonly RenderingSuppression _suppression;
 	private readonly bool _repaintImmediately;
 	private readonly List<RenderingState> _participants = new();
 	private bool _ended;
 
+	/// <summary>Suspends layout and native redraw of the control tree, painting it at once when the scope ends.</summary>
 	public ControlRenderingScope(Control control)
-		: this(control, true) {
+		: this(control, RenderingSuppression.Default, true) {
 	}
 
+	/// <summary>Suspends layout and native redraw of the control tree.</summary>
 	/// <param name="repaintImmediately">Whether to paint the final invalidated controls immediately rather than in the next native paint cycle.</param>
-	public ControlRenderingScope(Control control, bool repaintImmediately) {
+	public ControlRenderingScope(Control control, bool repaintImmediately)
+		: this(control, RenderingSuppression.Default, repaintImmediately) {
+	}
+
+	/// <summary>Holds back what <paramref name="suppression"/> names over the control tree until the outermost scope over it ends.</summary>
+	/// <param name="suppression">What to hold back; it must include <see cref="RenderingSuppression.Redraw"/> or <see cref="RenderingSuppression.Paint"/>.</param>
+	/// <param name="repaintImmediately">Whether to paint the final invalidated controls immediately rather than in the next native paint cycle.</param>
+	public ControlRenderingScope(Control control, RenderingSuppression suppression, bool repaintImmediately) {
 		Guard.ArgumentNotNull(control, nameof(control));
 		Guard.Argument(!control.IsDisposed && !control.Disposing, nameof(control), "Cannot defer rendering of a disposed control.");
+		Guard.Argument((suppression & (RenderingSuppression.Redraw | RenderingSuppression.Paint)) != 0, nameof(suppression),
+			"A rendering scope holds back redraw or paint.");
 		Guard.Ensure(!control.InvokeRequired, "Rendering scopes must be entered on the control's UI thread.");
+		_suppression = suppression;
 		_repaintImmediately = repaintImmediately;
 		_threadId = Environment.CurrentManagedThreadId;
 		var entered = false;
@@ -76,20 +93,31 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 		if (errors.Count > 0)
 			ExceptionDispatchInfo.Capture(errors[0]).Throw();
 
-		// Reparenting can move a released subtree outside the original root (for example, an undocked screen).
-		// Paint its current root once, while controls still owned by another rendering scope remain suppressed.
-		var repainting = new HashSet<Control>(releasing.Select(participant => participant.Control)
-			.Where(control => !control.IsDisposed && !control.Disposing && !IsSuppressed(control)), ReferenceEqualityComparer.Instance);
+		// A window whose native redraw was off missed every change, so the tree is painted again whole. Reparenting can move a released subtree
+		// outside the original root (for example, an undocked screen), so paint its current root once, while controls still owned by another
+		// rendering scope remain suppressed.
+		var released = releasing
+			.Where(participant => !participant.Control.IsDisposed && !participant.Control.Disposing && !IsSuppressed(participant.Control))
+			.ToArray();
+		var repainting = new HashSet<Control>(released.Where(participant => participant.RepaintsWhole).Select(participant => participant.Control), ReferenceEqualityComparer.Instance);
 		foreach (var control in repainting) {
 			var ancestor = control.Parent;
 			while (ancestor != null && !repainting.Contains(ancestor))
 				ancestor = ancestor.Parent;
-			if (ancestor != null)
-				continue;
-			control.Invalidate(true);
-			if (_repaintImmediately)
-				control.Update();
+			if (ancestor == null)
+				control.Invalidate(true);
 		}
+
+		// A window whose paint requests were held repaints only the area they covered, so an update that changed nothing paints nothing.
+		foreach (var participant in released.Where(participant => !participant.RepaintsWhole && !participant.HeldPaint.IsEmpty))
+			participant.Control.Invalidate(participant.HeldPaint);
+
+		// Painting immediately paints every released window, parents before children, in one pass. This includes areas invalidated during the
+		// scope that never reached a paint request, so the whole change appears in one frame rather than over the following paint cycles.
+		if (_repaintImmediately)
+			foreach (var participant in released)
+				if (!participant.Control.IsDisposed && !participant.Control.Disposing && participant.Control.IsHandleCreated)
+					participant.Control.Update();
 	}
 
 	private void Include(Control control) {
@@ -113,33 +141,55 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 
 	#region Inner Types
 
-	// Track the scopes sharing one control's native redraw and layout suppression.
+	// Track the scopes sharing one control's suppression. The control holds back what any of them asked for until the last one leaves.
 	private sealed class RenderingState {
 		private readonly Control _control;
 		private readonly HashSet<ControlRenderingScope> _scopes = new(ReferenceEqualityComparer.Instance);
+		private RenderingSuppression _applied;
 		private IntPtr _suppressedHandle;
+		private PaintHold _paintHold;
 		private bool _layoutResumed;
 
+		// Watches one control for the scopes over it.
 		public RenderingState(Control control) => _control = control;
 
+		// The control whose rendering is held back.
 		public Control Control => _control;
 
+		// Whether any scope still holds the control.
 		public bool IsActive => _scopes.Count > 0;
 
+		// Whether the control's native redraw was off, so it must be painted again whole.
+		public bool RepaintsWhole { get; private set; }
+
+		// The client area whose paint requests were held, in the control's coordinates.
+		public Rectangle HeldPaint { get; private set; }
+
+		// Adds a scope; the first one starts watching the control, and each adds the suppression it asks for.
 		public bool Enter(ControlRenderingScope scope) {
 			if (!_scopes.Add(scope))
 				return false;
-			if (_scopes.Count > 1)
-				return true;
-			_layoutResumed = false;
-			_control.SuspendLayout();
-			_control.HandleCreated += HandleCreated;
-			_control.ControlAdded += ControlAdded;
-			_control.VisibleChanged += VisibleChanged;
-			SuppressRedraw();
+			if (_scopes.Count == 1) {
+				_applied = 0;
+				_layoutResumed = false;
+				RepaintsWhole = false;
+				HeldPaint = Rectangle.Empty;
+				_control.HandleCreated += HandleCreated;
+				_control.ControlAdded += ControlAdded;
+				_control.VisibleChanged += VisibleChanged;
+			}
+			var adding = scope._suppression & ~_applied;
+			_applied |= adding;
+			if (adding.HasFlag(RenderingSuppression.Layout))
+				_control.SuspendLayout();
+			if (adding.HasFlag(RenderingSuppression.Redraw))
+				SuppressRedraw();
+			if (adding.HasFlag(RenderingSuppression.Paint))
+				HoldPaint();
 			return true;
 		}
 
+		// Removes a scope and answers whether it was the last, which then releases the control.
 		public bool Leave(ControlRenderingScope scope) {
 			if (!_scopes.Remove(scope) || IsActive)
 				return false;
@@ -149,23 +199,29 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 			return true;
 		}
 
+		// Lays the control out again, parents first.
 		public void ResumeLayout() {
-			if (_control.IsDisposed || _control.Disposing)
+			if (!_applied.HasFlag(RenderingSuppression.Layout) || _control.IsDisposed || _control.Disposing)
 				return;
 			_control.ResumeLayout(true);
 			_layoutResumed = true;
 		}
 
+		// Gives back native redraw and the paint requests, and balances a layout that ResumeLayout did not reach.
 		public void Restore() {
 			if (_control.IsDisposed || _control.Disposing)
 				return;
-			using var redraw = Tools.Scope.ExecuteOnDispose(RestoreRedraw);
-			if (!_layoutResumed) {
+			using var restore = Tools.Scope.ExecuteOnDispose(() => {
+				RestoreRedraw();
+				ReleasePaint();
+			});
+			if (_applied.HasFlag(RenderingSuppression.Layout) && !_layoutResumed) {
 				_layoutResumed = true;
 				_control.ResumeLayout(false);
 			}
 		}
 
+		// Refreshes a tab control's cached page area when the native one moved during the scope.
 		public void SynchronizeNativeLayout() {
 			if (_control is not TabControl { IsDisposed: false, Disposing: false, IsHandleCreated: true, Alignment: TabAlignment.Top, SelectedTab: { } page } tabs)
 				return;
@@ -183,9 +239,8 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 				page.ImageIndex = page.ImageIndex;
 		}
 
+		// Turns native redraw back on, keeping a control's own request to stay hidden.
 		private void RestoreRedraw() {
-			if (_control.IsDisposed || _control.Disposing)
-				return;
 			if (_suppressedHandle != IntPtr.Zero && _control.IsHandleCreated && _control.Handle == _suppressedHandle) {
 				// The base designer descriptor observes the control's own visibility request, including under a hidden parent.
 				var visible = !_visibleProperty.ShouldSerializeValue(_control);
@@ -197,7 +252,19 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 			_suppressedHandle = IntPtr.Zero;
 		}
 
+		// Stops holding the window's paint requests and keeps the area they covered for the final repaint.
+		private void ReleasePaint() {
+			if (_paintHold == null)
+				return;
+			HeldPaint = _paintHold.Held;
+			if (_paintHold.Handle != IntPtr.Zero)
+				_paintHold.ReleaseHandle();
+			_paintHold = null;
+		}
+
+		// Turns native redraw off for the control's current window, once per window.
 		private void SuppressRedraw() {
+			RepaintsWhole = true;
 			if (!_control.IsHandleCreated || !_control.Visible)
 				return;
 			if (_suppressedHandle == _control.Handle)
@@ -206,13 +273,60 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 			Tools.Windows.Win32.SendMessage(new HandleRef(_control, _suppressedHandle), SetRedrawMessage, 0, 0);
 		}
 
-		private void HandleCreated(object sender, EventArgs args) => SuppressRedraw();
+		// Holds the paint requests of the control's current window, moving to a recreated window and keeping what the old one held.
+		private void HoldPaint() {
+			_paintHold ??= new PaintHold();
+			if (!_control.IsHandleCreated || _paintHold.Handle == _control.Handle)
+				return;
+			if (_paintHold.Handle != IntPtr.Zero)
+				_paintHold.ReleaseHandle();
+			_paintHold.AssignHandle(_control.Handle);
+		}
 
-		private void VisibleChanged(object sender, EventArgs args) => SuppressRedraw();
+		// A window created during the scope joins the suppression the control already holds.
+		private void HandleCreated(object sender, EventArgs args) {
+			if (_applied.HasFlag(RenderingSuppression.Redraw))
+				SuppressRedraw();
+			if (_applied.HasFlag(RenderingSuppression.Paint))
+				HoldPaint();
+		}
 
+		// A window shown during the scope has its native redraw turned off.
+		private void VisibleChanged(object sender, EventArgs args) {
+			if (_applied.HasFlag(RenderingSuppression.Redraw))
+				SuppressRedraw();
+		}
+
+		// A child added during the scope joins every scope over the control.
 		private void ControlAdded(object sender, ControlEventArgs args) {
 			foreach (var scope in _scopes.ToArray())
 				scope.Include(args.Control);
+		}
+	}
+
+	// Answers a window's paint requests without painting, so it keeps its last frame and its native visibility and input, and records the area
+	// each request covered.
+	private sealed class PaintHold : NativeWindow {
+		// The union of the areas the held requests covered, in client coordinates.
+		public Rectangle Held { get; private set; }
+
+		// Validates a paint request after recording its area, and answers an erase as done.
+		protected override void WndProc(ref Message message) {
+			switch (message.Msg) {
+				case WinAPI.USER32.WM_PAINT:
+					var handle = new HandleRef(this, Handle);
+					if (WinAPI.USER32.GetUpdateRect(handle, out var update, false)) {
+						var area = Rectangle.FromLTRB(update.Left, update.Top, update.Right, update.Bottom);
+						Held = Held.IsEmpty ? area : Rectangle.Union(Held, area);
+					}
+					WinAPI.USER32.ValidateRect(handle, IntPtr.Zero);
+					message.Result = IntPtr.Zero;
+					return;
+				case WinAPI.USER32.WM_ERASEBKGND:
+					message.Result = (IntPtr)1;
+					return;
+			}
+			base.WndProc(ref message);
 		}
 	}
 

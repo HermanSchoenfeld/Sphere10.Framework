@@ -21,6 +21,7 @@ public partial class FormEx : Form, IUpdatable {
 	private bool _updating;
 	private bool _changedDuringUpdateScope;
 	private bool _autoSave;
+	private ControlRenderingScope _rendering;
 	private readonly IControlStateEventProvider _stateEventProvider;
 
 	/// <summary>Creates the native form and its independent child state observer.</summary>
@@ -121,6 +122,11 @@ public partial class FormEx : Form, IUpdatable {
 			return;
 		_updating = true;
 		_changedDuringUpdateScope = false;
+
+		// The form's paint requests are held during the update and the area they covered is painted once when it ends, while the window keeps
+		// its input. A designer surface, an update begun off the UI thread and a disposed form paint as before.
+		if (!DesignMode && !Tools.Runtime.IsDesignMode && !IsDisposed && !Disposing && !InvokeRequired)
+			_rendering = this.EnterRenderingScope(RenderingSuppression.Paint, repaintImmediately: false);
 	}
 
 	void IUpdatable.FinishUpdate(FinishedUpdateBehaviour behaviour) {
@@ -137,8 +143,12 @@ public partial class FormEx : Form, IUpdatable {
 					CopyModelToUI();
 			}
 		} finally {
+			// The held painting ends with the update, before observers hear of it, so a handler that opens a dialog finds the form painting.
 			_updating = false;
 			_changedDuringUpdateScope = false;
+			var rendering = _rendering;
+			_rendering = null;
+			rendering?.Dispose();
 		}
 
 		if (changed && behaviour.HasFlag(FinishedUpdateBehaviour.NotifyStateChanged))
