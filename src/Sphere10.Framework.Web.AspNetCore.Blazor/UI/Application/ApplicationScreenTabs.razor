@@ -19,7 +19,7 @@
 					tabindex="@(session == ActiveSession || ActiveSession == null && session == Sessions.FirstOrDefault() ? 0 : -1)"
 					disabled="@_closing" @onclick="() => SelectAsync(session.Id)" @onkeydown="args => KeyDownAsync(session.Id, args)"
 					@onmouseup="args => AuxiliaryClickAsync(session.Id, args)" @onmouseup:preventDefault="true">
-					@if (!string.IsNullOrEmpty(session.Icon)) {
+					@if (ShowIcons && !string.IsNullOrEmpty(session.Icon)) {
 						<span class="sphere10-tab-icon @session.Icon" aria-hidden="true"></span>
 					}
 					<span class="sphere10-tab-title">@session.Title</span>
@@ -74,6 +74,9 @@
 	[Parameter] public Func<ApplicationScreenSession, string> StartupUnavailableReason { get; set; }
 
 	[Parameter] public bool SavingStartupScreen { get; set; }
+
+	/// <summary>Shows each screen's icon beside its title.</summary>
+	[Parameter] public bool ShowIcons { get; set; } = true;
 
 	protected override void OnParametersSet() {
 		Guard.ArgumentNotNull(Sessions, nameof(Sessions));

@@ -21,6 +21,7 @@ public class ApplicationBuilder : ApplicationBuilderBase<ApplicationBuilder, App
 	private string _faviconContentType;
 	private BlazorGridDensity _gridDensity;
 	private bool _toolBarText;
+	private bool _tabIcons = true;
 
 	public ApplicationBuilder(IServiceCollection services)
 		: base(ApplicationOptions.DefaultTitle) {
@@ -52,9 +53,16 @@ public class ApplicationBuilder : ApplicationBuilderBase<ApplicationBuilder, App
 		return this;
 	}
 
+	/// <summary>Shows or hides the icons on the screens' tabs (<see cref="ApplicationOptions.TabIcons"/>); a host may change it later.</summary>
+	public ApplicationBuilder WithTabIcons(bool show = true) {
+		EnsureCanConfigure();
+		_tabIcons = show;
+		return this;
+	}
+
 	/// <summary>Registers branding and delegates plugin and circuit setup to the existing Sphere10 registration APIs.</summary>
 	protected override IServiceCollection CreateApplication(IBlazorPlugin[] plugins, Action<Application> configureApplication) {
-		var options = new ApplicationOptions(Title, _faviconUrl, _faviconContentType, _gridDensity, _toolBarText);
+		var options = new ApplicationOptions(Title, _faviconUrl, _faviconContentType, _gridDensity, _toolBarText, _tabIcons);
 		ConfigureProductServices?.Invoke(_services);
 		_services.AddSphere10Blazor();
 		foreach (var plugin in plugins)

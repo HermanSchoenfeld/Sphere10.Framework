@@ -68,6 +68,17 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 		set => Guard.Ensure(TrySetScreenMode(value), "A screen cancelled the screen mode change");
 	}
 
+	/// <summary>Shows or hides the icons on the screens' tabs; hidden icons leave the tabs as narrow as their titles.</summary>
+	public override bool ShowTabIcons {
+		get => _engine.ShowTabIcons;
+		set {
+			// The tabs keep their image keys, so the icons return with the image list.
+			_engine.ShowTabIcons = value;
+			_tabs.ImageList = value ? _tabImages : null;
+			_tabs.RefreshTabCaptions();
+		}
+	}
+
 	public override ApplicationScreen ActiveScreen => _engine.ActiveScreen;
 
 	public override ApplicationScreen[] Screens => _engine.Screens;
@@ -586,10 +597,68 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 		if (closing.Any(screen => screen?.ActivationMode == ScreenActivationMode.PermanentSingleton) || !CanCloseScreens(closing))
 			return false;
 		token.ThrowIfCancellationRequested();
-		using var loading = ShowLoadingIndicator(closing.Length == 1 ? $"Closing {closing[0].Title}…" : $"Closing {closing.Length} Screens…");
-		await SaveScreenSettingsAsync(closing, token);
-		CloseScreensCore(closing);
+
+		// Accepted tabs leave the strip at once and the next screen paints, before their settings are written and their controls disposed.
+		var withdrawn = WithdrawTabs(closing);
+		try {
+			using var loading = ShowLoadingIndicator(closing.Length == 1 ? $"Closing {closing[0].Title}…" : $"Closing {closing.Length} Screens…");
+			await SaveScreenSettingsAsync(closing, token);
+		} catch {
+			RestoreTabs(withdrawn);
+			throw;
+		}
+
+		// Withdrawn screens are no longer drawn, so they are destroyed without suspending the window's painting.
+		if (closing.Any(screen => GetBinding(screen).Tab != null || GetBinding(screen).Window != null || ReferenceEquals(screen, ActiveScreen)))
+			CloseScreensCore(closing);
+		else
+			DestroyWithdrawnScreens(closing);
+		foreach (var tab in withdrawn)
+			tab.Page.Dispose();
 		return true;
+	}
+
+	// Takes the closing screens' tabs off the strip and shows the screen that follows them, keeping each page to restore or dispose.
+	private WithdrawnTab[] WithdrawTabs(ApplicationScreen[] closing) {
+		// Only tabbed screens are withdrawn; a window or the single view closes as before.
+		var tabbed = closing.Where(screen => GetBinding(screen).Tab != null).ToArray();
+		if (tabbed.Length == 0)
+			return Array.Empty<WithdrawnTab>();
+		var active = ActiveScreen;
+		using var update = EnterUpdateScope();
+		var nextScreen = GetScreenAfterClosing(tabbed);
+		var withdrawn = tabbed.Select(screen => new WithdrawnTab(screen, GetBinding(screen).Tab, _tabs.TabPages.IndexOf(GetBinding(screen).Tab), ReferenceEquals(screen, active)))
+			.OrderBy(tab => tab.Index).ToArray();
+		if (active != null && tabbed.Contains(active, ReferenceEqualityComparer.Instance))
+			ChangeActiveScreen(null);
+		foreach (var tab in withdrawn) {
+			_tabs.TabPages.Remove(tab.Page);
+			GetBinding(tab.Screen).Tab = null;
+		}
+		SelectRemainingScreen(nextScreen, showEmptyScreen: false);
+		return withdrawn;
+	}
+
+	// Puts withdrawn tabs back where they were after a close failed, and shows the screen that was active among them.
+	private void RestoreTabs(WithdrawnTab[] withdrawn) {
+		// The screens are still retained, so only their pages and the selection return.
+		if (withdrawn.Length == 0 || _disposing)
+			return;
+		using var update = EnterUpdateScope();
+		foreach (var tab in withdrawn.Where(tab => ContainsScreen(tab.Screen))) {
+			_tabs.TabPages.Insert(Math.Min(tab.Index, _tabs.TabPages.Count), tab.Page);
+			GetBinding(tab.Screen).Tab = tab.Page;
+		}
+		if (withdrawn.FirstOrDefault(tab => tab.WasActive && ContainsScreen(tab.Screen)) is { } previous)
+			ShowScreen(previous.Screen);
+	}
+
+	// Releases screens whose tabs were withdrawn, deferring the host's change notifications until all are gone.
+	private void DestroyWithdrawnScreens(ApplicationScreen[] closing) {
+		// Nothing withdrawn is on screen, so no rendering scope is needed.
+		using var notifications = _engine.DeferChanges();
+		foreach (var screen in closing)
+			DestroyScreen(screen);
 	}
 
 	// Native callbacks can await persistence without holding rendering/layout scopes across the write.
@@ -982,6 +1051,9 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 			Args.Effect = CompleteScreenDock(Screen, new Point(Args.X, Args.Y)) ? DragDropEffects.Move : DragDropEffects.None;
 		ClearDockPreview();
 	}
+
+	// A tab taken off the strip while its screen closes: its page, its place, and whether its screen was the active one.
+	private sealed record WithdrawnTab(ApplicationScreen Screen, TabPage Page, int Index, bool WasActive);
 
 	private sealed class ScreenBinding {
 		public SharedUI.ApplicationScreenDefinition Definition { get; init; }

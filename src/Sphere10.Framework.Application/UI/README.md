@@ -152,7 +152,7 @@ try {
 | [`MultiApplicationScreenHostDecorator<TConcrete>`](MultiApplicationScreenHostDecorator.cs) | abstract class | Forwards neutral multiple-screen host operations to a wrapped host |
 | [`ScreenActivationMode`](ScreenActivationMode.cs) | enum | Screen lifetime: `SingleInstance`, `MultiInstance` or `PermanentSingleton` |
 | [`ScreenKind`](ScreenKind.cs) | enum | `Normal` screen or `Empty` placeholder shown only while no other screen is open |
-| [`ScreenMode`](ScreenMode.cs) | enum | Host view mode: `SingleView` or `MultiView` |
+| [`ScreenMode`](ScreenMode.cs) | enum | Host view mode: `SingleView` or `MultiView`; a host's `ShowTabIcons` separately shows or hides the screens' icons on their tabs |
 | [`StandardHelpServices`](StandardHelpProvider.cs) | class | `IHelpServices` that opens the product website for general and context help. Help is opt-in, so without `UseHelpServices` or an application's own `IHelpServices` no help is registered and the WinForms help commands are hidden |
 | [`StandardWebsiteLauncher`](StandardWebsiteLauncher.cs) | class | `IWebsiteLauncher` that opens URLs through the shell and reads the product URLs from `IProductInformationProvider` |
 | [`SyncApplicationBase`](SyncApplicationBase.cs) | abstract class | Application whose lifecycle and exit work runs synchronously, with worker-backed asynchronous adapters |

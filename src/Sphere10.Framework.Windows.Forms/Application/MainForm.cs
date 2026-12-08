@@ -72,6 +72,12 @@ public partial class MainForm : LiteMainForm, IMainForm {
 		set => ScreenHost.ScreenMode = value;
 	}
 
+	[DefaultValue(true), Category("Appearance"), Description("Show each screen's icon on its tab")]
+	public bool ShowTabIcons {
+		get => ScreenHost.ShowTabIcons;
+		set => ScreenHost.ShowTabIcons = value;
+	}
+
 	[Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 	public ApplicationScreenHost ScreenHost { get; }
 

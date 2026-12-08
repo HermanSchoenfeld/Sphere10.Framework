@@ -511,6 +511,69 @@ public class ApplicationSettingsNativeTests {
 		});
 	}
 
+	// An accepted close takes its tab away and shows the next screen at once, while the screen's settings are still being written.
+	[Test]
+	public void AcceptedCloseRemovesItsTabBeforeItsSettingsAreWritten() {
+		RunWithMessageLoop(async owner => {
+			var store = new PendingStore();
+			using var firstBlock = CreateBlock("First");
+			using var otherBlock = CreateBlock("Other");
+			await using var services = CreateApplication(store, firstBlock, otherBlock);
+			var application = services.GetRequiredService<FormsUI.IApplication>();
+			await application.InitializeAsync();
+			var main = (QuietMainForm)services.GetRequiredService<IMainForm>();
+			main.ScreenMode = ScreenMode.MultiView;
+			main.Show(owner);
+			var first = (ProbeScreen)main.ActiveScreen;
+			var other = (ProbeScreen)await main.ScreenHost.OpenScreenAsync(otherBlock, otherBlock.ScreenDefinitions.Single());
+			await main.ScreenHost.ShowScreenAsync(first);
+
+			// While the write is pending the tab is gone and the other screen is showing; the screen itself goes once the write ends.
+			first.EditName("Closing");
+			var close = main.ScreenHost.CloseScreenAsync(first);
+			await store.FirstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(3));
+			var tabs = ((FormsUI.ApplicationScreenHost)main.ScreenHost).TabControl.TabPages.Cast<TabPage>().Select(page => page.Tag).ToArray();
+			Assert.That(tabs, Does.Not.Contain(first).And.Contain(other));
+			Assert.That(main.ActiveScreen, Is.SameAs(other));
+			Assert.That(close.IsCompleted, Is.False);
+			Assert.That(first.IsDisposed, Is.False);
+			store.ReleaseFirstWrite.TrySetResult();
+			Assert.That(await close, Is.True);
+			Assert.That(first.IsDisposed, Is.True);
+			Assert.That(main.ScreenHost.Screens, Does.Not.Contain(first));
+		});
+	}
+
+	// A close whose settings cannot be written puts the tab back where it was and shows its screen again.
+	[Test]
+	public void FailedCloseRestoresItsTabAndSelection() {
+		RunWithMessageLoop(async owner => {
+			var store = new MemoryStore();
+			using var firstBlock = CreateBlock("First");
+			using var otherBlock = CreateBlock("Other");
+			await using var services = CreateApplication(store, firstBlock, otherBlock);
+			var application = services.GetRequiredService<FormsUI.IApplication>();
+			await application.InitializeAsync();
+			var main = (QuietMainForm)services.GetRequiredService<IMainForm>();
+			main.ScreenMode = ScreenMode.MultiView;
+			main.Show(owner);
+			var first = (ProbeScreen)main.ActiveScreen;
+			var other = (ProbeScreen)await main.ScreenHost.OpenScreenAsync(otherBlock, otherBlock.ScreenDefinitions.Single());
+			await main.ScreenHost.ShowScreenAsync(first);
+			var tabs = ((FormsUI.ApplicationScreenHost)main.ScreenHost).TabControl.TabPages;
+			var order = tabs.Cast<TabPage>().Select(page => page.Tag).ToArray();
+
+			// The failed write leaves the strip and the selection as they were.
+			first.EditName("Cannot save");
+			store.FailSave = true;
+			await Assert.ThatAsync(async () => await main.ScreenHost.CloseScreenAsync(first), Throws.TypeOf<IOException>());
+			Assert.That(tabs.Cast<TabPage>().Select(page => page.Tag), Is.EqualTo(order));
+			Assert.That(main.ActiveScreen, Is.SameAs(first));
+			Assert.That(first.IsDisposed, Is.False);
+			store.FailSave = false;
+		});
+	}
+
 	// A write acknowledgement must not consume a newer edit made while that write was pending.
 	[Test]
 	public void ASecondEditDuringAPendingSaveRemainsDirtyForTheNextSave() {

@@ -35,6 +35,7 @@ public abstract class ApplicationScreenHostBase : SharedUI.ApplicationScreenHost
 		// Browser routes address blocks by ID, so the blocks this host offers must stay distinguishable.
 		var offered = AvailableBlocks;
 		Guard.Argument(offered.Select(block => block.Id).Distinct(StringComparer.Ordinal).Count() == offered.Length, nameof(blocks), "Block IDs must be unique.");
+		ShowTabIcons = services.GetService<ApplicationOptions>()?.TabIcons ?? true;
 	}
 
 	/// <summary>The host's circuit-local commands and interactions, resolved lazily to avoid a host/service construction cycle.</summary>

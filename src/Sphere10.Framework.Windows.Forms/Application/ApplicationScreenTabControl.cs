@@ -225,7 +225,13 @@ public partial class ApplicationScreenTabControl : TabControl {
 		var imageIndex = !string.IsNullOrEmpty(Page.ImageKey) ? ImageList?.Images.IndexOfKey(Page.ImageKey) ?? -1 : Page.ImageIndex;
 		if (ImageList != null && imageIndex >= 0 && imageIndex < ImageList.Images.Count) {
 			var imageSize = ScaleMetric(LogicalIconSize);
-			ImageList.Draw(Args.Graphics, TextBounds.Left, Bounds.Top + (Bounds.Height - imageSize) / 2, imageSize, imageSize, imageIndex);
+			// ImageList.Draw clips to the list's image size instead of scaling, so above 100% it paints nothing; scale the image here.
+			using (var image = ImageList.Images[imageIndex]) {
+				var interpolation = Args.Graphics.InterpolationMode;
+				Args.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+				Args.Graphics.DrawImage(image, new Rectangle(TextBounds.Left, Bounds.Top + (Bounds.Height - imageSize) / 2, imageSize, imageSize));
+				Args.Graphics.InterpolationMode = interpolation;
+			}
 			TextBounds.X += imageSize + ScaleMetric(LogicalIconGap);
 			TextBounds.Width = Math.Max(0, TextBounds.Width - imageSize - ScaleMetric(LogicalIconGap));
 		}
@@ -584,7 +590,8 @@ public partial class ApplicationScreenTabControl : TabControl {
 			Padding = padding;
 	}
 
-	private void RefreshTabCaptions() {
+	/// <summary>Measures every tab again, as after a change of image list, captions or DPI.</summary>
+	internal void RefreshTabCaptions() {
 		if (!IsHandleCreated || Disposing || IsDisposed || _updatingCaptions)
 			return;
 		UpdateTabPadding();

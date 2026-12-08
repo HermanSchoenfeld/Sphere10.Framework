@@ -1723,7 +1723,7 @@ The [cross-platform host guide](../../docs/guidelines/patterns/grids-and-screen-
 maps these operations to Blazor, including startup preferences, retained sessions,
 close guards and the native detached-window boundary.
 
-`MainForm.ScreenMode` defaults to `ScreenMode.SingleView`, which shows one screen without a tab bar. Set it to `ScreenMode.MultiView` to keep multiple screens open in titled tabs. `BlockMainForm` inherits this property and hosts the tabs in its main content panel.
+`MainForm.ScreenMode` defaults to `ScreenMode.SingleView`, which shows one screen without a tab bar. Set it to `ScreenMode.MultiView` to keep multiple screens open in titled tabs. `BlockMainForm` inherits this property and hosts the tabs in its main content panel. `MainForm.ShowTabIcons` (true by default) shows or hides the screens' icons on their tabs; hidden icons leave each tab as narrow as its title. Closing a tab removes it at once, before the screen's settings are saved and the screen is destroyed, and puts it back where it was if saving fails.
 
 ```csharp
 using Sphere10.Framework;

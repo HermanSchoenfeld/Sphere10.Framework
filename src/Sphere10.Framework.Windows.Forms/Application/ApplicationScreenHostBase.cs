@@ -35,6 +35,13 @@ public abstract class ApplicationScreenHostBase : UserControlEx, IApplicationScr
 	[DefaultValue(ScreenMode.SingleView)]
 	public abstract ScreenMode ScreenMode { get; set; }
 
+	/// <inheritdoc />
+	[DefaultValue(true), Category("Appearance"), Description("Show each screen's icon on its tab")]
+	public virtual bool ShowTabIcons {
+		get => ApplicationHost.ShowTabIcons;
+		set => ApplicationHost.ShowTabIcons = value;
+	}
+
 	[Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 	public abstract ApplicationScreen? ActiveScreen { get; }
 

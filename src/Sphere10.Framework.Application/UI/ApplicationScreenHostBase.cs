@@ -52,6 +52,9 @@ public abstract class ApplicationScreenHostBase<TBlock, TScreen> : Disposable, I
 	public abstract ScreenMode ScreenMode { get; set; }
 
 	/// <inheritdoc />
+	public abstract bool ShowTabIcons { get; set; }
+
+	/// <inheritdoc />
 	public abstract bool HasUnsavedChanges { get; }
 
 	/// <summary>Initializes registered screen policies and the initial selection through the guarded transition owner.</summary>

@@ -10,6 +10,7 @@ using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Extensions.DependencyInjection;
@@ -172,6 +173,55 @@ public class ApplicationScreenHostTests {
 		using var afterDisposal = Graphics.FromImage(screenImage);
 		afterDisposal.Clear(Color.Blue);
 		Assert.That(screenImage.GetPixel(8, 8).ToArgb(), Is.EqualTo(Color.Blue.ToArgb()));
+	}
+
+	[Test]
+	public void HiddenTabIconsNarrowTheTabsAndReturnWhenShownAgain() {
+		// The tab keeps its image key while the icons are hidden, so showing them restores the same icon and width.
+		using var icon = new Bitmap(16, 16);
+		using var block = new ApplicationBlock();
+		block.AddScreenDefinition(new SharedUI.ApplicationScreenDefinition(typeof(MultiProbeScreen), "Direct screen", ScreenActivationMode.MultiInstance));
+		using var host = new FormsUI.ApplicationScreenHost { ScreenMode = ScreenMode.MultiView, Size = new Size(800, 400) };
+		var tabs = host.TabControl;
+		_ = tabs.Handle;
+		Assert.That(host.ShowScreen(new MultiProbeScreen { Block = block, ScreenImage = icon }), Is.True);
+		var key = tabs.TabPages[0].ImageKey;
+		var withIcon = tabs.GetTabRect(0).Width;
+		Assert.That(host.ShowTabIcons, Is.True);
+
+		host.ShowTabIcons = false;
+
+		Assert.That(tabs.ImageList, Is.Null);
+		Assert.That(tabs.TabPages[0].ImageKey, Is.EqualTo(key));
+		Assert.That(tabs.GetTabRect(0).Width, Is.LessThan(withIcon), "A tab without an icon reserves no room for one.");
+		host.ShowTabIcons = true;
+		Assert.That(tabs.ImageList.Images.ContainsKey(key), Is.True);
+		Assert.That(tabs.GetTabRect(0).Width, Is.EqualTo(withIcon));
+	}
+
+	[Test]
+	public void TabIconsArePaintedAtTheScaledSizeAboveOneHundredPercent() {
+		// At 200% the 16 pixel list image is painted 32 pixels wide; the native image list call clipped it and painted nothing.
+		using var icon = new Bitmap(16, 16);
+		using (var graphics = Graphics.FromImage(icon))
+			graphics.Clear(Color.Red);
+		using var block = new ApplicationBlock();
+		block.AddScreenDefinition(new SharedUI.ApplicationScreenDefinition(typeof(MultiProbeScreen), "Direct screen", ScreenActivationMode.MultiInstance));
+		using var host = new FormsUI.ApplicationScreenHost { ScreenMode = ScreenMode.MultiView, Size = new Size(800, 400) };
+		var tabs = host.TabControl;
+		_ = tabs.Handle;
+		Assert.That(host.ShowScreen(new MultiProbeScreen { Block = block, ScreenImage = icon }), Is.True);
+		typeof(FormsUI.ApplicationScreenTabControl).GetField("_metricsDpi", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(tabs, 192);
+		var bounds = new Rectangle(0, 0, 400, 60);
+		using var canvas = new Bitmap(bounds.Width, bounds.Height);
+		using (var graphics = Graphics.FromImage(canvas)) {
+			var draw = typeof(TabControl).GetMethod("OnDrawItem", BindingFlags.Instance | BindingFlags.NonPublic);
+			draw.Invoke(tabs, new object[] { new DrawItemEventArgs(graphics, tabs.Font, bounds, 0, DrawItemState.None) });
+		}
+
+		// The icon spans x 12 to 43 after the 12 pixel text inset, centred vertically; its scaled edges blend.
+		foreach (var x in new[] { 16, 27, 39 })
+			Assert.That(canvas.GetPixel(x, 30).ToArgb(), Is.EqualTo(Color.Red.ToArgb()), $"x={x}");
 	}
 
 	[Test]

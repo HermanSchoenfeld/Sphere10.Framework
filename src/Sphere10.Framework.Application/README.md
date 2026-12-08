@@ -221,7 +221,7 @@ The platform presentation shell composes the application, the active screen's so
 
 Application contributions survive matching contextual captions or platform keys; within contextual contributions, a screen replaces a matching block command in its original position. Matching menus combine items and take the narrower menu's display metadata. Separators are normalized and Help remains last. Composition retains original command references and callbacks. The platform adapters own rendering, native merging and the internal shared algorithms.
 
-`ScreenMode.SingleView` and `ScreenMode.MultiView` live in this shared namespace alongside `ScreenActivationMode`. Their screen retention rules belong to the shared screen host; platform adapters own presentation and view disposal.
+`ScreenMode.SingleView` and `ScreenMode.MultiView` live in this shared namespace alongside `ScreenActivationMode`. Their screen retention rules belong to the shared screen host; platform adapters own presentation and view disposal. `IApplicationScreenHost.ShowTabIcons`, true by default, shows or hides each screen's icon on its tab. It changes at once without a screen transition and raises `Changed`, from which the WinForms and Blazor hosts redraw their tabs.
 
 ## Application initialization and shutdown
 

@@ -34,6 +34,7 @@ public class ApplicationScreenHost<TBlock, TScreen> : ApplicationScreenHostBase<
 	private TBlock _selectedBlock;
 	private TScreen _activeScreen;
 	private ScreenMode _screenMode = ScreenMode.MultiView;
+	private bool _showTabIcons = true;
 	private bool _initialized;
 	private bool _disposed;
 	private int _transitionDepth;
@@ -109,6 +110,19 @@ public class ApplicationScreenHost<TBlock, TScreen> : ApplicationScreenHostBase<
 			Guard.Ensure(value != ScreenMode.SingleView || !OpenScreens.Any(screen => !ReferenceEquals(screen, _activeScreen) && !IsPermanent(screen)),
 				"Changing to single view requires closing screens. Await TrySetScreenModeAsync so their deactivation guards can run.");
 			_screenMode = value;
+			OnChanged();
+		}
+	}
+
+	/// <summary>Shows or hides the screens' tab icons at once; no screen opens or closes, so no transition is needed.</summary>
+	public override bool ShowTabIcons {
+		get => _showTabIcons;
+		set {
+			// Presentations redraw their tabs from the change notification.
+			EnsureUsable();
+			if (_showTabIcons == value)
+				return;
+			_showTabIcons = value;
 			OnChanged();
 		}
 	}

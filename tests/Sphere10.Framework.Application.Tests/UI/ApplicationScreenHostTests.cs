@@ -610,6 +610,26 @@ public class ApplicationScreenHostTests {
 	}
 
 	[Test]
+	public void TabIconsAreShownUntilTurnedOffAndEveryChangeIsPublishedOnceThroughDecorators() {
+		// The setting is presentation only, so it changes at once and repeating a value publishes nothing.
+		using var provider = new ServiceCollection().BuildServiceProvider();
+		using var typedHost = new TrackingHost(new[] { CreateBlock("records", Item("editor", typeof(OtherScreen))) }, provider);
+		using IApplicationScreenHost host = new TrackingDecorator(typedHost);
+		var notifications = 0;
+		host.Changed += () => notifications++;
+		Assert.That(host.ShowTabIcons, Is.True);
+
+		host.ShowTabIcons = false;
+		host.ShowTabIcons = false;
+
+		Assert.That(typedHost.ShowTabIcons, Is.False, "The decorator forwards to the host it decorates.");
+		Assert.That(notifications, Is.EqualTo(1));
+		host.ShowTabIcons = true;
+		Assert.That(typedHost.ShowTabIcons, Is.True);
+		Assert.That(notifications, Is.EqualTo(2));
+	}
+
+	[Test]
 	public async Task BaseInterfaceAndDecoratorDispatchThroughTheOverriddenTypedActivationMethod() {
 		using var provider = new ServiceCollection().BuildServiceProvider();
 		var block = CreateBlock("records", Item("editor", typeof(OtherScreen)));

@@ -328,6 +328,43 @@ public class ApplicationScreenPolicyTests {
 		Assert.That(html, Does.Contain("aria-label=\"Close normal\""));
 	}
 
+	[Test]
+	public async Task TabIconsFollowTheBuilderOptionAndTheHostSetting() {
+		// The builder's choice is each circuit host's initial value, and the tab strip draws a screen's icon only while it is on.
+		var services = new ServiceCollection().AddLogging();
+		services.BuildBlazorApplication().WithTabIcons(false).Build();
+		await using var provider = services.BuildServiceProvider();
+		Assert.That(provider.GetRequiredService<BlazorUI.ApplicationOptions>().TabIcons, Is.False);
+		Assert.That(new BlazorUI.ApplicationOptions().TabIcons, Is.True);
+		var definition = new BlazorUI.ApplicationScreenDefinition(typeof(FirstScreen), "Records");
+		var block = new ApplicationBlockBuilder()
+			.WithId("normal")
+			.WithName("normal")
+			.AddScreen(definition)
+			.AddToolBarItem(definition, "Records", icon: "fas fa-table")
+			.WithDefaultScreen(typeof(FirstScreen))
+			.Build();
+		using var host = new BlazorUI.ApplicationScreenHost(new[] { block }, provider);
+		Assert.That(host.ShowTabIcons, Is.False);
+		await host.InitializeAsync();
+		await host.ActivateBlockAsync("normal");
+		Assert.That(host.ActiveScreen.Icon, Is.EqualTo("fas fa-table"));
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+
+		async Task<string> RenderAsync(bool showIcons) => await renderer.Dispatcher.InvokeAsync(async () => {
+			var view = await renderer.RenderComponentAsync<ApplicationScreenTabs>(ParameterView.FromDictionary(new Dictionary<string, object> {
+				[nameof(ApplicationScreenTabs.Sessions)] = host.OpenScreens,
+				[nameof(ApplicationScreenTabs.ActiveSession)] = host.ActiveScreen,
+				[nameof(ApplicationScreenTabs.ShowIcons)] = showIcons
+			}));
+			return view.ToHtmlString();
+		});
+
+		Assert.That(await RenderAsync(host.ShowTabIcons), Does.Not.Contain("sphere10-tab-icon").And.Contain("Records"));
+		host.ShowTabIcons = true;
+		Assert.That(await RenderAsync(host.ShowTabIcons), Does.Contain("sphere10-tab-icon fas fa-table"));
+	}
+
 	[TestCase("missing", null, "requested application block was not found")]
 	[TestCase("normal", "missing", "requested screen was not found")]
 	public async Task InvalidBookmarkStillInitializesPermanentScreens(string block, string screen, string error) {

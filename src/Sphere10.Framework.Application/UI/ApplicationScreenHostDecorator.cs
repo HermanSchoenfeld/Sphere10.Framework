@@ -70,6 +70,12 @@ public abstract class ApplicationScreenHostDecorator<TConcrete> : IApplicationSc
 	}
 
 	/// <inheritdoc />
+	public virtual bool ShowTabIcons {
+		get => InternalHost.ShowTabIcons;
+		set => InternalHost.ShowTabIcons = value;
+	}
+
+	/// <inheritdoc />
 	public virtual bool HasUnsavedChanges => InternalHost.HasUnsavedChanges;
 
 	/// <summary>Initializes registered screen policies and the initial selection through the guarded transition owner.</summary>
@@ -187,6 +193,12 @@ public abstract class ApplicationScreenHostDecorator<TBlock, TScreen, TConcrete>
 	public virtual ScreenMode ScreenMode {
 		get => InternalHost.ScreenMode;
 		set => InternalHost.ScreenMode = value;
+	}
+
+	/// <inheritdoc />
+	public virtual bool ShowTabIcons {
+		get => InternalHost.ShowTabIcons;
+		set => InternalHost.ShowTabIcons = value;
 	}
 
 	/// <inheritdoc />

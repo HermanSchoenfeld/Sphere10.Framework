@@ -41,6 +41,9 @@ public interface IApplicationScreenHost : IDisposable, IAsyncDisposable {
 	/// <summary>Gets or sets the accepted presentation mode.</summary>
 	ScreenMode ScreenMode { get; set; }
 
+	/// <summary>Gets or sets whether each screen's tab shows the screen's icon beside its title; true unless the application turns it off.</summary>
+	bool ShowTabIcons { get; set; }
+
 	/// <summary>Indicates whether retained screens report unsaved business changes.</summary>
 	bool HasUnsavedChanges { get; }
 

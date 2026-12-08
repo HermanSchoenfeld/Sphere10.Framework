@@ -13,7 +13,7 @@ public sealed record ApplicationOptions {
 	public const string DefaultTitle = "Sphere10 application";
 
 	public ApplicationOptions(string title = DefaultTitle, string faviconUrl = null, string faviconContentType = null, BlazorGridDensity gridDensity = BlazorGridDensity.Normal,
-		bool toolBarText = false) {
+		bool toolBarText = false, bool tabIcons = true) {
 		Guard.Argument(!string.IsNullOrWhiteSpace(title), nameof(title), "An application title is required.");
 		Guard.Argument(faviconUrl == null || !string.IsNullOrWhiteSpace(faviconUrl), nameof(faviconUrl), "A favicon URL cannot be empty.");
 		Guard.Argument(faviconContentType == null || !string.IsNullOrWhiteSpace(faviconContentType), nameof(faviconContentType), "A favicon content type cannot be empty.");
@@ -23,6 +23,7 @@ public sealed record ApplicationOptions {
 		FaviconContentType = faviconContentType;
 		GridDensity = gridDensity;
 		ToolBarText = toolBarText;
+		TabIcons = tabIcons;
 	}
 
 	public string Title { get; }
@@ -39,4 +40,7 @@ public sealed record ApplicationOptions {
 	/// shows its caption only when it sets <see cref="IApplicationMenuItem.ShowToolBarText"/>.
 	/// </summary>
 	public bool ToolBarText { get; }
+
+	/// <summary>Whether each circuit's screen host starts with icons on its screens' tabs (<see cref="Sphere10.Framework.Application.UI.IApplicationScreenHost.ShowTabIcons"/>).</summary>
+	public bool TabIcons { get; }
 }
