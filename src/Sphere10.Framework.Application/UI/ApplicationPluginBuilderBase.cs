@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Sphere10.Framework.Application.UI;
@@ -104,7 +105,7 @@ public abstract class ApplicationPluginBuilderBase<TSelf, TBlock, TPlugin> : App
 
 	/// <summary>Registers a transient startup task under the built plugin's name when the plugin loads.</summary>
 	/// <exception cref="InvalidOperationException">The plugin name has not been declared with <see cref="WithName"/>.</exception>
-	public TSelf AddInitializer<T>()
+	public TSelf AddInitializer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>()
 		where T : class, IApplicationInitializer {
 		Guard.Ensure(!string.IsNullOrWhiteSpace(Name), "Declare the plugin name with WithName before registering an initializer.");
 		AddServiceConfiguration((services, pluginName) => services.AddInitializer<T>(pluginName));
@@ -123,7 +124,7 @@ public abstract class ApplicationPluginBuilderBase<TSelf, TBlock, TPlugin> : App
 
 	/// <summary>Registers a transient shutdown task under the built plugin's name when the plugin loads.</summary>
 	/// <exception cref="InvalidOperationException">The plugin name has not been declared with <see cref="WithName"/>.</exception>
-	public TSelf AddFinalizer<T>()
+	public TSelf AddFinalizer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>()
 		where T : class, IApplicationFinalizer {
 		Guard.Ensure(!string.IsNullOrWhiteSpace(Name), "Declare the plugin name with WithName before registering a finalizer.");
 		AddServiceConfiguration((services, pluginName) => services.AddFinalizer<T>(pluginName));
