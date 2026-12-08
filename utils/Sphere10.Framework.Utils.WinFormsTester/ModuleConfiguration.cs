@@ -15,7 +15,9 @@ using FormsUI = global::Sphere10.Framework.Windows.Forms;
 namespace Sphere10.Framework.Utils.WinFormsTester;
 
 public class ModuleConfiguration : ModuleConfigurationBase {
-	public override void RegisterComponents(IServiceCollection serviceCollection) => serviceCollection.AddInitializer<IncrementUsageByOneInitializer>();
+	// The tester demonstrates usage tracking and website help, which an application enables for itself.
+	public override void RegisterComponents(IServiceCollection serviceCollection)
+		=> serviceCollection.AddUsageTracking().AddHelpServices();
 
 	// Configure application-owned commands before application startup activates its fixed command collections.
 	public override void OnInitialize(IServiceProvider serviceProvider) {

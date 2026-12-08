@@ -152,9 +152,9 @@ Sphere10Framework.Instance
 | [`ApplicationSettingsDialog`](ApplicationSettingsDialog.cs) | class | Options dialog that edits the plugin, block and screen settings of the running application |
 | [`BlockConfigurationScreen`](BlockConfigurationScreen.cs) | class | Empty designer user control for block configuration layouts |
 | [`BlockMainForm`](BlockMainForm.cs) | class | Main form with a collapsible navigation pane of block task panes that implements `IBlockManager` |
-| [`LiteMainForm`](LiteMainForm.cs) | class | Main form base with first-run events, exit confirmation, closing permissions and Screen Options |
-| [`MainForm`](MainForm.cs) | class | Main form that composes menus and toolbar commands around its `ApplicationScreenHost`, and shows its `LoadingIndicator` in the status bar |
-| [`ProductAboutBox`](ProductAboutBox.cs) | class | Default `IAboutBox` whose labels and link are filled from product information tokens |
+| [`LiteMainForm`](LiteMainForm.cs) | class | Main form base with first-run events, exit confirmation, closing permissions and Screen Options. The first-run events fire only in an application that tracks its usage (`UseUsageTracking`) |
+| [`MainForm`](MainForm.cs) | class | Main form that composes menus and toolbar commands around its `ApplicationScreenHost`, and shows its `LoadingIndicator` in the status bar. Its User Guide and Context Help commands are hidden when the application registered no `IHelpServices` |
+| [`ProductAboutBox`](ProductAboutBox.cs) | class | Default `IAboutBox` whose labels and link are filled from product information tokens. The usage column appears only in an application that keeps a usage record (`UseProductUsageServices` or `UseUsageTracking`) |
 | [`ProductProductReportBugDialog`](ProductProductReportBugDialog.cs) | class | Default `IProductReportBugDialog` that submits a bug report with up to two attachments through the product support service, showing a loading circle while it sends |
 | [`ProductProductRequestFeatureDialog`](ProductProductRequestFeatureDialog.cs) | class | Default `IProductRequestFeatureDialog` that submits a feature request with up to two attachments through the product support service, showing a loading circle while it sends |
 | [`ProductProductSendCommentsDialog`](ProductProductSendCommentsDialog.cs) | class | Default `IProductSendCommentsDialog` that submits comments with up to two attachments through the product support service, showing a loading circle while it sends |

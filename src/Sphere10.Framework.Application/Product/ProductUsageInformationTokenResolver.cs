@@ -25,6 +25,13 @@ public class ProductUsageInformationTokenResolver : ITokenResolver {
 
 	private static bool InfiniteResolveDefectProtectionGadget = false;
 	public bool TryResolve(string token, out object value) {
+		// Only the usage tokens read the record, so the product's other tokens never open the encrypted usage settings.
+		var normalizedToken = token.ToUpperInvariant();
+		if (normalizedToken is not ("FIRSTUSEDDATEBYSYSTEMUTC" or "DAYSUSEDBYSYSTEM" or "NUMBEROFUSESBYSYSTEM" or "FIRSTUSEDDATEBYUSERUTC" or "DAYSUSEDBYUSER" or "NUMBEROFUSESBYUSER")) {
+			value = default;
+			return false;
+		}
+
 		if (InfiniteResolveDefectProtectionGadget) {
 			// Extremely ugly hack to prevent infinite recursion. The ISettingsProvider pattern with GlobalSettings
 			// and UserSettings are fundamentally broken and can lead to infinite recursion when ITokenResolver are
@@ -38,11 +45,17 @@ public class ProductUsageInformationTokenResolver : ITokenResolver {
 		ProductUsageInformation info;
 		try {
 			InfiniteResolveDefectProtectionGadget = true;
-			info = ProductUsageServices.Value.ProductUsageInformation;
+			info = ProductUsageServices.Value?.ProductUsageInformation;
 		} finally {
 			InfiniteResolveDefectProtectionGadget = false;
 		}
-		value = token.ToUpperInvariant() switch {
+
+		// A process whose usage record was taken away again leaves the tokens as written.
+		if (info == null) {
+			value = default;
+			return false;
+		}
+		value = normalizedToken switch {
 			"FIRSTUSEDDATEBYSYSTEMUTC" => string.Format("{0:yyyy-MM-dd}", info.FirstUsedDateBySystemUTC),
 			"DAYSUSEDBYSYSTEM" => info.DaysUsedBySystem.ToString(),
 			"NUMBEROFUSESBYSYSTEM" => info.NumberOfUsesBySystem.ToString(),

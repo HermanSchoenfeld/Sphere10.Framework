@@ -46,7 +46,8 @@ public class ProductServicesProvider : IProductServicesProvider {
 	/// <inheritdoc />
 	public IDictionary<string, object> SystemEncryptedProperties => UsageServices.SystemEncryptedProperties;
 
-	// Resolve the existing usage service only when the caller requests its state or operations.
+	// Resolve the usage record only when the caller requests its state or operations. It exists only in an application that enabled it
+	// (UseProductUsageServices or UseUsageTracking), so these members throw InvalidOperationException in any other.
 	private IProductUsageServices UsageServices => _services.GetRequiredService<IProductUsageServices>();
 
 	/// <inheritdoc />

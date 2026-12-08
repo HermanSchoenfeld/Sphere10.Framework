@@ -120,13 +120,17 @@ public class DemoPluginRegistrationTests {
 	}
 
 	[Test]
-	public void TesterModuleKeepsItsOriginalProcessUsageTask() {
+	public void TesterModuleEnablesUsageTrackingAndHelp() {
+		// The tester enables the usage record, its count of starts and website help, which the Framework no longer registers.
 		var services = new ServiceCollection();
 		new Sphere10.Framework.Utils.WinFormsTester.ModuleConfiguration().RegisterComponents(services);
-		Assert.That(services, Has.Count.EqualTo(1));
-		Assert.That(services.Single().ServiceType, Is.EqualTo(typeof(IApplicationInitializer)));
-		Assert.That(services.Single().ImplementationType, Is.EqualTo(typeof(IncrementUsageByOneInitializer)));
-		Assert.That(services.Single().IsKeyedService, Is.False);
+		var initializer = services.Single(descriptor => descriptor.ServiceType == typeof(IApplicationInitializer));
+		Assert.That(initializer.ImplementationType, Is.EqualTo(typeof(IncrementUsageByOneInitializer)));
+		Assert.That(initializer.IsKeyedService, Is.False);
+		Assert.That(services.Single(descriptor => descriptor.ServiceType == typeof(IProductUsageServices)).ImplementationType, Is.EqualTo(typeof(ProductUsageServices)));
+		Assert.That(services.Single(descriptor => descriptor.ServiceType == typeof(IHelpServices)).ImplementationType, Is.EqualTo(typeof(StandardHelpServices)));
+		Assert.That(services.Where(descriptor => descriptor.ServiceType == typeof(ITokenResolver)).Select(descriptor => descriptor.ImplementationType),
+			Is.EqualTo(new[] { typeof(ProductUsageInformationTokenResolver) }));
 	}
 
 	[Test]

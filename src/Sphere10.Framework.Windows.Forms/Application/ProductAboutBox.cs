@@ -18,6 +18,7 @@ namespace Sphere10.Framework.Windows.Forms;
 public partial class ProductAboutBox : ApplicationForm, IAboutBox {
 	private bool _detailsLayoutInitialized;
 	private bool _arrangingDetails;
+	private bool _showsUsage = true;
 
 	public ProductAboutBox() {
 		InitializeComponent();
@@ -40,6 +41,11 @@ public partial class ProductAboutBox : ApplicationForm, IAboutBox {
 			_label10.Text = StringFormatter.FormatEx(_label10.Text);
 			_label11.Text = StringFormatter.FormatEx(_label11.Text);
 			_label12.Text = StringFormatter.FormatEx(_label12.Text);
+
+			// The usage column exists only in an application that keeps a usage record (UseProductUsageServices or UseUsageTracking).
+			_showsUsage = Sphere10Framework.Instance.ServiceProvider.GetService<IProductUsageServices>() != null;
+			foreach (var usageLabel in new[] { _label5, _label6, _label7, _label8, _label9, _label10, _label11, _label12 })
+				usageLabel.Visible = _showsUsage;
 			_companyNumberLabel.Text = StringFormatter.FormatEx(_companyNumberLabel.Text);
 			_detailsLayoutInitialized = true;
 			ArrangeProductDetails();
@@ -78,7 +84,8 @@ public partial class ProductAboutBox : ApplicationForm, IAboutBox {
 		var valueWidth = usageValues.Max(label => label.PreferredSize.Width);
 		var bodyTop = applicationBanner1.Bottom + LogicalToDeviceUnits(20);
 		var bodyBottom = bodyTop + productLabels.Length * rowHeight;
-		var minimumWidth = margin * 2 + productWidth + columnGap + captionWidth + valueGap + valueWidth;
+		var usageWidth = _showsUsage ? columnGap + captionWidth + valueGap + valueWidth : 0;
+		var minimumWidth = margin * 2 + productWidth + usageWidth;
 		if (ClientSize.Width < minimumWidth)
 			ClientSize = new Size(minimumWidth, ClientSize.Height);
 

@@ -32,8 +32,10 @@ public class BuiltinApplicationCommandTests {
 	public void StartFramework() {
 		_startedFramework = !Sphere10Framework.Instance.IsStarted;
 		if (_startedFramework)
+			// Help is opt-in, and these commands include User Guide and Context Help
 			Sphere10Framework.Instance
 				.Build()
+				.UseHelpServices()
 				.StartFramework();
 	}
 

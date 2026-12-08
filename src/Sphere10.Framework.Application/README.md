@@ -44,7 +44,7 @@ Types declared in the project folder itself:
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ModuleConfiguration`](ModuleConfiguration.cs) | class | Application module with priority `int.MinValue` that registers default settings, product, help, website, product-update and duplicate-process services, token resolvers and the usage initializer, then installs the settings providers and the settings secret and plugs the token resolvers into `Tools.Text.FormatEx` until the framework ends |
+| [`ModuleConfiguration`](ModuleConfiguration.cs) | class | Application module with priority `int.MinValue` that registers default settings, product, website, product-update and duplicate-process services and token resolvers (help, the usage record and usage tracking are opt-in), then installs the settings providers and the settings secret and plugs the token resolvers into `Tools.Text.FormatEx` until the framework ends |
 | [`Sphere10Framework`](Sphere10Framework.cs) | class | Process framework singleton `Instance` that starts and ends the modules and process tasks, owns its `Disposables`, raises lifecycle events and creates rolling-file application loggers |
 | [`Sphere10FrameworkBuilder`](Sphere10FrameworkBuilder.cs) | class | Fluent framework startup: `AddModule`, `AddServices`, `UseAssemblyInfo`, `WithProductInformation`, `WithOptions`, `RegisterModules`, `StartFramework` with an owned or external service provider, and `Start`, which starts it for the scope of a `using` block |
 | [`Sphere10FrameworkOptions`](Sphere10FrameworkOptions.cs) | enum | Framework option flags: `Default` or `EnsureSystemDataDirGloballyAccessible` |
@@ -710,7 +710,7 @@ public sealed class LogShutdownFinalizer : SyncApplicationFinalizerBase {
 }
 ```
 
-`StartupTasksModule` registers these classes through `services.AddInitializer<FirstRunInitializer>()` and `services.AddFinalizer<LogShutdownFinalizer>()`, alongside `services.AddSingleton<ILogger>(new ConsoleLogger())`. Both are synchronous tasks; their directional bases provide async adapters. For awaited work, derive from the corresponding `Async...Base` and override only the asynchronous primitive. Process tasks use process services and the configured logger; plugin tasks can resolve their running `IApplication` and its scoped services and should log through `application.Logger`.
+`StartupTasksModule` registers these classes through `services.AddInitializer<FirstRunInitializer>()` and `services.AddFinalizer<LogShutdownFinalizer>()`, alongside `services.AddSingleton<ILogger>(new ConsoleLogger())`. The host calls `UseUsageTracking()` on its builder, which registers the usage record that `FirstRunInitializer` reads and counts each start in it (see [product usage tracking](#product-usage-tracking)). Both are synchronous tasks; their directional bases provide async adapters. For awaited work, derive from the corresponding `Async...Base` and override only the asynchronous primitive. Process tasks use process services and the configured logger; plugin tasks can resolve their running `IApplication` and its scoped services and should log through `application.Logger`.
 
 ### Initializer priority and parallel execution
 
@@ -791,12 +791,34 @@ SystemLog.Info($"Company: {productInfo.ProductInformation.CompanyName}");
 
 ### Product Usage Tracking
 
+The usage record, the count of starts and help are off by default, and an application enables what it uses on its builder:
+
+| Builder call | Service collection call | Registers |
+|---|---|---|
+| `UseProductUsageServices()` | `AddProductUsageServices()` | `ProductUsageServices` as `IProductUsageServices`, unless one is registered already, and the usage tokens such as `{NumberOfUsesByUser}` |
+| `UseUsageTracking()` | `AddUsageTracking()` | The usage record as above and `IncrementUsageByOneInitializer`, which counts each start for the user and the machine |
+| `UseHelpServices()` | `AddHelpServices()` | `StandardHelpServices` as `IHelpServices`, which opens the product website, unless the application registers its own help |
+
+The usage record encrypts its properties with the entry assembly's `[assembly: AssemblyApplicationSecret(...)]`, so an application that enables it declares a secret. An application that enables none of them keeps no usage settings and needs no secret. Repeated calls register each service once.
+
 ```csharp
-var usageServices = Sphere10Framework.Instance.ServiceProvider.GetRequiredService<IProductUsageServices>();
-var usage = usageServices.ProductUsageInformation;
-SystemLog.Info($"Times launched: {usage.NumberOfUsesByUser}");
-SystemLog.Info($"First used (UTC): {usage.FirstUsedDateByUserUTC}");
-SystemLog.Info($"Days used: {usage.DaysUsedByUser}");
+var framework = Sphere10Framework.Instance
+	.Build()
+	.UseAssemblyInfo(typeof(Program).Assembly)
+	.UseUsageTracking()
+	.UseHelpServices()
+	.AddModule<Sphere10.Framework.Application.ModuleConfiguration>();
+```
+
+Code that runs in applications with and without a usage record reads it with `GetService` and treats a missing record as unknown, as the WinForms forms and about box do:
+
+```csharp
+var usage = Sphere10Framework.Instance.ServiceProvider.GetService<IProductUsageServices>()?.ProductUsageInformation;
+if (usage != null) {
+	SystemLog.Info($"Times launched: {usage.NumberOfUsesByUser}");
+	SystemLog.Info($"First used (UTC): {usage.FirstUsedDateByUserUTC}");
+	SystemLog.Info($"Days used: {usage.DaysUsedByUser}");
+}
 ```
 
 ## 📝 Command-Line Parsing
@@ -906,8 +928,8 @@ The framework registers these services by default:
 | `ISettingsServices` | Settings save/load operations |
 | `IProductInformationProvider` | Product information selected from assembly attributes or the builder |
 | `IProductServicesProvider` | Selected product information and the existing usage/instance services |
-| `IProductUsageServices` | Usage tracking and statistics |
-| `IHelpServices` | Help file/URL launching |
+| `IProductUsageServices` | Usage tracking and statistics, registered only by `UseProductUsageServices` or `UseUsageTracking` |
+| `IHelpServices` | Help file/URL launching, registered only by `UseHelpServices` or the application itself |
 | `IWebsiteLauncher` | Open URLs in default browser |
 | `IScheduler` | The shared `Scheduler.Asynchronous`, registered as an instance so the container never disposes it; a host may register its own first |
 | `IDuplicateProcessDetector` | Detect multiple instances |
@@ -930,7 +952,7 @@ Sphere10Framework.Instance
 |--------|-------------|
 | `EnsureSystemDataDirGloballyAccessible` | Make system data dir accessible to all users |
 
-Application licensing is no longer part of Framework. License-specific DTOs, assembly attributes, services, background verification and framework-option flags have been removed. Generic hosts perform application lifecycle work without implicit license checks; applications supply their own licensing integrations. Product metadata and per-user/system usage counting remain general-purpose.
+Application licensing is no longer part of Framework. License-specific DTOs, assembly attributes, services, background verification and framework-option flags have been removed. Generic hosts perform application lifecycle work without implicit license checks; applications supply their own licensing integrations. Product metadata and per-user/system usage counting remain general-purpose, and usage counting is opt-in through `UseUsageTracking`.
 
 ## 📖 Related Projects
 

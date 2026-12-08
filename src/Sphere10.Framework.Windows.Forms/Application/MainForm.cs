@@ -131,6 +131,15 @@ public partial class MainForm : LiteMainForm, IMainForm {
 	protected override void OnLoad(EventArgs e) {
 		if (!DesignMode && !Tools.Runtime.IsDesignMode) {
 			_screenOptionsMenuItem.Available = Application != null || ApplicationServices != null;
+			// Help commands exist only in an application that registered help (UseHelpServices or its own IHelpServices). The registration is
+			// checked without creating the service, whose dependencies a command creates when it is used.
+			var services = Sphere10Framework.Instance.ServiceProvider;
+			var hasHelp = services?.GetService<IServiceProviderIsService>()?.IsService(typeof(IHelpServices)) ?? services?.GetService<IHelpServices>() != null;
+			_userguideToolStripMenuItem.Available = hasHelp;
+			_contextHelpToolStripMenuItem.Available = hasHelp;
+			toolStripSeparator1.Available = hasHelp;
+			_applicationHelpSeparator.Available = hasHelp;
+			_contextHelpToolStripButton.Available = hasHelp;
 			_optionsMenuItem.Available = _optionsMenuItem.DropDownItems.Cast<ToolStripItem>().Any(item => item.Available);
 			RebuildApplicationCommands();
 		}
@@ -473,6 +482,10 @@ public partial class MainForm : LiteMainForm, IMainForm {
 		var screen = CommandUserInterfaceServices.ScreenHost?.ActiveScreen;
 		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(async () => {
 			var helpServices = Sphere10Framework.Instance.ServiceProvider.GetService<IHelpServices>();
+			if (helpServices == null)
+				return;
+
+			// The active screen's own help, or the product's when no screen is open.
 			if (screen != null)
 				await helpServices.ShowContextHelpAsync(screen);
 			else
@@ -486,7 +499,8 @@ public partial class MainForm : LiteMainForm, IMainForm {
 	protected virtual async void UserGuide_Click(object sender, EventArgs e) {
 		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(async () => {
 			var helpServices = Sphere10Framework.Instance.ServiceProvider.GetService<IHelpServices>();
-			await helpServices.ShowHelpAsync();
+			if (helpServices != null)
+				await helpServices.ShowHelpAsync();
 		});
 		if (error != null) {
 			await ReportErrorAsync(error);
@@ -504,8 +518,10 @@ public partial class MainForm : LiteMainForm, IMainForm {
 
 	protected virtual async void MainForm_HelpRequested(object sender, HelpEventArgs hlpevent) {
 		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(async () => {
+			// F1 reaches the form even when the application has no help.
 			var helpServices = Sphere10Framework.Instance.ServiceProvider.GetService<IHelpServices>();
-			await helpServices.ShowHelpAsync();
+			if (helpServices != null)
+				await helpServices.ShowHelpAsync();
 		});
 		if (error != null) {
 			await ReportErrorAsync(error);

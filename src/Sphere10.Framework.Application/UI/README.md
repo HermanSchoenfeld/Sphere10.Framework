@@ -119,6 +119,7 @@ try {
 | [`ApplicationUserInterfaceServices`](ApplicationUserInterfaceServices.cs) | class | Disposable `IUserInterfaceServices` that executes menu items through a borrowed host, while its dialogs and reports throw until a platform overrides them |
 | [`AsyncApplicationBase`](AsyncApplicationBase.cs) | abstract class | Application whose lifecycle and exit work is awaited, with blocking adapters for synchronous callers |
 | [`ConsoleApplicationUserInterfaceServices`](ConsoleApplicationUserInterfaceServices.cs) | class | `IUserInterfaceServices` that writes reports to the console and exits the process, and whose dialogs and `AskYN` throw `NotSupportedException` |
+| [`HelpServicesExtensions`](HelpServicesExtensions.cs) | static class | `UseHelpServices` on the builder and `AddHelpServices` on a service collection, which register `StandardHelpServices` unless the application registers its own help |
 | [`IApplication`](IApplication.cs) | interface | Running application: logger, owned resources, loaded plugins, blocks, screen host, settings, lifecycle and exit |
 | [`IApplication<TPlugin, THost>`](IApplication.cs) | interface | `IApplication` with typed loaded plugins and screen host |
 | [`IApplicationBlock`](IApplicationBlock.cs) | interface | Block metadata: parent application, source plugin, name, position, settings, screen definitions, default screen, per-host availability and exit guard |
@@ -152,7 +153,7 @@ try {
 | [`ScreenActivationMode`](ScreenActivationMode.cs) | enum | Screen lifetime: `SingleInstance`, `MultiInstance` or `PermanentSingleton` |
 | [`ScreenKind`](ScreenKind.cs) | enum | `Normal` screen or `Empty` placeholder shown only while no other screen is open |
 | [`ScreenMode`](ScreenMode.cs) | enum | Host view mode: `SingleView` or `MultiView` |
-| [`StandardHelpServices`](StandardHelpProvider.cs) | class | `IHelpServices` that opens the product website for general and context help |
+| [`StandardHelpServices`](StandardHelpProvider.cs) | class | `IHelpServices` that opens the product website for general and context help. Help is opt-in, so without `UseHelpServices` or an application's own `IHelpServices` no help is registered and the WinForms help commands are hidden |
 | [`StandardWebsiteLauncher`](StandardWebsiteLauncher.cs) | class | `IWebsiteLauncher` that opens URLs through the shell and reads the product URLs from `IProductInformationProvider` |
 | [`SyncApplicationBase`](SyncApplicationBase.cs) | abstract class | Application whose lifecycle and exit work runs synchronously, with worker-backed asynchronous adapters |
 | [`UserInterfaceServicesDecorator`](UserInterfaceServicesDecorator.cs) | abstract class | `UserInterfaceServicesDecorator<TConcrete>` over a plain `IUserInterfaceServices` |

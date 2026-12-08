@@ -175,18 +175,19 @@ public partial class LiteMainForm : ApplicationForm, IMainForm {
 
 			#region Fire First Time Use Events
 
-			var productUsageServices = Sphere10Framework.Instance.ServiceProvider.GetService<IProductUsageServices>();
-			var usageInfo = productUsageServices.ProductUsageInformation;
-			if (usageInfo.NumberOfUsesBySystem == 1) {
-				FireFirstTimeExecutedBySystemEvent();
-			} else {
-				FireNotFirstTimeExecutedBySystemEvent();
-			}
+			// Only an application that tracks its usage (UseUsageTracking) knows whether this is its first start, so no event fires in another.
+			var usageInfo = Sphere10Framework.Instance.ServiceProvider.GetService<IProductUsageServices>()?.ProductUsageInformation;
+			if (usageInfo != null) {
+				if (usageInfo.NumberOfUsesBySystem == 1)
+					FireFirstTimeExecutedBySystemEvent();
+				else
+					FireNotFirstTimeExecutedBySystemEvent();
 
-			if (usageInfo.NumberOfUsesByUser == 1) {
-				FireFirstTimeExecutedByUserEvent();
-			} else {
-				FireNotFirstTimeExecutedByUserEvent();
+				// The user's first start is counted apart from the machine's.
+				if (usageInfo.NumberOfUsesByUser == 1)
+					FireFirstTimeExecutedByUserEvent();
+				else
+					FireNotFirstTimeExecutedByUserEvent();
 			}
 
 			#endregion

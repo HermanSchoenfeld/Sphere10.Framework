@@ -4,11 +4,15 @@ Product identity read from assembly attributes or supplied in code, usage counte
 
 `IProductInformationProvider` supplies a `ProductInformation` object. By default `AssemblyAttributesProductInformationProvider` reads it once from the entry assembly's [product attributes](../Attributes/README.md). `Sphere10FrameworkBuilder.UseAssemblyInfo` and `WithProductInformation` select another assembly or a supplied object through `ProductServicesServiceCollectionExtensions`. `IProductServicesProvider` combines product information with `IProductUsageServices` and `IProductInstancesCounter`, and its default implementation, `ProductServicesProvider`, is in [Core application services](../Core/README.md).
 
-`ProductUsageServices` keeps first-run dates and run counts for the current user and for the machine in two `UsageSettings` records, and it saves both on each increment. It also exposes per-user and per-machine dictionaries that are stored as an encrypted JSON string, so they need an application secret, as [Settings](../Settings/README.md#encryption) describes. `BugReport` and `ProductComment` are records for the support transport in [Product support requests](../Support/README.md).
+`ProductUsageServices` keeps first-run dates and run counts for the current user and for the machine in two `UsageSettings` records, and it saves both on each increment. It also exposes per-user and per-machine dictionaries that are stored as an encrypted JSON string, so they need an application secret, as [Settings](../Settings/README.md#encryption) describes.
+
+The usage record is opt-in. The application module registers no `IProductUsageServices`, so an application keeps no usage settings until its builder calls `UseProductUsageServices()` (the record and its tokens) or `UseUsageTracking()` (the record, its tokens and `IncrementUsageByOneInitializer`, which counts each start). `ProductUsageExtensions` also offers `AddProductUsageServices` and `AddUsageTracking` for a module's service collection. A record that the host or a module registered first stays, and repeated calls register each service once. Without a record, the usage members of `IProductServicesProvider` throw `InvalidOperationException`, and code that runs in either kind of application reads `GetService<IProductUsageServices>()` and treats null as unknown.
+
+`BugReport` and `ProductComment` are records for the support transport in [Product support requests](../Support/README.md).
 
 ## Tokens
 
-The application module registers three `ITokenResolver` services. When the framework starts, it plugs them into [`Tools.Text.FormatEx`](../../Sphere10.Framework/Text/README.md#token-formatting), after the built-in resolver, and it unplugs them when the framework ends. So while the framework runs, any text can name the product's details, and a later start answers for its own product. The first resolver that knows a token answers it:
+The application module registers two `ITokenResolver` services, and enabling the usage record adds `ProductUsageInformationTokenResolver`. When the framework starts, it plugs them into [`Tools.Text.FormatEx`](../../Sphere10.Framework/Text/README.md#token-formatting), after the built-in resolver, and it unplugs them when the framework ends. So while the framework runs, any text can name the product's details, and a later start answers for its own product. The first resolver that knows a token answers it:
 
 | Token | Answered by | Value |
 |---|---|---|
@@ -19,7 +23,7 @@ The application module registers three `ITokenResolver` services. When the frame
 | `{CompanyUrl}`, `{ProductUrl}`, `{ProductPurchaseUrl}` | `ApplicationTokenResolver` | The product's links |
 | `{UserDataDir}`, `{SystemDataDir}` | `ApplicationTokenResolver` | The local application data folder, and the common one (the local one on Linux) |
 | `{StartPath}`, `{CurrentYear}`, `{CurrentDate}` | The built-in resolver | The executable's folder, the year and the date and time |
-| `{FirstUsedDateByUserUTC}`, `{DaysUsedByUser}`, `{NumberOfUsesByUser}` and their `BySystem` forms | `ProductUsageInformationTokenResolver` | The usage counters of `IProductUsageServices` |
+| `{FirstUsedDateByUserUTC}`, `{DaysUsedByUser}`, `{NumberOfUsesByUser}` and their `BySystem` forms | `ProductUsageInformationTokenResolver`, in an application that enabled the usage record | The usage counters of `IProductUsageServices`. Other tokens never open the record |
 
 `ProductInformationTokenResolver` knows the same product tokens, but `ApplicationTokenResolver` answers them first. A product field that is null counts as unknown and goes on to the next resolver, and a token that no resolver knows stays as written. A field's own value may hold tokens, such as an `[AssemblyCopyright]` of `"Copyright 2015 - {CurrentYear}"`, and is formatted in turn. A product that should be described whatever assembly hosts it names itself with `UseAssemblyInfo(typeof(Program).Assembly)`, so that a test runner or another host does not become the product.
 
@@ -41,6 +45,7 @@ The application module registers three `ITokenResolver` services. When the frame
 | [`ProductComment`](ProductComment.cs) | class | Support request carrying a user's comment about the product |
 | [`ProductInformation`](ProductInformation.cs) | class | `SettingsObject` with company, product, version, URL, author, publisher, copyright and help-resource details |
 | [`ProductInformationTokenResolver`](ProductInformationTokenResolver.cs) | class | Resolves the company, product, version, copyright and URL tokens from `ProductInformation` |
+| [`ProductUsageExtensions`](ProductUsageExtensions.cs) | static class | `UseProductUsageServices` and `UseUsageTracking` on the builder, and `AddProductUsageServices` and `AddUsageTracking` on a service collection, which enable the usage record and the count of starts |
 | [`ProductUsageInformation`](ProductUsageInformation.cs) | class | First-use dates, days used and run counts for the machine and for the current user |
 | [`ProductUsageInformationTokenResolver`](ProductUsageInformationTokenResolver.cs) | class | Resolves the usage tokens, such as `DaysUsedByUser`, through the framework's `IProductUsageServices` |
 | [`ProductUsageServices`](ProductUsageServices.cs) | class | `IProductUsageServices` that stores usage counters and encrypted properties in user and global settings |

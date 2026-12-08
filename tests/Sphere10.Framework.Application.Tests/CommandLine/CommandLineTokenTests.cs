@@ -7,8 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Linq;
-using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 
 namespace Sphere10.Framework.Application.Tests;
@@ -55,7 +53,7 @@ public class CommandLineTokenTests {
 				product.ProductVersion = ApplicationVersion.Parse(version);
 				product.CopyrightNotice = "Copyright {CurrentYear} {ProductName}";
 			})
-			.AddModule<UncountedModule>();
+			.AddModule<ModuleConfiguration>();
 		return framework.Start();
 	}
 
@@ -72,18 +70,6 @@ public class CommandLineTokenTests {
 
 		[CommandLineArg("run", HelpText = "Runs {ProductName} in {CurrentYear}")]
 		public bool Run { get; set; }
-	}
-
-	// The application module without the services that read or record the uses of the product in the user's data folder.
-	private sealed class UncountedModule : ModuleConfiguration {
-
-		public override void RegisterComponents(IServiceCollection serviceCollection) {
-			base.RegisterComponents(serviceCollection);
-			foreach (var registration in serviceCollection.Where(x =>
-				x.ImplementationType == typeof(IncrementUsageByOneInitializer) ||
-				x.ImplementationType == typeof(ProductUsageInformationTokenResolver)).ToArray())
-				serviceCollection.Remove(registration);
-		}
 	}
 
 	#endregion

@@ -11,15 +11,14 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework.Application;
 
+/// <summary>Help that opens the product website for general and context help. An application enables it with <c>UseHelpServices</c>.</summary>
 public class StandardHelpServices : IHelpServices {
 
-	public StandardHelpServices(IWebsiteLauncher websiteLauncher, IProductInformationProvider productInformationProvider, IProductUsageServices productUsageServices) {
+	/// <summary>Opens help through the website launcher, for the product the information provider describes.</summary>
+	public StandardHelpServices(IWebsiteLauncher websiteLauncher, IProductInformationProvider productInformationProvider) {
 		WebsiteLauncher = websiteLauncher;
 		ProductInformationProvider = productInformationProvider;
-		ProductUsageServices = productUsageServices;
 	}
-
-	public IProductUsageServices ProductUsageServices { get; private set; }
 
 	public IProductInformationProvider ProductInformationProvider { get; private set; }
 

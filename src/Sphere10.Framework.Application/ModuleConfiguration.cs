@@ -29,9 +29,7 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 		if (!serviceCollection.HasImplementationFor<IDuplicateProcessDetector>())
 			serviceCollection.AddTransient<IDuplicateProcessDetector, StandardDuplicateProcessDetector>();
 
-		if (!serviceCollection.HasImplementationFor<IHelpServices>())
-			serviceCollection.AddTransient<IHelpServices, StandardHelpServices>();
-
+		// Help, the usage record and usage tracking are opt-in (UseHelpServices, UseProductUsageServices, UseUsageTracking).
 		if (!serviceCollection.HasImplementationFor<IProductInformationProvider>()) {
 			// Existing information consumers use the application's selected product services when supplied.
 			if (serviceCollection.HasImplementationFor<IProductServicesProvider>())
@@ -46,9 +44,6 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 
 		if (!serviceCollection.HasImplementationFor<IProductInstancesCounter>())
 			serviceCollection.AddTransient<IProductInstancesCounter, StandardProductInstancesCounter>();
-
-		if (!serviceCollection.HasImplementationFor<IProductUsageServices>())
-			serviceCollection.AddSingleton<IProductUsageServices, ProductUsageServices>();
 
 		// The shared asynchronous scheduler, registered as an instance so that the container never disposes it.
 		if (!serviceCollection.HasImplementationFor<IScheduler>())
@@ -68,7 +63,6 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 
 		serviceCollection.AddTransient<ITokenResolver, ApplicationTokenResolver>();
 		serviceCollection.AddTransient<ITokenResolver, ProductInformationTokenResolver>();
-		serviceCollection.AddTransient<ITokenResolver, ProductUsageInformationTokenResolver>();
 
 		// Register settings provider last
 		if (!serviceCollection.HasImplementationFor<Local<ISettingsProvider>>()) {
@@ -98,9 +92,6 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 				)
 			);
 		}
-
-		// Initializers/Finalizers
-		serviceCollection.AddInitializer<IncrementUsageByOneInitializer>();
 
 		// EnsureSystemDataDirGloballyAccessibleInitializer
 		if (OperatingSystem.IsWindows() && Sphere10Framework.Instance.Options.HasFlag(Sphere10FrameworkOptions.EnsureSystemDataDirGloballyAccessible)) {
