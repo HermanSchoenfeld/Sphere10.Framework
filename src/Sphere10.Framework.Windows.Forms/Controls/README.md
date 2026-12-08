@@ -6,6 +6,14 @@ These controls have no dedicated support classes, so they share one folder. The 
 
 `Tools.WinForms.Controls`, reached as `Tools.WinForms.Controls`, creates the shared `SearchTextBox` and the toolbar choice selector from [ToolStrips](../ToolStrips/README.md). Controls with their own support types have their own domains, such as [ComboBoxes](../ComboBoxes/README.md), [DropDown](../DropDown/README.md) and [Display](../Display/README.md).
 
+`ObjectTextCopyButton` and its tool strip form `ObjectTextCopyToolStripButton` copy an object to the clipboard through an `ObjectTextFormatter` (`ObjectTextFormatter.Current` unless `Formatter` is set). The button copies in the ticked `Format`; its drop-down copies as Text, Flat Single Line, Markdown, JSON, XML or CSV, which becomes the ticked format, or saves to a file in the format its file type selects. A screen whose object depends on its selection or on the format supplies it in the tool strip button's `Copying` event, whose `ObjectTextCopyingEventArgs` carries the format and lets the handler replace the source and title. A failure to copy or save is shown in a dialog.
+
+```csharp
+var copy = new ObjectTextCopyToolStripButton { Title = "System Information", Image = copyImage };
+copy.Copying += (_, args) => args.Source = args.Format == ObjectTextFormat.Csv ? rows : report;
+toolStrip.Items.Add(copy);
+```
+
 `FlagsCheckedListBox` retains enum values for flag composition while enumerating underlying scalar values. A runtime-selected enum therefore does not require reflection to create a concrete enum array. Trimmed callers must preserve its public enum fields for names and descriptions, and retain WinForms binding support. The control preserves its internal display/value properties used by binding.
 
 ## Contents
@@ -28,6 +36,9 @@ These controls have no dedicated support classes, so they share one folder. The 
 | [`IntBox`](IntBox.cs) | class | `NumericBoxBase<int>` editor for integer values |
 | [`MaskedTextBoxEx`](MaskedTextBoxEx.cs) | class | Masked text box with `IValidator`-based typed `Value` validation and formatting |
 | [`MoneyBox`](MoneyBox.cs) | class | `NumericBoxBase<decimal>` editor with a currency format string |
+| [`ObjectTextCopyButton`](ObjectTextCopyButton.cs) | class | Split button that copies its `Source` as text in the ticked `ObjectTextFormat`, with a drop-down of every format and Save As |
+| [`ObjectTextCopyToolStripButton`](ObjectTextCopyToolStripButton.cs) | class | The tool strip form of `ObjectTextCopyButton`, whose `Copying` event lets the owner supply the object and title for each format |
+| [`ObjectTextCopyingEventArgs`](ObjectTextCopyToolStripButton.cs) | class | The format being written and the replaceable source and title of an `ObjectTextCopyToolStripButton` copy |
 | [`NumericBoxBase<T>`](NumericTextBoxBase.cs) | abstract class | Nullable numeric text editor with parsing hooks, `NullText`, `FormatString` and `ValueChanged` |
 | [`NumericUpDownEx`](NumericUpDownEx.cs) | class | Numeric up-down that commits typed input when native validation completes |
 | [`PadLockButton`](PadLockButton.cs) | class | Button that toggles a locked or unlocked padlock image and raises `PadLockStateChanged` |

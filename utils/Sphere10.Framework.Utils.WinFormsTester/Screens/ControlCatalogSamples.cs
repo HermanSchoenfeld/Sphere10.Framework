@@ -133,6 +133,8 @@ public static class ControlCatalogSamples {
 			Sample<MultiSelectionButton>("Choices", CreateMultiSelectionButton),
 			new ControlCatalogEntry(typeof(NumericBoxBase<>), "Numbers / abstract", "NumericBoxBase<T> is abstract. IntBox demonstrates the closed NumericBoxBase<int> implementation.", () => new IntBox { Text = "42" }),
 			Sample<NumericUpDownEx>("Numbers", () => new NumericUpDownEx { Minimum = -100, Maximum = 100, Value = 42 }),
+			Sample<ObjectTextCopyButton>("Buttons", CreateObjectTextCopyButton, "Press Copy to copy the sample record as text, or choose another format from the drop-down."),
+			Sample<ObjectTextCopyToolStripButton>("Tool strip items", CreateObjectTextCopyCommand, "Press Copy to copy the sample record as text, or choose another format or Save As from the drop-down; the format of the text made is displayed beside it."),
 			new ControlCatalogEntry(typeof(OnScreenNotificationForm), "Feedback", "Show a passive sample notification on this window's screen. It dismisses itself without taking focus.", null, true, ShowNotificationAsync),
 			Sample<PadLockButton>("Buttons", () => new PadLockTestScreen()),
 			Sample<PanelEx>("Layout", () => Composed(new PanelEx())),
@@ -422,6 +424,22 @@ public static class ControlCatalogSamples {
 		button.Disposed += (_, _) => button.ContextMenuStrip?.Dispose();
 		return button;
 	}
+
+	private static Control CreateObjectTextCopyButton()
+		=> new ObjectTextCopyButton { Source = CreateCopySample(), Title = "Sample Adapter", Height = 36 };
+
+	private static Control CreateObjectTextCopyCommand() {
+		var strip = new ToolStrip();
+		var command = new ObjectTextCopyToolStripButton { Source = CreateCopySample(), Title = "Sample Adapter" };
+		var result = new ToolStripLabel("No text made yet");
+		command.Copying += (_, e) => result.Text = $"Made {e.Format} text";
+		strip.Items.Add(command);
+		strip.Items.Add(result);
+		return strip;
+	}
+
+	private static object CreateCopySample()
+		=> new Dictionary<string, object> { ["Name"] = "Ethernet", ["Status"] = "Up", ["Speed"] = "1 Gbps", ["Addresses"] = new[] { "192.168.1.20", "fe80::1" } };
 
 	private static Control CreateLogScreen() {
 		var screen = new LogScreen();
