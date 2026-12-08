@@ -10,6 +10,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
+using Sphere10.Framework.Data;
 
 
 namespace Sphere10.Framework.Application;
@@ -17,6 +18,9 @@ namespace Sphere10.Framework.Application;
 public class ModuleConfiguration : ModuleConfigurationBase {
 	// The token resolvers this start plugged into the formatter, which its end unplugs.
 	private ITokenResolver[] _tokenResolvers = Array.Empty<ITokenResolver>();
+
+	// The scope in which this start's object formatter is current, which its end leaves.
+	private IDisposable _objectTextFormatterScope;
 
 	public override int Priority => int.MinValue; // last to execute
 
@@ -113,10 +117,17 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 		// Plug the registered token resolvers into the formatter, after the settings providers they may read.
 		_tokenResolvers = serviceProvider.GetServices<ITokenResolver>().ToArray();
 		StringFormatter.RegisterResolvers(_tokenResolvers);
+
+		// The product's object formatter, when it registers one, writes every object as text while the Framework runs.
+		var formatter = serviceProvider.GetService<ObjectTextFormatter>();
+		if (formatter != null)
+			_objectTextFormatterScope = ObjectTextFormatter.EnterCurrentScope(formatter);
 	}
 
 	public override void OnFinalize(IServiceProvider serviceProvider) {
-		// The resolvers answer for this start's product only, so a later start registers its own.
+		// The resolvers and the object formatter answer for this start's product only, so a later start plugs in its own.
+		_objectTextFormatterScope?.Dispose();
+		_objectTextFormatterScope = null;
 		StringFormatter.UnregisterResolvers(_tokenResolvers);
 		_tokenResolvers = Array.Empty<ITokenResolver>();
 		base.OnFinalize(serviceProvider);

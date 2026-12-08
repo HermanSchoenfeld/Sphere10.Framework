@@ -44,7 +44,7 @@ Types declared in the project folder itself:
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ModuleConfiguration`](ModuleConfiguration.cs) | class | Application module with priority `int.MinValue` that registers default settings, product, website, product-update and duplicate-process services and token resolvers (help, the usage record and usage tracking are opt-in), then installs the settings providers and the settings secret and plugs the token resolvers into `Tools.Text.FormatEx` until the framework ends |
+| [`ModuleConfiguration`](ModuleConfiguration.cs) | class | Application module with priority `int.MinValue` that registers default settings, product, website, product-update and duplicate-process services and token resolvers (help, the usage record and usage tracking are opt-in), then installs the settings providers and the settings secret and plugs the token resolvers into `Tools.Text.FormatEx`, and a registered `ObjectTextFormatter` in as `ObjectTextFormatter.Current`, until the framework ends |
 | [`Sphere10Framework`](Sphere10Framework.cs) | class | Process framework singleton `Instance` that starts and ends the modules and process tasks, owns its `Disposables`, raises lifecycle events and creates rolling-file application loggers |
 | [`Sphere10FrameworkBuilder`](Sphere10FrameworkBuilder.cs) | class | Fluent framework startup: `AddModule`, `AddServices`, `UseAssemblyInfo`, `WithProductInformation`, `WithOptions`, `RegisterModules`, `StartFramework` with an owned or external service provider, and `Start`, which starts it for the scope of a `using` block |
 | [`Sphere10FrameworkOptions`](Sphere10FrameworkOptions.cs) | enum | Framework option flags: `Default` or `EnsureSystemDataDirGloballyAccessible` |
@@ -900,7 +900,7 @@ else
 
 ## 🌐 Token Resolution
 
-While the framework runs, `Tools.Text.FormatEx` resolves tokens like `{ProductName}` and `{UserDataDir}` through the application module's token resolvers. The module plugs them in when the framework starts and unplugs them when it ends. [Token formatting](../Sphere10.Framework/Text/README.md#token-formatting) describes the formatter, and the [Product README](Product/README.md#tokens) lists every token and the resolver that answers it.
+While the framework runs, `Tools.Text.FormatEx` resolves tokens like `{ProductName}` and `{UserDataDir}` through the application module's token resolvers. The module plugs them in when the framework starts and unplugs them when it ends. [Token formatting](../Sphere10.Framework/Text/README.md#token-formatting) describes the formatter, and the [Product README](Product/README.md#tokens) lists every token and the resolver that answers it. In the same way, a product that registers an `ObjectTextFormatter` service has it made `ObjectTextFormatter.Current` while the framework runs, so the static `ObjectTextFormatter.ToText` and its siblings write with it; [ObjectText](../Sphere10.Framework.Data/ObjectText/README.md) describes the formatter.
 
 ```csharp
 // Tokens are resolved in paths and strings

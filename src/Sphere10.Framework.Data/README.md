@@ -39,6 +39,7 @@ Every folder of `Sphere10.Framework.Data` is a domain with its own README, which
 | [Extensions](Extensions/README.md) | Extension methods for `DataRow`, `DataTable`, `DataSet`, `IDataReader`, schema objects and LINQ queries. | [source](Extensions/) |
 | [FileStore](FileStore/README.md) | Keyed file stores that map application keys to files under a base directory and open them as streams. | [source](FileStore/) |
 | [JSON](JSON/README.md) | JSON serialization through `Tools.Json` and a small `IJsonSerializer` abstraction with decorator and encryption support. | [source](JSON/) |
+| [ObjectText](ObjectText/README.md) | One formatter that writes any object graph as Text, Markdown, JSON, XML or CSV, described through its JSON serializer options. | [source](ObjectText/) |
 | [SQLBuilder](SQLBuilder/README.md) | A fluent, dialect-aware SQL script builder with provider dialects, decorators for batching, paging and table-based variables, and command and specification objects. | [source](SQLBuilder/) |
 | [Schema](Schema/README.md) | An in-memory model of a relational database schema with tables, columns, keys, constraints, triggers and dependency analysis. | [source](Schema/) |
 | [Scopes](Scopes/README.md) | `DACScope`, the ambient connection and transaction scope that every [DAC](DAC/README.md) command runs inside. | [source](Scopes/) |
