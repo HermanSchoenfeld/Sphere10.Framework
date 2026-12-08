@@ -59,6 +59,33 @@ public class MainFormLoadingIndicatorTests {
 		});
 	}
 
+	// Owner, 8 December 2026: the multi-repaint was back. A taller indicator grew the status bar, so each screen opened or closed relaid out and
+	// repainted the whole window twice; the screen transition's single paint depends on the status bar keeping its height.
+	[Test]
+	public void ShowingAndHidingTheIndicatorLeavesTheStatusBarAndScreensTheSameSize() {
+		using var form = CreateForm(out var block);
+		using var ownedBlock = block;
+		var statusStrip = form.Controls.OfType<StatusStrip>().Single();
+		var screenHost = form.ScreenHost as Control;
+		Assert.That(screenHost, Is.Not.Null);
+		form.PerformLayout();
+		var idleHeight = statusStrip.Height;
+		var idleScreenBounds = screenHost.Bounds;
+		using (form.LoadingIndicator.Show("Opening Processes…")) {
+			form.PerformLayout();
+			Assert.Multiple(() => {
+				Assert.That(statusStrip.Items["_loadingCircle"].Available, Is.True);
+				Assert.That(statusStrip.Height, Is.EqualTo(idleHeight), "Showing the indicator changed the status bar's height.");
+				Assert.That(screenHost.Bounds, Is.EqualTo(idleScreenBounds), "Showing the indicator resized the screens.");
+			});
+		}
+		form.PerformLayout();
+		Assert.Multiple(() => {
+			Assert.That(statusStrip.Height, Is.EqualTo(idleHeight), "Hiding the indicator changed the status bar's height.");
+			Assert.That(screenHost.Bounds, Is.EqualTo(idleScreenBounds), "Hiding the indicator resized the screens.");
+		});
+	}
+
 	[Test]
 	public async Task ChangesMadeOnAWorkerArePresentedOnTheUIThread() {
 		using var form = CreateForm(out var block);

@@ -207,6 +207,7 @@ namespace Sphere10.Framework.Windows.Forms {
 			// _loadingCircle
 			//
 			_loadingCircle.AccessibleName = "Working";
+			_loadingCircle.AutoSize = false;
 			_loadingCircle.LoadingCircleControl.StylePreset = Sphere10.Framework.Windows.Forms.LoadingCircle.StylePresets.MacOSX;
 			_loadingCircle.Name = "_loadingCircle";
 			_loadingCircle.Size = new System.Drawing.Size(16, 17);

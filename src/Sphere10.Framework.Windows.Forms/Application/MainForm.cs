@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Drawing;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -393,10 +394,15 @@ public partial class MainForm : LiteMainForm, IMainForm {
 	}
 
 	// The status bar paints the indicator at once, so work that then holds the UI thread (a screen opening or closing) is seen to be under way.
+	// The circle is a square the height of the status text, which it scales its drawing to: at its own preferred size it is taller than the
+	// text, so showing it would grow the status bar and relayout and repaint the whole window, and hiding it would do so again.
 	private void PresentLoadingIndicator() {
 		if (IsDisposed || Disposing)
 			return;
 		var active = LoadingIndicator.IsActive;
+		var side = _statusLabel.Height;
+		if (active && _loadingCircle.Size != new Size(side, side))
+			_loadingCircle.Size = new Size(side, side);
 		_loadingLabel.Text = LoadingIndicator.Message ?? string.Empty;
 		_loadingCircle.Visible = _loadingLabel.Visible = active;
 		_loadingCircle.LoadingCircleControl.Active = active;
