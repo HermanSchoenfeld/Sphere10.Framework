@@ -39,6 +39,7 @@ public partial class ApplicationScreenTabControl : TabControl {
 	private const int LogicalDockPreviewCornerSize = 4;
 	private const int LogicalDockToolTipGap = 4;
 	private const int LogicalMinimumTabWidth = 64;
+	private const int PrintClientArea = 0x0004;
 	private static readonly (Color BackColor, Color ForeColor) _defaultDockPreviewColors = GetDefaultDockPreviewColors();
 	private Color _dockPreviewBackColor = _defaultDockPreviewColors.BackColor;
 	private Color _dockPreviewForeColor = _defaultDockPreviewColors.ForeColor;
@@ -410,20 +411,25 @@ public partial class ApplicationScreenTabControl : TabControl {
 			base.WndProc(ref message);
 			return;
 		}
+		if (message.Msg == WinAPI.USER32.WM_ERASEBKGND && IsHandleCreated) {
+			// The buffered paint fills the whole control, so an erase on the screen would only show the empty strip for a frame.
+			message.Result = (IntPtr)1;
+			return;
+		}
+		if (message.Msg == WinAPI.USER32.WM_PAINT && message.WParam == IntPtr.Zero && IsHandleCreated && !Disposing && !IsDisposed) {
+			PaintBuffered();
+			WinAPI.USER32.ValidateRect(new HandleRef(this, Handle), IntPtr.Zero);
+			message.Result = IntPtr.Zero;
+			return;
+		}
 		if (message.Msg != WinAPI.USER32.WM_LBUTTONUP) {
 			base.WndProc(ref message);
 			if (message.Msg == WinAPI.COMCTL32.TCM_SETITEMW && !_updatingCaptions)
 				ApplyTabCaption((int)message.WParam);
-			if (DockPreviewVisible && IsHandleCreated && !Disposing && !IsDisposed) {
-				if (message.Msg == WinAPI.USER32.WM_PAINT && _dockPreviewBounds.Width > 0 && _dockPreviewBounds.Height > 0) {
-					using var surface = Graphics.FromHwnd(Handle);
-					using var buffer = BufferedGraphicsManager.Current.Allocate(surface, Rectangle.Union(_dockMarkerBounds, _dockPreviewBounds));
-					DrawDockPreview(buffer.Graphics);
-					buffer.Render(surface);
-				} else if ((message.Msg == WinAPI.USER32.WM_PRINT || message.Msg == WinAPI.USER32.WM_PRINTCLIENT) && message.WParam != IntPtr.Zero) {
-					using var surface = Graphics.FromHdc(message.WParam);
-					DrawDockPreview(surface);
-				}
+			if (DockPreviewVisible && IsHandleCreated && !Disposing && !IsDisposed
+				&& (message.Msg == WinAPI.USER32.WM_PRINT || message.Msg == WinAPI.USER32.WM_PRINTCLIENT) && message.WParam != IntPtr.Zero) {
+				using var surface = Graphics.FromHdc(message.WParam);
+				DrawDockPreview(surface);
 			}
 			return;
 		}
@@ -449,6 +455,33 @@ public partial class ApplicationScreenTabControl : TabControl {
 			components?.Dispose();
 		}
 		base.Dispose(Disposing);
+	}
+
+	// Paints the control into one buffer and puts it on the screen at once. Painting on the screen, the native control erases the strip and then
+	// draws each tab, so a screen change, which repaints the strip several times, showed the empty strip and half drawn tabs in between. The page
+	// windows are children, which the window's device context leaves out.
+	private void PaintBuffered() {
+		var client = ClientRectangle;
+		if (client.Width <= 0 || client.Height <= 0)
+			return;
+		using var target = Graphics.FromHwnd(Handle);
+		using var buffer = BufferedGraphicsManager.Current.Allocate(target, client);
+		var surface = buffer.Graphics;
+		using (var background = new SolidBrush(BackColor))
+			surface.FillRectangle(background, client);
+		var context = surface.GetHdc();
+		try {
+			// The native control erases and prints itself into the buffer, asking for each owner-drawn tab on the buffer's device context.
+			var erase = Message.Create(Handle, WinAPI.USER32.WM_ERASEBKGND, context, IntPtr.Zero);
+			base.WndProc(ref erase);
+			var print = Message.Create(Handle, WinAPI.USER32.WM_PRINTCLIENT, context, (IntPtr)PrintClientArea);
+			base.WndProc(ref print);
+		} finally {
+			surface.ReleaseHdc(context);
+		}
+		if (DockPreviewVisible)
+			DrawDockPreview(surface);
+		buffer.Render(target);
 	}
 
 	private TabPage? GetTabAt(Point Location) {

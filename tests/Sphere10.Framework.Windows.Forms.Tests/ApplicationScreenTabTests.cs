@@ -395,23 +395,56 @@ public class ApplicationScreenTabTests {
 				Assert.That(Restored.GetPixel(X, Y), Is.EqualTo(Original.GetPixel(X, Y)), "Hiding the preview must restore the underlying header");
 	}
 
+	/// <summary>
+	/// Owner, 9 December 2026: on every tab switch the tab strip showed empty and with half drawn tabs several times. The strip never erases
+	/// itself on the screen, and a paint draws every tab into one buffer that is put on the screen at once.
+	/// </summary>
+	[Test]
+	public void TheStripNeverErasesOnTheScreenAndPaintsEveryTabIntoOneBuffer() {
+		using var Form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000), Size = new Size(900, 500) };
+		using var Tabs = new TestTabs { Dock = DockStyle.Fill };
+		Tabs.TabPages.AddRange(new[] { new TabPage("First"), new TabPage("Second"), new TabPage("Third") });
+		Form.Controls.Add(Tabs);
+		Form.Show();
+		System.Windows.Forms.Application.DoEvents();
+
+		// An erase leaves the target untouched and reports itself done
+		using var Target = new Bitmap(Tabs.Width, Tabs.Height);
+		using (var Fill = Graphics.FromImage(Target))
+			Fill.Clear(Color.Magenta);
+		using (var Surface = Graphics.FromImage(Target)) {
+			var DeviceContext = Surface.GetHdc();
+			try {
+				Assert.That(WinAPI.USER32.SendMessage(Tabs.Handle, 0x0014, DeviceContext, IntPtr.Zero), Is.EqualTo((IntPtr)1));
+			} finally {
+				Surface.ReleaseHdc(DeviceContext);
+			}
+		}
+		Assert.That(Target.GetPixel(Tabs.Width / 2, 5).ToArgb(), Is.EqualTo(Color.Magenta.ToArgb()));
+
+		// A paint draws each tab once, on the paint buffer
+		Tabs.ResetDrawnTabs();
+		Tabs.PaintNativePreview();
+		Assert.That(Tabs.DrawnTabs, Is.EqualTo(Tabs.TabCount));
+		Assert.That(Tabs.DrawnOnBuffer, Is.EqualTo(Tabs.TabCount), "Each tab must be drawn on the paint buffer, not on the window");
+	}
+
 	[TestCase(96)]
 	[TestCase(144)]
 	[TestCase(192)]
-	public void NativePaintPreservesCaptionInAnOffsetDockingBuffer(int Dpi) {
+	public void NativePaintDrawsTheDockingCaptionIntoTheWindowBuffer(int Dpi) {
 		using var Tabs = new TestTabs { Size = new Size(2400, 400) };
 		Tabs.TabPages.AddRange(new[] {
 			new TabPage("Application settings"), new TabPage("Design document one"), new TabPage("Design document two"), new TabPage("Design document three")
 		});
 		_ = Tabs.Handle;
 		Tabs.ApplyDpiChange(Tabs.DeviceDpi, Dpi);
-		Tabs.RuntimeCaptureSize = new Size((int)Math.Round(Tabs.MaximumTabWidth * Dpi / 96.0), Tabs.TabStripBounds.Height);
+		Tabs.RuntimeCaptureBounds = Tabs.TabStripBounds;
 		var PaintCount = Tabs.NativePaintCount;
 		Tabs.ShowDockPreview("Design and planning worksheet with a complete descriptive title", new Point(2300, 5));
 		// Parked test controls do not receive automatic paint messages; dispatch WM_PAINT to the same native handle after invalidation.
 		Tabs.PaintNativePreview();
 		Assert.That(Tabs.NativePaintCount, Is.GreaterThan(PaintCount), "Exercise the native WM_PAINT handler, not the unbuffered WM_PRINT bitmap path");
-		Assert.That(Tabs.RuntimeBufferOffsetX, Is.LessThan(-Tabs.RuntimeCaptureSize.Width), "The native buffer origin must be far enough right to expose text drawn in the wrong coordinate system");
 		Assert.That(Tabs.RuntimeCaptionPixels, Is.GreaterThan(30), "The actual WM_PAINT buffer must contain the Release to dock caption before it is copied onto the header");
 		PaintCount = Tabs.NativePaintCount;
 		for (var Index = 0; Index < 10; Index++) {
@@ -789,11 +822,16 @@ public class ApplicationScreenTabTests {
 	private class TestTabs : ApplicationScreenTabControl {
 		private bool _processingNativePaint;
 		[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-		public Size RuntimeCaptureSize { get; set; }
+		public Rectangle RuntimeCaptureBounds { get; set; }
 		public int RuntimeCaptionPixels;
-		public float RuntimeBufferOffsetX;
 
 		public int NativePaintCount { get; private set; }
+
+		public int DrawnTabs { get; private set; }
+
+		public int DrawnOnBuffer { get; private set; }
+
+		public void ResetDrawnTabs() => DrawnTabs = DrawnOnBuffer = 0;
 
 		public void ApplyDpiChange(int PreviousDpi, int NewDpi) => RescaleConstantsForDpi(PreviousDpi, NewDpi);
 
@@ -830,24 +868,42 @@ public class ApplicationScreenTabTests {
 			if (Message.Msg == 0x000F)
 				NativePaintCount++;
 			var WasProcessingNativePaint = _processingNativePaint;
-			_processingNativePaint = Message.Msg == 0x000F;
+			// The owner-drawn tabs arrive as messages nested inside the paint, so they stay inside it.
+			_processingNativePaint = WasProcessingNativePaint || Message.Msg == 0x000F;
 			using var PaintScope = Tools.Scope.ExecuteOnDispose(() => _processingNativePaint = WasProcessingNativePaint);
 			base.WndProc(ref Message);
 		}
 
+		protected override void OnDrawItem(DrawItemEventArgs Args) {
+			DrawnTabs++;
+			// A window's device context draws on the window; a paint buffer's belongs to no window.
+			if (_processingNativePaint) {
+				var DeviceContext = Args.Graphics.GetHdc();
+				try {
+					if (WinAPI.USER32.WindowFromDC(DeviceContext) == IntPtr.Zero)
+						DrawnOnBuffer++;
+				} finally {
+					Args.Graphics.ReleaseHdc(DeviceContext);
+				}
+			}
+			base.OnDrawItem(Args);
+		}
+
 		protected override void DrawDockPreview(Graphics Surface) {
 			base.DrawDockPreview(Surface);
-			if (!_processingNativePaint || RuntimeCaptureSize.IsEmpty)
+			if (!_processingNativePaint || RuntimeCaptureBounds.IsEmpty)
 				return;
+			// The buffer's device pixels sit at the client coordinates moved by the buffer's own translation.
 			using var Transform = Surface.Transform;
-			RuntimeBufferOffsetX = Transform.OffsetX;
+			var OffsetX = (int)Transform.OffsetX;
+			var OffsetY = (int)Transform.OffsetY;
 			var DeviceContext = Surface.GetHdc();
 			using var restoreDeviceContext = Tools.Scope.ExecuteOnDispose(() => Surface.ReleaseHdc(DeviceContext));
 			RuntimeCaptionPixels = 0;
 			var CaptionColor = (uint)ColorTranslator.ToWin32(DockPreviewForeColor);
-			for (var Y = 0; Y < RuntimeCaptureSize.Height; Y++)
-				for (var X = 0; X < RuntimeCaptureSize.Width; X++)
-					if (WinAPI.GDI32.GetPixel(DeviceContext, X, Y) == CaptionColor)
+			for (var Y = RuntimeCaptureBounds.Top; Y < RuntimeCaptureBounds.Bottom; Y++)
+				for (var X = RuntimeCaptureBounds.Left; X < RuntimeCaptureBounds.Right; X++)
+					if (WinAPI.GDI32.GetPixel(DeviceContext, X + OffsetX, Y + OffsetY) == CaptionColor)
 						RuntimeCaptionPixels++;
 		}
 	}

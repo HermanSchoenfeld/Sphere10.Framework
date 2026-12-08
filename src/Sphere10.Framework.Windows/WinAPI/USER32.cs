@@ -1628,6 +1628,10 @@ public static partial class WinAPI {
 		[return: MarshalAs(UnmanagedType.Bool)]
 		public static extern bool GetUpdateRect(HandleRef windowHandle, out RECT rectangle, [MarshalAs(UnmanagedType.Bool)] bool erase);
 
+		/// <summary>The window a device context draws on, or zero for a memory device context such as a paint buffer's.</summary>
+		[DllImport("user32.dll")]
+		public static extern IntPtr WindowFromDC(IntPtr deviceContext);
+
 		[DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
 		public static extern IntPtr SendMessage(HandleRef windowHandle, uint message, IntPtr wParam, ref RICHEDIT.CHARFORMAT format);
 
