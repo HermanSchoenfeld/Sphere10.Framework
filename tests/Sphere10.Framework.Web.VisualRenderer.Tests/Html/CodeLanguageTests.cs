@@ -41,14 +41,13 @@ public class CodeLanguageTests {
 		Assert.That(container.QuerySelector("[role=status]"), Is.Not.Null);
 	}
 
-	[TestCase("default")]
-	[TestCase("cms")]
-	public void CodeHeaderIsInheritedWithoutExposingMermaidSource(string theme) {
+	[Test]
+	public void CodeHeaderIsInheritedWithoutExposingMermaidSource() {
 		var document = new DocumentBlock { Children = [
 			new CodeBlock { Language = CodeLanguage.CSharp, Code = "Console.WriteLine(42);" },
 			new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nA --> B" }
 		] };
-		var result = new HtmlRenderer().Render(document, new RenderOptions { Themes = [theme] });
+		var result = new HtmlRenderer().Render(document, new RenderOptions { Themes = ["default"] });
 		var parsed = new HtmlParser().ParseDocument(result.Html);
 		Assert.That(parsed.QuerySelectorAll("[data-ln-code-copy]"), Has.Length.EqualTo(1));
 		Assert.That(parsed.QuerySelector(".ln-mermaid [data-ln-code-copy], .ln-mermaid details"), Is.Null);

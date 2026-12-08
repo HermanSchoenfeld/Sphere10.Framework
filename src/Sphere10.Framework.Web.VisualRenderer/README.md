@@ -60,7 +60,7 @@ flowchart TB
     Source["Application or source adapter"] --> Model["DocumentBlock"]
     Model --> Html["HtmlRenderer"]
     Model --> Text["TextRenderer"]
-    Themes["ThemeCatalog<br/>embedded themes and optional overrides"] --> Html
+    Themes["ThemeCatalog<br/>theme provider chain and optional overrides"] --> Html
     Html --> Result["HtmlRenderResult<br/>Html and Assets"]
     Text --> Plain["string<br/>plain text"]
     Result --> Host["Application host<br/>display, serve or export"]
@@ -91,11 +91,14 @@ To build and consume a local package from this repository, see [Pack and publish
 
 ## Render a visual document to an HTML string
 
-Create the renderer, choose online assets, and build the document directly:
+Start the Sphere10 Framework with the renderer's module, which holds the themes, then create the renderer, choose online assets, and build
+the document directly:
 
 ```csharp
+using Sphere10.Framework.Application;
 using Sphere10.Framework.Web.VisualRenderer;
 
+using var framework = Sphere10Framework.Instance.Build().AddModule<ModuleConfiguration>().Start();
 var renderer = new HtmlRenderer();
 var options = new RenderOptions {
 	Themes = ["default"],
@@ -226,7 +229,7 @@ Console.WriteLine(&quot;Hello from the visual model!&quot;);
 
 This example exports no local assets. Rendering itself performs no network requests or file writes. The browser needs network access to load the CDN dependencies and JavaScript enabled for features such as syntax highlighting and equations.
 
-The `Environment = RenderEnvironment.Online` setting is explicit: the default environment is offline. Set `Themes = ["cms"]` for the built-in CMS presentation; inherited assets retain their owning theme's CDN URLs. Content image and link URLs are supplied by your application and should be absolute URLs when displaying a string without a base address.
+The `Environment = RenderEnvironment.Online` setting is explicit: the default environment is offline. A theme that an application adds through its own provider, such as a website's site frame, inherits the built-in assets, and they retain their owning theme's CDN URLs. Content image and link URLs are supplied by your application and should be absolute URLs when displaying a string without a base address.
 
 ## Add a header and a footer to a page
 
@@ -314,11 +317,14 @@ The [archive build target](build/EmbeddedThemes.targets) reads that folder direc
 excludes C# source, and creates `Themes.zip` in the intermediate build directory.
 Design-time builds skip ZIP generation. The generated ZIP is not a source file.
 
-`ThemeCatalog` decompresses the selected themes with .NET `ZipArchive`; it does
-not expand every built-in resource at startup. `EmbeddedThemes.OpenArchive()`
-provides an independent read-only archive for consumers that need to inspect or
-extract entries. Dispose the returned archive after use. LocalNotion uses this
-API to install missing files without replacing existing overrides.
+`BuiltInThemeProvider` decompresses a theme with .NET `ZipArchive` when it is
+first read; it does not expand every built-in resource at startup. It is the last
+link of a chain of `IThemeProvider` links that the started Framework holds: an
+application's module puts its own themes in front with `AddThemeProvider`, and
+`new ThemeCatalog()` reads the whole chain. `ReadTheme(name)` returns a theme's
+files to consumers that need to inspect or extract them; LocalNotion uses it to
+install missing files without replacing existing overrides. See
+[theme providers](../../docs/visual-renderer/renderer-themes.md#theme-providers).
 
 Supply a theme directory when you want to override individual files:
 

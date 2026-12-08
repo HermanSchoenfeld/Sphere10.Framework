@@ -1,9 +1,16 @@
 # Use Sphere10.Framework.Web.VisualRenderer independently
 
-`Sphere10.Framework.Web.VisualRenderer` targets .NET 8, 9 and 10 (and .NET 11 with its SDK) and has no reference to LocalNotion.Core or Notion.Client. Install the `Sphere10.Framework.Web.VisualRenderer` NuGet package or use a project reference and construct a visual document directly. The [package README](../../src/Sphere10.Framework.Web.VisualRenderer/README.md) includes a complete CDN-backed example for embedded browsers. If distributing built assemblies, include the renderer's runtime dependencies; copying its DLL alone is insufficient:
+`Sphere10.Framework.Web.VisualRenderer` targets .NET 8, 9 and 10 (and .NET 11 with its SDK) and has no reference to LocalNotion.Core or Notion.Client. Install the `Sphere10.Framework.Web.VisualRenderer` NuGet package or use a project reference and construct a visual document directly. The [package README](../../src/Sphere10.Framework.Web.VisualRenderer/README.md) includes a complete CDN-backed example for embedded browsers. If distributing built assemblies, include the renderer's runtime dependencies; copying its DLL alone is insufficient.
+
+The renderer reads its themes from the chain of theme providers in the started Sphere10 Framework, so a process starts the Framework with the
+renderer's module before it renders, and ends it when it is done. The other examples in these documents assume a started Framework. See
+[theme providers](renderer-themes.md#theme-providers) for adding an application's own themes, or for rendering without starting the Framework.
 
 ```csharp
+using Sphere10.Framework.Application;
 using Sphere10.Framework.Web.VisualRenderer;
+
+using var framework = Sphere10Framework.Instance.Build().AddModule<ModuleConfiguration>().Start();
 
 var document = new DocumentBlock {
 	Title = "Independent document",

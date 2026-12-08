@@ -289,8 +289,11 @@ These types consume the model or describe its output; they are not document chil
 | `HtmlRenderResult` | `Html`, `Assets` and `SuppressFormatting`; the latter records a theme's downstream formatting request. |
 | `RenderAsset` | `RelativePath`, `ContentType`, `ReadOnlyMemory<byte> Content`; in-memory theme resources for the caller to serve or export. |
 | `ThemeOptions` | Optional `ThemesDirectory` containing named file overrides. |
-| `ThemeCatalog` | Loads embedded defaults/overrides, `CreateSnapshot()` freezes a consistent view, and `CreateSession(...)` selects ordered themes, environment, mode and asset base. |
-| `EmbeddedThemes` | `OpenArchive()` opens the built-in ZIP as an independent read-only .NET `ZipArchive`; the caller disposes it and its entry streams. |
+| `ThemeCatalog` | Reads themes from a provider chain (by default the started Framework's, `ThemeCatalog.FrameworkThemes`) with optional disk overrides, `CreateSnapshot()` freezes a consistent view, and `CreateSession(...)` selects ordered themes, environment, mode and asset base. |
+| `IThemeProvider` | A link of the chain of responsibility of themes: `ReadTheme(name)` returns a theme's files by path or asks `Next`; `GetThemeNames()` lists the whole chain. |
+| `ThemeProviderBase` | Implements the chain; a provider supplies `ReadOwnTheme` and `GetOwnThemeNames`. |
+| `BuiltInThemeProvider` | The renderer's embedded themes, read from the built-in ZIP; the renderer's `ModuleConfiguration` registers it as the last link. |
+| `ThemeProviderServiceCollectionExtensions` | `AddThemeProvider(next => ...)` puts a module's provider in front of the chain registered before it. |
 | `ThemeSession` | Read-only `Tokens`, `Assets`, `SuppressFormatting`, plus `GetTemplate(...)` and `Expand(...)`. |
 | `ThemeException` | Reports invalid, unavailable or cyclic theme content. |
 | `VisualRenderingContext` | Per-call `Document`, `Options`, `RenderingStack`, `CurrentRenderingNode`, `CurrentIndex`, `GetParentRenderingNode()` and `GetAnchor(...)`. |

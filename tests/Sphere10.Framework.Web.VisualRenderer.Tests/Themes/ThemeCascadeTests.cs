@@ -10,7 +10,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
-using AngleSharp.Html.Parser;
 using NUnit.Framework;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;
@@ -97,64 +96,6 @@ public class ThemeCascadeTests {
 		Assert.That(session.Tokens["include://own.inc"], Is.EqualTo("base content"));
 	}
 
-	[Test]
-	public void DecorativeHeaderThemesPreserveCarouselSlides([Values] RenderEnvironment environment) {
-		var document = new DocumentBlock {
-			RenderFrame = false,
-			Themes = ["cms_header", "carousel_particles", "color_text_white", "shape_curve_down", "carousel_fade"],
-			Children = [
-				new ToggleBlock {
-					Text = [new TextInline { Text = "Slide title" }],
-					Children = [new ParagraphBlock { Text = [new TextInline { Text = "Slide body" }] }]
-				}
-			]
-		};
-		var html = new HtmlRenderer().Render(document, new RenderOptions { Environment = environment }).Html;
-		var parsed = new HtmlParser().ParseDocument(html);
-		Assert.That(parsed.QuerySelector(".carousel.carousel-fade"), Is.Not.Null);
-		Assert.That(parsed.QuerySelector(".carousel-inner > .carousel-item.text-white .carousel-caption").TextContent, Does.Contain("Slide body"));
-		Assert.That(parsed.QuerySelector(".accordion"), Is.Null);
-		Assert.That(parsed.QuerySelector(".carousel #particles-js"), Is.Not.Null);
-		Assert.That(parsed.QuerySelector(".carousel .shape-bottom svg"), Is.Not.Null);
-	}
-
-	[TestCase(false)]
-	[TestCase(true)]
-	public void TypedHeadingTakesItsShadowFromTheHeadingShadowInclude(bool shadow) {
-		var document = new DocumentBlock {
-			RenderFrame = false,
-			Themes = shadow ? ["cms", "h1_typed", "h1_shadow"] : ["cms", "h1_typed"],
-			Children = [new HeadingBlock { Level = 1, Text = [new TextInline { Text = "First|Second" }] }]
-		};
-		var html = new HtmlRenderer().Render(document, new RenderOptions { Environment = RenderEnvironment.Offline }).Html;
-		var typed = new HtmlParser().ParseDocument(html).QuerySelector("span[data-typed]");
-		Assert.That(typed, Is.Not.Null, "The typed theme replaces the heading text with its typed span");
-		Assert.That(typed.ParentElement.LocalName, Is.EqualTo("h1"));
-		Assert.That(typed.ParentElement.ClassList.Contains("text-shadow"), Is.EqualTo(shadow), "Only a selected heading shadow theme adds the shadow class");
-	}
-
-	[Test]
-	public void DecorativeFooterThemesPreserveColumnTypographyAndSpacing([Values] RenderEnvironment environment) {
-		var document = new DocumentBlock {
-			RenderFrame = false,
-			Themes = ["cms_footer", "columns_md", "h3_as_h6", "link_muted", "image_maxwidth_sm", "text_small", "text_muted", "color_text_dark",
-				"color_bg_body_secondary", "section_padding_bottom_none", "section_padding_top_xxs"],
-			Children = [
-				new ColumnListBlock {
-					Columns = [
-						new ColumnBlock { Children = [new HeadingBlock { Level = 3, Text = [new TextInline { Text = "Footer heading" }] }] },
-						new ColumnBlock { Children = [new ParagraphBlock { Text = [new TextInline { Text = "Footer link", Url = "https://example.test/footer" }] }] }
-					]
-				}
-			]
-		};
-		var html = new HtmlRenderer().Render(document, new RenderOptions { Environment = environment }).Html;
-		var parsed = new HtmlParser().ParseDocument(html);
-		Assert.That(parsed.QuerySelectorAll(".ln-page-content .row > .col-md").Length, Is.EqualTo(2));
-		Assert.That(parsed.QuerySelector("h3.fs-6").TextContent, Is.EqualTo("Footer heading"));
-		Assert.That(parsed.QuerySelector("p.small.text-dark a.text-muted").GetAttribute("href"), Is.EqualTo("https://example.test/footer"));
-		Assert.That(parsed.QuerySelector(".ln-page-content.bg-body-secondary.pt-xxs.pb-0"), Is.Not.Null);
-	}
 	private void Write(string path, string contents) {
 		var fullPath = Path.Combine(_temporaryRoot, path.Replace('/', Path.DirectorySeparatorChar));
 		Directory.CreateDirectory(Path.GetDirectoryName(fullPath));

@@ -192,9 +192,12 @@ public class EditableRenderingTests {
 
 	/// <summary>The paths of the templates the assembly embeds.</summary>
 	private static string[] ReadTemplatePaths() {
-		// The archive keeps the paths of the theme folders.
-		using var archive = EmbeddedThemes.OpenArchive();
-		return archive.Entries.Select(entry => entry.FullName).Where(path => path.EndsWith(".html", StringComparison.Ordinal)).ToArray();
+		// Each theme names its files by their path inside it.
+		var themes = new BuiltInThemeProvider();
+		return themes.GetThemeNames()
+			.SelectMany(theme => themes.ReadTheme(theme).Keys.Select(path => theme + "/" + path))
+			.Where(path => path.EndsWith(".html", StringComparison.Ordinal))
+			.ToArray();
 	}
 
 	/// <summary>Creates the editable session that the base templates are looked up in.</summary>

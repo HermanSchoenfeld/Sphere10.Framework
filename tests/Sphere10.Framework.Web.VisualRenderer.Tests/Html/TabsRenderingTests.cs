@@ -19,9 +19,9 @@ namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 public class TabsRenderingTests {
 
 	[Test]
-	public void TabsUseExistingPageResources([Values("default", "cms")] string theme, [Values] RenderEnvironment environment) {
+	public void TabsUseExistingPageResources([Values] RenderEnvironment environment) {
 		var tabs = Sample();
-		var result = new HtmlRenderer().Render(new DocumentBlock { Children = [tabs] }, new RenderOptions { Themes = [theme], Environment = environment });
+		var result = new HtmlRenderer().Render(new DocumentBlock { Children = [tabs] }, new RenderOptions { Themes = ["default"], Environment = environment });
 		var html = new HtmlParser().ParseDocument(result.Html);
 		Assert.That(html.QuerySelectorAll("[data-ln-tabs]"), Has.Count.EqualTo(2));
 		Assert.That(html.QuerySelectorAll("[data-ln-tab]"), Has.Count.EqualTo(4));

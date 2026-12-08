@@ -21,15 +21,10 @@ public class MermaidRenderingTests {
 	private static readonly ThemeCatalog _themes = new ThemeCatalog().CreateSnapshot();
 
 	[Test]
-	public void MermaidRendersEncodedSourceWithItsOwnRuntime(
-		[Values("default", "cms")] string theme,
-		[Values] RenderEnvironment environment,
-		[Values] RenderMode mode,
-		[Values] bool snippet
-	) {
+	public void MermaidRendersEncodedSourceWithItsOwnRuntime([Values] RenderEnvironment environment, [Values] RenderMode mode, [Values] bool snippet) {
 		const string source = "flowchart LR\n    A[\"<script>alert('literal')</script> & {title}\"] --> B{Ready?}";
 		var document = new DocumentBlock { Children = [new CodeBlock { Language = CodeLanguage.Mermaid, Code = source }] };
-		var options = new RenderOptions { Themes = [theme], Environment = environment, Mode = mode, AssetBaseUrl = "/render-assets" };
+		var options = new RenderOptions { Themes = ["default"], Environment = environment, Mode = mode, AssetBaseUrl = "/render-assets" };
 		var renderer = new HtmlRenderer(_themes);
 		var result = snippet ? renderer.RenderSnippet(document, options) : renderer.Render(document, options);
 		var parsed = new HtmlParser().ParseDocument(result.Html);
@@ -62,7 +57,7 @@ public class MermaidRenderingTests {
 	public void MultipleAndNestedMermaidBlocksLoadTheRuntimeOnce() {
 		var document = new DocumentBlock { Children = [
 			new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nA --> B" },
-			new DocumentBlock { RenderFrame = false, Themes = ["cms"], Children = [
+			new DocumentBlock { RenderFrame = false, Themes = ["default", "shadows_all"], Children = [
 				new CodeBlock { Language = CodeLanguage.Mermaid, Code = "sequenceDiagram\nAlice->>Bob: Hello" }
 			] }
 		] };

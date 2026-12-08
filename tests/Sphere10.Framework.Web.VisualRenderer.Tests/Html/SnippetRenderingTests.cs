@@ -54,14 +54,13 @@ public class SnippetRenderingTests {
 		Assert.That(result.Html, Does.Not.Contain("<!DOCTYPE").IgnoreCase.And.Not.Contain("<html").And.Not.Contain("<head").And.Not.Contain("<body"));
 	}
 
-	[TestCase("default")]
-	[TestCase("cms")]
-	public void OnlineSnippetUsesEmbeddedThemesWithoutDeployingFiles(string theme) {
+	[Test]
+	public void OnlineSnippetUsesEmbeddedThemesWithoutDeployingFiles() {
 		var themesDirectory = Path.Combine(Path.GetTempPath(), "localnotion-snippet-" + Guid.NewGuid().ToString("N"));
 		var renderer = new HtmlRenderer(new ThemeCatalog(new ThemeOptions { ThemesDirectory = themesDirectory }));
 		var result = renderer.RenderSnippet(
 			new CalloutBlock { Text = [new TextInline { Text = "No theme deployment needed" }] },
-			new RenderOptions { Environment = RenderEnvironment.Online, Themes = [theme] }
+			new RenderOptions { Environment = RenderEnvironment.Online, Themes = ["default"] }
 		);
 
 		Assert.That(result.Html, Does.Contain("No theme deployment needed").And.Not.Contain("render-assets").And.Not.Contain("theme://").And.Not.Contain("include://"));

@@ -14,7 +14,7 @@ This guide explains the implementation and how to change it. Use the [rendering 
 | Source-specific controls and publication rules | Application or source adapter | CMS Tags decide whether a header is shown or contained-page references are hidden. |
 | A finite, source-independent document | Visual model | `DocumentBlock`, `ParagraphBlock`, `ReferenceBlock`, resolved URLs and scalar metadata. |
 | HTML/text behavior supported by the visual model | Renderer | A document's `HideEmbeddedPages` policy controls contained-page references in HTML. |
-| Templates, styles, scripts, component layout and colors | Themes | `default`, `cms`, `bullet_check`, `header_large`, or an application's own modifier. |
+| Templates, styles, scripts, component layout and colors | Themes | `default`, `bullet_check`, `header_large`, or an application's own theme from its own provider. |
 | Filesystem or HTTP output, navigation base and browser integration | Host application | Serve each returned `RenderAsset` at its declared URL. |
 
 A **Theme** is an ordered selection of named template/resource definitions. A **Tag** is a source application's control or classification value. They are different concepts even when an application exposes both through similarly named CMS fields. VisualRenderer has no CMS Tag collection and does not recognize Notion property names. A source adapter interprets a behavioral Tag and sets an explicit model property; it must not add that Tag to `DocumentBlock.Themes` merely to implement behavior.
@@ -160,7 +160,7 @@ Select an existing size modifier after `header_cover`. The modifiers keep their 
 | `header_large` | `h-75` | `75vh` |
 | `header_full` | `h-100` | `100vh` |
 
-For example, `Themes = ["cms", "header_cover", "header_large"]` selects a large centered cover without changing the default shared cover stylesheet or the existing carousel composition. These are presentation Themes, not behavioral Tags. Extend the established template/include composition, and check every component consuming a changed include. A page-specific layout requirement is not a reason to change shared cover CSS or invent a source-specific branch in `HtmlRenderer`.
+For example, `Themes = ["default", "header_cover", "header_large"]` selects a large centered cover without changing the default shared cover stylesheet or the existing carousel composition. These are presentation Themes, not behavioral Tags. Extend the established template/include composition, and check every component consuming a changed include. A page-specific layout requirement is not a reason to change shared cover CSS or invent a source-specific branch in `HtmlRenderer`.
 
 The `header_cover` configuration sets the generic `page_subtitle_placement` token to `cover` in both environments. The HTML renderer uses that explicit presentation token only when an actual cover, `TitleOnCover` and a nonempty native `Subtitle` are all present. The selected Theme owns matching `page_cover_title.html` and `page_cover_subtitle.html` fragments, including the optional `{cover_subtitle}` slot. It does not rely on a Theme name check, HTML inspection or source-specific condition. Without the opt-in token, or without an actual cover/title-on-cover, the native subtitle retains its outside location.
 

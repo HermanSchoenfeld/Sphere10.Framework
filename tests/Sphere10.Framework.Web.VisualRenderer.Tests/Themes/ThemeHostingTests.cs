@@ -27,7 +27,7 @@ public class ThemeHostingTests {
 
 	private const string StyleSheet = "resources/local-notion/css/ln.css";
 
-	private const string CmsScript = "resources/js/cms_post.js";
+	private const string SiteScript = "resources/js/site.js";
 
 	private static readonly string[] _remoteServices = [
 		"https://www.bitchute.com/embed/",
@@ -51,11 +51,6 @@ public class ThemeHostingTests {
 		"/local-notion/css/editable.css",
 		"/local-notion/css/readonly.css",
 		"/local-notion/js/ln.js",
-		"/css/cms.css",
-		"/js/cms_pre.js",
-		"/js/cms_post.js",
-		"/css/articles.css",
-		"/js/articles.js",
 		"/mermaid/mermaid.css",
 		"/mermaid/mermaid-init.js"
 	];
@@ -84,7 +79,7 @@ public class ThemeHostingTests {
 	[Test]
 	public void OnlinePagesUseTheCdnByDefault() {
 		// Neither the options nor the session name a hosting.
-		var session = _catalog.CreateSession(["cms"], RenderEnvironment.Online, RenderMode.ReadOnly, BaseUrl);
+		var session = _catalog.CreateSession(["default"], RenderEnvironment.Online, RenderMode.ReadOnly, BaseUrl);
 		Assert.That(new RenderOptions().ThemeHosting, Is.EqualTo(ThemeHosting.Cdn));
 		Assert.That(session.Tokens["theme://" + StyleSheet].ToString(), Does.StartWith("https://cdn.jsdelivr.net/"));
 		Assert.That(session.Assets, Is.Empty);
@@ -92,11 +87,9 @@ public class ThemeHostingTests {
 
 	/// <summary>Every theme file of a locally hosted page comes from the asset base URL and is emitted with the page.</summary>
 	[Test]
-	public void LocallyHostedPageLoadsOnlyEmittedThemeFiles(
-		[Values("default", "cms", "cms_articles", "cms_gallery", "cms_library")] string theme, [Values] RenderMode mode
-	) {
+	public void LocallyHostedPageLoadsOnlyEmittedThemeFiles([Values] RenderMode mode) {
 		// Render an online page that hosts its own theme files.
-		var result = Render(new DocumentBlock { Title = "Hosted", Themes = [theme] }, mode);
+		var result = Render(new DocumentBlock { Title = "Hosted", Themes = ["default"] }, mode);
 		var urls = ThemeUrls(result.Html);
 
 		// Each address is one of the emitted files.
@@ -109,18 +102,19 @@ public class ThemeHostingTests {
 	/// <summary>Pages of different themes load a shared file from one address, so a site stores it and a browser fetches it once.</summary>
 	[Test]
 	public void ThemeSelectionsShareTheBundleOfACommonTheme() {
-		// Three selections contain the default theme, and two of them the CMS theme.
+		// Three selections contain the default theme, and two of them a site theme.
+		WriteSiteTheme();
 		Write("custom/.config.json", """{"type":"html"}""");
 		Write("custom/resources/custom.css", "body { color: rebeccapurple; }");
 		var plain = Hosted("default");
-		var cms = Hosted("cms");
-		var decorated = Hosted("cms", "custom");
+		var site = Hosted("default", "site");
+		var decorated = Hosted("default", "site", "custom");
 
 		// Their common files have common addresses.
-		Assert.That(cms.Tokens["theme://" + StyleSheet], Is.EqualTo(plain.Tokens["theme://" + StyleSheet]));
+		Assert.That(site.Tokens["theme://" + StyleSheet], Is.EqualTo(plain.Tokens["theme://" + StyleSheet]));
 		Assert.That(decorated.Tokens["theme://" + StyleSheet], Is.EqualTo(plain.Tokens["theme://" + StyleSheet]));
-		Assert.That(decorated.Tokens["theme://" + CmsScript], Is.EqualTo(cms.Tokens["theme://" + CmsScript]));
-		Assert.That(plain.Assets.Select(asset => asset.RelativePath), Is.SubsetOf(cms.Assets.Select(asset => asset.RelativePath)));
+		Assert.That(decorated.Tokens["theme://" + SiteScript], Is.EqualTo(site.Tokens["theme://" + SiteScript]));
+		Assert.That(plain.Assets.Select(asset => asset.RelativePath), Is.SubsetOf(site.Assets.Select(asset => asset.RelativePath)));
 		Assert.That(Bundles(decorated), Has.Length.EqualTo(3));
 	}
 
@@ -128,10 +122,13 @@ public class ThemeHostingTests {
 	[Test]
 	public void DocumentOfSeveralThemesEmitsEachFileOnce() {
 		// Nest a part that decorates the theme of its page.
+		WriteSiteTheme();
 		Write("custom/.config.json", """{"type":"html"}""");
 		Write("custom/resources/custom.css", "body { color: rebeccapurple; }");
-		var part = new DocumentBlock { RenderFrame = false, Themes = ["cms", "custom"], Children = [new ParagraphBlock { Text = [new TextInline { Text = "Part" }] }] };
-		var document = new DocumentBlock { Title = "Hosted", Themes = ["cms"], Children = [part] };
+		var part = new DocumentBlock {
+			RenderFrame = false, Themes = ["default", "site", "custom"], Children = [new ParagraphBlock { Text = [new TextInline { Text = "Part" }] }]
+		};
+		var document = new DocumentBlock { Title = "Hosted", Themes = ["default", "site"], Children = [part] };
 		var result = Render(document);
 
 		// The parts bring one copy of the files they share.
@@ -144,15 +141,16 @@ public class ThemeHostingTests {
 	[Test]
 	public void OverriddenFileIsServedAndMovesOnlyTheBundleOfItsTheme() {
 		// Compare the addresses before and after an override of the same length.
-		var original = Hosted("cms");
+		WriteSiteTheme();
+		var original = Hosted("default", "site");
 		var contents = Content(original, StyleSheet);
 		var replacement = new string(' ', contents.Length - 1) + "}";
 		Write("default/" + StyleSheet, replacement);
-		var changed = Hosted("cms");
+		var changed = Hosted("default", "site");
 
 		// The changed content is never served under the address of the earlier content.
 		Assert.That(changed.Tokens["theme://" + StyleSheet], Is.Not.EqualTo(original.Tokens["theme://" + StyleSheet]));
-		Assert.That(changed.Tokens["theme://" + CmsScript], Is.EqualTo(original.Tokens["theme://" + CmsScript]));
+		Assert.That(changed.Tokens["theme://" + SiteScript], Is.EqualTo(original.Tokens["theme://" + SiteScript]));
 		Assert.That(Content(changed, StyleSheet), Is.EqualTo(replacement));
 	}
 
@@ -218,10 +216,10 @@ public class ThemeHostingTests {
 
 	/// <summary>Offline pages already load emitted files, so the hosting of online pages does not concern them.</summary>
 	[Test]
-	public void OfflinePagesAreIndependentOfTheHosting([Values("default", "cms")] string theme) {
+	public void OfflinePagesAreIndependentOfTheHosting() {
 		// Compare both hostings of one offline page.
-		var first = _catalog.CreateSession([theme], RenderEnvironment.Offline, RenderMode.ReadOnly, BaseUrl, ThemeHosting.Cdn);
-		var second = _catalog.CreateSession([theme], RenderEnvironment.Offline, RenderMode.ReadOnly, BaseUrl, ThemeHosting.Local);
+		var first = _catalog.CreateSession(["default"], RenderEnvironment.Offline, RenderMode.ReadOnly, BaseUrl, ThemeHosting.Cdn);
+		var second = _catalog.CreateSession(["default"], RenderEnvironment.Offline, RenderMode.ReadOnly, BaseUrl, ThemeHosting.Local);
 
 		// Their bundle and addresses are the same.
 		Assert.That(second.Tokens, Is.EqualTo(first.Tokens));
@@ -266,11 +264,9 @@ public class ThemeHostingTests {
 
 	/// <summary>What a built-in stylesheet refers to is emitted beside it, in an offline bundle and in the bundle of its theme.</summary>
 	[Test]
-	public void StyleSheetsReferToEmittedFiles(
-		[Values("default", "cms", "cms_articles", "cms_gallery", "cms_library")] string theme, [Values] RenderEnvironment environment
-	) {
+	public void StyleSheetsReferToEmittedFiles([Values] RenderEnvironment environment) {
 		// Collect the relative addresses of every stylesheet.
-		var session = _catalog.CreateSession([theme], environment, RenderMode.ReadOnly, BaseUrl, ThemeHosting.Local);
+		var session = _catalog.CreateSession(["default"], environment, RenderMode.ReadOnly, BaseUrl, ThemeHosting.Local);
 		var emitted = session.Assets.Select(asset => asset.RelativePath).ToHashSet(StringComparer.Ordinal);
 		var references = session.Assets
 			.Where(asset => asset.RelativePath.EndsWith(".css", StringComparison.Ordinal))
@@ -286,8 +282,6 @@ public class ThemeHostingTests {
 			Assert.That(resolved.Host, Is.EqualTo("host.test"), $"{styleSheet} loads {url}");
 			Assert.That(emitted, Does.Contain(resolved.AbsolutePath.TrimStart('/')), $"{styleSheet} loads {url}");
 		}
-		if (theme != "default")
-			Assert.That(references, Is.Not.Empty, "The CMS stylesheet loads its preloader image.");
 	}
 
 	/// <summary>A cover carries a text color, so a text color must not reset the size and position of its background image.</summary>
@@ -304,25 +298,24 @@ public class ThemeHostingTests {
 	[Test]
 	public void BuiltInThemesHoldNoAddressOfTheirFiles() {
 		// Read the templates and includes, and the stylesheets and scripts written for them. Vendored files are not ours to change.
-		using var archive = EmbeddedThemes.OpenArchive();
+		var themes = new BuiltInThemeProvider();
+		var files = themes.GetThemeNames().SelectMany(theme => themes.ReadTheme(theme).Select(file => (Name: theme + "/" + file.Key, Bytes: file.Value))).ToArray();
 		var addresses = new List<string>();
-		Assert.That(archive.Entries.Select(entry => entry.FullName), Is.SupersetOf(new[] { "cms/resources/css/cms.css", "default/resources/local-notion/js/ln.js" }));
-		foreach (var entry in archive.Entries.Where(entry => IsOwnSource(entry.FullName))) {
-			using var reader = new StreamReader(entry.Open());
-			var text = _remoteServices.Concat(_copyrightNotice).Aggregate(reader.ReadToEnd(), (value, service) => value.Replace(service, string.Empty));
-			addresses.AddRange(Regex.Matches(text, """https?://(?!www\.w3\.org/)[^\s"'<>)]+""").Select(match => entry.FullName + ": " + match.Value));
+		Assert.That(files.Select(file => file.Name), Does.Contain("default/resources/local-notion/js/ln.js"));
+		foreach (var file in files.Where(file => IsOwnSource(file.Name))) {
+			var text = _remoteServices.Concat(_copyrightNotice).Aggregate(Encoding.UTF8.GetString(file.Bytes), (value, service) => value.Replace(service, string.Empty));
+			addresses.AddRange(Regex.Matches(text, """https?://(?!www\.w3\.org/)[^\s"'<>)]+""").Select(match => file.Name + ": " + match.Value));
 		}
 		Assert.That(addresses, Is.Empty);
 	}
 
-	/// <summary>The particles of a carousel and the icons of a store link load from where the site's other theme files load from.</summary>
-	[TestCase("carousel_particles", "carousel_pre_end.inc", "resources/js/particles.min.js")]
+	/// <summary>The icons of a store link load from where the site's other theme files load from.</summary>
 	[TestCase("link_detect_appstores", "section_post.inc", "resources/img/windows.svg")]
 	[TestCase("link_detect_appstores", "section_post.inc", "resources/img/google-play.svg")]
 	public void DecorationLoadsItsFilesFromTheHostedThemes(string theme, string include, string resource) {
 		// Expand the include the decoration contributes to its page.
-		var local = Hosted("cms", theme);
-		var cdn = _catalog.CreateSession(["cms", theme], RenderEnvironment.Online, RenderMode.ReadOnly, BaseUrl);
+		var local = Hosted("default", theme);
+		var cdn = _catalog.CreateSession(["default", theme], RenderEnvironment.Online, RenderMode.ReadOnly, BaseUrl);
 		Assert.That(local.Expand("{include://" + include + "}"), Does.Contain("\"" + local.Tokens["theme://" + resource] + "\""));
 		Assert.That(local.Assets.Select(asset => BaseUrl + "/" + asset.RelativePath), Does.Contain(local.Tokens["theme://" + resource].ToString()));
 
@@ -330,7 +323,7 @@ public class ThemeHostingTests {
 		Assert.That(cdn.Expand("{include://" + include + "}"), Does.Match("\"https://cdn\\.jsdelivr\\.net/[^\"]+/" + Regex.Escape(resource) + "\""));
 	}
 
-	/// <summary>Whether an archive entry is a template, an include, or a stylesheet or script written for these themes.</summary>
+	/// <summary>Whether a theme file is a template, an include, or a stylesheet or script written for these themes.</summary>
 	private static bool IsOwnSource(string name)
 		=> name.EndsWith(".html", StringComparison.Ordinal) || name.EndsWith(".inc", StringComparison.Ordinal) ||
 			_ownResources.Any(resource => name.EndsWith(resource, StringComparison.Ordinal));
@@ -359,6 +352,13 @@ public class ThemeHostingTests {
 			document,
 			new RenderOptions { Environment = RenderEnvironment.Online, Mode = mode, AssetBaseUrl = BaseUrl, ThemeHosting = ThemeHosting.Local }
 		);
+
+	/// <summary>Writes a site theme of the override directory, which has a script of its own.</summary>
+	private void WriteSiteTheme() {
+		// The theme lies over the default theme in the tests' selections.
+		Write("site/.config.json", """{"type":"html"}""");
+		Write("site/" + SiteScript, "document.documentElement.dataset.site = 'site';");
+	}
 
 	/// <summary>Writes an override.</summary>
 	private void Write(string path, string contents) {

@@ -17,13 +17,13 @@ namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 public class BookmarkRenderingTests {
 
 	[Test]
-	public void CardEncodesMetadataAndKeepsCaptionOutsideTheLink([Values("default", "cms")] string theme) {
+	public void CardEncodesMetadataAndKeepsCaptionOutsideTheLink() {
 		var block = new BookmarkBlock {
 			Url = "https://example.test/?q=a&b=c", Title = "<script>literal</script>", Description = "A & B",
 			ImageUrl = "https://example.test/preview.webp", IconUrl = "https://example.test/icon.png",
 			Caption = [new TextInline { Text = "Authored caption" }]
 		};
-		var result = new HtmlRenderer().RenderSnippet(block, new RenderOptions { Themes = [theme] });
+		var result = new HtmlRenderer().RenderSnippet(block, new RenderOptions { Themes = ["default"] });
 		var document = new HtmlParser().ParseDocument(result.Html);
 		Assert.That(document.QuerySelectorAll(".ln-bookmark-block > a"), Has.Length.EqualTo(1));
 		Assert.That(document.QuerySelector(".ln-bookmark-title").TextContent, Is.EqualTo(block.Title));

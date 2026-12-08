@@ -7,12 +7,41 @@ excluded from Visual Studio's ordinary project items. The build target packages
 them directly from disk, including hidden theme directories and `.config.json`
 files, while excluding C# source. It preserves entry paths and content and keeps
 the generated archive's timestamp when its bytes are unchanged. Design-time
-builds skip archive generation. `EmbeddedThemes.OpenArchive()` opens a fresh
-read-only .NET `ZipArchive`; each caller owns and disposes its archive and entry
-streams, so concurrent readers do not share a stream position.
+builds skip archive generation. `BuiltInThemeProvider` reads that archive; each
+`ReadTheme` call returns the theme's files as a dictionary of its own, so
+concurrent readers share nothing.
+
+## Theme providers
+
+Themes come from a chain of responsibility of `IThemeProvider` links. A link answers `ReadTheme(name)` with the files of a theme it holds,
+keyed by their paths in the theme, or passes the name to its `Next` link. The first link that holds a theme supplies the whole theme, so a
+link in front can replace a theme of the links behind it. `GetThemeNames()` lists the themes of the whole chain. Derive a link from
+`ThemeProviderBase`, which implements the chain, and supply `ReadOwnTheme` and `GetOwnThemeNames`.
+
+The chain lives in the started Sphere10 Framework. The renderer's `ModuleConfiguration` registers `BuiltInThemeProvider` as the tail, and
+every module behind it puts its own provider in front with `AddThemeProvider`, which wraps the chain registered before it:
 
 ```csharp
-var renderer = new HtmlRenderer(new ThemeCatalog(new ThemeOptions {
+public class ModuleConfiguration : ModuleConfigurationBase {
+	public override void RegisterComponents(IServiceCollection services)
+		=> services.AddThemeProvider(next => new SiteThemeProvider(next));
+}
+
+using (Sphere10Framework.Instance
+	.Build()
+	.AddModule<Sphere10.Framework.Web.VisualRenderer.ModuleConfiguration>()
+	.AddModule<ModuleConfiguration>()
+	.Start()) {
+	var result = new HtmlRenderer().Render(document, new RenderOptions { Themes = ["site"] });
+}
+```
+
+Modules register in descending `Priority`; the renderer's module has the highest, so its built-in themes are always the tail. `new
+ThemeCatalog()` and `new HtmlRenderer()` read the chain through `ThemeCatalog.FrameworkThemes` and throw `InvalidOperationException` when the
+Framework is not started. A process that does not start the Framework passes the chain itself:
+
+```csharp
+var renderer = new HtmlRenderer(new ThemeCatalog(new BuiltInThemeProvider(), new ThemeOptions {
     ThemesDirectory = optionalOverrideDirectory
 }));
 var result = renderer.Render(document, new RenderOptions {
@@ -22,7 +51,9 @@ var result = renderer.Render(document, new RenderOptions {
 });
 ```
 
-Omit `ThemeCatalog` or `ThemesDirectory` to use the embedded defaults. A configured directory need not exist. LocalNotion additionally deploys missing built-in files to its configured themes path, normally `.localnotion/themes`, on repository creation and opening. Existing files are preserved. This deployment belongs to Core; the standalone renderer does not perform it.
+## Overrides on disk
+
+Omit `ThemesDirectory` to use the providers' themes alone. A configured directory need not exist. LocalNotion additionally deploys missing built-in files to its configured themes path, normally `.localnotion/themes`, on repository creation and opening. Existing files are preserved. This deployment belongs to Core; the standalone renderer does not perform it.
 
 To override one file, create the corresponding named-theme path, for example `.localnotion/themes/default/paragraph.html`. The remaining files, including `.config.json`, fall back to the assembly. Empty files count as overrides. In the standalone renderer, removing an override reveals the embedded version on the next independent render or render batch. LocalNotion also restores that missing built-in file on its next repository open. A session keeps the bytes it read, so editing files during later renders cannot change an earlier result. `HtmlRenderer` calls `ThemeCatalog.CreateSnapshot()` per render; a catalog that is already a snapshot returns itself and reuses sessions for the same ordered themes, environment, mode and asset base URL. Pass `catalog.CreateSnapshot()` to the renderer when rendering a group of documents against one consistent set of overrides. Direct `CreateSession` calls on a catalog with a mutable override directory refresh independently.
 
@@ -81,7 +112,7 @@ clear. No-cover icons use their ordinary fragments, and navigation themes retain
 their separate icon composition. A modifier that inherits the stock overlap must
 not redirect these on-cover slots to the ordinary no-cover fragments.
 
-Select `header_cover` for a white, naturally sized title/optional Subtitle group centered with Bootstrap flex utilities. Its cover template owns a definite viewport height through `cover_height.inc`, defaulting to `35vh` to match the existing stock cover stylesheet. Select an existing size modifier after it: `header_tiny` supplies `15vh`, `header_small` supplies `25vh`, `header_large` supplies `75vh`, and `header_full` supplies `100vh`. The normal cover minimum height still applies. For example, `Themes = ["cms", "header_cover", "header_large"]` composes the CMS page layout with a large centered cover. The size modifiers retain their original `header_height.inc` classes for existing carousel Headers; the new cover include does not change that composition.
+Select `header_cover` for a white, naturally sized title/optional Subtitle group centered with Bootstrap flex utilities. Its cover template owns a definite viewport height through `cover_height.inc`, defaulting to `35vh` to match the existing stock cover stylesheet. Select an existing size modifier after it: `header_tiny` supplies `15vh`, `header_small` supplies `25vh`, `header_large` supplies `75vh`, and `header_full` supplies `100vh`. The normal cover minimum height still applies. For example, `Themes = ["default", "header_cover", "header_large"]` composes the default page layout with a large centered cover, and a site theme from another provider composes with them the same way. The size modifiers retain their original `header_height.inc` classes for existing carousel Headers; the new cover include does not change that composition.
 
 `header_cover` uses the supported configuration token `page_subtitle_placement` with offline/online values of `cover`. When an actual native cover and `TitleOnCover` are present, this opts the native document Subtitle into the cover group. The renderer supplies `{text}` and optional `{cover_subtitle}` to `page_cover_title.html`; the fragment `page_cover_subtitle.html` receives the rendered rich text as both `{subtitle}` and `{description}`. A missing or empty native Subtitle emits no fragment. The title stays centered by itself, while a title/Subtitle pair centers as one natural-height group and moves the title upward. Preserve `page-cover-title`, its `data-toc-skip` attribute and the Theme's cover-only lettering. Body headings and Typed content stay in the body; they are not inferred banner subtitles.
 
@@ -119,196 +150,14 @@ The `bullet_check` modifier keeps its check badge separate from a single shrinka
 
 Existing extracted `bullet_check/bulleted_list_item.html` files remain ordinary project overrides and can mask this correction. Update that one override through the normal theme workflow when adopting the corrected layout; installing a newer renderer preserves an existing override. A template-only project override does not update the installed renderer binary.
 
-## Article listing pages
-
-The stock `cms_articles` templates render one already selected page of article
-summaries. The host owns the complete catalogue, category membership, visibility,
-ordering, page size and query/file routing. Supply only the current page's
-`summaries` slot; the renderer does not load or filter a catalogue in JavaScript.
-Each article's existing destination remains independent of its listing page.
-
-The stock presentation uses a left topic hierarchy beside consistent article
-summary rows. On desktop the hierarchy stays within the article section as the
-reader scrolls, and its height is bounded so long category trees remain usable.
-On narrow screens the same navigation becomes a native **Browse topics**
-disclosure. Article titles, creation dates, summaries and existing feature
-images remain host-supplied data. Each complete summary is one native link to its
-independent article page, including the title, image, description and surrounding
-space. It supports normal keyboard activation, modifier-click and link context menus.
-
-Each title and creation date spans the full article header. The image and
-summary row sits underneath, with `articles_summary` placing the feature on the
-left and `articles_summary_alt` placing it on the right. The host retains its
-existing variant sequence. Dates display without a label. A palette-derived
-background and title color indicate summary hover; keyboard focus also has a
-visible outline. `--ln-articles-summary-hover-bg` can override the hover background.
-Hierarchy links use body-color text at normal weight, with indentation and guide
-lines identifying nesting. Only the current destination is bold and has a selected
-background; ancestor destinations can retain the primary-color cue without bold.
-
-Presentation and runtime live in `cms_articles/resources/css/articles.css` and
-`resources/js/articles.js`. The template references them through normal
-`theme://` tokens, with a deferred external script rather than page-local CSS
-or initializer blocks. The theme's own `online_url` resolves these files from
-the Sphere10 CDN online; offline output returns their bytes in the normal asset
-bundle. Inherited CMS/default resources retain their existing online owners.
-
-This component styles the article-listing section, including its hierarchy,
-summary entries and pagination. A consumer's page banner, global navigation,
-footer and unrelated content keep their existing presentation. Scope article
-styles to the component rather than applying global heading or page rules.
-Collection titles and hierarchy labels come from the supplied model; they need
-not be named "Articles" or belong to a particular website.
-
-The article component's own wrapper, hierarchy layout, local headings, summary
-composition and pagination framing belong to these templates. They can be
-reworked without replacing the surrounding page frame.
-
-Extend these built-in templates through the existing `default`/CMS theme
-cascade and typed slots. Keep shared template changes scoped to the article
-component so adopting the stock article presentation does not restyle the
-consumer's other sections or require a site-specific theme.
-
-Listing and article URLs are opaque, host-resolved destinations. A listing may
-be at `/fixed/fixed2/knowledge/security?page=2`, while an article remains at
-`/fixed/fixed2/knowledge/security/signing-messages`. Templates must not assume
-an `/articles` prefix, a fixed segment depth or a site-specific domain, and must
-not derive article destinations from pagination links.
-
-The optional `pagination` slot on `articles` accepts an `articles_pagination`
-`TemplateBlock`. Its `links` slot contains `articles_page_link` blocks with
-prepared `url` and `label` tokens, an `articles_page_active` block with `label`
-for the current page, and optional `articles_page_gap` blocks for omitted ranges.
-Page links are native anchors; the active page and gaps are noninteractive
-markers. Supply the final resolved URL, including the host's query or offline
-file routing, rather than asking a template to reconstruct it from a slug.
-
-Pass these scalar tokens on the containing `articles` block; its pagination
-child inherits them through the existing template scope:
-
-| Token | Meaning |
-| --- | --- |
-| `range_start`, `range_end` | Inclusive positions of the visible summaries; both zero for an empty listing. |
-| `total_count` | Total articles in this listing's permitted catalogue/category scope. |
-| `page_number`, `page_count` | Current and total listing pages, starting at one. |
-
-A single-page or empty listing may supply the pagination wrapper with an empty
-`links` slot. Its range remains visible, while the navigation is hidden when
-`page_count` is one. Existing callers that omit `pagination` keep their prior
-summary-only output; the stock configuration defaults the optional slot and its
-range tokens to empty. An incomplete wrapper with no total is hidden rather
-than presenting a dangling count.
-
-`TemplateBlock` scalar tokens remain trusted output strings. Encode ordinary
-labels and URL attributes before supplying them, as with the other article
-templates. Pagination uses native links and the article theme's shared stylesheet
-for its compact, wrapping controls and single-page state. The CMS loading frame and loading-circle assets
-are unchanged. Refresh the changed extracted `cms_articles` templates and
-configuration when adopting this built-in update; existing independent
-overrides continue to take precedence.
-
-## Library pages
-
-The stock `cms_library` theme frames a page or a listing with the hierarchy of the library it belongs to. Its base is `cms`, and every file
-it needs is its own, so it also works when it is selected after `cms`. The host owns the hierarchy, its order, the membership of a library
-and every address. The theme draws what it is given.
-
-| Template | Draws | Tokens | Slots |
-| --- | --- | --- | --- |
-| `library_article` | A page inside the frame: the topic list, the page, "On this page" and previous and next. | `library_key`, `library_current`, `library_url`, `library_title` | `navigation`, `article`, `index` |
-| `library_listing` | The listing of a library or topic: the topic list beside what the host lists. | The four above | `navigation`, `header`, `summaries`, `index` |
-| `library_navigation` | The topic list: a link to the library and its entries. | `slug`, `url`, `title`, `current` | `entries` |
-| `library_topic` | One topic with its arrow, link and count. | `slug`, `url`, `title`, `count`, `state`, `expanded`, `current` | `children` |
-| `library_entry` | One page of a topic. | `slug`, `url`, `title`, `current` | |
-| `library_book` | One page that holds pages, with its arrow and link. | `slug`, `url`, `title`, `state`, `expanded`, `current` | `children` |
-| `library_header` | The way to a topic, its name and what it holds. | `library_heading`, `library_lead` | `breadcrumb` |
-| `library_header_root` | What the library holds, for the library's own listing. | `library_lead` | |
-| `library_index` | The reference to the library's index file. | `url` | |
-
-The `summaries` slot of a listing takes any node. To list article summaries there, supply the article theme's `articles_summaries` component
-with `Themes = ["cms_articles"]`. It carries the `summaries` and `pagination` slots and the range tokens of an article listing, links the
-article stylesheet itself, and so needs nothing from the theme around it.
-
-`library_sidebar.inc` is the part of both frames that holds the search box and the `navigation` slot. `current` is `page` for the place that the
-document shows and `false` for every other, as the value of `aria-current`. `state` is a list of the classes `ln-library-open`,
-`ln-library-on-path` and `ln-library-current`, each with a leading space, and `expanded` is `true` or `false`. `article` takes the page as a
-`DocumentBlock` whose `RenderFrame` is false, with its own Themes.
-
-`library_book` is for a page with pages of its own inside it, such as the chapters of an article. Its element has the classes of a topic and of
-an entry. The script therefore opens and closes it like a topic and marks it on the way to a page inside it, and it keeps its place as a page
-in the order of previous and next, before the pages in its `children` slot. It has no count.
-
-```csharp
-var page = new DocumentBlock {
-	Title = "Install on Windows",
-	Themes = ["cms_library"],
-	ShowPageHeader = false,
-	Children = [
-		new TemplateBlock {
-			Template = "library_article",
-			Tokens = new Dictionary<string, string> {
-				["library_key"] = "docs", ["library_current"] = "docs/setup/install-on-windows", ["library_url"] = "/docs", ["library_title"] = "Docs"
-			},
-			Slots = new Dictionary<string, VisualNode> {
-				["navigation"] = navigation,
-				["article"] = article with { RenderFrame = false },
-				["index"] = new TemplateBlock { Template = "library_index", Tokens = new Dictionary<string, string> { ["url"] = "/cms/docs_library.js" } }
-			}
-		}
-	]
-};
-```
-
-A document supplies in `navigation` the part of the hierarchy that it knows without the other pages, which is at least the way to its own
-place. The whole hierarchy comes from the library's index file, which the host writes once and every page of the library names in its
-`index` slot. The file is a script that stores the markup of a complete `library_navigation` under the library's key:
-
-```js
-(window.localNotionLibraries = window.localNotionLibraries || {})["docs"] = "<a class=\"ln-library-root\" ...";
-```
-
-`resources/js/library.js` asks for the file with a request that checks for a newer copy, because a proxy can tell a browser to keep the file
-whatever the host says, and reads the string without running the file. A page opened from disk loads the file as a script instead. The
-script replaces the document's own topic list with that markup, marks the entry whose `data-ln-library-slug` equals `library_current`,
-opens the topics on the way to it and fills previous and next from the order of the entries. It lists the first three heading levels of the
-page in "On this page", marks the heading that the reader has reached, and keeps the topics that the reader opened and the place of the list
-in the session storage of the browser. Without the index file, or without scripts, the document's own topic list stays. A host that protects
-the file leaves the `index` slot empty on a page whose readers may not have it.
-
-`resources/css/library.css` owns the layout. The topic list and "On this page" stay beside the content from 1,200 pixels, where the page's own
-contents list is hidden because the rail repeats it. Between 992 and 1,200 pixels the rail goes and the contents list shows again. Below 992
-pixels a bar under the menu opens the topic list as a drawer and the headings as a list. The script measures the height of a sticky or fixed
-`.navbar` and sets `--ln-library-top`, so the frame starts under the menu of the consumer's page. Scalar tokens are trusted output strings, as
-for the article templates. Encode labels and addresses before supplying them.
-
-The stylesheet gives a cover of the page its height as a share of the window (`25vh` for `h-25`, and so on for `h-50`, `h-75` and `h-100`). A
-page without a document type takes a height in percent from the nearest box of a known height, which is the window on an ordinary page and the
-middle column inside the frame. That column is as long as the article, so the cover of a long page would otherwise fill several screens.
-
-Moving between the pages of one library keeps the topic list in place: the script keeps the index markup it received, so a page that site
-navigation swaps in shows the list at once, and only the article and its rail fade.
-
-## Site navigation
-
-Online pages of the `cms` theme and `page_minimalist` move between the pages of a site with [Swup](https://swup.js.org) 4 and its Preload,
-Progress, Head, A11y and Scroll plugins. They are vendored in `cms/resources/swup` as one bundle, with their licences and npm provenance. A link
-to another page of the same origin fetches it and swaps the two containers of the page template, `#ln-navbar` around `{page_navbar}` and
-`#ln-content` around `{page_header}`, `<main>` and `{page_footer}`. The head takes the title, descriptions and stylesheets of the new page;
-scripts, and what scripts added to the head, stay. A page whose containers differ, such as a protected page that answers 401, loads as before.
-The fetch omits credentials, so it never raises the browser's sign-in dialog.
-
-`resources/js/cms_navigation.js` reads its settings from the JSON script `#ln-navigation-config`, which the template fills with the
-`page_navigation` token: empty for the defaults, `off` for ordinary page loads, or a JSON object of `transition` (`fade` or `none`),
-`duration`, `progress`, `progressDelay`, `preload`, `ignore` and `pageViews`. The `cms` theme sets the token to `off` offline and empty online,
-and the script stays off on `file:` pages and pages with the `ln-offline` body class. The fade animates elements marked
-`data-ln-navigation-animate`; `cms.css` times it with `--ln-navigation-duration` and drops it under `prefers-reduced-motion`.
+## Page lifecycle
 
 Scripts that set up a page do it through the lifecycle of `ln.js`. `LocalNotion.onPage(start)` runs `start` for the current page and every page
 that arrives later, `LocalNotion.onNavigated(start)` only for later ones, and `LocalNotion.onLeave(stop)` runs `stop` once before the content
-goes. `LocalNotion.navigationType()` is `navigate` or `back_forward` for a swapped page and the Navigation Timing type otherwise. The page
-also raises `ln:page-load` and `ln:page-leave` on the document. The built-in scripts use it for tabs, code blocks, feather icons, data tables
-and their timers, tables of contents, Prism, MathJax, Mermaid, X embeds, AOS, typed headings, isotope galleries, BigPicture, carousels,
-particles, articles and libraries. Scripts inside the new content run in order after it is in place; external scripts that the document
+goes. `LocalNotion.navigationType()` is `navigate` or `back_forward` for a page that a site theme's navigation swapped in, and the Navigation
+Timing type otherwise. The page also raises `ln:page-load` and `ln:page-leave` on the document. The built-in scripts use it for tabs, code
+blocks, data tables and their timers, tables of contents, Prism, MathJax, Mermaid, X embeds and carousels, and the scripts of a theme from
+another provider use it the same way. Scripts inside the new content run in order after it is in place; external scripts that the document
 already loaded do not load again.
 
 ```js
@@ -324,7 +173,7 @@ LocalNotion.onPage(function () {
 ### Code block headers
 
 The built-in `default/code.html` places a language label and Copy button above
-ordinary code blocks. CMS themes inherit this template. `{language}` remains the
+ordinary code blocks. Themes based on `default` inherit this template. `{language}` remains the
 Prism identifier; `{language_name}` is the readable label, such as `C#`, `JSON`
 or `Plain text`. The source block's anchor belongs to the outer `.ln-code-block`.
 The template inserts `{code}` directly inside `<code>` without adding whitespace.
@@ -345,7 +194,7 @@ CDN assets published; changing local copies alone does not update online visitor
 
 ### Native tabs and output resources
 
-Native tab groups use the standard `default` theme's `tabs.html` and `tab.html`, inherited by CMS themes. Tab styles and behavior are comment-separated sections in the existing `ln.css` and `ln.js`; the page frame loads them without extra requests. Resource ownership stays CDN online and bundled files offline. No separate theme selection is required. Preserve the group and panel DOM hooks when overriding these templates; use `--ln-tabs-accent` for the active indicator and focus color. See [tabbed content](tabs.md) for the full contract.
+Native tab groups use the standard `default` theme's `tabs.html` and `tab.html`, inherited by the themes based on it. Tab styles and behavior are comment-separated sections in the existing `ln.css` and `ln.js`; the page frame loads them without extra requests. Resource ownership stays CDN online and bundled files offline. No separate theme selection is required. Preserve the group and panel DOM hooks when overriding these templates; use `--ln-tabs-accent` for the active indicator and focus color. See [tabbed content](tabs.md) for the full contract.
 
 An `HtmlRenderResult` contains `Html` and `Assets`. Each asset has:
 
@@ -357,7 +206,7 @@ The HTML's asset URLs are `AssetBaseUrl` plus those relative paths; when no base
 
 The bundle hash covers the effective resource paths and bytes. Different overrides cannot overwrite resources used by an earlier document. Place custom assets and their relative dependencies under the theme's `resources/` tree. Each bundle preserves complete effective resource subtrees, including MathJax fonts and modules and Prism's bundled language grammars. Reuse identical bundle paths when publishing several documents.
 
-`RenderEnvironment.Online` uses each asset's owning theme `online_url`, whether that file comes from disk or the assembly. Existing extracted theme folders and local file overrides do not disable CDN links. Inherited files retain their owning theme's URL: CMS scripts use the CMS CDN directory, while the inherited LocalNotion script uses the default theme directory. Template and include contents still prefer disk overrides. To change a remotely served asset, publish it at the configured URL or configure the theme to use your own hosted URL. Offline rendering, and assets whose owning theme has no online URL, use the emitted resource bundle and `AssetBaseUrl`.
+`RenderEnvironment.Online` uses each asset's owning theme `online_url`, whether that file comes from disk or the assembly. Existing extracted theme folders and local file overrides do not disable CDN links. Inherited files retain their owning theme's URL: a site theme's scripts use its own CDN directory, while the inherited `ln.js` uses the default theme directory. Template and include contents still prefer disk overrides. To change a remotely served asset, publish it at the configured URL or configure the theme to use your own hosted URL. Offline rendering, and assets whose owning theme has no online URL, use the emitted resource bundle and `AssetBaseUrl`.
 
 ### Hosting theme files with the site
 
@@ -365,7 +214,7 @@ The bundle hash covers the effective resource paths and bytes. Different overrid
 
 ```csharp
 var result = renderer.Render(document, new RenderOptions {
-    Themes = ["cms"],
+    Themes = ["default"],
     Environment = RenderEnvironment.Online,
     ThemeHosting = ThemeHosting.Local,
     AssetBaseUrl = "/render-assets"
@@ -374,7 +223,7 @@ var result = renderer.Render(document, new RenderOptions {
 
 An offline render emits one bundle of its effective files. A locally hosted page emits one bundle for each theme that owns an effective file. Pages with different theme selections share the bundles of the themes they have in common, so a site stores a common script once and a browser fetches it once. A bundle holds all files of its theme in the layout of the theme's `online_url`, so a stylesheet that works from the CDN works from its bundle. A theme that replaces a stylesheet of another theme also supplies the files which that stylesheet loads by relative address. The folder of a bundle is named after its paths and bytes. A changed file therefore has another address, and a server may let browsers keep the files without an expiry. Disk overrides are part of their bundle, which they are not on a CDN.
 
-The built-in templates, stylesheets and scripts address theme files through `theme://` tokens or by relative address, and `ThemeHostingTests` fails for one that names a CDN. In an online page video and social embeds load from their services, and in an offline page the `embed_youtube`, `embed_vimeo`, `embed_rumble`, `embed_bitchute` and `embed_x` templates have an `.offline.html` variant that links to the address instead (a theme that overrides `embed_youtube.html` overrides the online page only). The body of an offline page has the class `ln-offline`, and the base stylesheet hides the article search and the library search under it, because both hand the query to a web search of the site's address, which a page opened from a folder does not have. A theme can use the same class for whatever else only makes sense on the web. Content images and what a site injects keep their own network requirements, and the bundled MathJax script names jsDelivr for its optional speech rules. Extracted copies of older themes keep the addresses they have. Before 29 November 2026 the preloader image of `cms.css`, the script of `carousel_particles` and the icons of `link_detect_appstores` came from jsDelivr in every environment, and the text colors of the built-in `ln.css` tiled the image of a page cover, which the copy on the CDN did not.
+The built-in templates, stylesheets and scripts address theme files through `theme://` tokens or by relative address, and `ThemeHostingTests` fails for one that names a CDN. In an online page video and social embeds load from their services, and in an offline page the `embed_youtube`, `embed_vimeo`, `embed_rumble`, `embed_bitchute` and `embed_x` templates have an `.offline.html` variant that links to the address instead (a theme that overrides `embed_youtube.html` overrides the online page only). The body of an offline page has the class `ln-offline`, and the base stylesheet hides the article search and the library search under it, because both hand the query to a web search of the site's address, which a page opened from a folder does not have. A theme can use the same class for whatever else only makes sense on the web. Content images and what a site injects keep their own network requirements, and the bundled MathJax script names jsDelivr for its optional speech rules. Extracted copies of older themes keep the addresses they have. Before 29 November 2026 the preloader image of the website stylesheet `cms.css` and the script of `carousel_particles`, both now Local Notion's, and the icons of `link_detect_appstores` came from jsDelivr in every environment, and the text colors of the built-in `ln.css` tiled the image of a page cover, which the copy on the CDN did not.
 
 The no-disk library contract is HTML plus in-memory resources. An offline static page requires the emitted resource files beside its output, or a host that serves the same bytes. It is not a promise of self-contained single-file HTML. External media and social embeds retain their own network requirements.
 

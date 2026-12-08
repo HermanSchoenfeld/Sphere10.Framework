@@ -22,7 +22,9 @@ namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 [TestFixture]
 [Parallelizable(ParallelScope.Children)]
 public class EmbeddedThemeTests {
-	private static readonly Lazy<HtmlRenderResult> _renderedDemo = new(() => new HtmlRenderer().Render(CreateDemo(), new RenderOptions { AssetBaseUrl = "/render-assets" }));
+	// The test cases of the demo's assets are named before the Framework starts, so the demo reads the built-in themes itself.
+	private static readonly Lazy<HtmlRenderResult> _renderedDemo =
+		new(() => new HtmlRenderer(new ThemeCatalog(new BuiltInThemeProvider())).Render(CreateDemo(), new RenderOptions { AssetBaseUrl = "/render-assets" }));
 
 	[Test]
 	public void RendererAssemblyHasNoNotionOrHtmlParserDependencies() {
@@ -38,41 +40,36 @@ public class EmbeddedThemeTests {
 
 	[Test]
 	public void BuiltInResourcesAreOneArchiveWithNoSourceFiles() {
-		Assert.That(typeof(EmbeddedThemes).Assembly.GetManifestResourceNames(),
+		Assert.That(typeof(BuiltInThemeProvider).Assembly.GetManifestResourceNames(),
 			Is.EqualTo(new[] { "Sphere10.Framework.Web.VisualRenderer.Themes.zip" }));
-		using var archive = EmbeddedThemes.OpenArchive();
-		Assert.That(archive.GetEntry("default/.config.json"), Is.Not.Null);
-		Assert.That(archive.GetEntry(".mermaid/resources/mermaid/mermaid-11.12.0.min.js"), Is.Not.Null);
-		Assert.That(archive.Entries.Any(entry => entry.FullName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)), Is.False);
-		Assert.That(archive.Entries.All(entry => !entry.FullName.Contains('\\') && !entry.FullName.StartsWith('/')), Is.True);
+		var themes = new BuiltInThemeProvider();
+		var paths = themes.GetThemeNames().SelectMany(theme => themes.ReadTheme(theme).Keys.Select(path => theme + "/" + path)).ToArray();
+		Assert.That(paths, Does.Contain("default/.config.json"));
+		Assert.That(paths, Does.Contain(".mermaid/resources/mermaid/mermaid-11.12.0.min.js"));
+		Assert.That(paths.Any(path => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)), Is.False);
+		Assert.That(paths.All(path => !path.Contains('\\') && !path.StartsWith('/')), Is.True);
 	}
 
 	[Test]
-	public async Task ArchiveReadersHaveIndependentStreams() {
-		using var first = EmbeddedThemes.OpenArchive();
-		using var second = EmbeddedThemes.OpenArchive();
-		using var firstStream = first.GetEntry("default/paragraph.html").Open();
-		using var secondStream = second.GetEntry("default/paragraph.html").Open();
-		using var firstReader = new StreamReader(firstStream);
-		using var secondReader = new StreamReader(secondStream);
-		var values = await Task.WhenAll(firstReader.ReadToEndAsync(), secondReader.ReadToEndAsync());
-		Assert.That(values[0], Is.EqualTo(values[1]).And.Not.Empty);
+	public void EachReadOfAThemeIsItsOwnCopy() {
+		var themes = new BuiltInThemeProvider();
+		var first = themes.ReadTheme("default")["paragraph.html"];
+		var second = themes.ReadTheme("default")["paragraph.html"];
+		Assert.That(first, Is.EqualTo(second).And.Not.Empty);
+		Assert.That(first, Is.Not.SameAs(second));
 	}
 
 	[TestCaseSource(nameof(BundledThemes))]
 	public void BuiltInThemeHasDependencyBundleAndResolvesTemplateAssetTokens(string theme) {
-		var session = new ThemeCatalog().CreateSession(["cms", theme], RenderEnvironment.Offline, RenderMode.ReadOnly);
-		Assert.That(session.Assets.Count, Is.GreaterThan(40), "Bundle exists for built-in theme " + theme);
+		var session = new ThemeCatalog().CreateSession(["default", theme], RenderEnvironment.Offline, RenderMode.ReadOnly);
+		Assert.That(session.Assets.Count, Is.GreaterThan(10), "Bundle exists for built-in theme " + theme);
 		foreach (var (template, token) in AssetReferences(session))
 			Assert.That(session.Tokens.ContainsKey(token), Is.True, theme + " template " + template + " references " + token);
 	}
 
-	[TestCase("default")]
-	[TestCase("cms")]
-	[TestCase("cms_gallery")]
-	[TestCase("cms_articles")]
-	[TestCase("cms_library")]
-	public void OfflineTemplateAssetsAreIncludedInOutputBundle(string theme) {
+	[Test]
+	public void OfflineTemplateAssetsAreIncludedInOutputBundle() {
+		const string theme = "default";
 		var session = new ThemeCatalog().CreateSession([theme], RenderEnvironment.Offline, RenderMode.ReadOnly);
 		var assetPaths = session.Assets.Select(asset => asset.RelativePath).ToArray();
 		foreach (var (template, token) in AssetReferences(session)) {
@@ -82,36 +79,12 @@ public class EmbeddedThemeTests {
 	}
 
 	[Test]
-	public void ArticleWidgetsPreserveFinalUrl(
-		[Values("articles_summary", "articles_summary_alt", "articles_category", "articles_category_active")] string widget,
-		[Values("../cms/article.html", "https://example.test/articles/a")] string url
-	) {
-		var session = new ThemeCatalog().CreateSession(["cms_articles"], RenderEnvironment.Offline, RenderMode.ReadOnly);
-		var html = session.Expand(session.GetTemplate(widget), new Dictionary<string, object> { ["slug"] = "articles/a", ["url"] = url });
-		Assert.That(html, Does.Contain("href=\"" + url + "\""));
-		Assert.That(html, Does.Not.Contain("href=\"/" + url + "\""));
-	}
-
-	[TestCase("cms")]
-	[TestCase("cms_gallery")]
-	[TestCase("cms_articles")]
-	[TestCase("cms_library")]
-	public void OfflineCmsFramesContainRenderedDocument(string theme) {
-		var result = new HtmlRenderer().Render(CreateDemo() with { Themes = [theme] }, new RenderOptions { Environment = RenderEnvironment.Offline });
-		var parsed = new HtmlParser().ParseDocument(result.Html);
-		var main = parsed.QuerySelector("main");
-		Assert.That(main, Is.Not.Null);
-		Assert.That(main.TextContent, Does.Contain("A page served entirely from memory."));
-		Assert.That(main.TextContent, Does.Not.Contain("{content}"));
-	}
-
-	[Test]
-	public void OnlineRenderingUsesOwningThemeCdnWithoutThemeFiles([Values("default", "cms")] string theme, [Values] bool specifyMissingThemesDirectory) {
+	public void OnlineRenderingUsesOwningThemeCdnWithoutThemeFiles([Values] bool specifyMissingThemesDirectory) {
 		var missingDirectory = Path.Combine(Path.GetTempPath(), "localnotion-online-theme-tests-" + Guid.NewGuid().ToString("N"));
 		var catalog = specifyMissingThemesDirectory ? new ThemeCatalog(new ThemeOptions { ThemesDirectory = missingDirectory }) : new ThemeCatalog();
 		Assert.That(Directory.Exists(missingDirectory), Is.False);
 		var result = new HtmlRenderer(catalog).Render(
-			CreateDemo() with { Themes = [theme] },
+			CreateDemo() with { Themes = ["default"] },
 			new RenderOptions { Environment = RenderEnvironment.Online, AssetBaseUrl = "/.localnotion/render-assets" }
 		);
 		var parsed = new HtmlParser().ParseDocument(result.Html);
@@ -132,27 +105,8 @@ public class EmbeddedThemeTests {
 			"resources/prism/prism.js",
 			"resources/x/widgets.js"
 		];
-		string[] cmsAssets = [
-			"resources/css/aos.css",
-			"resources/css/cms.css",
-			"resources/js/cms_pre.js",
-			"resources/js/feather.min.js",
-			"resources/js/aos.min.js",
-			"resources/js/typed.umd.js",
-			"resources/js/imagesloaded.pkgd.min.js",
-			"resources/js/isotope.pkgd.min.js",
-			"resources/js/BigPicture.min.js",
-			"resources/js/cms_post.js",
-			"resources/swup/swup-4.10.0.bundle.min.js",
-			"resources/js/cms_navigation.js"
-		];
 		const string cdnBaseUrl = "https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/";
-		var expectedUrls = defaultAssets.Select(path => cdnBaseUrl + "default/" + path);
-		if (theme == "cms")
-			expectedUrls = expectedUrls.Concat(cmsAssets.Select(path => cdnBaseUrl + "cms/" + path));
-		Assert.That(assetUrls, Is.EquivalentTo(expectedUrls), "Every stylesheet and script must use its owning theme's CDN, including inherited default assets");
-		if (theme == "cms")
-			Assert.That(parsed.GetElementById("ln-navigation-config")?.TextContent, Is.Empty, "Online CMS pages navigate with the default site navigation settings");
+		Assert.That(assetUrls, Is.EquivalentTo(defaultAssets.Select(path => cdnBaseUrl + "default/" + path)), "Every stylesheet and script must use its owning theme's CDN");
 		Assert.That(parsed.QuerySelector("main").TextContent, Does.Contain("A page served entirely from memory."));
 		Assert.That(result.Assets, Is.Empty, "Standalone online rendering requires no exported local assets");
 		Assert.That(result.Html, Does.Not.Contain("render-assets"));
@@ -193,9 +147,8 @@ public class EmbeddedThemeTests {
 	}
 
 	public static IEnumerable<string> BundledThemes() {
-		using var archive = EmbeddedThemes.OpenArchive();
-		return archive.Entries.Where(entry => entry.FullName.EndsWith("/.config.json", StringComparison.Ordinal))
-			.Select(entry => entry.FullName[..entry.FullName.IndexOf('/')]).Distinct().ToArray();
+		var themes = new BuiltInThemeProvider();
+		return themes.GetThemeNames().Where(theme => themes.ReadTheme(theme).ContainsKey(".config.json")).ToArray();
 	}
 
 	public static IEnumerable<TestCaseData> AssetRoutes() {

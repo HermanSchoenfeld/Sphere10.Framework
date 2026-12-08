@@ -47,4 +47,4 @@ The tab bar inherits the surrounding font and text color. Themes can set `--ln-t
 
 ## Verification boundary
 
-Tests cover standard/default and CMS output in both environments, nested content, safe label encoding, asset publication and text fallback. Browser checks cover panel selection, nested panels, arrow/Home navigation, fragment reveal and a 390-pixel viewport. This source feature is not evidence that an installed application or public package has been updated.
+Tests cover default output in both environments (Local Notion's tests cover its website themes), nested content, safe label encoding, asset publication and text fallback. Browser checks cover panel selection, nested panels, arrow/Home navigation, fragment reveal and a 390-pixel viewport. This source feature is not evidence that an installed application or public package has been updated.

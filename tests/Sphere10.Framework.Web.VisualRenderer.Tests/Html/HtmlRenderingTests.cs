@@ -108,20 +108,18 @@ public class HtmlRenderingTests {
 	}
 
 	/// <summary>An offline page is marked on its body, which is what hides the searches that need the site's web address, and an online page is not.</summary>
-	[TestCase("default")]
-	[TestCase("cms")]
-	public void OnlyAnOfflinePageIsMarkedOffline(string theme) {
+	[Test]
+	public void OnlyAnOfflinePageIsMarkedOffline() {
 		// Render the same page for both environments.
 		var document = new DocumentBlock { Title = "Marked", RenderFrame = true, Children = [] };
 		string Body(RenderEnvironment environment)
-			=> new HtmlParser().ParseDocument(new HtmlRenderer().Render(document, new RenderOptions { Themes = [theme], Environment = environment }).Html).Body.ClassName;
+			=> new HtmlParser().ParseDocument(new HtmlRenderer().Render(document, new RenderOptions { Themes = ["default"], Environment = environment }).Html).Body.ClassName;
 
 		// The mark is there only offline, and the base stylesheet hides both searches under it.
 		Assert.That(Body(RenderEnvironment.Offline).Split(' '), Does.Contain("ln-offline"));
 		Assert.That(Body(RenderEnvironment.Online).Split(' '), Does.Not.Contain("ln-offline"));
-		using var archive = EmbeddedThemes.OpenArchive();
-		using var reader = new StreamReader(archive.GetEntry("default/resources/local-notion/css/ln.css").Open());
-		Assert.That(reader.ReadToEnd(), Does.Contain(".ln-offline .ln-articles-search, .ln-offline .ln-library-search { display: none; }"));
+		var stylesheet = System.Text.Encoding.UTF8.GetString(new BuiltInThemeProvider().ReadTheme("default")["resources/local-notion/css/ln.css"]);
+		Assert.That(stylesheet, Does.Contain(".ln-offline .ln-articles-search, .ln-offline .ln-library-search { display: none; }"));
 	}
 
 	/// <summary>An offline page loads nothing from a video or social service. It shows the address as a link and keeps the caption.</summary>

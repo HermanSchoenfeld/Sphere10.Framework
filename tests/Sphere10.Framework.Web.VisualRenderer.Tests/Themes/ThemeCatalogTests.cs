@@ -205,19 +205,16 @@ public class ThemeCatalogTests {
 		Assert.That(restored.Assets[0].RelativePath, Is.EqualTo(originalAssetPath));
 	}
 
-	[TestCase("default", "resources/local-notion/css/ln.css", false)]
-	[TestCase("default", "resources/local-notion/css/ln.css", true)]
-	[TestCase("cms", "resources/js/feather.min.js", false)]
-	[TestCase("cms", "resources/js/feather.min.js", true)]
-	public void OnlineAssetOverridesPreserveOwningThemeCdn(string theme, string assetPath, bool changeContents) {
-		var original = _catalog.CreateSession(["cms"], RenderEnvironment.Offline, RenderMode.ReadOnly);
+	[Test]
+	public void OnlineAssetOverridesPreserveOwningThemeCdn([Values] bool changeContents) {
+		const string assetPath = "resources/local-notion/css/ln.css";
+		var original = _catalog.CreateSession(["default"], RenderEnvironment.Offline, RenderMode.ReadOnly);
 		var asset = original.Assets.Single(item => item.RelativePath.EndsWith("/" + assetPath, StringComparison.Ordinal));
 		var contents = changeContents ? Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(asset.Content.Span) + "\n/* changed override */") : asset.Content.ToArray();
-		Write(theme + "/" + assetPath, contents);
-		var session = _catalog.CreateSession(["cms"], RenderEnvironment.Online, RenderMode.ReadOnly, "/.localnotion/render-assets");
-		Assert.That(session.Tokens["theme://" + assetPath], Is.EqualTo("https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/" + theme + "/" + assetPath));
+		Write("default/" + assetPath, contents);
+		var session = _catalog.CreateSession(["default"], RenderEnvironment.Online, RenderMode.ReadOnly, "/.localnotion/render-assets");
+		Assert.That(session.Tokens["theme://" + assetPath], Is.EqualTo("https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/default/" + assetPath));
 		Assert.That(session.Tokens["theme://resources/local-notion/js/ln.js"], Is.EqualTo("https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/default/resources/local-notion/js/ln.js"));
-		Assert.That(session.Tokens["theme://resources/js/cms_post.js"], Is.EqualTo("https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/cms/resources/js/cms_post.js"));
 		Assert.That(session.Assets, Is.Empty, "Disk overrides do not replace an explicitly configured online asset location");
 	}
 
@@ -228,22 +225,6 @@ public class ThemeCatalogTests {
 		var html = session.Expand("{include://paragraph.html}", new Dictionary<string, object> { ["text"] = "Overridden template" });
 		Assert.That(html, Is.EqualTo("<p class=\"custom\">Overridden template</p><script src=\"https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/default/resources/local-notion/js/ln.js\"></script>"));
 		Assert.That(session.Assets, Is.Empty);
-	}
-
-	[Test]
-	public void OnlineCmsHtmlUsesOwningThemeCdnWithDiskOverrides() {
-		Write("default/resources/local-notion/js/ln.js", "/* default override */");
-		Write("cms/resources/js/feather.min.js", "/* cms override */");
-		var document = new DocumentBlock { Title = "CMS CDN regression", Themes = ["cms"] };
-		var result = new HtmlRenderer(_catalog).Render(document, new RenderOptions { Environment = RenderEnvironment.Online, AssetBaseUrl = "/.localnotion/render-assets" });
-		var html = new HtmlParser().ParseDocument(result.Html);
-		var scripts = html.QuerySelectorAll("script[src]").Select(script => script.GetAttribute("src")).ToArray();
-		Assert.That(scripts, Does.Contain("https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/default/resources/local-notion/js/ln.js"));
-		Assert.That(scripts, Does.Contain("https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/cms/resources/js/feather.min.js"));
-		Assert.That(scripts, Does.Contain("https://cdn.jsdelivr.net/gh/sphere10/cdn/local-notion/themes/cms/resources/js/cms_post.js"));
-		Assert.That(result.Html, Does.Not.Contain("/.localnotion/render-assets/"));
-		Assert.That(result.Html, Does.Not.Contain("{theme://"));
-		Assert.That(result.Assets, Is.Empty);
 	}
 
 	[Test]

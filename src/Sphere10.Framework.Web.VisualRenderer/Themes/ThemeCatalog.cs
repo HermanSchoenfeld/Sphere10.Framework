@@ -19,11 +19,17 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
+using Sphere10.Framework.Application;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
 
-/// <summary>Reads optional theme files over embedded defaults, without creating any files.</summary>
+/// <summary>
+/// Reads themes from the theme provider chain and overlays the optional theme files of a site's own directory, without creating any files.
+/// </summary>
 public sealed class ThemeCatalog {
+
+	private readonly IThemeProvider _themes;
 
 	private readonly string _directory;
 
@@ -31,22 +37,39 @@ public sealed class ThemeCatalog {
 
 	private readonly ConcurrentDictionary<SessionKey, Lazy<ThemeSession>> _sessions = new();
 
-	private readonly Lazy<ThemeCatalog> _embeddedSnapshot = new(() => new ThemeCatalog(new ReadOnlyDictionary<string, byte[]>(new Dictionary<string, byte[]>())));
+	// A snapshot of a catalog without override files, shared by its sessions. A snapshot catalog has none of its own.
+	private readonly Lazy<ThemeCatalog> _providedSnapshot;
 
-	public ThemeCatalog(ThemeOptions options = null) {
-		_directory = string.IsNullOrWhiteSpace(options?.ThemesDirectory) ? null : Path.GetFullPath(options.ThemesDirectory);
+	/// <summary>Creates a catalog over the theme provider chain of the started Sphere10 Framework.</summary>
+	public ThemeCatalog(ThemeOptions options = null)
+		: this(FrameworkThemes, options) {
 	}
 
-	private ThemeCatalog(IReadOnlyDictionary<string, byte[]> overrides) {
+	/// <summary>Creates a catalog over the given theme provider chain.</summary>
+	public ThemeCatalog(IThemeProvider themes, ThemeOptions options = null) {
+		Guard.ArgumentNotNull(themes, nameof(themes));
+		_themes = themes;
+		_directory = string.IsNullOrWhiteSpace(options?.ThemesDirectory) ? null : Path.GetFullPath(options.ThemesDirectory);
+		_providedSnapshot = new Lazy<ThemeCatalog>(() => new ThemeCatalog(themes, new ReadOnlyDictionary<string, byte[]>(new Dictionary<string, byte[]>())));
+	}
+
+	// Creates a snapshot that reads the chain and the frozen override files.
+	private ThemeCatalog(IThemeProvider themes, IReadOnlyDictionary<string, byte[]> overrides) {
+		_themes = themes;
 		_overrideSnapshot = overrides;
 	}
+
+	/// <summary>The theme provider chain of the started Sphere10 Framework, which the modules of the process composed.</summary>
+	public static IThemeProvider FrameworkThemes
+		=> (Sphere10Framework.Instance.IsStarted ? Sphere10Framework.Instance.ServiceProvider.GetService<IThemeProvider>() : null)
+			?? throw new InvalidOperationException("Themes come from the started Sphere10 Framework: start it with the VisualRenderer module, or pass the theme providers.");
 
 	/// <summary>Freezes override files so renders and themed fragments can share a consistent view.</summary>
 	public ThemeCatalog CreateSnapshot() {
 		if (_overrideSnapshot is not null)
 			return this;
 		if (_directory is null || !Directory.Exists(_directory))
-			return _embeddedSnapshot.Value;
+			return _providedSnapshot.Value;
 		var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 		try {
 			if (_directory is not null && Directory.Exists(_directory)) {
@@ -56,7 +79,7 @@ public sealed class ThemeCatalog {
 		} catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
 			throw new ThemeException($"Unable to snapshot theme overrides: {error.Message}", error);
 		}
-		return files.Count == 0 ? _embeddedSnapshot.Value : new ThemeCatalog(new ReadOnlyDictionary<string, byte[]>(files));
+		return files.Count == 0 ? _providedSnapshot.Value : new ThemeCatalog(_themes, new ReadOnlyDictionary<string, byte[]>(files));
 	}
 
 	/// <summary>Reads the selected themes, in their order, for the pages of one environment, mode and hosting.</summary>
@@ -81,7 +104,7 @@ public sealed class ThemeCatalog {
 		// Only a snapshot can reuse a session, because the files of an override directory may change.
 		if (_overrideSnapshot is null)
 			return _directory is null
-				? _embeddedSnapshot.Value.CreateSession(selected, environment, mode, assetBaseUrl, hosting)
+				? _providedSnapshot.Value.CreateSession(selected, environment, mode, assetBaseUrl, hosting)
 				: BuildSession(selected, environment, mode, assetBaseUrl, hosting);
 		var key = new SessionKey(string.Join("\0", selected), environment, mode, assetBaseUrl ?? string.Empty, hosting);
 		return _sessions.GetOrAdd(key, _ => new Lazy<ThemeSession>(() => BuildSession(selected, environment, mode, assetBaseUrl, hosting))).Value;
@@ -153,7 +176,7 @@ public sealed class ThemeCatalog {
 			try {
 				var files = Snapshot(name);
 				if (!files.TryGetValue(".config.json", out var config))
-					throw new ThemeException($"Theme '{name}' has no .config.json in the override directory or renderer assembly.");
+					throw new ThemeException($"Theme '{name}' has no .config.json in the override directory or any theme provider.");
 				using var json = JsonDocument.Parse(Encoding.UTF8.GetString(config.Bytes).TrimStart('\uFEFF'), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
 				var root = json.RootElement;
 				if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("type", out var type) || type.GetString() != "html")
@@ -186,8 +209,10 @@ public sealed class ThemeCatalog {
 	}
 
 	private Dictionary<string, ThemeFile> Snapshot(string name) {
+		// The chain supplies the theme, and the site's own files replace or add files of the same theme.
 		var prefix = name + "/";
-		var result = ReadEmbedded(name);
+		var result = (_themes.ReadTheme(name) ?? new Dictionary<string, byte[]>())
+			.ToDictionary(item => item.Key, item => new ThemeFile(item.Value), StringComparer.Ordinal);
 		if (_overrideSnapshot is not null) {
 			foreach (var fileValue in _overrideSnapshot.Where(item => item.Key.StartsWith(prefix, StringComparison.Ordinal)))
 				result[fileValue.Key[prefix.Length..]] = new ThemeFile(fileValue.Value);
@@ -202,21 +227,6 @@ public sealed class ThemeCatalog {
 			var relative = Path.GetRelativePath(folder, fileValue).Replace('\\', '/');
 			// Read all selected files now. A session never follows a future mutable physical file.
 			result[relative] = new ThemeFile(File.ReadAllBytes(fileValue));
-		}
-		return result;
-	}
-
-	private static Dictionary<string, ThemeFile> ReadEmbedded(string name) {
-		var result = new Dictionary<string, ThemeFile>(StringComparer.Ordinal);
-		var prefix = name + "/";
-		using var archive = EmbeddedThemes.OpenArchive();
-		foreach (var entry in archive.Entries) {
-			if (entry.Name.Length == 0 || !entry.FullName.StartsWith(prefix, StringComparison.Ordinal))
-				continue;
-			using var source = entry.Open();
-			using var buffer = new MemoryStream();
-			source.CopyTo(buffer);
-			result.Add(entry.FullName[prefix.Length..], new ThemeFile(buffer.ToArray()));
 		}
 		return result;
 	}
