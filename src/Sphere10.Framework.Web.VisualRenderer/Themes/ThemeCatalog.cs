@@ -33,7 +33,10 @@ public sealed class ThemeCatalog {
 
 	private readonly string _directory;
 
-	private readonly IReadOnlyDictionary<string, byte[]> _overrideSnapshot;
+	// A snapshot reads the override files of a theme the first time a session asks for the theme, and keeps them for its lifetime.
+	private readonly bool _isSnapshot;
+
+	private readonly ConcurrentDictionary<string, Lazy<IReadOnlyDictionary<string, byte[]>>> _frozenOverrides = new(StringComparer.Ordinal);
 
 	private readonly ConcurrentDictionary<SessionKey, Lazy<ThemeSession>> _sessions = new();
 
@@ -50,13 +53,14 @@ public sealed class ThemeCatalog {
 		Guard.ArgumentNotNull(themes, nameof(themes));
 		_themes = themes;
 		_directory = string.IsNullOrWhiteSpace(options?.ThemesDirectory) ? null : Path.GetFullPath(options.ThemesDirectory);
-		_providedSnapshot = new Lazy<ThemeCatalog>(() => new ThemeCatalog(themes, new ReadOnlyDictionary<string, byte[]>(new Dictionary<string, byte[]>())));
+		_providedSnapshot = new Lazy<ThemeCatalog>(() => new ThemeCatalog(themes, directory: null));
 	}
 
-	// Creates a snapshot that reads the chain and the frozen override files.
-	private ThemeCatalog(IThemeProvider themes, IReadOnlyDictionary<string, byte[]> overrides) {
+	// Creates a snapshot that reads the chain and, theme by theme, the override files of the directory.
+	private ThemeCatalog(IThemeProvider themes, string directory) {
 		_themes = themes;
-		_overrideSnapshot = overrides;
+		_directory = directory;
+		_isSnapshot = true;
 	}
 
 	/// <summary>The theme provider chain of the started Sphere10 Framework, which the modules of the process composed.</summary>
@@ -64,22 +68,20 @@ public sealed class ThemeCatalog {
 		=> (Sphere10Framework.Instance.IsStarted ? Sphere10Framework.Instance.ServiceProvider.GetService<IThemeProvider>() : null)
 			?? throw new InvalidOperationException("Themes come from the started Sphere10 Framework: start it with the VisualRenderer module, or pass the theme providers.");
 
-	/// <summary>Freezes override files so renders and themed fragments can share a consistent view.</summary>
+	/// <summary>
+	/// Freezes override files so renders and themed fragments can share a consistent view. The files of a theme are read when a session first
+	/// asks for the theme, so a render reads only the themes its pages select, and they stay as read for the lifetime of the snapshot.
+	/// </summary>
 	public ThemeCatalog CreateSnapshot() {
-		if (_overrideSnapshot is not null)
+		if (_isSnapshot)
 			return this;
-		if (_directory is null || !Directory.Exists(_directory))
-			return _providedSnapshot.Value;
-		var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
 		try {
-			if (_directory is not null && Directory.Exists(_directory)) {
-				foreach (var fileValue in Directory.EnumerateFiles(_directory, "*", SearchOption.AllDirectories))
-					files.Add(Path.GetRelativePath(_directory, fileValue).Replace('\\', '/'), File.ReadAllBytes(fileValue));
-			}
+			if (_directory is null || !Directory.Exists(_directory) || !Directory.EnumerateFileSystemEntries(_directory).Any())
+				return _providedSnapshot.Value;
 		} catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
 			throw new ThemeException($"Unable to snapshot theme overrides: {error.Message}", error);
 		}
-		return files.Count == 0 ? _providedSnapshot.Value : new ThemeCatalog(_themes, new ReadOnlyDictionary<string, byte[]>(files));
+		return new ThemeCatalog(_themes, _directory);
 	}
 
 	/// <summary>Reads the selected themes, in their order, for the pages of one environment, mode and hosting.</summary>
@@ -102,7 +104,7 @@ public sealed class ThemeCatalog {
 			ValidateThemeName(name);
 
 		// Only a snapshot can reuse a session, because the files of an override directory may change.
-		if (_overrideSnapshot is null)
+		if (!_isSnapshot)
 			return _directory is null
 				? _providedSnapshot.Value.CreateSession(selected, environment, mode, assetBaseUrl, hosting)
 				: BuildSession(selected, environment, mode, assetBaseUrl, hosting);
@@ -210,25 +212,25 @@ public sealed class ThemeCatalog {
 
 	private Dictionary<string, ThemeFile> Snapshot(string name) {
 		// The chain supplies the theme, and the site's own files replace or add files of the same theme.
-		var prefix = name + "/";
 		var result = (_themes.ReadTheme(name) ?? new Dictionary<string, byte[]>())
 			.ToDictionary(item => item.Key, item => new ThemeFile(item.Value), StringComparer.Ordinal);
-		if (_overrideSnapshot is not null) {
-			foreach (var fileValue in _overrideSnapshot.Where(item => item.Key.StartsWith(prefix, StringComparison.Ordinal)))
-				result[fileValue.Key[prefix.Length..]] = new ThemeFile(fileValue.Value);
-			return result;
-		}
-		if (_directory is null)
-			return result;
-		var folder = Path.Combine(_directory, name);
-		if (!Directory.Exists(folder))
-			return result;
-		foreach (var fileValue in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) {
-			var relative = Path.GetRelativePath(folder, fileValue).Replace('\\', '/');
-			// Read all selected files now. A session never follows a future mutable physical file.
-			result[relative] = new ThemeFile(File.ReadAllBytes(fileValue));
-		}
+		var overrides = _isSnapshot
+			? _frozenOverrides.GetOrAdd(name, themeName => new Lazy<IReadOnlyDictionary<string, byte[]>>(() => ReadOverrides(themeName))).Value
+			: ReadOverrides(name);
+		foreach (var (relative, bytes) in overrides)
+			result[relative] = new ThemeFile(bytes);
 		return result;
+	}
+
+	// Reads the site's own files of one theme. All of them are read at once, so a session never follows a future mutable physical file.
+	private IReadOnlyDictionary<string, byte[]> ReadOverrides(string name) {
+		var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+		var folder = _directory is null ? null : Path.Combine(_directory, name);
+		if (folder is null || !Directory.Exists(folder))
+			return files;
+		foreach (var fileValue in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+			files[Path.GetRelativePath(folder, fileValue).Replace('\\', '/')] = File.ReadAllBytes(fileValue);
+		return files;
 	}
 
 	// The hash covers both paths and bytes, so independent documents cannot overwrite each other.

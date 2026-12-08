@@ -271,13 +271,26 @@ public class ThemeCatalogTests {
 
 	[Test]
 	public void SnapshotFreezesTemplateBytesAcrossFragmentThemes() {
+		// A theme is read when a session first asks for it, and later sessions of the snapshot see it as it was then.
 		WriteCustomTheme();
 		Write("default/paragraph.html", "frozen {contents}");
 		var snapshot = _catalog.CreateSnapshot();
-		Write("default/paragraph.html", "changed {contents}");
 		Assert.That(snapshot.CreateSession(["default"], RenderEnvironment.Offline, RenderMode.ReadOnly).Tokens["include://paragraph.html"], Is.EqualTo("frozen {contents}"));
+		Write("default/paragraph.html", "changed {contents}");
 		Assert.That(snapshot.CreateSession(["custom"], RenderEnvironment.Offline, RenderMode.ReadOnly).Tokens["include://paragraph.html"], Is.EqualTo("frozen {contents}"));
+		Assert.That(snapshot.CreateSession(["default"], RenderEnvironment.Online, RenderMode.ReadOnly).Tokens["include://paragraph.html"], Is.EqualTo("frozen {contents}"));
 		Assert.That(DefaultSession().Tokens["include://paragraph.html"], Is.EqualTo("changed {contents}"));
+	}
+
+	[Test]
+	public void SnapshotReadsOnlyTheThemesItsSessionsSelect() {
+		// A theme that no session selects is never read, so an unreadable one does not stop the others.
+		Write("unused/.config.json", """{"type":"html"}""");
+		Write("unused/broken.html", "never read");
+		Write("default/paragraph.html", "used {contents}");
+		var snapshot = _catalog.CreateSnapshot();
+		using (File.Open(Path.Combine(_temporaryRoot, "unused", "broken.html"), FileMode.Open, FileAccess.Read, FileShare.None))
+			Assert.That(snapshot.CreateSession(["default"], RenderEnvironment.Offline, RenderMode.ReadOnly).Tokens["include://paragraph.html"], Is.EqualTo("used {contents}"));
 	}
 
 	[Test]
