@@ -23,7 +23,7 @@ internal static class ObjectTextCopyCommands {
 	public static ToolStripMenuItem[] CreateFormatItems(EventHandler click) {
 		// Each item names its format as the formatter's file filters do, and its tick shows the format in use.
 		return Enum.GetValues<ObjectTextFormat>().Select(format => {
-			var item = new ToolStripMenuItem { Name = $"_copyAs{format}MenuItem", Text = $"Copy As {Tools.Enums.GetDisplayText(format)}", Tag = format, CheckOnClick = true };
+			var item = new ToolStripMenuItem { Name = $"_copyAs{format}MenuItem", Text = $"Copy as {Tools.Enums.GetDisplayText(format)}", Tag = format, CheckOnClick = true };
 			item.Click += click;
 			return item;
 		}).ToArray();

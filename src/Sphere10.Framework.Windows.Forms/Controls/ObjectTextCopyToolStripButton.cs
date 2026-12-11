@@ -16,7 +16,7 @@ namespace Sphere10.Framework.Windows.Forms;
 
 /// <summary>
 /// The tool strip form of <see cref="ObjectTextCopyButton"/>: its button copies an object to the clipboard in the ticked <see cref="Format"/>,
-/// and its drop-down copies it as Text, Flat Single Line, Markdown, JSON, XML or CSV, or saves it to a file in any of them.
+/// and its drop-down copies it as Text, Flattened Text, Markdown, JSON, XML or CSV, or saves it to a file in any of them.
 /// </summary>
 /// <remarks>
 /// The text comes from <see cref="Formatter"/>, an <see cref="ObjectTextFormatter"/>, so a screen's Copy writes an object as its exports and

@@ -17,7 +17,7 @@ public enum ObjectTextFormat {
 	Text,
 
 	/// <summary>One line of <c>Caption: value</c> pairs separated by commas, with a nested object in braces and a list in brackets.</summary>
-	[Description("Flat Single Line")]
+	[Description("Flattened Text")]
 	FlatSingleLine,
 
 	/// <summary>A Markdown report: headings and pipe tables with every cell escaped as literal text.</summary>

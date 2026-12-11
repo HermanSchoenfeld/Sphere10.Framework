@@ -134,11 +134,11 @@ partial class HexEditorForm {
 		_editClipboardSeparator.Name = "_editClipboardSeparator";
 		_copyHexMenuItem.Name = "_copyHexMenuItem";
 		_copyHexMenuItem.ShortcutKeyDisplayString = "Ctrl+C";
-		_copyHexMenuItem.Text = "Copy As &Hex";
+		_copyHexMenuItem.Text = "Copy as &Hex";
 		_copyHexMenuItem.Click += CopyHexMenuItemClicked;
 		_copyTextMenuItem.Name = "_copyTextMenuItem";
 		_copyTextMenuItem.ShortcutKeyDisplayString = "Ctrl+Shift+C";
-		_copyTextMenuItem.Text = "Copy As &Text";
+		_copyTextMenuItem.Text = "Copy as &Text";
 		_copyTextMenuItem.Click += CopyTextMenuItemClicked;
 		_selectAllMenuItem.Name = "_selectAllMenuItem";
 		_selectAllMenuItem.ShortcutKeyDisplayString = "Ctrl+A";

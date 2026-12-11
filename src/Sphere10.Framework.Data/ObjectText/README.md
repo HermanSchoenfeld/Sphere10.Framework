@@ -27,6 +27,6 @@ A subclass changes how scalars read through `FormatScalar`, captions through `Ge
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ObjectTextFormat`](ObjectTextFormat.cs) | enum | The six text forms, with "Flat Single Line", "JSON", "XML" and "CSV" as their display text. |
+| [`ObjectTextFormat`](ObjectTextFormat.cs) | enum | The six text forms, with "Flattened Text", "JSON", "XML" and "CSV" as their display text. |
 | [`ObjectTextFormatter`](ObjectTextFormatter.cs) | class | Writes an object graph in any `ObjectTextFormat`, through static methods over the current formatter or an instance's own options, fills `{Member}` tokens, and gives each format's file extension and dialog filter. |
 | [`ObjectTextTokenResolver`](ObjectTextTokenResolver.cs) | class | `ITokenResolver` whose tokens are an object's members and member paths, written by a formatter. |

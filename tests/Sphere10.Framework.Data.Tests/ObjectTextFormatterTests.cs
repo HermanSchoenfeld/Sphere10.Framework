@@ -216,7 +216,7 @@ public class ObjectTextFormatterTests {
 		Assert.That(ObjectTextFormatter.GetFileExtension(ObjectTextFormat.Markdown), Is.EqualTo(".md"));
 		Assert.That(ObjectTextFormatter.GetFileFilter(ObjectTextFormat.Json), Is.EqualTo("JSON (*.json)|*.json"));
 		Assert.That(ObjectTextFormatter.GetFileFilter(ObjectTextFormat.Text), Is.EqualTo("Text (*.txt)|*.txt"));
-		Assert.That(ObjectTextFormatter.GetFileFilter(ObjectTextFormat.FlatSingleLine), Is.EqualTo("Flat Single Line (*.txt)|*.txt"));
+		Assert.That(ObjectTextFormatter.GetFileFilter(ObjectTextFormat.FlatSingleLine), Is.EqualTo("Flattened Text (*.txt)|*.txt"));
 	}
 
 	/// <summary>A flat single line shows members, nesting and lists without a line break.</summary>

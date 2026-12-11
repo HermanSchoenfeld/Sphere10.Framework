@@ -32,7 +32,7 @@ public class ObjectTextCopyButtonTests {
 		Assert.That(button.Format, Is.EqualTo(ObjectTextFormat.Text));
 		Assert.That(button.AutoSize, Is.False);
 		Assert.That(button.SplitMenuStrip.Items.Cast<ToolStripItem>().Select(item => item.Text),
-			Is.EqualTo(new[] { "Copy As Text", "Copy As Flat Single Line", "Copy As Markdown", "Copy As JSON", "Copy As XML", "Copy As CSV", string.Empty, "&Save As..." }));
+			Is.EqualTo(new[] { "Copy as Text", "Copy as Flattened Text", "Copy as Markdown", "Copy as JSON", "Copy as XML", "Copy as CSV", string.Empty, "&Save As..." }));
 		Assert.That(button.SplitMenuStrip.Items[6], Is.InstanceOf<ToolStripSeparator>());
 	}
 
@@ -43,14 +43,14 @@ public class ObjectTextCopyButtonTests {
 		using var button = new ObjectTextCopyButton();
 		var clicks = 0;
 		button.Click += (_, _) => clicks++;
-		button.SplitMenuStrip.Items.Cast<ToolStripItem>().Single(item => item.Text == "Copy As XML").PerformClick();
+		button.SplitMenuStrip.Items.Cast<ToolStripItem>().Single(item => item.Text == "Copy as XML").PerformClick();
 		Assert.That(button.Format, Is.EqualTo(ObjectTextFormat.Xml));
 		Assert.That(clicks, Is.EqualTo(1), "Choosing a format acts as the main part in that format.");
 
 		// Opening the menu ticks the chosen format alone and disables the commands without a source.
 		typeof(ToolStripDropDown).GetMethod("OnOpening", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(button.SplitMenuStrip, new object[] { new CancelEventArgs() });
 		var items = button.SplitMenuStrip.Items.OfType<ToolStripMenuItem>().ToArray();
-		Assert.That(items.Where(item => item.Checked).Select(item => item.Text), Is.EqualTo(new[] { "Copy As XML" }));
+		Assert.That(items.Where(item => item.Checked).Select(item => item.Text), Is.EqualTo(new[] { "Copy as XML" }));
 		Assert.That(items.All(item => !item.Enabled), Is.True);
 	}
 
