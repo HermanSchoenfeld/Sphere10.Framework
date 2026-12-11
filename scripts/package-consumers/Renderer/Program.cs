@@ -6,7 +6,7 @@ using Sphere10.Framework.Application;
 using Sphere10.Framework.Web.VisualRenderer;
 
 // The started Framework holds the theme provider chain that the renderer's module starts.
-using var framework = Sphere10Framework.Instance.Build().AddModule<ModuleConfiguration>().Start();
+using var framework = Sphere10Framework.Instance.Build().AddModule<Sphere10.Framework.Web.VisualRenderer.ModuleConfiguration>().Start();
 var document = new DocumentBlock {
 	Title = "NuGet renderer check",
 	Children = [new ParagraphBlock { Text = [new TextInline { Text = "Rendered from the package" }] }]
