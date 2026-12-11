@@ -24,6 +24,7 @@ public static class Url {
 	static readonly Regex InvalidChars = new Regex(@"[^a-z0-9\-]", RegexOptions.Compiled); // characters that are not valid
 	static readonly Regex MultipleHyphens = new Regex(@"-{2,}", RegexOptions.Compiled); // multiple hyphens
 	static readonly Regex AsciiLetters = new Regex(@"[a-zA-Z]", RegexOptions.Compiled); // characters that are not valid
+	static readonly HashSet<string> NavigableSchemes = new(StringComparer.Ordinal) { "http", "https", "ftp", "ftps", "file", "mailto", "tel", "sms" }; // schemes a link only navigates to
 
 	public static string StripAnchorTag(string url) {
 		var ix = url.LastIndexOf('#');
@@ -363,6 +364,43 @@ public static class Url {
 			throw new InvalidOperationException($"Unable to parse '{url}'");
 		return (protocol, port, host, path, queryString);
 	}
+
+	/// <summary>
+	/// Gets the scheme that a browser reads at the start of a URL, in lower case, or null when the URL has none and so is relative. A
+	/// browser skips leading spaces and control characters and ignores tabs and line breaks anywhere, so <c>" java\tscript:run()"</c> has
+	/// the scheme <c>javascript</c>.
+	/// </summary>
+	/// <param name="url">The URL as it would be written into a link.</param>
+	public static string GetScheme(string url) {
+		// What a browser skips before the URL is not part of it.
+		var text = url ?? string.Empty;
+		var start = 0;
+		while (start < text.Length && text[start] <= ' ')
+			start++;
+
+		// A scheme is a letter followed by letters, digits, plus, minus and full stop, up to a colon. Anything else first makes the URL relative.
+		var scheme = new StringBuilder();
+		for (var index = start; index < text.Length; index++) {
+			var character = text[index];
+			if (character is '\t' or '\n' or '\r')
+				continue;
+			if (character == ':')
+				return scheme.Length > 0 ? scheme.ToString() : null;
+			if (!char.IsAsciiLetter(character) && (scheme.Length == 0 || !(char.IsAsciiDigit(character) || character is '+' or '-' or '.')))
+				return null;
+			scheme.Append(char.ToLowerInvariant(character));
+		}
+		return null;
+	}
+
+	/// <summary>
+	/// Whether following the URL as a link only navigates. That holds for a relative URL and for the schemes http, https, ftp, ftps, file,
+	/// mailto, tel and sms. A URL of another scheme, such as javascript, vbscript or data, can run script in the page that links to it. An
+	/// empty URL leads nowhere and is not navigable.
+	/// </summary>
+	/// <param name="url">The URL as it would be written into a link.</param>
+	public static bool IsNavigable(string url)
+		=> !string.IsNullOrWhiteSpace(url) && (GetScheme(url) is not { } scheme || NavigableSchemes.Contains(scheme));
 
 }
 

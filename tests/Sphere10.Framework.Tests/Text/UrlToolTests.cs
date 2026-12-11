@@ -14,6 +14,44 @@ namespace Sphere10.Framework.Tests;
 [Parallelizable(ParallelScope.Children)]
 public class UrlToolTests {
 
+	/// <summary>The scheme is read as a browser reads it: past leading spaces and control characters, without tabs and line breaks, in lower case.</summary>
+	[TestCase("https://example.com/a", "https")]
+	[TestCase("MAILTO:someone@example.com", "mailto")]
+	[TestCase("javascript:run()", "javascript")]
+	[TestCase(" \u0001 JavaScript:run()", "javascript")]
+	[TestCase("java\tscr\nipt\r:run()", "javascript")]
+	[TestCase("web+app.v2-x:open", "web+app.v2-x")]
+	[TestCase("page.html", null)]
+	[TestCase("../folder/page.html?at=10:30", null)]
+	[TestCase("/path:with/colon", null)]
+	[TestCase("#section:one", null)]
+	[TestCase("//example.com/a", null)]
+	[TestCase("1http://example.com", null)]
+	[TestCase(":nothing", null)]
+	[TestCase("", null)]
+	[TestCase(null, null)]
+	public void GetSchemeReadsAUrlAsABrowserDoes(string url, string expected)
+		=> Assert.That(Tools.Url.GetScheme(url), Is.EqualTo(expected));
+
+	/// <summary>A link only navigates when its URL is relative or has a scheme that cannot run script in the linking page.</summary>
+	[TestCase("https://example.com/a", true)]
+	[TestCase("http://example.com/a", true)]
+	[TestCase("mailto:someone@example.com", true)]
+	[TestCase("tel:+61400000000", true)]
+	[TestCase("file:///folder/page.html", true)]
+	[TestCase("page.html", true)]
+	[TestCase("../folder/page.html#part", true)]
+	[TestCase("//example.com/a", true)]
+	[TestCase("javascript:run()", false)]
+	[TestCase(" java\tscript:run()", false)]
+	[TestCase("vbscript:run", false)]
+	[TestCase("data:text/html,<script>run()</script>", false)]
+	[TestCase("", false)]
+	[TestCase("   ", false)]
+	[TestCase(null, false)]
+	public void IsNavigableRefusesUrlsThatCanRunScript(string url, bool expected)
+		=> Assert.That(Tools.Url.IsNavigable(url), Is.EqualTo(expected));
+
 
 	[Test]
 	public void ParseQueryString_WithJSON() {
