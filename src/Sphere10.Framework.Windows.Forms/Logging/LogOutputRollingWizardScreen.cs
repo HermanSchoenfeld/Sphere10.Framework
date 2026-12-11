@@ -33,7 +33,9 @@ public partial class LogOutputRollingWizardScreen : LogOutputWizardScreen {
 	private void RollingCheckedChanged(object sender, EventArgs e) => UpdateRollingState();
 
 	private void UpdateRollingState() {
+		_maxFilesLabel.Enabled = _rollingCheckBox.Checked;
 		_maxFilesNumber.Enabled = _rollingCheckBox.Checked;
+		_maxFileSizeLabel.Enabled = _rollingCheckBox.Checked;
 		_maxFileSizeNumber.Enabled = _rollingCheckBox.Checked;
 	}
 }

@@ -11,8 +11,11 @@ using Sphere10.Framework.Windows.Forms;
 
 namespace Sphere10.Framework.Utils.WinFormsTester;
 
-/// <summary>Provides a concrete nongeneric bridge so native Designer can edit all demonstration wizard pages.</summary>
+/// <summary>
+/// Concrete nongeneric base of the demonstration wizard's steps, so the WinForms designer can open each of them. Each step is one group box
+/// docked to fill the step, holding a table layout, which WinFormsWizardScreen measures as that layout's content at the wizard's width.
+/// </summary>
 public class DemoWizardScreenBase : WinFormsWizardScreen<DemoWizardModel> {
-	/// <summary>Keeps model publication explicit through each validated page's navigation callback.</summary>
+	/// <summary>A step publishes its input to the model only in OnNext, after Validate accepts it.</summary>
 	public DemoWizardScreenBase() => UpdateModelOnStateChanged = false;
 }

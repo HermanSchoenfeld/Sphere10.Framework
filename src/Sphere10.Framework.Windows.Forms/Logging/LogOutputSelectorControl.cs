@@ -397,9 +397,7 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 		new WinFormsWizardBuilder<LogOutputConfiguration>()
 			.WithTitle("Log Output")
 			.WithModel(configuration)
-			.AddScreen(new LogOutputDestinationWizardScreen { ApplicationAvailable = ApplicationLogger != null })
-			.AddScreen(new LogOutputFormattingWizardScreen())
-			.AddScreen(new LogOutputReviewWizardScreen())
+			.AddLogOutputSteps(ApplicationLogger != null)
 			.OnFinished(async selected => {
 				var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(() => ApplyConfigurationAsync(selected));
 				if (error != null)

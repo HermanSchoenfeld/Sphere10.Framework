@@ -57,9 +57,10 @@ public class WinFormsWizardScreen<T> : UserControlEx, IWinFormsWizardScreen<T> {
 
 	/// <summary>
 	/// The height in device pixels this step's content needs at <paramref name="width"/>, wrapped text included, for a wizard sized with
-	/// <see cref="WizardStepSizing.EachStep"/>; null keeps the step's designer height. Called once the step is hosted and presented.
+	/// <see cref="WizardStepSizing.EachStep"/>; null keeps the step's designer height. Called once the step is hosted and presented. A step
+	/// that is one group box holding a table layout is measured by <see cref="WizardStepLayout.MeasureHeight"/>; any other step returns null.
 	/// </summary>
-	public virtual int? MeasureHeight(int width) => null;
+	public virtual int? MeasureHeight(int width) => WizardStepLayout.MeasureHeight(this, width);
 
 	// Every scaling of the step passes through here: its own autoscaling when built and any later DPI change. Only the dimensions
 	// WinForms actually scales count.

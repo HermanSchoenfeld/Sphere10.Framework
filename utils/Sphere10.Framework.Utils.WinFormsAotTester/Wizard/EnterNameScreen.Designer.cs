@@ -6,91 +6,157 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using System.Drawing;
-using System.Windows.Forms;
-
 namespace Sphere10.Framework.Utils.WinFormsTester.Wizard;
 
 partial class EnterNameScreen {
-	private TableLayoutPanel _layout;
-	private Label _heading;
-	private Label _label1;
-	private TableLayoutPanel _fields;
-	private Label _label2;
-	private TextBox _textBox1;
-	private CheckBox _checkBox1;
+	/// <summary>
+	/// Required designer variable.
+	/// </summary>
+	private System.ComponentModel.IContainer components = null;
 
-	// The complete wizard page is laid out here for native Designer editing.
+	/// <summary>
+	/// Clean up any resources being used.
+	/// </summary>
+	/// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
+	protected override void Dispose(bool disposing) {
+		if (disposing && (components != null)) {
+			components.Dispose();
+		}
+		base.Dispose(disposing);
+	}
+
+	#region Component Designer generated code
+
+	/// <summary>
+	/// Required method for Designer support - do not modify
+	/// the contents of this method with the code editor.
+	/// </summary>
 	private void InitializeComponent() {
-		_layout = new TableLayoutPanel();
-		_heading = new Label();
-		_label1 = new Label();
-		_fields = new TableLayoutPanel();
-		_label2 = new Label();
-		_textBox1 = new TextBox();
-		_checkBox1 = new CheckBox();
-		_layout.SuspendLayout();
-		_fields.SuspendLayout();
+		components = new System.ComponentModel.Container();
+		_toolTip = new System.Windows.Forms.ToolTip(components);
+		_groupBox = new System.Windows.Forms.GroupBox();
+		_layoutPanel = new System.Windows.Forms.TableLayoutPanel();
+		_nameLabel = new System.Windows.Forms.Label();
+		_nameTextBox = new System.Windows.Forms.TextBox();
+		_nameExplanationLabel = new System.Windows.Forms.Label();
+		_confirmCheckBox = new System.Windows.Forms.CheckBox();
+		_confirmExplanationLabel = new System.Windows.Forms.Label();
+		_groupBox.SuspendLayout();
+		_layoutPanel.SuspendLayout();
 		SuspendLayout();
-
-		_layout.Dock = DockStyle.Fill;
-		_layout.Padding = new Padding(28);
-		_layout.ColumnCount = 1;
-		_layout.RowCount = 4;
-		_layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-		_layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-		_layout.Controls.Add(_heading, 0, 0);
-		_layout.Controls.Add(_label1, 0, 1);
-		_layout.Controls.Add(_fields, 0, 2);
-		_heading.Text = "Introduce Yourself";
-		_heading.AutoSize = true;
-		_heading.Font = new Font("Segoe UI", 17F, FontStyle.Bold);
-		_heading.Margin = new Padding(0, 0, 0, 12);
-		_label1.Name = "label1";
-		_label1.Text = "Step 1 of 4 · Enter a name and confirm it before continuing. Next demonstrates validation without losing your input.";
-		_label1.AutoSize = true;
-		_label1.Dock = DockStyle.Fill;
-		_label1.Margin = new Padding(0, 0, 0, 24);
-		_fields.Dock = DockStyle.Top;
-		_fields.AutoSize = true;
-		_fields.ColumnCount = 2;
-		_fields.RowCount = 2;
-		_fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-		_fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-		_fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_label2.Text = "Your name";
-		_label2.AutoSize = true;
-		_label2.Margin = new Padding(0, 8, 16, 12);
-		_textBox1.Name = "textBox1";
-		_textBox1.Dock = DockStyle.Fill;
-		_textBox1.PlaceholderText = "For example, Alex Morgan";
-		_textBox1.MaxLength = 120;
-		_textBox1.TabIndex = 0;
-		_checkBox1.Name = "checkBox1";
-		_checkBox1.Text = "I confirm that this is the name to use in the demonstration.";
-		_checkBox1.AutoSize = true;
-		_checkBox1.Dock = DockStyle.Fill;
-		_checkBox1.TabIndex = 1;
-		_checkBox1.Margin = new Padding(0, 16, 0, 0);
-		_fields.Controls.Add(_label2, 0, 0);
-		_fields.Controls.Add(_textBox1, 1, 0);
-		_fields.Controls.Add(_checkBox1, 0, 1);
-		_fields.SetColumnSpan(_checkBox1, 2);
-		AutoScaleDimensions = new SizeF(7F, 15F);
-		AutoScaleMode = AutoScaleMode.Font;
-		Font = SystemFonts.MessageBoxFont;
+		//
+		// _groupBox
+		//
+		_groupBox.Controls.Add(_layoutPanel);
+		_groupBox.Dock = System.Windows.Forms.DockStyle.Fill;
+		_groupBox.Location = new System.Drawing.Point(0, 0);
+		_groupBox.Name = "_groupBox";
+		_groupBox.Padding = new System.Windows.Forms.Padding(10, 6, 10, 8);
+		_groupBox.Size = new System.Drawing.Size(640, 140);
+		_groupBox.TabIndex = 0;
+		_groupBox.TabStop = false;
+		_groupBox.Text = "Name";
+		//
+		// _layoutPanel
+		//
+		_layoutPanel.ColumnCount = 1;
+		_layoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+		_layoutPanel.Controls.Add(_nameLabel, 0, 0);
+		_layoutPanel.Controls.Add(_nameTextBox, 0, 1);
+		_layoutPanel.Controls.Add(_nameExplanationLabel, 0, 2);
+		_layoutPanel.Controls.Add(_confirmCheckBox, 0, 3);
+		_layoutPanel.Controls.Add(_confirmExplanationLabel, 0, 4);
+		_layoutPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+		_layoutPanel.Location = new System.Drawing.Point(10, 22);
+		_layoutPanel.Name = "_layoutPanel";
+		_layoutPanel.RowCount = 6;
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+		_layoutPanel.Size = new System.Drawing.Size(620, 110);
+		_layoutPanel.TabIndex = 0;
+		//
+		// _nameLabel
+		//
+		_nameLabel.AutoSize = true;
+		_nameLabel.Location = new System.Drawing.Point(0, 0);
+		_nameLabel.Margin = new System.Windows.Forms.Padding(0, 0, 0, 3);
+		_nameLabel.Name = "_nameLabel";
+		_nameLabel.Size = new System.Drawing.Size(61, 15);
+		_nameLabel.TabIndex = 0;
+		_nameLabel.Text = "Your Name";
+		//
+		// _nameTextBox
+		//
+		_nameTextBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+		_nameTextBox.Location = new System.Drawing.Point(0, 18);
+		_nameTextBox.Margin = new System.Windows.Forms.Padding(0, 0, 0, 4);
+		_nameTextBox.MaxLength = 120;
+		_nameTextBox.Name = "_nameTextBox";
+		_nameTextBox.PlaceholderText = "For example, Alex Morgan";
+		_nameTextBox.Size = new System.Drawing.Size(620, 23);
+		_nameTextBox.TabIndex = 1;
+		//
+		// _nameExplanationLabel
+		//
+		_nameExplanationLabel.AutoSize = true;
+		_nameExplanationLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+		_nameExplanationLabel.ForeColor = System.Drawing.SystemColors.GrayText;
+		_nameExplanationLabel.Location = new System.Drawing.Point(0, 45);
+		_nameExplanationLabel.Margin = new System.Windows.Forms.Padding(0, 0, 0, 12);
+		_nameExplanationLabel.Name = "_nameExplanationLabel";
+		_nameExplanationLabel.Size = new System.Drawing.Size(620, 15);
+		_nameExplanationLabel.TabIndex = 2;
+		_nameExplanationLabel.Text = "The review step and the finish message show this name, trimmed of spaces.";
+		//
+		// _confirmCheckBox
+		//
+		_confirmCheckBox.AutoSize = true;
+		_confirmCheckBox.Location = new System.Drawing.Point(0, 72);
+		_confirmCheckBox.Margin = new System.Windows.Forms.Padding(0, 0, 0, 3);
+		_confirmCheckBox.Name = "_confirmCheckBox";
+		_confirmCheckBox.Size = new System.Drawing.Size(338, 19);
+		_confirmCheckBox.TabIndex = 3;
+		_confirmCheckBox.Text = "I confirm that this is the name to use in the demonstration.";
+		_toolTip.SetToolTip(_confirmCheckBox, "Next refuses this step until the box is checked.");
+		_confirmCheckBox.UseVisualStyleBackColor = true;
+		//
+		// _confirmExplanationLabel
+		//
+		_confirmExplanationLabel.AutoSize = true;
+		_confirmExplanationLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+		_confirmExplanationLabel.ForeColor = System.Drawing.SystemColors.GrayText;
+		_confirmExplanationLabel.Location = new System.Drawing.Point(18, 94);
+		_confirmExplanationLabel.Margin = new System.Windows.Forms.Padding(18, 0, 0, 0);
+		_confirmExplanationLabel.Name = "_confirmExplanationLabel";
+		_confirmExplanationLabel.Size = new System.Drawing.Size(602, 15);
+		_confirmExplanationLabel.TabIndex = 4;
+		_confirmExplanationLabel.Text = "Next lists every problem on this step and keeps your input until you fix it.";
+		//
+		// EnterNameScreen
+		//
+		AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
+		AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+		Controls.Add(_groupBox);
 		Name = "EnterNameScreen";
-		Size = new Size(800, 560);
-		Controls.Add(_layout);
-
-		_fields.ResumeLayout(false);
-		_fields.PerformLayout();
-		_layout.ResumeLayout(false);
-		_layout.PerformLayout();
+		Size = new System.Drawing.Size(640, 140);
+		_groupBox.ResumeLayout(false);
+		_layoutPanel.ResumeLayout(false);
+		_layoutPanel.PerformLayout();
 		ResumeLayout(false);
 	}
+
+	#endregion
+
+	private System.Windows.Forms.ToolTip _toolTip;
+	private System.Windows.Forms.GroupBox _groupBox;
+	private System.Windows.Forms.TableLayoutPanel _layoutPanel;
+	private System.Windows.Forms.Label _nameLabel;
+	private System.Windows.Forms.TextBox _nameTextBox;
+	private System.Windows.Forms.Label _nameExplanationLabel;
+	private System.Windows.Forms.CheckBox _confirmCheckBox;
+	private System.Windows.Forms.Label _confirmExplanationLabel;
 }

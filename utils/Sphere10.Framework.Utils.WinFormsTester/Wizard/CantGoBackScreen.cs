@@ -10,15 +10,12 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework.Utils.WinFormsTester.Wizard;
 
-/// <summary>Demonstrates a forward-only page without changing the retained wizard model.</summary>
+/// <summary>The No Going Back step: a forward-only step that leaves the retained wizard model unchanged.</summary>
 public partial class CantGoBackScreen : DemoWizardScreenBase {
-	/// <summary>Creates the complete designable page without activating a wizard.</summary>
-	public CantGoBackScreen() {
-		InitializeComponent();
-		Disposables.Add(_heading.Font);
-	}
+	/// <summary>Creates the complete designable step without activating a wizard.</summary>
+	public CantGoBackScreen() => InitializeComponent();
 
-	/// <summary>Restores the model and hides the previous-page action for this step.</summary>
+	/// <summary>Restores the model and hides the previous-step action for this step.</summary>
 	public override async Task OnPresent() {
 		await base.OnPresent();
 		if (Wizard != null)

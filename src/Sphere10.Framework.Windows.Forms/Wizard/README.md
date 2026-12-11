@@ -40,4 +40,5 @@ var result = await wizard.Start(owner);
 |---|---|---|
 | [`DefaultWinFormsWizardScreen`](DefaultWinFormsWizardScreen.cs) | class | Empty wizard screen for property bag wizards. |
 | [`WinFormsWizardDialog<T>`](WinFormsWizardDialog.cs) | class | Modal `FormEx` that hosts the current screen with previous and next buttons and a busy indicator, and routes closing to the wizard's cancel handling. |
-| [`WinFormsWizardScreen<T>`](WinFormsWizardScreen.cs) | class | Base `UserControlEx` for a wizard step with lifecycle and validation hooks, an optional measured height (`MeasureHeight`), its designer size (`DesignSize`, `ScaleToDevice`) and access to the model. |
+| [`WinFormsWizardScreen<T>`](WinFormsWizardScreen.cs) | class | Base `UserControlEx` for a wizard step with lifecycle and validation hooks, a measured height (`MeasureHeight`, by default `WizardStepLayout.MeasureHeight`), its designer size (`DesignSize`, `ScaleToDevice`) and access to the model. |
+| [`WizardStepLayout`](WizardStepLayout.cs) | class | Measures a step that is one group box holding one table layout as that layout's content at the wizard's width, and fixes multiline text boxes (`FitLines`) and changing labels (`ReserveLines`) to a number of lines. |

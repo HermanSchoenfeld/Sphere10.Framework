@@ -7,8 +7,10 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace Sphere10.Framework.Windows.Forms;
@@ -54,21 +56,36 @@ public sealed class LogOutputConfiguration {
 	/// <summary>Copies plain output options without creating an output resource.</summary>
 	public LogOutputConfiguration Clone() => (LogOutputConfiguration)MemberwiseClone();
 
-	/// <summary>Formats the configured output and filtering choices for display.</summary>
+	/// <summary>Formats the configured output and filtering choices for display, one line per choice in the wizard's terms.</summary>
 	public string Describe() {
-		var output = Destination switch {
-			LogOutputDestination.File => $"File: {FilePath}{Environment.NewLine}" + (RollingEnabled
-				? $"Rolling: {MaxFiles:N0} files including the active file; {MaxFileSizeBytes:N0} bytes per file"
-				: "Append to the existing file"),
-			LogOutputDestination.Application => "Windows Application Log",
-			LogOutputDestination.StandardOutput => "Standard output",
-			LogOutputDestination.StandardError => "Standard error",
-			LogOutputDestination.Screen => "Log output screen",
-			_ => "Unknown output"
+		var lines = new List<string> {
+			"Output: " + Destination switch {
+				LogOutputDestination.File => "File",
+				LogOutputDestination.Application => "Windows Application Log",
+				LogOutputDestination.StandardOutput => "Standard Output",
+				LogOutputDestination.StandardError => "Standard Error",
+				LogOutputDestination.Screen => "Screen",
+				_ => "Unknown"
+			}
 		};
-		return $"{output}{Environment.NewLine}Levels: {Options}{Environment.NewLine}Timestamp: {(TimestampEnabled ? "On" : "Off")}"
-			+ (Destination == LogOutputDestination.File ? $"{Environment.NewLine}Encoding: {EncodingName}" : string.Empty)
-			+ $"{Environment.NewLine}Remember After Close: {(RememberAfterClose ? "Yes" : "No")}";
+		if (Destination == LogOutputDestination.File) {
+			lines.Add($"File Path: {FilePath}");
+			lines.Add($"Encoding: {EncodingName?.ToUpperInvariant()}");
+			lines.Add(RollingEnabled
+				? $"Roll Log Files: Yes, {MaxFiles:N0} Files Of At Most {MaxFileSizeBytes:N0} Bytes"
+				: "Roll Log Files: No, Append To The Existing File");
+		}
+		var levels = new[] {
+				(LogOptions.DebugEnabled, "Debug"), (LogOptions.InfoEnabled, "Information"), (LogOptions.WarningEnabled, "Warning"), (LogOptions.ErrorEnabled, "Error")
+			}
+			.Where(level => Options.HasFlag(level.Item1))
+			.Select(level => level.Item2)
+			.ToArray();
+		lines.Add($"Log Levels: {(levels.Length > 0 ? string.Join(", ", levels) : "None")}");
+		lines.Add($"Include Timestamp: {(TimestampEnabled ? "Yes" : "No")}");
+		lines.Add($"Include Exception Details: {(Options.HasFlag(LogOptions.ExceptionDetailEnabled) ? "Yes" : "No")}");
+		lines.Add($"Remember After Close: {(RememberAfterClose ? "Yes" : "No")}");
+		return string.Join(Environment.NewLine, lines);
 	}
 
 	// Validate value choices and the file destination before an output can be opened.

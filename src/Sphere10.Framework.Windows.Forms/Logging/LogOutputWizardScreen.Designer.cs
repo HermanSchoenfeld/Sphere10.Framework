@@ -17,7 +17,7 @@ partial class LogOutputWizardScreen {
 		AutoScaleDimensions = new SizeF(7F, 15F);
 		AutoScaleMode = AutoScaleMode.Font;
 		Name = "LogOutputWizardScreen";
-		Size = new Size(650, 330);
+		Size = new Size(720, 330);
 		ResumeLayout(false);
 	}
 }

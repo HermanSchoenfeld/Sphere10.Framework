@@ -239,7 +239,7 @@ public class LogOutputSelectorControlTests {
 		control.Logger.Exception(new InvalidOperationException("Message only"));
 		control.Logger.Options = LogOptions.ErrorEnabled;
 		Assert.That(control.Configuration.Options, Is.EqualTo(LogOptions.ErrorEnabled));
-		Assert.That(control.GetDetailsText(), Does.Contain("Levels: ErrorEnabled").And.Not.Contain("WarningEnabled"));
+		Assert.That(control.GetDetailsText(), Does.Contain("Log Levels: Error").And.Not.Contain("Warning"));
 		control.StopLogging();
 		control.Dispose();
 		Assert.That(borrowed.Options, Is.EqualTo(LogOptions.VerboseProfile));
@@ -462,9 +462,11 @@ public class LogOutputSelectorControlTests {
 		Assert.That(control.Logger, Is.TypeOf<NoOpLogger>());
 		await wizard.MoveNextAsync();
 		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputFileWizardScreen>());
-		Assert.That(wizard.Steps, Has.Length.EqualTo(5));
+		Assert.That(wizard.Steps, Has.Length.EqualTo(6));
 		await wizard.MoveNextAsync();
 		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputRollingWizardScreen>());
+		await wizard.MoveNextAsync();
+		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputLevelsWizardScreen>());
 		await wizard.MoveNextAsync();
 		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputFormattingWizardScreen>());
 		await wizard.MoveNextAsync();
@@ -490,8 +492,9 @@ public class LogOutputSelectorControlTests {
 		var dialog = await WaitForDialog(owner);
 		var wizard = dialog.WizardManager;
 		await wizard.MoveNextAsync();
-		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputFormattingWizardScreen>());
-		Assert.That(wizard.Steps, Has.Length.EqualTo(3));
+		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputLevelsWizardScreen>());
+		Assert.That(wizard.Steps, Has.Length.EqualTo(4));
+		await wizard.MoveNextAsync();
 		await wizard.MoveNextAsync();
 		await wizard.FinishAsync();
 		Assert.That(await pending, Is.True);
@@ -504,6 +507,7 @@ public class LogOutputSelectorControlTests {
 	[TestCase(2)]
 	[TestCase(3)]
 	[TestCase(4)]
+	[TestCase(5)]
 	public void CancellingAtAnyFileStepKeepsCheckboxOffAndDoesNotCreateOutput(int step) => RunWithMessageLoop(async owner => {
 		using var control = new LogOutputSelectorControl { Configuration = FileConfiguration("cancelled.log") };
 		owner.Controls.Add(control);
@@ -530,9 +534,8 @@ public class LogOutputSelectorControlTests {
 		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputFileWizardScreen>());
 		var path = Path.Combine(_directory, "locked-wizard.log");
 		FindControl<PathSelectorControl>(dialog, "_fileSelector").Path = path;
-		await wizard.MoveNextAsync();
-		await wizard.MoveNextAsync();
-		await wizard.MoveNextAsync();
+		for (var step = 0; step < 4; step++)
+			await wizard.MoveNextAsync();
 		using (var exclusive = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None)) {
 			Assert.That((await wizard.FinishAsync()).IsFailure, Is.True);
 			Assert.That(wizard.State, Is.EqualTo(WizardState.Active));
@@ -555,12 +558,12 @@ public class LogOutputSelectorControlTests {
 		await wizard.MovePreviousAsync();
 		FindControl<RadioButton>(dialog, "_standardErrorRadioButton").Checked = true;
 		await wizard.MoveNextAsync();
-		Assert.That(wizard.Steps, Has.Length.EqualTo(3));
-		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputFormattingWizardScreen>());
+		Assert.That(wizard.Steps, Has.Length.EqualTo(4));
+		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputLevelsWizardScreen>());
 		await wizard.MovePreviousAsync();
 		FindControl<RadioButton>(dialog, "_fileRadioButton").Checked = true;
 		await wizard.MoveNextAsync();
-		Assert.That(wizard.Steps, Has.Length.EqualTo(5));
+		Assert.That(wizard.Steps, Has.Length.EqualTo(6));
 		Assert.That(wizard.CurrentStep, Is.TypeOf<LogOutputFileWizardScreen>());
 		((Form)dialog).Close();
 		Assert.That(await pending, Is.False);
@@ -574,7 +577,7 @@ public class LogOutputSelectorControlTests {
 		enabled.Checked = true;
 		var dialog = await WaitForDialog(owner);
 		Assert.That(control.IsLogging, Is.False);
-		for (var step = 0; step < 4; step++)
+		for (var step = 0; step < 5; step++)
 			await dialog.WizardManager.MoveNextAsync();
 		await dialog.WizardManager.FinishAsync();
 		await WaitForAsync(() => control.IsLogging && enabled.Enabled);
@@ -605,10 +608,11 @@ public class LogOutputSelectorControlTests {
 		var dialog = await WaitForDialog(owner);
 		await dialog.WizardManager.MoveNextAsync();
 		FindControl<PathSelectorControl>(dialog, "_fileSelector").Path = changedPath;
-		await dialog.WizardManager.MoveNextAsync();
-		await dialog.WizardManager.MoveNextAsync();
+		for (var step = 0; step < 4; step++)
+			await dialog.WizardManager.MoveNextAsync();
+		Assert.That(dialog.WizardManager.CurrentStep, Is.TypeOf<LogOutputReviewWizardScreen>());
 		FindControl<CheckBox>(dialog, "_rememberAfterCloseCheckBox").Checked = true;
-		await dialog.WizardManager.MoveNextAsync();
+		Assert.That(FindControl<TextBox>(dialog, "_detailsTextBox").Text, Does.Contain("Remember After Close: Yes"));
 		Assert.That(control.Logger, Is.SameAs(previous), "Editing provisional options must leave the current output running.");
 		Assert.That((await dialog.WizardManager.FinishAsync()).IsSuccess, Is.True);
 		Assert.That(await pending, Is.True);
@@ -640,7 +644,7 @@ public class LogOutputSelectorControlTests {
 		var dialog = await WaitForDialog(owner);
 		await dialog.WizardManager.MoveNextAsync();
 		FindControl<PathSelectorControl>(dialog, "_fileSelector").Path = Path.Combine(_directory, "veto-changed.log");
-		for (var step = 0; step < 3; step++)
+		for (var step = 0; step < 4; step++)
 			await dialog.WizardManager.MoveNextAsync();
 		Assert.That((await dialog.WizardManager.FinishAsync()).IsFailure, Is.True);
 		Assert.That(control.Logger, Is.SameAs(previous));
@@ -879,6 +883,7 @@ public class LogOutputSelectorControlTests {
 		using var destination = new LogOutputDestinationWizardScreen();
 		using var file = new LogOutputFileWizardScreen();
 		using var rolling = new LogOutputRollingWizardScreen();
+		using var levels = new LogOutputLevelsWizardScreen();
 		using var formatting = new LogOutputFormattingWizardScreen();
 		using var review = new LogOutputReviewWizardScreen();
 		using var configuration = new LogOutputConfigurationDialog();
@@ -886,9 +891,12 @@ public class LogOutputSelectorControlTests {
 			.Select(name => FindControl<RadioButton>(destination, name)).ToArray(), Has.Length.EqualTo(5));
 		Assert.That(FindControl<PathSelectorControl>(file, "_fileSelector").OverwritePrompt, Is.False);
 		Assert.That(FindControl<NumericUpDown>(rolling, "_maxFilesNumber").Maximum, Is.EqualTo(9999));
-		Assert.That(FindControl<ComboBox>(formatting, "_encodingComboBox").Items.Count, Is.EqualTo(3));
+		Assert.That(FindControl<FlowLayoutPanel>(file, "_encodingPanel").Controls.OfType<RadioButton>().Select(option => option.Text),
+			Is.EqualTo(new[] { "UTF-8", "UTF-16", "ASCII" }));
+		Assert.That(FindControl<CheckBox>(levels, "_errorCheckBox").Text, Is.EqualTo("Error"));
+		Assert.That(FindControl<CheckBox>(formatting, "_timestampCheckBox").Text, Does.StartWith("Include Timestamp"));
 		Assert.That(FindControl<TextBox>(review, "_detailsTextBox").ReadOnly, Is.True);
-		Assert.That(FindControl<CheckBox>(formatting, "_rememberAfterCloseCheckBox").Text, Is.EqualTo("Remember After Close"));
+		Assert.That(FindControl<CheckBox>(review, "_rememberAfterCloseCheckBox").Text, Is.EqualTo("Remember After Close"));
 		Assert.That(FindControl<Button>(configuration, "_changeButton").Text, Is.EqualTo("Change..."));
 		Assert.That(Directory.GetFiles(_directory), Is.Empty);
 	}
@@ -900,7 +908,7 @@ public class LogOutputSelectorControlTests {
 		Assert.That((int)LogOutputDestination.StandardOutput, Is.EqualTo(2));
 		Assert.That((int)LogOutputDestination.StandardError, Is.EqualTo(3));
 		Assert.That((int)LogOutputDestination.Screen, Is.EqualTo(4));
-		Assert.That(new LogOutputConfiguration { Destination = LogOutputDestination.Screen }.Describe(), Does.StartWith("Log output screen"));
+		Assert.That(new LogOutputConfiguration { Destination = LogOutputDestination.Screen }.Describe(), Does.StartWith("Output: Screen"));
 	}
 
 	[Test]
@@ -1088,8 +1096,9 @@ public class LogOutputSelectorControlTests {
 		FindControl<RadioButton>(dialog, "_screenRadioButton").Checked = true;
 		SaveScreenshot(dialog, "log-output-wizard.png");
 		await dialog.WizardManager.MoveNextAsync();
-		Assert.That(dialog.WizardManager.Steps, Has.Length.EqualTo(3));
-		Assert.That(dialog.WizardManager.CurrentStep, Is.TypeOf<LogOutputFormattingWizardScreen>());
+		Assert.That(dialog.WizardManager.Steps, Has.Length.EqualTo(4));
+		Assert.That(dialog.WizardManager.CurrentStep, Is.TypeOf<LogOutputLevelsWizardScreen>());
+		await dialog.WizardManager.MoveNextAsync();
 		await dialog.WizardManager.MoveNextAsync();
 		Assert.That((await dialog.WizardManager.FinishAsync()).IsSuccess, Is.True);
 		Assert.That(await pending, Is.True);

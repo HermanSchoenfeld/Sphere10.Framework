@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Threading;
@@ -30,8 +31,8 @@ public class WizardDemoTests {
 	[TestCase("Ada", true, true)]
 	public async Task NameRequiresTextAndConfirmation(string Name, bool Confirmed, bool Valid) {
 		using var Screen = new EnterNameScreen();
-		FindControl<TextBox>(Screen, "textBox1").Text = Name;
-		FindControl<CheckBox>(Screen, "checkBox1").Checked = Confirmed;
+		FindControl<TextBox>(Screen, "_nameTextBox").Text = Name;
+		FindControl<CheckBox>(Screen, "_confirmCheckBox").Checked = Confirmed;
 		Assert.That((await Screen.Validate()).IsSuccess, Is.EqualTo(Valid));
 	}
 
@@ -46,7 +47,7 @@ public class WizardDemoTests {
 	[TestCase(" 42 ", true)]
 	public async Task AgeRequiresANonNegativeWholeNumber(string Age, bool Valid) {
 		using var Screen = new EnterAgeScreen();
-		FindControl<TextBox>(Screen, "textBox1").Text = Age;
+		FindControl<TextBox>(Screen, "_ageTextBox").Text = Age;
 		Assert.That((await Screen.Validate()).IsSuccess, Is.EqualTo(Valid));
 	}
 
@@ -79,21 +80,21 @@ public class WizardDemoTests {
 		Assert.That(Model.Age, Is.Null);
 		Assert.That(FinishedModel, Is.Null);
 
-		FindControl<TextBox>(NameScreen, "textBox1").Text = "  Ada Lovelace  ";
+		FindControl<TextBox>(NameScreen, "_nameTextBox").Text = "  Ada Lovelace  ";
 		await RejectNext(Wizard, Dialog, "Check the confirmation box to proceed.");
 		Assert.That(NameScreen.Visible, Is.True);
 		Assert.That(Model.Name, Is.Empty, "Invalid Next must not commit the current form.");
-		FindControl<CheckBox>(NameScreen, "checkBox1").Checked = true;
+		FindControl<CheckBox>(NameScreen, "_confirmCheckBox").Checked = true;
 		await Wizard.Next();
 		Assert.That(AgeScreen.Visible, Is.True);
 		Assert.That(Model.Name, Is.EqualTo("Ada Lovelace"));
-		Assert.That(FindControl<TextBox>(AgeScreen, "textBox1").Text, Is.Empty);
+		Assert.That(FindControl<TextBox>(AgeScreen, "_ageTextBox").Text, Is.Empty);
 
-		FindControl<TextBox>(AgeScreen, "textBox1").Text = "invalid";
+		FindControl<TextBox>(AgeScreen, "_ageTextBox").Text = "invalid";
 		await RejectNext(Wizard, Dialog, "Enter your age as a non-negative whole number.");
 		Assert.That(AgeScreen.Visible, Is.True);
 		Assert.That(Model.Age, Is.Null);
-		FindControl<TextBox>(AgeScreen, "textBox1").Text = "42";
+		FindControl<TextBox>(AgeScreen, "_ageTextBox").Text = "42";
 		Assert.That(Model.Age, Is.Null, "Typing updates the model only after the step validates.");
 		await Wizard.Next();
 		Assert.That(NoBackScreen.Visible, Is.True);
@@ -101,8 +102,8 @@ public class WizardDemoTests {
 		Assert.That(FindControl<Button>(Dialog, "_previousButton").Visible, Is.False);
 		await Wizard.Next();
 		Assert.That(SummaryScreen.Visible, Is.True);
-		Assert.That(FindControl<Label>(SummaryScreen, "label3").Text, Is.EqualTo("Ada Lovelace"));
-		Assert.That(FindControl<Label>(SummaryScreen, "label4").Text, Is.EqualTo("42"));
+		Assert.That(FindControl<Label>(SummaryScreen, "_nameValueLabel").Text, Is.EqualTo("Ada Lovelace"));
+		Assert.That(FindControl<Label>(SummaryScreen, "_ageValueLabel").Text, Is.EqualTo("42"));
 		Assert.That(FindControl<Button>(Dialog, "_previousButton").Visible, Is.True);
 		Assert.That(FindControl<Button>(Dialog, "_nextButton").Text, Is.EqualTo("Finish"));
 		await Wizard.Next();
@@ -128,25 +129,81 @@ public class WizardDemoTests {
 			.Build();
 		var Pending = Wizard.Start(Owner);
 		await WaitForDialog<WinFormsWizardDialog<DemoWizardModel>>();
-		Assert.That(FindControl<TextBox>(NameScreen, "textBox1").Text, Is.EqualTo("Original"));
-		FindControl<CheckBox>(NameScreen, "checkBox1").Checked = true;
+		Assert.That(FindControl<TextBox>(NameScreen, "_nameTextBox").Text, Is.EqualTo("Original"));
+		FindControl<CheckBox>(NameScreen, "_confirmCheckBox").Checked = true;
 		await Wizard.Next();
-		Assert.That(FindControl<TextBox>(AgeScreen, "textBox1").Text, Is.EqualTo("20"));
+		Assert.That(FindControl<TextBox>(AgeScreen, "_ageTextBox").Text, Is.EqualTo("20"));
 		await Wizard.Next();
 		await Wizard.Previous();
 		await Wizard.Previous();
-		Assert.That(FindControl<TextBox>(NameScreen, "textBox1").Text, Is.EqualTo("Original"));
-		FindControl<TextBox>(NameScreen, "textBox1").Text = "Revised";
+		Assert.That(FindControl<TextBox>(NameScreen, "_nameTextBox").Text, Is.EqualTo("Original"));
+		FindControl<TextBox>(NameScreen, "_nameTextBox").Text = "Revised";
 		await Wizard.Next();
-		FindControl<TextBox>(AgeScreen, "textBox1").Text = "0";
+		FindControl<TextBox>(AgeScreen, "_ageTextBox").Text = "0";
 		await Wizard.Next();
-		Assert.That(FindControl<Label>(SummaryScreen, "label3").Text, Is.EqualTo("Revised"));
-		Assert.That(FindControl<Label>(SummaryScreen, "label4").Text, Is.EqualTo("0"));
+		Assert.That(FindControl<Label>(SummaryScreen, "_nameValueLabel").Text, Is.EqualTo("Revised"));
+		Assert.That(FindControl<Label>(SummaryScreen, "_ageValueLabel").Text, Is.EqualTo("0"));
 		await Wizard.Previous();
-		Assert.That(FindControl<TextBox>(AgeScreen, "textBox1").Text, Is.EqualTo("0"), "A valid zero age must survive revisiting the step.");
+		Assert.That(FindControl<TextBox>(AgeScreen, "_ageTextBox").Text, Is.EqualTo("0"), "A valid zero age must survive revisiting the step.");
 		await Wizard.Next();
 		await Wizard.Next();
 		Assert.That(await Pending, Is.EqualTo(WizardResult.Success));
+	});
+
+	[Test]
+	public void EveryStepIsOneGroupBoxSizedToItsContent() => RunWithMessageLoop(async Owner => {
+		// The same steps and sizing as the tester's Demo Wizard command.
+		var Model = new DemoWizardModel { Name = "Ada Lovelace", Age = 36 };
+		WinFormsWizardScreen<DemoWizardModel>[] Steps = [new EnterNameScreen(), new EnterAgeScreen(), new CantGoBackScreen(), new ConfirmScreen()];
+		// Every step is designed at one width, wide enough that its explanations do not wrap.
+		foreach (var Step in Steps)
+			Assert.That(Step.DesignSize.Width, Is.EqualTo(640), Step.Name);
+		using var Wizard = new WinFormsWizardBuilder<DemoWizardModel>()
+			.WithTitle("Demo Wizard")
+			.WithModel(Model)
+			.WithStepSizing(WizardStepSizing.EachStep)
+			.AddScreen(Steps[0])
+			.AddScreen(Steps[1])
+			.AddScreen(Steps[2])
+			.AddScreen(Steps[3])
+			.OnFinished(Value => Task.FromResult(Result.Success))
+			.OnCancelled(Value => Result.Success)
+			.Build();
+		var Pending = Wizard.Start(Owner);
+		var Dialog = await WaitForDialog<WinFormsWizardDialog<DemoWizardModel>>();
+		var Captions = new List<string>();
+		var StepWidth = 0;
+		while (true) {
+			var Current = Dialog.WizardManager.CurrentStep;
+			var Group = Current.Controls.OfType<GroupBox>().Single();
+			var Layout = Group.Controls.OfType<TableLayoutPanel>().Single();
+			Captions.Add(Group.Text);
+			Assert.That(Current.Controls, Has.Count.EqualTo(1), Group.Text);
+			Assert.That(Group.Dock, Is.EqualTo(DockStyle.Fill), Group.Text);
+			Assert.That(Current.Padding, Is.EqualTo(Padding.Empty), Group.Text);
+			Assert.That(Current.Height, Is.EqualTo(Current.MeasureHeight(Current.Width)), Group.Text);
+			Assert.That(Layout.GetPreferredSize(new Size(Layout.ClientSize.Width, 0)).Height, Is.LessThanOrEqualTo(Layout.ClientSize.Height), Group.Text);
+			foreach (var Child in Layout.Controls.Cast<Control>().Where(Child => Child.Visible))
+				Assert.That(Child.Bounds.Right <= Layout.ClientSize.Width && Child.Bounds.Bottom <= Layout.ClientSize.Height, Is.True, $"{Group.Text}: {Child.Name}");
+			// No grey explanation wraps at the designer's font (owner, 9 December 2026: "a tad wider so there is no wrapping").
+			foreach (var Explanation in Layout.Controls.OfType<Label>().Where(Candidate => Candidate.ForeColor == SystemColors.GrayText))
+				Assert.That(Explanation.Height, Is.LessThan(2 * Explanation.Font.Height), $"{Group.Text}: {Explanation.Name}");
+			if (StepWidth == 0)
+				StepWidth = Current.Width;
+			Assert.That(Current.Width, Is.EqualTo(StepWidth), Group.Text);
+			SaveScreenshot(Dialog, $"demo-wizard-step-{Captions.Count}.png");
+			if (Current is EnterNameScreen)
+				FindControl<CheckBox>(Current, "_confirmCheckBox").Checked = true;
+			if (!Dialog.WizardManager.HasNext)
+				break;
+			Assert.That((await Dialog.WizardManager.MoveNextAsync()).IsSuccess, Is.True, Group.Text);
+		}
+		Assert.That(Captions, Is.EqualTo(new[] { "Name", "Age", "No Going Back", "Review" }));
+		Assert.That(FindControl<Label>(Dialog, "_nameValueLabel").Text, Is.EqualTo("Ada Lovelace"));
+		Assert.That(FindControl<Label>(Dialog, "_ageValueLabel").Text, Is.EqualTo("36"));
+		// Closing the window asks the wizard to cancel, as the title bar's close button does; the dialog's own Close is reserved for the wizard.
+		((Form)Dialog).Close();
+		Assert.That(await Pending, Is.EqualTo(WizardResult.Cancelled));
 	});
 
 	[Test]
@@ -182,6 +239,17 @@ public class WizardDemoTests {
 	}
 
 	private static T FindControl<T>(Control Parent, string Name) where T : Control => (T)Parent.Controls.Find(Name, true).Single();
+
+	// Saved only when SPHERE10_WINFORMS_SCREENSHOTS names a folder, as the Log Output wizard's step test does.
+	private static void SaveScreenshot(Control Control, string Filename) {
+		var Directory = Environment.GetEnvironmentVariable("SPHERE10_WINFORMS_SCREENSHOTS");
+		if (string.IsNullOrWhiteSpace(Directory))
+			return;
+		System.IO.Directory.CreateDirectory(Directory);
+		using var Bitmap = new Bitmap(Control.Width, Control.Height);
+		Control.DrawToBitmap(Bitmap, new Rectangle(Point.Empty, Control.Size));
+		Bitmap.Save(System.IO.Path.Combine(Directory, Filename));
+	}
 
 	private static async Task<T> WaitForDialog<T>() where T : Form {
 		for (var Attempt = 0; Attempt < 500; Attempt++) {

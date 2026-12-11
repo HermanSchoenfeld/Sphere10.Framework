@@ -123,6 +123,12 @@
 		<Compile Update="Logging\LogOutputRollingWizardScreen.Designer.cs">
 			<DependentUpon>LogOutputRollingWizardScreen.cs</DependentUpon>
 		</Compile>
+		<Compile Update="Logging\LogOutputLevelsWizardScreen.cs">
+			<SubType>UserControl</SubType>
+		</Compile>
+		<Compile Update="Logging\LogOutputLevelsWizardScreen.Designer.cs">
+			<DependentUpon>LogOutputLevelsWizardScreen.cs</DependentUpon>
+		</Compile>
 		<Compile Update="Logging\LogOutputFormattingWizardScreen.cs">
 			<SubType>UserControl</SubType>
 		</Compile>

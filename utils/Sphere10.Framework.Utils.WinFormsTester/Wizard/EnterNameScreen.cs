@@ -10,20 +10,17 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework.Utils.WinFormsTester.Wizard;
 
-/// <summary>Collects a validated name and explicit confirmation for the wizard model.</summary>
+/// <summary>The Name step: a validated name and its explicit confirmation.</summary>
 public partial class EnterNameScreen : DemoWizardScreenBase {
-	/// <summary>Creates the complete designable page without activating a wizard.</summary>
-	public EnterNameScreen() {
-		InitializeComponent();
-		Disposables.Add(_heading.Font);
-	}
+	/// <summary>Creates the complete designable step without activating a wizard.</summary>
+	public EnterNameScreen() => InitializeComponent();
 
 	/// <summary>Validates the current native inputs before advancing.</summary>
 	public override Task<Result> Validate() {
 		var validation = Result.Default;
-		if (string.IsNullOrWhiteSpace(_textBox1.Text))
+		if (string.IsNullOrWhiteSpace(_nameTextBox.Text))
 			validation.AddError("Enter your name.");
-		if (!_checkBox1.Checked)
+		if (!_confirmCheckBox.Checked)
 			validation.AddError("Check the confirmation box to proceed.");
 		return Task.FromResult(validation);
 	}
@@ -35,11 +32,11 @@ public partial class EnterNameScreen : DemoWizardScreenBase {
 	}
 
 	// Copy validated input into this wizard session.
-	protected override void CopyUIToModel() => Model.Name = _textBox1.Text.Trim();
+	protected override void CopyUIToModel() => Model.Name = _nameTextBox.Text.Trim();
 
-	// Restore the retained model when this page is presented again.
+	// Restore the retained model when this step is presented again.
 	protected override void CopyModelToUI() {
 		if (Wizard != null)
-			_textBox1.Text = Model.Name;
+			_nameTextBox.Text = Model.Name;
 	}
 }

@@ -10,17 +10,14 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework.Utils.WinFormsTester.Wizard;
 
-/// <summary>Collects a validated non-negative age while retaining backward navigation.</summary>
+/// <summary>The Age step: a validated non-negative age, with backward navigation retained.</summary>
 public partial class EnterAgeScreen : DemoWizardScreenBase {
-	/// <summary>Creates the complete designable page without activating a wizard.</summary>
-	public EnterAgeScreen() {
-		InitializeComponent();
-		Disposables.Add(_heading.Font);
-	}
+	/// <summary>Creates the complete designable step without activating a wizard.</summary>
+	public EnterAgeScreen() => InitializeComponent();
 
 	/// <summary>Validates the current native inputs before advancing.</summary>
 	public override Task<Result> Validate() {
-		var validation = int.TryParse(_textBox1.Text, out var age) && age >= 0
+		var validation = int.TryParse(_ageTextBox.Text, out var age) && age >= 0
 			? Result.Success
 			: Result.Error("Enter your age as a non-negative whole number.");
 		return Task.FromResult(validation);
@@ -33,11 +30,11 @@ public partial class EnterAgeScreen : DemoWizardScreenBase {
 	}
 
 	// Copy validated input into this wizard session.
-	protected override void CopyUIToModel() => Model.Age = int.Parse(_textBox1.Text);
+	protected override void CopyUIToModel() => Model.Age = int.Parse(_ageTextBox.Text);
 
-	// Restore the retained model when this page is presented again.
+	// Restore the retained model when this step is presented again.
 	protected override void CopyModelToUI() {
 		if (Wizard != null)
-			_textBox1.Text = Model.Age?.ToString() ?? string.Empty;
+			_ageTextBox.Text = Model.Age?.ToString() ?? string.Empty;
 	}
 }

@@ -8,19 +8,16 @@
 
 namespace Sphere10.Framework.Utils.WinFormsTester.Wizard;
 
-/// <summary>Displays the final values from the current wizard session.</summary>
+/// <summary>The Review step: the session's name and age as Label: Value lines, finished by Finish.</summary>
 public partial class ConfirmScreen : DemoWizardScreenBase {
-	/// <summary>Creates the complete designable page without activating a wizard.</summary>
-	public ConfirmScreen() {
-		InitializeComponent();
-		Disposables.Add(_heading.Font);
-	}
+	/// <summary>Creates the complete designable step without activating a wizard.</summary>
+	public ConfirmScreen() => InitializeComponent();
 
-	// Restore the retained model when this page is presented again.
+	// Restore the retained model when this step is presented again.
 	protected override void CopyModelToUI() {
 		if (Wizard == null)
 			return;
-		_label3.Text = Model.Name;
-		_label4.Text = Model.Age?.ToString() ?? string.Empty;
+		_nameValueLabel.Text = Model.Name;
+		_ageValueLabel.Text = Model.Age?.ToString() ?? string.Empty;
 	}
 }

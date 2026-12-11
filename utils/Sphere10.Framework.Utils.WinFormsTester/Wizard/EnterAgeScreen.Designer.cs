@@ -6,81 +6,122 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using System.Drawing;
-using System.Windows.Forms;
-
 namespace Sphere10.Framework.Utils.WinFormsTester.Wizard;
 
 partial class EnterAgeScreen {
-	private TableLayoutPanel _layout;
-	private Label _heading;
-	private Label _label1;
-	private TableLayoutPanel _fields;
-	private Label _label2;
-	private TextBox _textBox1;
+	/// <summary>
+	/// Required designer variable.
+	/// </summary>
+	private System.ComponentModel.IContainer components = null;
 
-	// The complete wizard page is laid out here for native Designer editing.
+	/// <summary>
+	/// Clean up any resources being used.
+	/// </summary>
+	/// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
+	protected override void Dispose(bool disposing) {
+		if (disposing && (components != null)) {
+			components.Dispose();
+		}
+		base.Dispose(disposing);
+	}
+
+	#region Component Designer generated code
+
+	/// <summary>
+	/// Required method for Designer support - do not modify
+	/// the contents of this method with the code editor.
+	/// </summary>
 	private void InitializeComponent() {
-		_layout = new TableLayoutPanel();
-		_heading = new Label();
-		_label1 = new Label();
-		_fields = new TableLayoutPanel();
-		_label2 = new Label();
-		_textBox1 = new TextBox();
-		_layout.SuspendLayout();
-		_fields.SuspendLayout();
+		_groupBox = new System.Windows.Forms.GroupBox();
+		_layoutPanel = new System.Windows.Forms.TableLayoutPanel();
+		_ageLabel = new System.Windows.Forms.Label();
+		_ageTextBox = new System.Windows.Forms.TextBox();
+		_ageExplanationLabel = new System.Windows.Forms.Label();
+		_groupBox.SuspendLayout();
+		_layoutPanel.SuspendLayout();
 		SuspendLayout();
-
-		_layout.Dock = DockStyle.Fill;
-		_layout.Padding = new Padding(28);
-		_layout.ColumnCount = 1;
-		_layout.RowCount = 4;
-		_layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-		_layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-		_layout.Controls.Add(_heading, 0, 0);
-		_layout.Controls.Add(_label1, 0, 1);
-		_layout.Controls.Add(_fields, 0, 2);
-		_heading.Text = "Add Your Age";
-		_heading.AutoSize = true;
-		_heading.Font = new Font("Segoe UI", 17F, FontStyle.Bold);
-		_heading.Margin = new Padding(0, 0, 0, 12);
-		_label1.Name = "label1";
-		_label1.Text = "Step 2 of 4 · Enter a non-negative whole number. Back returns to your name; Next validates and retains this value.";
-		_label1.AutoSize = true;
-		_label1.Dock = DockStyle.Fill;
-		_label1.Margin = new Padding(0, 0, 0, 24);
-		_fields.Dock = DockStyle.Top;
-		_fields.AutoSize = true;
-		_fields.ColumnCount = 2;
-		_fields.RowCount = 2;
-		_fields.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-		_fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-		_fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_fields.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-		_label2.Text = "Age in years";
-		_label2.AutoSize = true;
-		_label2.Margin = new Padding(0, 8, 16, 12);
-		_textBox1.Name = "textBox1";
-		_textBox1.Dock = DockStyle.Fill;
-		_textBox1.PlaceholderText = "For example, 34";
-		_textBox1.MaxLength = 10;
-		_textBox1.TabIndex = 0;
-		_fields.Controls.Add(_label2, 0, 0);
-		_fields.Controls.Add(_textBox1, 1, 0);
-		AutoScaleDimensions = new SizeF(7F, 15F);
-		AutoScaleMode = AutoScaleMode.Font;
-		Font = SystemFonts.MessageBoxFont;
+		//
+		// _groupBox
+		//
+		_groupBox.Controls.Add(_layoutPanel);
+		_groupBox.Dock = System.Windows.Forms.DockStyle.Fill;
+		_groupBox.Location = new System.Drawing.Point(0, 0);
+		_groupBox.Name = "_groupBox";
+		_groupBox.Padding = new System.Windows.Forms.Padding(10, 6, 10, 8);
+		_groupBox.Size = new System.Drawing.Size(640, 90);
+		_groupBox.TabIndex = 0;
+		_groupBox.TabStop = false;
+		_groupBox.Text = "Age";
+		//
+		// _layoutPanel
+		//
+		_layoutPanel.ColumnCount = 1;
+		_layoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+		_layoutPanel.Controls.Add(_ageLabel, 0, 0);
+		_layoutPanel.Controls.Add(_ageTextBox, 0, 1);
+		_layoutPanel.Controls.Add(_ageExplanationLabel, 0, 2);
+		_layoutPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+		_layoutPanel.Location = new System.Drawing.Point(10, 22);
+		_layoutPanel.Name = "_layoutPanel";
+		_layoutPanel.RowCount = 4;
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.AutoSize));
+		_layoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+		_layoutPanel.Size = new System.Drawing.Size(620, 60);
+		_layoutPanel.TabIndex = 0;
+		//
+		// _ageLabel
+		//
+		_ageLabel.AutoSize = true;
+		_ageLabel.Location = new System.Drawing.Point(0, 0);
+		_ageLabel.Margin = new System.Windows.Forms.Padding(0, 0, 0, 3);
+		_ageLabel.Name = "_ageLabel";
+		_ageLabel.Size = new System.Drawing.Size(72, 15);
+		_ageLabel.TabIndex = 0;
+		_ageLabel.Text = "Age In Years";
+		//
+		// _ageTextBox
+		//
+		_ageTextBox.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left;
+		_ageTextBox.Location = new System.Drawing.Point(0, 18);
+		_ageTextBox.Margin = new System.Windows.Forms.Padding(0, 0, 0, 4);
+		_ageTextBox.MaxLength = 10;
+		_ageTextBox.Name = "_ageTextBox";
+		_ageTextBox.PlaceholderText = "For example, 34";
+		_ageTextBox.Size = new System.Drawing.Size(160, 23);
+		_ageTextBox.TabIndex = 1;
+		//
+		// _ageExplanationLabel
+		//
+		_ageExplanationLabel.AutoSize = true;
+		_ageExplanationLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+		_ageExplanationLabel.ForeColor = System.Drawing.SystemColors.GrayText;
+		_ageExplanationLabel.Location = new System.Drawing.Point(0, 45);
+		_ageExplanationLabel.Margin = new System.Windows.Forms.Padding(0);
+		_ageExplanationLabel.Name = "_ageExplanationLabel";
+		_ageExplanationLabel.Size = new System.Drawing.Size(620, 15);
+		_ageExplanationLabel.TabIndex = 2;
+		_ageExplanationLabel.Text = "A whole number, 0 or more. Previous returns to your name; Next keeps this age.";
+		//
+		// EnterAgeScreen
+		//
+		AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
+		AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+		Controls.Add(_groupBox);
 		Name = "EnterAgeScreen";
-		Size = new Size(800, 560);
-		Controls.Add(_layout);
-
-		_fields.ResumeLayout(false);
-		_fields.PerformLayout();
-		_layout.ResumeLayout(false);
-		_layout.PerformLayout();
+		Size = new System.Drawing.Size(640, 90);
+		_groupBox.ResumeLayout(false);
+		_layoutPanel.ResumeLayout(false);
+		_layoutPanel.PerformLayout();
 		ResumeLayout(false);
 	}
+
+	#endregion
+
+	private System.Windows.Forms.GroupBox _groupBox;
+	private System.Windows.Forms.TableLayoutPanel _layoutPanel;
+	private System.Windows.Forms.Label _ageLabel;
+	private System.Windows.Forms.TextBox _ageTextBox;
+	private System.Windows.Forms.Label _ageExplanationLabel;
 }
