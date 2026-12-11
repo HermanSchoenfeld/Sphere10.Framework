@@ -106,9 +106,9 @@ public class RestClientRetryTests {
 	/// <summary>An attempt that outlasts the time limit is repeated like a network error.</summary>
 	[Test]
 	public async Task TimedOutReadIsRepeated() {
-		// The server ignores the first attempt and answers the second.
+		// The server ignores the first attempt and answers the second. The limit applies to both, so it leaves a busy machine time to answer.
 		using var client = CreateClient(FastPolicy(1), ScriptedRestClient.NoAnswer(), ScriptedRestClient.Answer(HttpStatusCode.OK, """{"name":"ok"}"""));
-		client.RequestTimeout = TimeSpan.FromMilliseconds(50);
+		client.RequestTimeout = TimeSpan.FromSeconds(1);
 		var reply = await SendAsync(client, "GET");
 
 		// The repetition's reply is the result.
@@ -156,10 +156,10 @@ public class RestClientRetryTests {
 	/// <summary>Cancelling ends the wait between two attempts.</summary>
 	[Test]
 	public async Task CancellationEndsTheWaitBetweenAttempts() {
-		// The policy waits a minute, and the caller gives up after 50 ms.
-		var policy = new RestRetryPolicy(3, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+		// The policy waits a minute, and the caller gives up once that wait has begun, however long the first attempt took.
+		using var cancellation = new CancellationTokenSource();
+		var policy = new RepeatEverythingPolicy { Delay = TimeSpan.FromMinutes(1), WaitAsked = () => cancellation.CancelAfter(TimeSpan.FromMilliseconds(20)) };
 		using var client = CreateClient(policy, ScriptedRestClient.Answer((HttpStatusCode)429));
-		using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
 
 		// The call ends as cancelled after its first attempt.
 		await Assert.ThatAsync(async () => await client.GetAsync<RestClientTests.Reply>("items", cancellationToken: cancellation.Token), Throws.InstanceOf<OperationCanceledException>());
@@ -191,11 +191,17 @@ public class RestClientRetryTests {
 
 	#region Inner Types
 
-	/// <summary>Repeats every failure without waiting, up to a limit, and counts how often it was asked.</summary>
+	/// <summary>Repeats every failure up to a limit, without waiting unless a wait is set, and counts how often it was asked.</summary>
 	private sealed class RepeatEverythingPolicy : IRestRetryPolicy {
 
 		/// <summary>How many repetitions are allowed.</summary>
 		public int Limit { get; init; } = 5;
+
+		/// <summary>The wait before each repetition.</summary>
+		public TimeSpan Delay { get; init; }
+
+		/// <summary>Called when the client asks for the wait, which it does after the failed attempt and before it waits.</summary>
+		public Action WaitAsked { get; init; }
 
 		/// <summary>How many times the client asked.</summary>
 		public int Questions { get; private set; }
@@ -207,8 +213,11 @@ public class RestClientRetryTests {
 		}
 
 		/// <inheritdoc />
-		public TimeSpan GetDelay(HttpRequestMessage request, HttpResponseMessage response, int attempt)
-			=> TimeSpan.Zero;
+		public TimeSpan GetDelay(HttpRequestMessage request, HttpResponseMessage response, int attempt) {
+			// Tell the test that the wait is about to begin.
+			WaitAsked?.Invoke();
+			return Delay;
+		}
 
 		/// <inheritdoc />
 		public bool ShouldRetry(HttpRequestMessage request, Exception error, int attempt) {
@@ -217,8 +226,11 @@ public class RestClientRetryTests {
 		}
 
 		/// <inheritdoc />
-		public TimeSpan GetDelay(HttpRequestMessage request, Exception error, int attempt)
-			=> TimeSpan.Zero;
+		public TimeSpan GetDelay(HttpRequestMessage request, Exception error, int attempt) {
+			// Tell the test that the wait is about to begin.
+			WaitAsked?.Invoke();
+			return Delay;
+		}
 	}
 
 	#endregion
