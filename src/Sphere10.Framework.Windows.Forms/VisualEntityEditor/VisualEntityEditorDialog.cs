@@ -8,6 +8,7 @@
 
 using System;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
@@ -52,12 +53,15 @@ public partial class VisualEntityEditorDialog : Form {
 	/// <remarks>
 	/// The grid groups the members by category when the type declares categories and otherwise lists them in declared order, with
 	/// the object's own nested objects and lists expanded. The dialog needs no data source, and its only command besides Copy is OK.
+	/// The grid reads the members by reflection, so a trimmed or native build keeps the public properties of <typeparamref name="T"/>,
+	/// an anonymous type included. Nested types and an object passed as a base type keep theirs only where the application roots them.
 	/// </remarks>
+	/// <typeparam name="T">The type whose public properties the grid lists.</typeparam>
 	/// <param name="owner">The window the dialog is modal to.</param>
 	/// <param name="title">The dialog's caption, also the heading of a Text or Markdown copy.</param>
 	/// <param name="entity">The object to show.</param>
 	/// <param name="formatter">The formatter the Copy button writes with; <see cref="ObjectTextFormatter.Current"/> when null.</param>
-	public static async Task ShowReadOnlyAsync(IWin32Window owner, string title, object entity, ObjectTextFormatter formatter = null) {
+	public static async Task ShowReadOnlyAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(IWin32Window owner, string title, T entity, ObjectTextFormatter formatter = null) {
 		// Declared categories group the members, otherwise the type's own order lists them, and the help pane shows only when there is help to read.
 		Guard.ArgumentNotNull(entity, nameof(entity));
 		var properties = TypeDescriptor.GetProperties(entity).Cast<PropertyDescriptor>().ToArray();
