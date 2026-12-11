@@ -107,6 +107,26 @@ internal sealed class ApplicationScreenSettings : IDisposable {
 		await SaveAsync(cancellationToken);
 	}
 
+	// Edit this grid's accepted columns with the editor Options uses, then save and apply them as an Options edit is.
+	public async Task<bool> EditGridColumnsAsync(VisualGrid grid, CancellationToken cancellationToken) {
+		var binding = GetGridBinding(grid);
+		var preferences = binding.Get(_settings);
+		var columns = grid.ShowColumnsEditorCore(preferences.Columns ?? Array.Empty<ApplicationGridColumnPreferences>());
+		if (columns == null || _disposed)
+			return false;
+		cancellationToken.ThrowIfCancellationRequested();
+		preferences.Columns = columns;
+		_dirty = true;
+		try {
+			await SaveAsync(cancellationToken);
+		} finally {
+			// The saved notification reapplies every binding on its own dispatch and then finds this grid unchanged.
+			if (!_disposed && ApplyGrid(binding))
+				await grid.RefreshGrid();
+		}
+		return true;
+	}
+
 	// Use the settings class's declared grid defaults without changing any accepted owner values.
 	public async Task RestoreGridDefaultsAsync(VisualGrid grid, CancellationToken cancellationToken) {
 		cancellationToken.ThrowIfCancellationRequested();

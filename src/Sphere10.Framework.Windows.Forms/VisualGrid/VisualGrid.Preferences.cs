@@ -141,6 +141,34 @@ public partial class VisualGrid {
 		return result;
 	}
 
+	/// <summary>
+	/// Opens the column editor Options uses (order, visibility, manual width and stretch) over this grid's columns.
+	/// A grid bound to its screen's settings saves the accepted columns in that screen's settings and applies them, as Options does.
+	/// Any other grid applies them to its live layout and raises <see cref="PreferencesChanged"/>, so its owner can keep them.
+	/// Returns false when the user cancels.
+	/// </summary>
+	public async Task<bool> EditColumnsAsync() {
+		Guard.Ensure(!InvokeRequired, "Edit grid columns on the owning UI thread.");
+		Guard.Ensure(_columnLayoutSource == null, "A grid that shows another grid's columns cannot edit them.");
+		var screen = VisualGridConfigurationContextMenu.FindScreen(this);
+		if (screen?.CanConfigureGrid(this) == true)
+			return await screen.EditGridColumnsAsync(this);
+
+		var preferences = CaptureGridPreferences();
+		var columns = ShowColumnsEditor(preferences.Columns);
+		if (columns == null || IsDisposed || Disposing)
+			return false;
+		preferences.Columns = columns;
+		ApplyGridPreferences(preferences);
+		await RefreshGrid();
+		NotifyPreferencesChanged(CaptureGridPreferences());
+		return true;
+	}
+
+	/// <summary>Shows the column editor and returns the accepted columns, or null on Cancel. Derived grids can supply another editor.</summary>
+	protected virtual ApplicationGridColumnPreferences[] ShowColumnsEditor(ApplicationGridColumnPreferences[] columns)
+		=> VisualGridColumnsEditor.Edit(this, columns);
+
 	protected void NotifyColumnLayoutChanged() {
 		if (_publishingColumnLayout || IsDisposed || Disposing)
 			return;
@@ -177,6 +205,9 @@ public partial class VisualGrid {
 	/// <summary>Lets derived grids observe an accepted detached preference value before public subscribers.</summary>
 	protected virtual void OnPreferencesChanged(VisualGridSettings preferences) {
 	}
+
+	// The screen's settings binding asks the grid for the editor, so a derived grid's editor serves both paths.
+	internal ApplicationGridColumnPreferences[] ShowColumnsEditorCore(ApplicationGridColumnPreferences[] columns) => ShowColumnsEditor(columns);
 
 	private void ReleaseColumnLayoutSource() {
 		if (_columnLayoutSource == null)

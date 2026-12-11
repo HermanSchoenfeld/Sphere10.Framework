@@ -93,6 +93,17 @@ public partial class VisualGrid {
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
 	public ContextMenuStrip HeaderContextMenuStrip { get; set; }
 
+	/// <summary>
+	/// Offers a Columns... command when the grid is right-clicked: on a column header, a row or the empty area.
+	/// It opens the column editor Options uses, for the columns' order, visibility, manual width and stretch (see <see cref="EditColumnsAsync"/>).
+	/// A row's menu lists it after the row commands, and a <see cref="VisualGridConfigurationContextMenu"/> header menu lists it first; another header menu is left as it is.
+	/// Off by default.
+	/// </summary>
+	[Category("Behavior")]
+	[DefaultValue(false)]
+	[Description("Adds a Columns... command to the grid's right-click menus. It opens the column editor Options uses; a grid bound to its screen's settings saves the result there.")]
+	public bool EnableColumnsCommand { get; set; }
+
 	[Description("When selecting a row, selection occurs on mouse up (as opposed to default behavior of mouse down)")]
 	[Category("Behavior")]
 	[DefaultValue(false)]
@@ -201,19 +212,31 @@ public partial class VisualGrid {
 		ContextMenuStrip = commands.Length == 0 ? null : _rowCommandMenu;
 	}
 
+	// A grid that mirrors another grid's columns leaves them to that grid; a schema without stable keys has nothing to edit.
+	internal bool CanEditColumns => EnableColumnsCommand && _columnLayoutSource == null && !IsDisposed && !Disposing
+		&& _schemaBindings.Any(column => !string.IsNullOrWhiteSpace(column.PreferenceKey));
+
+	// Every Columns menu item runs the edit here, so a failure is reported the same way from each menu.
+	internal async Task EditColumnsFromMenuAsync() {
+		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => EditColumnsAsync());
+		if (error != null && !IsDisposed && !Disposing)
+			await ExceptionDialog.ShowAsync(this, "Columns", error);
+	}
+
 	internal void ClearDetailOrRowSelection() {
 		_rowDetails?.ClearSelection();
 		SelectedEntity = null;
 	}
 
 	protected override bool ProcessCmdKey(ref Message message, Keys keyData) {
-		if (_grid.ContainsFocus && _rowCommands.Length > 0 && keyData.IsIn(Keys.Apps, Keys.Shift | Keys.F10)) {
-			if (_selectedEntity != null && CanInteractWithCommittedRows && _entityToRowLookup.Contains(_selectedEntity)) {
-				var row = _entityToRowLookup[_selectedEntity].First();
-				var bounds = _grid.PositionToRectangle(new Position(row, 0));
+		if (_grid.ContainsFocus && (_rowCommands.Length > 0 || CanEditColumns) && keyData.IsIn(Keys.Apps, Keys.Shift | Keys.F10)) {
+			var selectedRow = _selectedEntity != null && CanInteractWithCommittedRows && _entityToRowLookup.Contains(_selectedEntity);
+			var bounds = selectedRow ? _grid.PositionToRectangle(new Position(_entityToRowLookup[_selectedEntity].First(), 0)) : System.Drawing.Rectangle.Empty;
+			if (selectedRow && _rowCommands.Length > 0) {
 				_rowMenuRequestedForRow = true;
 				_rowCommandMenu.Show(_grid, new System.Drawing.Point(bounds.Left, bounds.Bottom));
-			}
+			} else if (CanEditColumns)
+				_columnsMenu.Show(_grid, new System.Drawing.Point(bounds.Left, bounds.Bottom));
 			return true;
 		}
 		return base.ProcessCmdKey(ref message, keyData);
@@ -267,7 +290,19 @@ public partial class VisualGrid {
 		foreach (var command in _rowCommands)
 			if (command.Available)
 				_rowCommandMenu.Items.Add(ProjectRowCommand(command));
+		if (_rowCommandMenu.Items.Count > 0 && CanEditColumns) {
+			// The row's own commands come first; the grid's Columns command follows them.
+			var columns = new ToolStripMenuItem(_columnsMenuItem.Text) { Name = _columnsMenuItem.Name, ToolTipText = _columnsMenuItem.ToolTipText };
+			columns.Click += ColumnsMenuItemClicked;
+			_rowCommandMenu.Items.Add(new ToolStripSeparator());
+			_rowCommandMenu.Items.Add(columns);
+		}
 		args.Cancel = _rowCommandMenu.Items.Count == 0;
+	}
+
+	private async void ColumnsMenuItemClicked(object sender, EventArgs args) {
+		if (CanEditColumns)
+			await EditColumnsFromMenuAsync();
 	}
 
 	private static ToolStripItem ProjectRowCommand(ToolStripItem command) {
@@ -365,9 +400,16 @@ public partial class VisualGrid {
 						break;
 					}
 
-					if (_rowCommands.Length == 0 && CanInteractWithCommittedRows && RightClickForContextMenu && !position.IsEmpty()
-						&& _rowToEntityMap.ContainsKey(position.Row) && _grid.Selection.IsSelectedRow(position.Row))
+					var onRow = !position.IsEmpty() && _rowToEntityMap.ContainsKey(position.Row);
+					if (_rowCommands.Length == 0 && CanInteractWithCommittedRows && RightClickForContextMenu && onRow && _grid.Selection.IsSelectedRow(position.Row)) {
+						_selectionColumnsSeparator.Available = _selectionColumnsMenuItem.Available = CanEditColumns;
 						_selectionContextMenuStrip.Show(_grid.PointToScreen(args.Location));
+						break;
+					}
+
+					// A row with commands opens the row menu, and a selected row the selection menu; both end with Columns.
+					if (CanEditColumns && !(onRow && _rowCommands.Length > 0 && CanInteractWithCommittedRows))
+						_columnsMenu.Show(this, PointToClient(_grid.PointToScreen(args.Location)));
 					break;
 			}
 		}, out var error);

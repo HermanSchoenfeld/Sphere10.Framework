@@ -8,7 +8,7 @@ Use `VisualGrid.ConfigureDataSource` and `RefreshDataSourceAsync` to configure d
 
 The grid owns its source subscription and uses `Throttle.ExecuteAsync` to coalesce presentation on its dispatcher. Automatic reads, retries and publication defer while the view is inactive, retaining a pending update for reactivation. An explicitly requested refresh may still run while hidden, including when it joins an automatic refresh already in progress.
 
-`Preferences` holds the working `VisualGridSettings` values for page size, sort and column layout. Persistence ownership is separate: `VisualGridConfigurationContextMenu` saves or restores those values from the header when the grid has a settings binding. A standalone grid may have applied preferences without owning saved settings. `Tools.WinForms.Grids` creates grids, array controllers and detail adapters on the calling UI thread. The grid derives from `UserControlEx` and reports edits through [state events](../StateEvent/README.md), and it draws with [SourceGrid](../SourceGrid/README.md).
+`Preferences` holds the working `VisualGridSettings` values for page size, sort and column layout. Persistence ownership is separate: `VisualGridConfigurationContextMenu` saves or restores those values from the header when the grid has a settings binding, and the optional [Columns command](#columns-command) edits the columns from the grid's right-click menus. A standalone grid may have applied preferences without owning saved settings. `Tools.WinForms.Grids` creates grids, array controllers and detail adapters on the calling UI thread. The grid derives from `UserControlEx` and reports edits through [state events](../StateEvent/README.md), and it draws with [SourceGrid](../SourceGrid/README.md).
 
 Editor types supplied to `SetEntityEditor` and its `VisualGridDropDown`/`VisualGridDialog` forwarding APIs require a public parameterless constructor. The annotated type contract retains that constructor when trimming. Editors are still created lazily for each edit. A property-grid editor also needs the reflected properties of its entity model to be retained by the application; retaining the editor's constructor alone does not preserve an arbitrary model graph.
 
@@ -28,7 +28,7 @@ its related state and operations.
 | [VisualGrid.Binding.cs](VisualGrid.Binding.cs) | Source assignment, refresh, queries and accepted page publication. |
 | [VisualGrid.Cells.cs](VisualGrid.Cells.cs) | Column bindings, cell construction, prepared values and cell views. |
 | [VisualGrid.Editing.cs](VisualGrid.Editing.cs) | Entity editors, CRUD commands and post-edit updates. |
-| [VisualGrid.Interaction.cs](VisualGrid.Interaction.cs) | Selection, mouse and keyboard input, and row context menus. |
+| [VisualGrid.Interaction.cs](VisualGrid.Interaction.cs) | Selection, mouse and keyboard input, row context menus and the optional Columns command. |
 | [VisualGrid.Layout.cs](VisualGrid.Layout.cs) | Header/footer layout, loading surfaces, column widths and row geometry. |
 | [VisualGrid.Paging.cs](VisualGrid.Paging.cs) | Search, sorting, page navigation and automatic page capacity. |
 | [VisualGrid.RowDetails.cs](VisualGrid.RowDetails.cs) | Detail configuration, layout, selection and disposal tracking. |
@@ -46,7 +46,7 @@ its related state and operations.
 | [`IVisualGridColumn`](IVisualGridColumn.cs) | interface | Column binding contract for value access, display type, editing, drop-down items, buttons, sorting and image layout. |
 | [`VisualGridArrayController<T>`](VisualGridArrayController.cs) | class | Publishes collected or projected typed rows to a grid through an array store and keeps selection by identity. |
 | [`VisualGridColumn<TEntity>`](VisualGridColumn.cs) | class | Configurable typed column binding with getters, setters, display type, sort name, references and button callbacks. |
-| [`VisualGridColumnsEditor`](VisualGridColumnsEditor.cs) | internal class | Collection editor for a screen's fixed columns that edits order, width and stretch without adding or removing columns. |
+| [`VisualGridColumnsEditor`](VisualGridColumnsEditor.cs) | internal class | Collection editor for a grid's fixed columns that edits order, visibility, width and stretch without adding or removing columns. Options and the grid's Columns command both open it. |
 | [`VisualGridDataSourceController`](VisualGridDataSourceController.cs) | internal class | Grid-owned binding implementation; consumers configure and refresh the `VisualGrid` directly. |
 | [`VisualGridDefaultsRestorePolicy`](VisualGridDefaultsRestorePolicy.cs) | enum | Whether restoring defaults from the header menu only restores the view or also saves the configuration. |
 | [`VisualGridPageMode`](VisualGridPageMode.cs) | enum | Manual pages, viewport-fitted pages or one complete result page. |
@@ -59,7 +59,7 @@ its related state and operations.
 | Type | Kind | Purpose |
 |---|---|---|
 | [`VisualGrid`](VisualGrid.cs) | class | Paged, searchable VisualGrid over an `IDataSource<TEntity>` with editors, references, row details and preferences. |
-| [`VisualGridConfigurationContextMenu`](VisualGridConfigurationContextMenu.cs) | class | Header context menu that saves the grid configuration or restores its defaults. |
+| [`VisualGridConfigurationContextMenu`](VisualGridConfigurationContextMenu.cs) | class | Header context menu that saves the grid configuration or restores its defaults, and lists **Columns...** first for a grid with `EnableColumnsCommand`. |
 
 ### Detail controls
 
@@ -69,6 +69,23 @@ its related state and operations.
 | [`VisualGridControlDetail`](VisualGridControlDetail.cs) | class | Row detail that hosts an arbitrary control and disposes it and its supplied resources. |
 | [`VisualGridDetailBase`](VisualGridDetailBase.cs) | abstract class | Base for one owned detail surface that applies prepared values on the UI thread and keeps child selection. |
 | [`VisualGridDetailContext`](VisualGridDetailContext.cs) | class | Resolved node, payload and owned child-view context passed to the presentation factory. |
+
+## Columns command
+
+`EnableColumnsCommand` (off by default) adds **Columns...** to the grid's right-click menus: on a column header, on a row and on the empty area below the rows. It opens the column editor that a screen's Options page shows for the grid's `Columns` setting: the members list with up and down buttons, and **Hidden**, **Manual width** and **Stretch to fit** for the selected column. Columns cannot be added or removed there.
+
+A row's menu lists **Columns...** after the row commands (`SetRowCommands`) or after Deselect, Edit and Delete. A `VisualGridConfigurationContextMenu` header menu lists it first, above Save configuration and Restore defaults; any other `HeaderContextMenuStrip` is left as it is, so its header offers only that menu's own commands. A grid that shows another grid's columns (`ColumnLayoutSource`), such as a child table, does not offer the command.
+
+`EditColumnsAsync` runs the command and returns false when the user cancels. For a grid bound to its screen's settings, OK saves the edited columns in that screen's settings and applies them to the grid, as Options does; the save then needs no screen close or Save configuration. Like an Options edit it also restores the screen's saved paging and sort. Any other grid applies the columns to its live layout and raises `PreferencesChanged`, so its owner can keep them. A derived grid can override `ShowColumnsEditor` to supply another editor.
+
+```csharp
+using Sphere10.Framework.Windows.Forms;
+
+var grid = new VisualGrid {
+	EnableColumnsCommand = true,
+	GridBindings = columns
+};
+```
 
 ## Hierarchy and custom presentation
 

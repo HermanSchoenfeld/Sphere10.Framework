@@ -43,9 +43,21 @@ public partial class VisualGridConfigurationContextMenu : ContextMenuStrip {
 		var grid = SourceControl as VisualGrid;
 		var screen = FindScreen(grid);
 		var canConfigure = grid != null && !grid.IsDisposed && !grid.Disposing && screen?.CanConfigureGrid(grid) == true;
+		var canEditColumns = grid?.CanEditColumns == true;
 		_restoreDefaultsMenuItem.Text = DefaultsRestorePolicy == VisualGridDefaultsRestorePolicy.RestoreAndSave ? "Restore defaults and save" : "Restore defaults";
 		_saveConfigurationMenuItem.Enabled = _restoreDefaultsMenuItem.Enabled = canConfigure;
-		args.Cancel |= !canConfigure;
+		// The Columns command belongs to the grid that enabled it; the saved-layout commands need a screen-owned grid.
+		_columnsMenuItem.Available = _columnsMenuItem.Enabled = canEditColumns;
+		_columnsSeparator.Available = _columnsSeparator.Enabled = canEditColumns && canConfigure;
+		_saveConfigurationMenuItem.Available = _restoreDefaultsMenuItem.Available = canConfigure || !canEditColumns;
+		args.Cancel |= !canConfigure && !canEditColumns;
+	}
+
+	// The grid owns the edit, so a screen-owned grid saves through its screen and any other grid applies to its live layout.
+	private async void ColumnsClicked(object sender, EventArgs args) {
+		if (SourceControl is not VisualGrid grid || !grid.CanEditColumns)
+			return;
+		await grid.EditColumnsFromMenuAsync();
 	}
 
 	// Capture the source before awaiting because one native menu can be reused by several grids.
@@ -78,7 +90,7 @@ public partial class VisualGridConfigurationContextMenu : ContextMenuStrip {
 	}
 
 	// The native SourceControl retains its actual parent chain, including a detached screen's host.
-	private static ApplicationScreen FindScreen(Control control) {
+	internal static ApplicationScreen FindScreen(Control control) {
 		for (var current = control; current != null; current = current.Parent)
 			if (current is ApplicationScreen screen)
 				return screen;

@@ -166,6 +166,12 @@ public partial class ApplicationScreen : ApplicationControl, IApplicationScreen 
 		return SettingsBinding.SaveGridConfigurationAsync(grid, cancellationToken);
 	}
 
+	// The grid's Columns command edits and saves the same section Options shows for this screen.
+	internal Task<bool> EditGridColumnsAsync(VisualGrid grid, CancellationToken cancellationToken = default) {
+		Guard.Ensure(SettingsBinding != null, "Declare settings before editing a grid's columns.");
+		return SettingsBinding.EditGridColumnsAsync(grid, cancellationToken);
+	}
+
 	// Reset only this grid's live presentation; saving the reset is a separate user action.
 	internal Task RestoreGridDefaultsAsync(VisualGrid grid, CancellationToken cancellationToken = default) {
 		Guard.Ensure(SettingsBinding != null, "Declare settings before restoring a grid configuration.");

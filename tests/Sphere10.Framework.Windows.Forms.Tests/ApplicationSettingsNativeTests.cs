@@ -435,7 +435,7 @@ public class ApplicationSettingsNativeTests {
 			screen.Grid.PageMode = VisualGridPageMode.Single;
 			using var menu = new VisualGridConfigurationContextMenu();
 			menu.Show(screen.Grid, Point.Empty);
-			((ToolStripMenuItem)menu.Items[0]).PerformClick();
+			menu.Items["_saveConfigurationMenuItem"].PerformClick();
 			menu.Close();
 			await store.FirstWriteStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -447,6 +447,62 @@ public class ApplicationSettingsNativeTests {
 			Assert.That(screen.Grid.PageMode, Is.EqualTo(VisualGridPageMode.Auto));
 			await screen.SaveSettingsAsync();
 			Assert.That(store.SavedNames, Has.Length.EqualTo(1));
+		});
+	}
+
+	// The grid's Columns command edits the section Options shows, saves it once and applies it to the live grid.
+	[TestCase(true)]
+	[TestCase(false)]
+	public void ColumnsCommandSavesTheEditedColumnsInTheScreenSettings(bool accept) {
+		RunWithMessageLoop(async owner => {
+			var store = new MemoryStore();
+			using var block = CreateBlock("Grid columns");
+			await using var services = CreateApplication(store, block);
+			var application = services.GetRequiredService<FormsUI.IApplication>();
+			await application.InitializeAsync();
+			var main = (QuietMainForm)services.GetRequiredService<IMainForm>();
+			main.Show(owner);
+			var screen = (ProbeScreen)main.ActiveScreen;
+			ApplicationGridColumnPreferences[] offered = null;
+			var grid = new ColumnsProbeGrid {
+				EnableColumnsCommand = true,
+				Edit = columns => {
+					offered = columns;
+					if (!accept)
+						return null;
+					var edited = CopyColumns(columns).Reverse().ToArray();
+					edited.Single(column => column.Key == "record").Hidden = true;
+					return edited;
+				}
+			};
+			await screen.BindGridAsync(grid);
+			await grid.RefreshGrid();
+			Assert.That(grid.VisibleGridBindings.Select(column => column.ColumnName), Is.EqualTo(new[] { "Record", "Detail" }));
+			using var menu = new VisualGridConfigurationContextMenu();
+			menu.Show(grid, Point.Empty);
+			var columnsItem = menu.Items.Cast<ToolStripItem>().Single(item => item.Name == "_columnsMenuItem");
+			Assert.That(columnsItem.Available, Is.True);
+			Assert.That(menu.Items.Cast<ToolStripItem>().Single(item => item.Name == "_saveConfigurationMenuItem").Available, Is.True);
+			columnsItem.PerformClick();
+			menu.Close();
+			await WaitUntilAsync(() => offered != null);
+
+			// The editor receives the screen's accepted columns, the same values Options shows.
+			Assert.That(offered.Select(column => column.Key), Is.EqualTo(new[] { "record", "detail" }));
+			if (!accept) {
+				await Task.Delay(50);
+				Assert.That(store.Writes, Is.Zero);
+				Assert.That(screen.ScreenSettings.Grid.Columns.Select(column => column.Hidden ?? false), Is.All.False);
+				Assert.That(grid.VisibleGridBindings.Select(column => column.ColumnName), Is.EqualTo(new[] { "Record", "Detail" }));
+				return;
+			}
+			await WaitUntilAsync(() => store.Writes == 1 && grid.VisibleGridBindings.Length == 1);
+			Assert.That(screen.ScreenSettings.Grid.Columns.Select(column => column.Key), Is.EqualTo(new[] { "detail", "record" }));
+			Assert.That(screen.ScreenSettings.Grid.Columns.Single(column => column.Key == "record").Hidden, Is.True);
+			Assert.That(grid.GridBindings.Select(column => column.ColumnName), Is.EqualTo(new[] { "Detail", "Record" }));
+			Assert.That(grid.VisibleGridBindings.Select(column => column.ColumnName), Is.EqualTo(new[] { "Detail" }));
+			await screen.SaveSettingsAsync();
+			Assert.That(store.Writes, Is.EqualTo(1), "The command saved its own edit; closing has nothing more to save.");
 		});
 	}
 
@@ -663,6 +719,12 @@ public class ApplicationSettingsNativeTests {
 		});
 	}
 
+	// Detached copies, as the native editor returns on OK.
+	private static ApplicationGridColumnPreferences[] CopyColumns(ApplicationGridColumnPreferences[] columns)
+		=> columns.Select(column => new ApplicationGridColumnPreferences {
+			Key = column.Key, Title = column.Title, Width = column.Width, ExpandsToFit = column.ExpandsToFit, Hidden = column.Hidden
+		}).ToArray();
+
 	// Await the production save operation without presenting an error dialog in the failure test.
 	private static Task SaveGridConfigurationAsync(ProbeScreen screen) {
 		return (Task)typeof(ApplicationScreen).GetMethod("SaveGridConfigurationAsync", BindingFlags.Instance | BindingFlags.NonPublic)
@@ -809,6 +871,20 @@ public class ApplicationSettingsNativeTests {
 				DataSourceCapabilities.CanRead | DataSourceCapabilities.CanPage);
 		}
 
+		// Bind a supplied grid with two keyed columns through the same settings property.
+		public async Task BindGridAsync(VisualGrid grid) {
+			Grid = grid;
+			Grid.Dock = DockStyle.Fill;
+			Grid.GridBindings = new[] {
+				new VisualGridColumn<string> { ColumnName = "Record", PreferenceKey = "record", DataType = typeof(string), PropertyValue = value => value },
+				new VisualGridColumn<string> { ColumnName = "Detail", PreferenceKey = "detail", DataType = typeof(string), PropertyValue = value => "Detail of " + value }
+			};
+			Controls.Add(Grid);
+			await BindGridPreferencesAsync(Grid, nameof(Preferences.Grid));
+			await Grid.SetDataSource(new ListDataSource<string>(new ExtendedList<string>(Enumerable.Range(0, 40).Select(value => value.ToString()).ToArray())),
+				DataSourceCapabilities.CanRead | DataSourceCapabilities.CanPage);
+		}
+
 		// Deliberate screen edits use the existing accepted-close persistence boundary.
 		public void EditName(string value) {
 			ScreenSettings.Name = value;
@@ -862,6 +938,14 @@ public class ApplicationSettingsNativeTests {
 		}
 
 		#endregion
+	}
+
+	// Replaces only the modal column editor, so the command's save and apply path runs as in the product.
+	public class ColumnsProbeGrid : VisualGrid {
+		[Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+		public Func<ApplicationGridColumnPreferences[], ApplicationGridColumnPreferences[]> Edit { get; set; }
+
+		protected override ApplicationGridColumnPreferences[] ShowColumnsEditor(ApplicationGridColumnPreferences[] columns) => Edit(columns);
 	}
 
 	// No operational settings initialization is needed to enumerate this registration in Options.

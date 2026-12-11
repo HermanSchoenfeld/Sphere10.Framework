@@ -10,6 +10,8 @@ using System;
 using System.ComponentModel;
 using System.ComponentModel.Design;
 using System.Linq;
+using System.Windows.Forms;
+using System.Windows.Forms.Design;
 using Sphere10.Framework.Application.UI;
 
 namespace Sphere10.Framework.Windows.Forms;
@@ -35,6 +37,15 @@ internal sealed class VisualGridColumnsEditor : ArrayEditor {
 		return ReferenceEquals(edited, copy) ? value : edited;
 	}
 
+	/// <summary>Shows the editor Options uses over a grid's columns, owned by the grid's window, and returns the accepted columns or null on Cancel.</summary>
+	internal static ApplicationGridColumnPreferences[] Edit(Control owner, ApplicationGridColumnPreferences[] columns) {
+		Guard.ArgumentNotNull(owner, nameof(owner));
+		Guard.ArgumentNotNull(columns, nameof(columns));
+		var host = new GridEditorHost(owner);
+		var edited = new VisualGridColumnsEditor().EditValue(host, host, columns);
+		return ReferenceEquals(edited, columns) ? null : (ApplicationGridColumnPreferences[])edited;
+	}
+
 	/// <summary>Reuses the native ordering and property controls for the screen's fixed column schema.</summary>
 	protected override CollectionForm CreateCollectionForm() {
 		var form = base.CreateCollectionForm();
@@ -49,4 +60,32 @@ internal sealed class VisualGridColumnsEditor : ArrayEditor {
 
 	/// <summary>The native editor's Insert shortcut cannot create columns outside the screen's schema.</summary>
 	protected override object CreateInstance(Type itemType) => null;
+
+	#region Inner Types
+
+	// Supplies the modal editor service a property grid gives Options, owned by the grid's own window.
+	private sealed class GridEditorHost(Control owner) : ITypeDescriptorContext, IWindowsFormsEditorService {
+		public IContainer Container => null;
+
+		public object Instance => null;
+
+		public PropertyDescriptor PropertyDescriptor => TypeDescriptor.GetProperties(typeof(VisualGridSettings))[nameof(VisualGridSettings.Columns)];
+
+		public bool OnComponentChanging() => true;
+
+		public void OnComponentChanged() {
+		}
+
+		public object GetService(Type serviceType) => serviceType == typeof(IWindowsFormsEditorService) ? this : null;
+
+		// The collection editor's service contract is synchronous, as it is under the Options property grid.
+		public DialogResult ShowDialog(Form dialog) => dialog.ShowDialog(owner.FindForm() ?? (IWin32Window)owner);
+
+		public void DropDownControl(Control control) => throw new NotSupportedException("The columns editor uses a modal collection form.");
+
+		public void CloseDropDown() {
+		}
+	}
+
+	#endregion
 }

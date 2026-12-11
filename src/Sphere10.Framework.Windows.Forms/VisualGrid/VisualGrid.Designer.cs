@@ -42,8 +42,12 @@ partial class VisualGrid {
 	private System.Windows.Forms.ToolStripMenuItem _deselectToolStripMenuItem;
 	private System.Windows.Forms.ToolStripMenuItem _editToolStripMenuItem;
 	private System.Windows.Forms.ToolStripMenuItem _deleteToolStripMenuItem;
+	private System.Windows.Forms.ToolStripSeparator _selectionColumnsSeparator;
+	private System.Windows.Forms.ToolStripMenuItem _selectionColumnsMenuItem;
 	private System.Windows.Forms.ContextMenuStrip _selectionContextMenuStrip;
 	private System.Windows.Forms.ContextMenuStrip _rowCommandMenu;
+	private System.Windows.Forms.ContextMenuStrip _columnsMenu;
+	private System.Windows.Forms.ToolStripMenuItem _columnsMenuItem;
 	private System.Windows.Forms.Panel _gridContainerPanel;
 	private SourceGrid.Grid _grid;
 	private System.Windows.Forms.Label _pageCountLabel;
@@ -87,6 +91,14 @@ partial class VisualGrid {
 		_rowCommandMenu = new System.Windows.Forms.ContextMenuStrip(_components);
 		_rowCommandMenu.Name = "rowMenu";
 		_rowCommandMenu.Opening += RowCommandMenuOpening;
+		_columnsMenu = new System.Windows.Forms.ContextMenuStrip(_components);
+		_columnsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+		_columnsMenuItem.Name = "_columnsMenuItem";
+		_columnsMenuItem.Text = "Columns...";
+		_columnsMenuItem.ToolTipText = "Choose this table's columns: their order, visibility, width and stretch.";
+		_columnsMenuItem.Click += new System.EventHandler(this.ColumnsMenuItemClicked);
+		_columnsMenu.Items.Add(_columnsMenuItem);
+		_columnsMenu.Name = "_columnsMenu";
 		this._initialLoadingCircle = new Sphere10.Framework.Windows.Forms.LoadingCircle();
 		this._layoutPanel = new System.Windows.Forms.TableLayoutPanel();
 		this._topPanel = new System.Windows.Forms.TableLayoutPanel();
@@ -113,6 +125,8 @@ partial class VisualGrid {
 		this._deselectToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
 		this._editToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
 		this._deleteToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+		this._selectionColumnsSeparator = new System.Windows.Forms.ToolStripSeparator();
+		this._selectionColumnsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
 		this._selectionContextMenuStrip = new System.Windows.Forms.ContextMenuStrip(_components);
 		this._pageCountLabel = new System.Windows.Forms.Label();
 		this._searchTextBox = new Sphere10.Framework.Windows.Forms.SearchTextBox();
@@ -472,12 +486,27 @@ partial class VisualGrid {
 		this._deleteToolStripMenuItem.Text = "&Delete";
 		this._deleteToolStripMenuItem.Click += new System.EventHandler(this.DeleteToolStripMenuItem_Click);
 		//
+		// _selectionColumnsSeparator
+		//
+		this._selectionColumnsSeparator.Name = "_selectionColumnsSeparator";
+		this._selectionColumnsSeparator.Size = new System.Drawing.Size(115, 6);
+		//
+		// _selectionColumnsMenuItem
+		//
+		this._selectionColumnsMenuItem.Name = "_selectionColumnsMenuItem";
+		this._selectionColumnsMenuItem.Size = new System.Drawing.Size(118, 22);
+		this._selectionColumnsMenuItem.Text = "Columns...";
+		this._selectionColumnsMenuItem.ToolTipText = "Choose this table's columns: their order, visibility, width and stretch.";
+		this._selectionColumnsMenuItem.Click += new System.EventHandler(this.ColumnsMenuItemClicked);
+		//
 		// _selectionContextMenuStrip
 		//
 		this._selectionContextMenuStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
 			this._deselectToolStripMenuItem,
 			this._editToolStripMenuItem,
-			this._deleteToolStripMenuItem});
+			this._deleteToolStripMenuItem,
+			this._selectionColumnsSeparator,
+			this._selectionColumnsMenuItem});
 		this._selectionContextMenuStrip.Name = "_selectionContextMenuStrip";
 		this._selectionContextMenuStrip.Size = new System.Drawing.Size(119, 70);
 		//
