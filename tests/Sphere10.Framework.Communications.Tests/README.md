@@ -1,6 +1,6 @@
 # Sphere10.Framework.Communications.Tests
 
-NUnit tests for [Sphere10.Framework.Communications](../../src/Sphere10.Framework.Communications/README.md). They cover anonymous-pipe and TCP channels, the TCP connection-count policy, endpoint messages, the JSON-RPC service layer, the UDP server, `ProtocolChannel` disposal, typed protocol dispatch and the orchestrator queue, the `Tools.Network` diagnostics and decoders, the network probe data sources, PCAPNG packet capture files and `Tools.Mail` delivery.
+NUnit tests for [Sphere10.Framework.Communications](../../src/Sphere10.Framework.Communications/README.md). They cover anonymous-pipe and TCP channels, the TCP connection-count policy, endpoint messages, the JSON-RPC service layer, the UDP server, `ProtocolChannel` disposal, typed protocol dispatch and the orchestrator queue, the `Tools.Network` diagnostics and decoders, the network probe data sources, PCAPNG packet capture files, the JSON converter that selects a subtype by a discriminator and `Tools.Mail` delivery.
 
 ## Run the tests
 
@@ -48,6 +48,14 @@ Tests for the [frames domain](../../src/Sphere10.Framework.Communications/Frames
 | Fixture | Purpose |
 | --- | --- |
 | [NetworkFrameDecoderTests](Frames/NetworkFrameDecoderTests.cs) | Ethernet with VLAN tags, IEEE 802.11 data and other frames, IPv4 and IPv6 with extension headers, TCP and UDP, large send offload and every place decoding stops. |
+
+### JSON
+
+Tests for the [JSON domain](../../src/Sphere10.Framework.Communications/JSON/README.md).
+
+| Fixture | Purpose |
+| --- | --- |
+| [JsonSubTypeConverterTests](JSON/JsonSubTypeConverterTests.cs) | `JsonSubTypeConverter` reading an object as the subtype its discriminator names, a subtype's own discriminator, enumeration discriminators, an unlisted, null or missing value read as the fallback or failing when the requested type has none and cannot be created, base-typed members at any depth, a written object read back as the same subtype and serializer settings reaching the subtype. |
 
 ### Misc
 

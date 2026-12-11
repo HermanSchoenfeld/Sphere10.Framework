@@ -24,7 +24,7 @@ Every folder of `Sphere10.Framework.Communications` is a domain with its own REA
 | [DataSource](DataSource/README.md) | Provides experimental CRUD data sources that exchange items with a remote peer over a `ProtocolChannel`. | [source](DataSource/) |
 | [EndPoint](EndPoint/README.md) | Provides the whole-message TCP endpoints and connection policies that the JSON-RPC layer runs on. | [source](EndPoint/) |
 | [Frames](Frames/README.md) | Decodes the Ethernet, IEEE 802.11, IPv4, IPv6, TCP and UDP headers of a captured frame and says where decoding stopped. | [source](Frames/) |
-| [JSON](JSON/README.md) | Provides Newtonsoft.Json converters for hexadecimal byte arrays and for integers written in decimal or `0x` hexadecimal. | [source](JSON/) |
+| [JSON](JSON/README.md) | Provides Newtonsoft.Json converters for hexadecimal byte arrays, for integers written in decimal or `0x` hexadecimal, and for objects whose type one of their members names. | [source](JSON/) |
 | [Network](Network/README.md) | Host diagnostics such as DNS, ping, traceroute, WHOIS and a TCP port probe, passive DNS and TLS ClientHello decoding, SMTP mail, file download and URL shortening. | [source](Network/) |
 | [Pcapng](Pcapng/README.md) | Reads and writes PCAPNG packet capture files through block records, their serializers and a stream writer and reader, and keeps the newest packets of a capture within a size. | [source](Pcapng/) |
 | [Pipes](Pipes/README.md) | Provides a `ProtocolChannel` over a pair of anonymous pipes between a parent process and a child process it starts. | [source](Pipes/) |
@@ -50,7 +50,7 @@ Every folder of `Sphere10.Framework.Communications` is a domain with its own REA
 | Network probes | `PingDataSource`, `TracerouteDataSource`, `PortScanDataSource`, `WhoisDataSource` | Run a probe step by step and serve its results as a data source while it runs |
 | Packet capture files | `PcapngWriter`, `PcapngReader`, `PcapngBlockSerializer`, `BoundedPcapngFile` | Write and read PCAPNG files that packet analyzers open, block by block, and keep the newest packets within a size |
 | Frame decoding | `Tools.Network.DecodeFrame`, `NetworkFrame`, `NetworkFrameLimit` | Read the link, IP and transport headers of a captured frame |
-| JSON converters | `ByteArrayHexConverter`, `HexadecimalValueConverterReader` | Hexadecimal byte arrays and integers for Newtonsoft.Json |
+| JSON converters | `ByteArrayHexConverter`, `HexadecimalValueConverterReader`, `JsonSubTypeConverter` | Hexadecimal byte arrays and integers for Newtonsoft.Json, and objects read as the subtype their discriminator member names |
 | Data sources | `ProtocolChannelDataSource<TItem>`, `ClientWebSocketsDataSource<TItem>`, `ServerWebSocketsDataSource<TItem>` | Experimental CRUD data sources over protocol channels, whose WebSocket versions throw `NotImplementedException` from several members. The constructor starts opening the channel, and `OpenTask` completes or faults with that open |
 
 ## 🔧 JSON-RPC Server
@@ -604,7 +604,7 @@ GitHub Actions runs this test assembly in its test job.
 | `RPC/` | JSON-RPC server, client and client handler, the service registry, attributes and wire types |
 | `EndPoint/` | `IEndPoint`, `EndpointMessage`, `TcpEndPoint`, `TcpEndPointListener` and `TcpSecurityPolicies` |
 | `Frames/` | `NetworkFrame`, `NetworkFrameLimit`, `NetworkLinkType` and the decoder behind `Tools.Network.DecodeFrame` |
-| `JSON/` | `ByteArrayHexConverter`, and `HexadecimalValueConverterReader`, which reads integers written in decimal or `0x` hexadecimal |
+| `JSON/` | `ByteArrayHexConverter`, `HexadecimalValueConverterReader`, which reads integers written in decimal or `0x` hexadecimal, and `JsonSubTypeConverter` with its `JsonSubType` and `JsonFallbackSubType` attributes |
 | `Network/` | `Tools.Network`, `Tools.Mail`, `Tools.Web.Downloader`, the DNS and TLS records and `UrlShortner` |
 | `Probes/` | `NetworkProbeDataSourceBase<TResult>` (a core `SteppedDataSourceBase<TResult>`) and the ping, traceroute, port scan and WHOIS data sources |
 | `Pcapng/` | `PcapngWriter`, `PcapngReader`, `BoundedPcapngFile`, the block records and `PcapngBlockSerializer` |
