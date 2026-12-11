@@ -115,7 +115,9 @@ public partial class ApplicationScreen {
 
 	// Shows what the status line says now.
 	private void PresentStatus() {
-		if (StatusLine is { IsDisposed: false } line)
+		if (StatusLine is { IsDisposed: false } line) {
 			line.Text = Activity.DisplayedStatus ?? string.Empty;
+			line.ShowActivity(Activity.Description != null);
+		}
 	}
 }

@@ -189,6 +189,7 @@ namespace Sphere10.Framework.Windows.Forms {
 			// 
 			// _statusStrip
 			// 
+			_statusStrip.AutoSize = false;
 			_statusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { _statusLabel, _loadingCircle, _loadingLabel });
 			_statusStrip.Location = new System.Drawing.Point(0, 393);
 			_statusStrip.Name = "_statusStrip";

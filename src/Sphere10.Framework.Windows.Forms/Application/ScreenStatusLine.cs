@@ -21,12 +21,29 @@ namespace Sphere10.Framework.Windows.Forms;
 /// carries an error or a hint: the screen reports errors in the application's error dialog and disables a command until it can run.
 /// </remarks>
 public class ScreenStatusLine : Label {
+	private readonly LoadingCircle _indicator;
+
 	/// <summary>Creates a status line docked to the bottom of its screen.</summary>
 	public ScreenStatusLine() {
 		// One line of text, centred vertically and cut with an ellipsis.
+		AutoSize = false;
 		AutoEllipsis = true;
+		_indicator = new LoadingCircle { StylePreset = LoadingCircle.StylePresets.MacOSX, Visible = false, TabStop = false };
+		Controls.Add(_indicator);
 		Dock = DockStyle.Bottom;
 		TextAlign = ContentAlignment.MiddleLeft;
+	}
+
+	/// <summary>Shows the spinner beside the text while a named background operation is running.</summary>
+	internal void ShowActivity(bool active) {
+		if (_indicator.Active == active)
+			return;
+		var inset = LogicalToDeviceUnits(3);
+		var side = System.Math.Max(1, Height - 2 * inset);
+		_indicator.SetBounds(inset, inset, side, side);
+		Padding = new Padding(active ? side + 2 * inset : inset, inset, inset, inset);
+		_indicator.Active = active;
+		_indicator.Visible = active;
 	}
 
 	/// <summary>The status line docks to the bottom of its screen.</summary>

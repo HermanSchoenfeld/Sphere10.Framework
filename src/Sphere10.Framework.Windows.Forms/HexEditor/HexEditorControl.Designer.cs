@@ -307,6 +307,7 @@ partial class HexEditorControl {
 		//
 		// _statusStrip
 		//
+		_statusStrip.AutoSize = false;
 		_statusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { _offsetStatusLabel, _selectionStatusLabel, _lengthStatusLabel, _changesStatusLabel, _messageStatusLabel, _modeStatusLabel });
 		_statusStrip.Location = new System.Drawing.Point(0, 476);
 		_statusStrip.Name = "_statusStrip";

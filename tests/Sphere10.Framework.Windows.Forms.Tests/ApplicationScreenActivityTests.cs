@@ -53,7 +53,11 @@ public class ApplicationScreenActivityTests {
 		// The status shows, a description replaces it while its work runs, and the status returns.
 		screen.ShowStatus("12 Services • 10:15:03 • 40 ms");
 		Assert.That(screen.StatusLine.Text, Is.EqualTo("12 Services • 10:15:03 • 40 ms"));
+		var height = screen.StatusLine.Height;
+		var spinner = (LoadingCircle)screen.StatusLine.Controls[0];
 		using (screen.Scan("Scanning Services…")) {
+			Assert.That(spinner.Active, Is.True);
+			Assert.That(screen.StatusLine.Height, Is.EqualTo(height));
 			Assert.That(screen.StatusLine.Text, Is.EqualTo("Scanning Services…"));
 			Assert.That(screen.IsWorking, Is.True);
 		}
