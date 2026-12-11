@@ -238,10 +238,15 @@ internal sealed class VisualGridRowDetailController : WinFormsSyncDisposableBase
 			return true;
 		}
 		// Opening a detail makes room for it at the detail height, binds its content and then fits the room to the content's rows. Shown step by
-		// step, the rows below jump and an empty band shows until the content binds, so the grid keeps its previous frame until the content is
-		// shown at its final height. Content slower than ExpandRevealDelay is revealed as it loads, so a slow detail still shows its progress.
+		// step, the rows below jump and an empty band shows until the content binds, so the grids keep their previous frame until the content is
+		// shown at its final height, and then paint it in one pass. Content slower than ExpandRevealDelay is revealed as it loads, so a slow
+		// detail still shows its progress.
+		// - The outermost grid of the detail tree is held, because a nested detail that grows also moves the rows of every grid around it.
+		// - The new host is held before its window exists, because adding it to the grid creates and shows its window before the grid's hold
+		//   reaches it, and it would erase itself over the held rows.
 		Task refresh;
-		using (_native.SuspendPainting()) {
+		using (OutermostGrid().EnterRenderingScope(RenderingSuppression.Paint, repaintImmediately: true))
+		using (_entries[row.Identity].Host.EnterRenderingScope(RenderingSuppression.Paint, repaintImmediately: true)) {
 			_owner.ReflowRowDetails();
 			refresh = RefreshNewEntriesAsync();
 			await Task.WhenAny(refresh, Task.Delay(ExpandRevealDelay));
@@ -350,6 +355,15 @@ internal sealed class VisualGridRowDetailController : WinFormsSyncDisposableBase
 		return changed;
 	}
 
+	// The grid whose detail tree holds this grid; a child grid sits in a detail host of its parent grid's native grid.
+	private VisualGrid OutermostGrid() {
+		var outermost = _owner;
+		for (var ancestor = _owner.Parent; ancestor != null; ancestor = ancestor.Parent)
+			if (ancestor is VisualGrid grid)
+				outermost = grid;
+		return outermost;
+	}
+
 	private VisualGridDetailRow FindRow(object entity) => Layout?.Rows.FirstOrDefault(row => ReferenceEquals(row.Entity, entity) || Equals(row.Entity, entity));
 
 	private void EnsureContext() {
@@ -429,21 +443,29 @@ internal sealed class VisualGridRowDetailController : WinFormsSyncDisposableBase
 								};
 								child.DetailGeometryChanged += entry.GeometryChanged = _ => UpdateHeight(entry);
 							}
+							// New content binds behind the loading indicator, so a detail already revealed keeps showing its progress until the
+							// content replaces it.
 							entry.Content.Content.Dock = DockStyle.Fill;
 							entry.Host.Controls.Add(entry.Content.Content);
 							entry.Content.Content.BringToFront();
+							if (entry.Loading.Visible)
+								entry.Loading.BringToFront();
 						}
 						adopted = true;
 						await entry.Content.ApplyAsync(prepared, query.Token);
 						if (entry.Disposed)
 							return;
-						if (!entry.SelectionTouched && entry.Content.Grid?.SelectedEntity == null)
-							entry.Content.RestoreSelectedIdentity(State(row.Identity).SelectedIdentity);
-						entry.Loading.Active = false;
-						entry.Loading.Visible = false;
-						entry.Loaded = true;
-						entry.Error.Visible = false;
-						UpdateHeight(entry);
+						// The bound content replaces the indicator and the room fits it in one step, without an empty band or a jump of the rows below.
+						using (OutermostGrid().EnterRenderingScope(RenderingSuppression.Paint, repaintImmediately: true))
+						using (entry.Host.EnterRenderingScope(RenderingSuppression.Paint, repaintImmediately: true)) {
+							if (!entry.SelectionTouched && entry.Content.Grid?.SelectedEntity == null)
+								entry.Content.RestoreSelectedIdentity(State(row.Identity).SelectedIdentity);
+							entry.Loading.Active = false;
+							entry.Loading.Visible = false;
+							entry.Loaded = true;
+							entry.Error.Visible = false;
+							UpdateHeight(entry);
+						}
 					});
 					entry.QueryCancellation = null;
 					if (error != null && !(error is OperationCanceledException && query.IsCancellationRequested) && !entry.Disposed) {

@@ -257,8 +257,17 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 			if (_paintHold == null)
 				return;
 			HeldPaint = _paintHold.Held;
-			if (_paintHold.Handle != IntPtr.Zero)
+			var handle = _paintHold.Handle;
+			if (handle != IntPtr.Zero)
 				_paintHold.ReleaseHandle();
+			// A window created during the hold has never been painted, so it is invalidated whole. A held frame (a border) is invalidated
+			// again, so the final paint draws it with the client area.
+			var current = handle != IntPtr.Zero && _control.IsHandleCreated && _control.Handle == handle;
+			if (current && _paintHold.Created)
+				HeldPaint = new Rectangle(Point.Empty, _control.ClientSize);
+			if (current && (_paintHold.HeldFrame || _paintHold.Created))
+				WinAPI.USER32.RedrawWindow(new HandleRef(_control, handle), IntPtr.Zero, IntPtr.Zero,
+					WinAPI.USER32.RedrawWindowFlags.RDW_FRAME | WinAPI.USER32.RedrawWindowFlags.RDW_INVALIDATE | WinAPI.USER32.RedrawWindowFlags.RDW_NOCHILDREN);
 			_paintHold = null;
 		}
 
@@ -274,13 +283,14 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 		}
 
 		// Holds the paint requests of the control's current window, moving to a recreated window and keeping what the old one held.
-		private void HoldPaint() {
+		private void HoldPaint(bool created = false) {
 			_paintHold ??= new PaintHold();
 			if (!_control.IsHandleCreated || _paintHold.Handle == _control.Handle)
 				return;
 			if (_paintHold.Handle != IntPtr.Zero)
 				_paintHold.ReleaseHandle();
 			_paintHold.AssignHandle(_control.Handle);
+			_paintHold.Created = created;
 		}
 
 		// A window created during the scope joins the suppression the control already holds.
@@ -288,7 +298,7 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 			if (_applied.HasFlag(RenderingSuppression.Redraw))
 				SuppressRedraw();
 			if (_applied.HasFlag(RenderingSuppression.Paint))
-				HoldPaint();
+				HoldPaint(created: true);
 		}
 
 		// A window shown during the scope has its native redraw turned off.
@@ -305,10 +315,17 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 	}
 
 	// Answers a window's paint requests without painting, so it keeps its last frame and its native visibility and input, and records the area
-	// each request covered.
+	// each request covered. A request to paint the window's frame (a border) is held too, because a window shown during the hold draws its
+	// frame over the held picture.
 	private sealed class PaintHold : NativeWindow {
 		// The union of the areas the held requests covered, in client coordinates.
 		public Rectangle Held { get; private set; }
+
+		// Whether a request to paint the frame was held.
+		public bool HeldFrame { get; private set; }
+
+		// Whether the window was created during the hold, so it has never been painted.
+		public bool Created { get; set; }
 
 		// Validates a paint request after recording its area, and answers an erase as done.
 		protected override void WndProc(ref Message message) {
@@ -324,6 +341,10 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 					return;
 				case WinAPI.USER32.WM_ERASEBKGND:
 					message.Result = (IntPtr)1;
+					return;
+				case WinAPI.USER32.WM_NCPAINT:
+					HeldFrame = true;
+					message.Result = IntPtr.Zero;
 					return;
 			}
 			base.WndProc(ref message);

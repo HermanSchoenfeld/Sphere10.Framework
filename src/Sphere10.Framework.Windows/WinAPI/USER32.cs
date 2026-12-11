@@ -439,6 +439,22 @@ public static partial class WinAPI {
 			IDC_WAIT = 32514 //Hourglass
 		}
 
+		/// <summary>What <see cref="RedrawWindow"/> invalidates, validates or paints.</summary>
+		[Flags]
+		public enum RedrawWindowFlags : uint {
+			RDW_INVALIDATE = 0x0001,
+			RDW_INTERNALPAINT = 0x0002,
+			RDW_ERASE = 0x0004,
+			RDW_VALIDATE = 0x0008,
+			RDW_NOINTERNALPAINT = 0x0010,
+			RDW_NOERASE = 0x0020,
+			RDW_NOCHILDREN = 0x0040,
+			RDW_ALLCHILDREN = 0x0080,
+			RDW_UPDATENOW = 0x0100,
+			RDW_ERASENOW = 0x0200,
+			RDW_FRAME = 0x0400,
+			RDW_NOFRAME = 0x0800
+		}
 
 		[Flags]
 		public enum SetWindowPosFlags : uint {
@@ -1545,6 +1561,7 @@ public static partial class WinAPI {
 		public const int WM_SIZING = 0x0214;
 		public const int WM_WINDOWPOSCHANGED = 0x0047;
 		public const int WM_PAINT = 0x000F;
+		public const int WM_NCPAINT = 0x0085;
 		public const int WM_ERASEBKGND = 0x0014;
 		public const int WM_PRINT = 0x0317;
 		public const int WM_PRINTCLIENT = 0x0318;
@@ -1631,6 +1648,11 @@ public static partial class WinAPI {
 		/// <summary>The window a device context draws on, or zero for a memory device context such as a paint buffer's.</summary>
 		[DllImport("user32.dll")]
 		public static extern IntPtr WindowFromDC(IntPtr deviceContext);
+
+		/// <summary>Invalidates, validates or paints a window's client area or frame, as <paramref name="flags"/> say.</summary>
+		[DllImport("user32.dll")]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		public static extern bool RedrawWindow(HandleRef windowHandle, IntPtr updateRectangle, IntPtr updateRegion, RedrawWindowFlags flags);
 
 		[DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
 		public static extern IntPtr SendMessage(HandleRef windowHandle, uint message, IntPtr wParam, ref RICHEDIT.CHARFORMAT format);

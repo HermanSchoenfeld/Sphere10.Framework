@@ -429,6 +429,40 @@ public class ControlRenderingScopeTests {
 		Assert.That(parent.PaintCount, Is.Zero);
 	}
 
+	/// <summary>A control held before its window exists neither erases nor draws its border when the window is created and shown inside a held
+	/// parent, and the scope's end paints both. A grid's row detail host is held this way, because adding a control to a parent creates and shows its
+	/// window before the parent's scope reaches it.</summary>
+	[Test]
+	public void AWindowHeldBeforeItExistsNeitherErasesNorDrawsItsBorderUntilTheScopeEnds() {
+		// A shown panel with nothing left to paint, and a bordered child without a window
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000), ClientSize = new Size(300, 200) };
+		using var parent = new CountingPanel { Dock = DockStyle.Fill };
+		using var child = new CountingPanel { BorderStyle = BorderStyle.FixedSingle, Bounds = new Rectangle(10, 10, 120, 60) };
+		form.Controls.Add(parent);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+
+		// The child's window is created and shown inside both scopes, and the message loop runs
+		using (parent.EnterRenderingScope(RenderingSuppression.Paint))
+		using (child.EnterRenderingScope(RenderingSuppression.Paint)) {
+			parent.Controls.Add(child);
+			for (var pump = 0; pump < 5; pump++)
+				System.Windows.Forms.Application.DoEvents();
+			Assert.That(child.IsHandleCreated, Is.True);
+			Assert.Multiple(() => {
+				Assert.That(child.EraseCount, Is.Zero, "The new window must not erase itself over the held picture.");
+				Assert.That(child.FramePaintCount, Is.Zero, "The new window must not draw its border over the held picture.");
+				Assert.That(child.NativePaintCount, Is.Zero);
+			});
+		}
+
+		// The end of the scopes paints the child, border included
+		Assert.Multiple(() => {
+			Assert.That(child.NativePaintCount, Is.EqualTo(1));
+			Assert.That(child.FramePaintCount, Is.GreaterThan(0));
+		});
+	}
+
 	/// <summary>A paint scope may span an await: the window stays visible while the message loop runs, and the held paint follows the scope's end.</summary>
 	[Test]
 	public void PaintScopeSpansAnAwait() => RunWithMessageLoop(async owner => {
@@ -675,14 +709,21 @@ public class ControlRenderingScopeTests {
 		public int PaintCount { get; private set; }
 		public int NativePaintCount { get; private set; }
 		public int PrintClientCount { get; private set; }
+		public int EraseCount { get; private set; }
+		public int FramePaintCount { get; private set; }
 		public Rectangle LastUpdateRegion { get; private set; }
 
 		public void ResetCounts() {
-			DisableRedrawCount = EnableRedrawCount = LayoutCount = PaintCount = NativePaintCount = PrintClientCount = 0;
+			DisableRedrawCount = EnableRedrawCount = LayoutCount = PaintCount = NativePaintCount = PrintClientCount = EraseCount = FramePaintCount = 0;
 			LastUpdateRegion = Rectangle.Empty;
 		}
 
 		protected override void WndProc(ref Message message) {
+			if (message.Msg == WinAPI.USER32.WM_ERASEBKGND)
+				EraseCount++;
+			if (message.Msg == WinAPI.USER32.WM_NCPAINT)
+				FramePaintCount++;
+
 			// BeginPaint clips a fully offscreen HWND to an empty visible area; its native update region is still complete.
 			if (message.Msg == 0x000F && WinAPI.USER32.GetUpdateRect(new HandleRef(this, Handle), out var update, false)) {
 				NativePaintCount++;

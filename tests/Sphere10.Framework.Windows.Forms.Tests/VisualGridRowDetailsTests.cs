@@ -155,6 +155,98 @@ public class VisualGridRowDetailsTests {
 		});
 	}
 
+	// Owner, 9 December 2026: "expanding a child node still has that ugly effect". A nested row's detail grows the grids around it as well, and
+	// they painted the room at its default height while the nested detail still held its previous frame, so their rows showed twice.
+	[Test]
+	public void OpeningANestedDetailHoldsTheGridsAroundItUntilItsContentIsShown() {
+		RunWithMessageLoop(async owner => {
+			using var root = NewGrid();
+			owner.Controls.Add(root);
+			var applied = false;
+			HierarchyScenario details = null;
+			details = new HierarchyScenario {
+				Identity = row => ((Row)row).Id, HasDetails = row => ((Row)row).Id is 1 or 10,
+				PrepareAsync = (row, _) =>
+					Task.FromResult<object>(((Row)row).Id == 1 ? Enumerable.Range(10, 5).Select(id => new Row(id, "Child " + id)).ToArray() : null),
+				Create = (node, _) => {
+					if (((Row)node).Id == 10)
+						return new SlowDetail(new Label { Text = "Detail" }, TimeSpan.FromMilliseconds(150), () => applied = true);
+					var child = NewGrid();
+					child.HeaderVisible = child.ColumnHeadersVisible = child.FooterVisible = false;
+					details.Configure(child);
+					return new VisualGridDataSourceDetail(child);
+				},
+				FitHeightToChildRows = true, Height = 80
+			};
+			details.Configure(root);
+			var rows = Enumerable.Range(1, 10).Select(id => new Row(id, "Root " + id)).ToArray();
+			await root.SetDataSource(new ScenarioSource(new ArrayDataSource<Row>(rows), details));
+			await root.RefreshGrid();
+			Assert.That(await root.SetRowExpandedAsync(rows[0], true), Is.True);
+			var child = (VisualGrid)root.GetRowDetailControl(rows[0]);
+			var native = Native(root);
+			var childNative = Native(child);
+			native.Update();
+			childNative.Update();
+			// The spies subclass before the expansion's paint holds, so they count only the paint requests the holds let through.
+			var rootSpy = new PaintSpy(() => applied);
+			var childSpy = new PaintSpy(() => applied);
+			rootSpy.AssignHandle(native.Handle);
+			childSpy.AssignHandle(childNative.Handle);
+			using var release = Tools.Scope.ExecuteOnDispose(() => {
+				rootSpy.ReleaseHandle();
+				childSpy.ReleaseHandle();
+			});
+			var heightBefore = DetailHostHeight(native, 2);
+			Assert.That(await child.SetRowExpandedAsync(child.VisibleEntities.Cast<Row>().First(), true), Is.True);
+			native.Update();
+			Assert.Multiple(() => {
+				Assert.That(applied, Is.True);
+				Assert.That(DetailHostHeight(native, 2), Is.GreaterThan(heightBefore), "The outer detail grows by the nested detail.");
+				Assert.That(rootSpy.PaintsBefore, Is.Zero, "The outer grid must not paint the growing detail before the nested content is shown.");
+				Assert.That(childSpy.PaintsBefore, Is.Zero, "The grid of the expanded row must not paint before its detail's content is shown.");
+				Assert.That(rootSpy.PaintsAfter, Is.GreaterThan(0), "The outer grid paints the grown detail once the content is shown.");
+			});
+		});
+	}
+
+	/// <summary>A detail slower than the reveal delay shows its loading indicator until its content is bound, which then replaces it in one step.</summary>
+	[Test]
+	public void ASlowDetailKeepsItsLoadingIndicatorInFrontUntilItsContentIsBound() {
+		RunWithMessageLoop(async owner => {
+			using var grid = NewGrid();
+			owner.Controls.Add(grid);
+			var rows = new[] { new Row(1, "First"), new Row(2, "Second"), new Row(3, "Third") };
+			var applied = false;
+			var content = new Label { Text = "Detail" };
+			grid.DetailIdentity = node => ((Row)node).Id;
+			grid.HasDetail = node => ((Row)node).Id == 1;
+			grid.CreateDetail = _ => new SlowDetail(content, TimeSpan.FromMilliseconds(900), () => applied = true);
+			await grid.SetDataSource(new ArrayDataSource<Row>(rows));
+			await grid.RefreshGrid();
+
+			// Past the reveal delay the content is in the host but still binding, behind the indicator
+			var expanding = grid.SetRowExpandedAsync(rows[0], true);
+			await Task.Delay(600);
+			var host = content.Parent;
+			Assert.That(host, Is.Not.Null);
+			var loading = host.Controls.OfType<LoadingCircle>().Single();
+			Assert.Multiple(() => {
+				Assert.That(applied, Is.False);
+				Assert.That(loading.Visible, Is.True);
+				Assert.That(host.Controls.GetChildIndex(loading), Is.LessThan(host.Controls.GetChildIndex(content)),
+					"The indicator stays in front of the binding content.");
+			});
+
+			// Once bound, the content replaces the indicator
+			Assert.That(await expanding, Is.True);
+			Assert.Multiple(() => {
+				Assert.That(applied, Is.True);
+				Assert.That(loading.Visible, Is.False);
+			});
+		});
+	}
+
 	[Test]
 	public void CollapsingParentDrainsNestedQueryBeforeReleasingItsSource() {
 		RunWithMessageLoop(async owner => {
