@@ -65,6 +65,13 @@ public class CollectionViewFormat {
 	[JsonProperty("board_columns")]
 	public JArray BoardColumns { get; set; }
 
+	/// <summary>
+	/// The columns of a board view as newer boards store them, which replaces <see cref="BoardColumns"/> when present.
+	/// <see cref="CollectionView.GetGroups"/> reads whichever the view holds.
+	/// </summary>
+	[JsonProperty("board_groups2")]
+	public JArray BoardGroups { get; set; }
+
 	/// <summary>The grouping of a board view, as Notion stores it.</summary>
 	[JsonProperty("board_columns_by")]
 	public JToken BoardColumnsBy { get; set; }

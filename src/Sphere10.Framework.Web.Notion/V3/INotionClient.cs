@@ -20,12 +20,10 @@ namespace Sphere10.Framework.Web.Notion.V3;
 /// <remarks>
 /// Notion does not document or support this API and changes it without notice, so a caller should be ready for a call to fail and
 /// for records to carry members these types do not name. Reading needs no token for a public page and the <c>token_v2</c> cookie of
-/// a signed-in user for anything else. Dispose the client when done with it.
+/// a signed-in user for anything else. The client is a REST client itself, whose own calls reach an endpoint these members do not
+/// cover. Dispose the client when done with it.
 /// </remarks>
-public interface INotionClient : IDisposable {
-
-	/// <summary>The transport every request goes through, for an endpoint the client does not cover.</summary>
-	IRestClient RestClient { get; }
+public interface INotionClient : IRestClient, IDisposable {
 
 	/// <summary>
 	/// Fetches a page with everything needed to show it: its blocks to any depth, the rows of the databases on it and signed addresses
@@ -47,6 +45,14 @@ public interface INotionClient : IDisposable {
 	/// <param name="blockIds">The IDs of the blocks, with dashes.</param>
 	/// <param name="cancellationToken">Cancels the call.</param>
 	Task<PageChunk> GetBlocksAsync(IEnumerable<string> blockIds, CancellationToken cancellationToken = default);
+
+	/// <summary>
+	/// Fetches views of databases by ID in one call, each with its version, format and stored query. A view Notion withholds comes
+	/// back as a box without a record. The block of a database names its views in the order of their tabs.
+	/// </summary>
+	/// <param name="collectionViewIds">The IDs of the views, with dashes.</param>
+	/// <param name="cancellationToken">Cancels the call.</param>
+	Task<PageChunk> GetCollectionViewsAsync(IEnumerable<string> collectionViewIds, CancellationToken cancellationToken = default);
 
 	/// <summary>
 	/// Fetches the current state of records of any table in one call. This is the cheapest way to learn which of many records

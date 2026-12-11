@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -67,4 +68,14 @@ public class CollectionView {
 	/// <summary>The members Notion sent that this type does not name.</summary>
 	[JsonExtensionData]
 	public IDictionary<string, JToken> AdditionalData { get; set; }
+
+	/// <summary>
+	/// The groups of a grouped view in the order the author arranged them, each with whether the author hid it. A board keeps its
+	/// columns here. A view that is not grouped, or whose author never arranged its groups, has none.
+	/// </summary>
+	public CollectionViewGroup[] GetGroups() {
+		// A board stores its columns apart from the groups of any other view, and newer boards under a second name.
+		var stored = Type == "board" ? Format?.BoardGroups ?? Format?.BoardColumns : Format?.CollectionGroups;
+		return stored.ToEmptyIfNull().OfType<JObject>().Select(group => group.ToObject<CollectionViewGroup>()).ToArray();
+	}
 }

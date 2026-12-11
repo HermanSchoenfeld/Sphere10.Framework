@@ -43,7 +43,8 @@ public class NotionClientLiveTests {
 		Assert.That(map.GetTitle(block), Is.Not.Empty);
 		var contentIds = map.GetPageContentBlockIds(pageId);
 		Assert.That(contentIds.All(map.Blocks.ContainsKey), Is.True);
-		TestContext.Out.WriteLine($"{map.GetTitle(block)}: {contentIds.Length} blocks, {map.Collections.Count} collections, {map.CollectionQueries.Count} queried, {map.SignedUrls.Count} signed addresses");
+		TestContext.Out.WriteLine($"{map.GetTitle(block)}: " +
+			$"{contentIds.Length} blocks, {map.Collections.Count} collections, {map.CollectionQueries.Count} queried, {map.SignedUrls.Count} signed addresses");
 
 		// Each database on the page had each of its views queried.
 		foreach (var database in contentIds.Select(map.GetBlock).Where(content => content is { IsCollectionView: true, ViewIds: not null }))

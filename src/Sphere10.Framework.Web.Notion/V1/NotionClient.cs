@@ -7,6 +7,11 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Sphere10.Framework.Application;
 
 namespace Sphere10.Framework.Web.Notion.V1;
 
@@ -18,12 +23,14 @@ namespace Sphere10.Framework.Web.Notion.V1;
 /// </code>
 /// </summary>
 /// <remarks>
-/// A client created from a token or options owns its <see cref="NotionRestClient"/> and releases it when disposed. A client created
-/// over a transport leaves that transport to the caller, which lets several clients share one or a test answer without a network.
+/// The client is the Framework's <see cref="RestClient"/> with the integration's token and the API version on every request, and with
+/// Notion's error replies raised as <see cref="NotionApiException"/>. Its own REST calls reach an endpoint the families do not cover.
+/// Derive from it to replace the HTTP pipeline, for example with one that answers without a network.
 /// </remarks>
-public class NotionClient : INotionClient {
+public class NotionClient : RestClient, INotionClient {
 
-	private readonly IDisposable _ownedTransport;
+	private readonly string _authToken;
+	private readonly string _notionVersion;
 
 	/// <summary>Creates a client that signs its requests with a token and sends each request once.</summary>
 	/// <param name="authToken">The token of the integration, or the access token of an OAuth connection.</param>
@@ -32,34 +39,34 @@ public class NotionClient : INotionClient {
 		: this(new NotionClientOptions { AuthToken = authToken }, logger) {
 	}
 
-	/// <summary>Creates a client from options, with a transport of its own.</summary>
+	/// <summary>Creates a client from options.</summary>
 	/// <param name="options">The token, and optionally the address, API version, retry policy and time limit.</param>
 	/// <param name="logger">Receives each request, reply and repetition at debug level, or null for no logging.</param>
 	public NotionClient(NotionClientOptions options, ILogger logger = null)
-		: this(new NotionRestClient(options, logger)) {
-		_ownedTransport = (IDisposable)RestClient;
-	}
+		: base(options?.BaseUrl ?? NotionClientOptions.DefaultBaseUrl, logger: logger) {
+		// The options decide how every request is signed, repeated and limited.
+		Guard.ArgumentNotNull(options, nameof(options));
+		_authToken = options.AuthToken;
+		_notionVersion = options.NotionVersion ?? NotionClientOptions.DefaultNotionVersion;
+		RetryPolicy = options.RetryPolicy;
+		RequestTimeout = options.RequestTimeout;
 
-	/// <summary>Creates a client over a transport that the caller owns.</summary>
-	/// <param name="restClient">The transport, usually a <see cref="NotionRestClient"/>.</param>
-	public NotionClient(IRestClient restClient) {
-		Guard.ArgumentNotNull(restClient, nameof(restClient));
-		RestClient = restClient;
-		AuthenticationClient = new AuthenticationClient(restClient);
-		Users = new UsersClient(restClient);
-		Databases = new DatabasesClient(restClient);
-		Pages = new PagesClient(restClient);
-		Search = new SearchClient(restClient);
-		Blocks = new BlocksClient(restClient);
-		Comments = new CommentsClient(restClient);
-		FileUploads = new FileUploadsClient(restClient);
-		DataSources = new DataSourcesClient(restClient);
-		Views = new ViewsClient(restClient);
-		Emojis = new EmojisClient(restClient);
+		// Each endpoint family sends through this client.
+		Authentication = new AuthenticationClient(this);
+		Users = new UsersClient(this);
+		Databases = new DatabasesClient(this);
+		Pages = new PagesClient(this);
+		Search = new SearchClient(this);
+		Blocks = new BlocksClient(this);
+		Comments = new CommentsClient(this);
+		FileUploads = new FileUploadsClient(this);
+		DataSources = new DataSourcesClient(this);
+		Views = new ViewsClient(this);
+		Emojis = new EmojisClient(this);
 	}
 
 	/// <inheritdoc />
-	public IAuthenticationClient AuthenticationClient { get; }
+	public IAuthenticationClient Authentication { get; }
 
 	/// <inheritdoc />
 	public IUsersClient Users { get; }
@@ -91,10 +98,23 @@ public class NotionClient : INotionClient {
 	/// <inheritdoc />
 	public IEmojisClient Emojis { get; }
 
-	/// <inheritdoc />
-	public IRestClient RestClient { get; }
+	/// <summary>Signs the request with the integration's token and states the API version. A call's own <c>Authorization</c> header replaces the token.</summary>
+	/// <param name="httpRequest">The request about to be sent.</param>
+	protected override void PrepareHttpRequestInternal(HttpRequestMessage httpRequest) {
+		httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _authToken);
+		httpRequest.Headers.Add("Notion-Version", _notionVersion);
+	}
 
-	/// <summary>Releases the transport the client created. A transport it was given stays open.</summary>
-	public void Dispose()
-		=> _ownedTransport?.Dispose();
+	/// <summary>Makes a <see cref="NotionApiException"/> of an error reply, or a <see cref="NotionApiRateLimitException"/> when Notion is rate limiting.</summary>
+	/// <param name="response">The reply that reports the error.</param>
+	protected override async Task<Exception> BuildExceptionAsync(HttpResponseMessage response) {
+		// Notion describes an error as JSON. A reply that is not JSON, such as a gateway's page, keeps its status alone.
+		var body = await response.Content.ReadAsStringAsync();
+		var error = string.IsNullOrWhiteSpace(body) ? null : Tools.Exceptions.TryOrDefault(() => JsonConvert.DeserializeObject<NotionApiErrorResponse>(body), null);
+
+		// A rate-limited reply says how long to wait.
+		if (error?.ErrorCode == NotionAPIErrorCode.RateLimited)
+			return new NotionApiRateLimitException(response.StatusCode, error.ErrorCode, error.Message, response.Headers.RetryAfter?.Delta);
+		return new NotionApiException(response.StatusCode, error?.ErrorCode, error?.Message);
+	}
 }

@@ -26,7 +26,7 @@ public class SyncedBlockBlockRequestTests {
 	[Test]
 	public void MissingSourceIsWrittenAsAnExplicitNull() {
 		// An original synced block, which is synced from nothing.
-		using var transport = new ScriptedNotionRestClient();
+		using var transport = new ScriptedNotionClient();
 		var request = new SyncedBlockBlockRequest {
 			SyncedBlock = new SyncedBlockBlockRequest.Data { SyncedFrom = null, Children = new List<ISyncedBlockChildrenRequest>() }
 		};
@@ -40,7 +40,7 @@ public class SyncedBlockBlockRequestTests {
 	[Test]
 	public void SourceBlockIsWrittenWithItsTypeAndId() {
 		// A copy that is synced from a block.
-		using var transport = new ScriptedNotionRestClient();
+		using var transport = new ScriptedNotionClient();
 		var request = new SyncedBlockBlockRequest {
 			SyncedBlock = new SyncedBlockBlockRequest.Data {
 				SyncedFrom = new SyncedBlockBlockRequest.Data.SyncedFromBlockId { Type = "block_id", BlockId = "abc123" },

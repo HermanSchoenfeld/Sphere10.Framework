@@ -106,7 +106,8 @@ public class RecordMap {
 
 			// A property whose value begins with a mention of a page brings that page in.
 			foreach (var decorations in block.Properties?.Values ?? Enumerable.Empty<Decoration[]>()) {
-				if (decorations is { Length: > 0 } && decorations[0]?.Formats is { Length: > 0 } formats && formats[0] is { Type: DecorationType.Page, Text: { Length: > 0 } pageId })
+				if (decorations is { Length: > 0 } && decorations[0]?.Formats is { Length: > 0 } formats
+					&& formats[0] is { Type: DecorationType.Page, Text: { Length: > 0 } pageId })
 					found.Add(pageId);
 			}
 

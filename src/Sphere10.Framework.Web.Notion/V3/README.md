@@ -35,7 +35,6 @@ The client, its options, errors and retry policy, and the helpers for IDs and fi
 | [`NotionClientOptions`](NotionClientOptions.cs) | class | What a NotionClient needs to reach Notion's private API |
 | [`NotionFileUrl`](NotionFileUrl.cs) | class | Recognises the addresses of files that Notion hosts |
 | [`NotionId`](NotionId.cs) | class | Converts between the forms of a Notion ID |
-| [`NotionRestClient`](NotionRestClient.cs) | class | The transport of Notion's private API |
 | [`NotionRetryPolicy`](NotionRetryPolicy.cs) | class | The repetition rules of Notion's private API |
 
 ### Requests and replies
@@ -77,6 +76,8 @@ The records of the tables and the maps that hold them.
 | [`CollectionPropertySchema`](Model/CollectionPropertySchema.cs) | class | One column of a database: its name, its type and what the type needs |
 | [`CollectionView`](Model/CollectionView.cs) | class | One view of a database: a table, gallery, list, board, calendar or timeline with its own columns, filter, sort and grouping |
 | [`CollectionViewFormat`](Model/CollectionViewFormat.cs) | class | How a view presents the rows of a database |
+| [`CollectionViewGroup`](Model/CollectionViewGroup.cs) | class | One group of a grouped view, or one column of a board, as its author arranged it |
+| [`CollectionViewGroupValue`](Model/CollectionViewGroupValue.cs) | class | The value that the rows of one group of a view share |
 | [`CollectionViewProperty`](Model/CollectionViewProperty.cs) | class | One column as a view or a page presents it: whether it shows and, in a table, how wide |
 | [`Decoration`](Model/Decoration.cs) | class | A run of text with its formatting, the unit all text of the private API is made of |
 | [`DecorationConverter`](Model/DecorationConverter.cs) | class | Reads and writes a Decoration in Notion's array form |

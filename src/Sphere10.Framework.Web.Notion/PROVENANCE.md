@@ -16,12 +16,18 @@ The source was moved to the namespace `Sphere10.Framework.Web.Notion.V1` and ref
 replaced with Framework mechanisms:
 
 - The SDK's `RestClient`, retry policy, logging and dependency-injection registration are replaced by the Framework's `RestClient`,
-  `IRestRetryPolicy` and `ILogger`. `NotionRestClient`, `NotionClient`, `INotionClient` and `NotionClientOptions` are new.
+  `IRestRetryPolicy` and `ILogger`. `NotionClient`, which is itself that `RestClient`, `INotionClient` and `NotionClientOptions` are new.
+- Each endpoint group is one client class in one folder with its requests and replies. The SDK's partial classes, its folder per
+  call and its interfaces per part of a request (path, query and body) are gone, as is its table of endpoint paths.
+- The configuration of a view is typed per view type (`TableViewConfiguration`, `BoardViewConfiguration` and the rest), written from
+  Notion's API reference.
 - The JsonSubTypes package is replaced by the Framework's `JsonSubTypeConverter`.
 - Argument checks use the Framework's `Guard`. A blank text argument therefore raises `ArgumentException` where the SDK raised
   `ArgumentNullException`.
 - `NotionWebhookSignature` is synchronous.
 - The client's ID and secret of the OAuth calls travel in the `Authorization` header only.
+- Requests that differed from Notion's API reference were corrected: moving a page, the transcript option of a page's Markdown, the
+  trash state of a page update, and the body of a comment update.
 
 Changes made to the SDK while it was part of Local Notion are kept: the page, data source and page-cover discriminators, string-valued
 property configuration types, the `NotionIcon` model with extension data, and the native tab and paragraph icon blocks. The retry of

@@ -16,23 +16,23 @@ using Sphere10.Framework.Web.Notion.V1;
 namespace Sphere10.Framework.Web.Notion.Tests.V1;
 
 /// <summary>
-/// The Notion transport with the network replaced by a script. Each request takes the next queued answer, the last answer serves every
-/// request after it, and what was sent is kept in <see cref="Requests"/>. Everything above the HTTP handler is the real transport, so
+/// The client of the official API with the network replaced by a script. Each request takes the next queued answer, the last answer serves every
+/// request after it, and what was sent is kept in <see cref="Requests"/>. Everything above the HTTP handler is the real client, so
 /// the token, the API version, serialization and the error mapping are exercised as in production.
 /// </summary>
-public sealed class ScriptedNotionRestClient : NotionRestClient {
+public sealed class ScriptedNotionClient : NotionClient {
 
-	/// <summary>The token the scripted transport signs its requests with.</summary>
+	/// <summary>The token the scripted client signs its requests with.</summary>
 	public const string Token = "secret_test_token";
 
-	/// <summary>The address the scripted transport sends to.</summary>
+	/// <summary>The address the scripted client sends to.</summary>
 	public const string ServerUrl = "https://notion.test/";
 
 	private readonly ScriptedHttpHandler _handler = new();
 
-	/// <summary>Creates a transport with an empty script.</summary>
+	/// <summary>Creates a client with an empty script.</summary>
 	/// <param name="retryPolicy">Decides which failed requests are sent again, or null to send each request once.</param>
-	public ScriptedNotionRestClient(IRestRetryPolicy retryPolicy = null)
+	public ScriptedNotionClient(IRestRetryPolicy retryPolicy = null)
 		: base(new NotionClientOptions { AuthToken = Token, BaseUrl = ServerUrl, RetryPolicy = retryPolicy }) {
 	}
 
@@ -42,14 +42,14 @@ public sealed class ScriptedNotionRestClient : NotionRestClient {
 	/// <summary>The only request sent so far. Fails when none or several were sent.</summary>
 	public SentRequest Request => Requests.Single();
 
-	/// <summary>The settings the transport writes request bodies with, for a test that checks how a model is written.</summary>
+	/// <summary>The settings the client writes request bodies with, for a test that checks how a model is written.</summary>
 	public JsonSerializerSettings SerializerSettings => _defaultSerializerSettings;
 
 	/// <summary>Adds an answer to the script.</summary>
 	/// <param name="json">The body, or null for none.</param>
 	/// <param name="status">The HTTP status.</param>
-	/// <returns>The transport, for adding further answers.</returns>
-	public ScriptedNotionRestClient Answer(string json, HttpStatusCode status = HttpStatusCode.OK) {
+	/// <returns>The client, for adding further answers.</returns>
+	public ScriptedNotionClient Answer(string json, HttpStatusCode status = HttpStatusCode.OK) {
 		_handler.Answer(json, status);
 		return this;
 	}

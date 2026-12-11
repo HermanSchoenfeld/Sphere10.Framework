@@ -144,7 +144,8 @@ public class RecordMapTests {
 					"page": { "value": { "id": "page", "type": "page", "content": ["toggle", "mirror", "alias"], "properties": { "rel": [["‣", [["p", "related"]]]] } } },
 					"toggle": { "value": { "id": "toggle", "type": "toggle", "content": ["inner"] } },
 					"inner": { "value": { "id": "inner", "type": "text" } },
-					"mirror": { "value": { "id": "mirror", "type": "transclusion_reference", "format": { "transclusion_reference_pointer": { "id": "original", "table": "block" } } } },
+					"mirror": { "value": { "id": "mirror", "type": "transclusion_reference",
+						"format": { "transclusion_reference_pointer": { "id": "original", "table": "block" } } } },
 					"alias": { "value": { "id": "alias", "type": "alias", "format": { "alias_pointer": { "id": "target", "table": "block" } } } },
 					"original": { "value": { "id": "original", "type": "transclusion_container", "content": ["synced"] } }
 				}
@@ -164,7 +165,8 @@ public class RecordMapTests {
 		Assert.That(map.GetCollectionId(map.GetBlock(TableBlockId)), Is.EqualTo(TableCollectionId));
 
 		// A block with a pointer in its format names it there.
-		var pointed = new Block { Type = BlockType.CollectionView, Format = new BlockFormat { CollectionPointer = new RecordPointer(RecordPointer.CollectionTable, "c1") } };
+		var pointed = new Block { Type = BlockType.CollectionView,
+			Format = new BlockFormat { CollectionPointer = new RecordPointer(RecordPointer.CollectionTable, "c1") } };
 		Assert.That(map.GetCollectionId(pointed), Is.EqualTo("c1"));
 
 		// A linked database has it on its view.
@@ -216,5 +218,6 @@ public class RecordMapTests {
 
 	/// <summary>Reads the records of the recorded reply to a request for a page.</summary>
 	private static async Task<RecordMap> ReadRecordedPageAsync()
-		=> JsonConvert.DeserializeObject<PageChunk>(await File.ReadAllTextAsync(Path.Combine(TestContext.CurrentContext.TestDirectory, "V3", "Data", "LoadPageChunkResponse.json"))).RecordMap;
+		=> JsonConvert.DeserializeObject<PageChunk>(await File.ReadAllTextAsync(Path.Combine(TestContext.CurrentContext.TestDirectory, "V3", "Data",
+			"LoadPageChunkResponse.json"))).RecordMap;
 }

@@ -31,6 +31,31 @@ using V1 = Sphere10.Framework.Web.Notion.V1;
 using V3 = Sphere10.Framework.Web.Notion.V3;
 ```
 
+## Both APIs through one object
+
+`NotionApi` creates the client of each API the first time it is asked for, and ends both with itself. Take the client of the API a
+call needs from it:
+
+```csharp
+using Sphere10.Framework.Web.Notion;
+
+using var notion = new NotionApi(integrationToken, tokenV2);
+
+var page = await notion.V1.Pages.RetrieveAsync(pageId);
+if (notion.HasPrivateSession) {
+	var records = await notion.V3.GetBlocksAsync(new[] { pageId });
+	Console.WriteLine($"Version {records.RecordMap.GetBlock(pageId)?.Version}");
+}
+```
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`INotionApi`](INotionApi.cs) | interface | The clients of both of Notion's APIs, and whether the private one is signed in |
+| [`NotionApi`](NotionApi.cs) | class | Creates the client of each API on first use, from two tokens, from options, or around clients made elsewhere |
+| [`NotionApiOptions`](NotionApiOptions.cs) | class | The options of the client of each API, for a retry policy, a time limit or another address |
+
+`HasPrivateSession` says whether a `token_v2` cookie was given. Without one `V3` still reads public pages.
+
 <!-- domains:begin -->
 ## Domains
 
@@ -45,7 +70,7 @@ Every folder of `Sphere10.Framework.Web.Notion` is a domain with its own README,
 ## Version 1
 
 Create a client with the token of an integration and call the endpoint groups it exposes: `Pages`, `Blocks`, `Databases`,
-`DataSources`, `Search`, `Users`, `Comments`, `FileUploads`, `Views`, `Emojis` and `AuthenticationClient`.
+`DataSources`, `Search`, `Users`, `Comments`, `FileUploads`, `Views`, `Emojis` and `Authentication`.
 
 ```csharp
 using Sphere10.Framework.Application;
@@ -102,11 +127,26 @@ var state = await notion.GetBlocksAsync(knownPageIds);
 var changed = knownPageIds.Where(id => state.RecordMap.GetBlock(id)?.Version != storedVersions[id]);
 ```
 
+The block of a database names its views in the order of their tabs, and the record of a view tells what the official API
+leaves out: its version, the order rows were dragged into (`PageSort`) and how its author arranged its groups.
+
+```csharp
+var database = (await notion.GetBlocksAsync(new[] { databaseId })).RecordMap.GetBlock(databaseId);
+var views = (await notion.GetCollectionViewsAsync(database.ViewIds)).RecordMap;
+foreach (var viewId in database.ViewIds) {
+	var view = views.GetCollectionView(viewId);
+	if (view is null)
+		continue;
+	var shown = view.GetGroups().Where(group => !group.Hidden).Select(group => group.Value?.Text ?? "(no value)");
+	Console.WriteLine($"{view.Name} ({view.Type}) v{view.Version}: {string.Join(", ", shown)}");
+}
+```
+
 | Call | Endpoint | Returns |
 |---|---|---|
 | `GetPageAsync` | several | A page with its content, database rows and signed files |
 | `LoadPageChunkAsync` | `loadPageChunk` | The first part of a page as Notion returns it |
-| `GetBlocksAsync`, `SyncRecordValuesAsync` | `syncRecordValuesMain` | The current state of blocks, or of records of any table |
+| `GetBlocksAsync`, `GetCollectionViewsAsync`, `SyncRecordValuesAsync` | `syncRecordValuesMain` | The current state of blocks, of database views, or of records of any table |
 | `GetUsersAsync` | `getRecordValues` | Users by ID |
 | `QueryCollectionAsync` | `queryCollection` | The rows a view of a database shows, with the view's filter, sort and grouping |
 | `GetSignedFileUrlsAsync`, `AddSignedUrlsAsync` | `getSignedFileUrls` | Temporary addresses of files Notion hosts |
@@ -123,8 +163,8 @@ Because the private API is not a contract, expect a call to fail after a change 
 
 ## Replacing the transport
 
-Each client has a constructor that takes an `IRestClient`, which then stays the caller's to dispose. Derive from `NotionRestClient`
-and override `CreateHttpMessageHandler` to send through another HTTP pipeline, as the tests of this package do to answer from a script.
+Each `NotionClient` is itself a Framework `RestClient`. Derive from it and override `CreateHttpMessageHandler` to send through
+another HTTP pipeline, as the tests of this package do to answer from a script.
 
 ## Provenance
 

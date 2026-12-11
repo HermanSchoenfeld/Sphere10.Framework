@@ -200,7 +200,7 @@ public class FilterTests {
 	/// <param name="filter">The filter to write.</param>
 	private static string Serialize(Filter filter) {
 		// The settings are those of the real transport, which gives them without a network.
-		using var transport = new ScriptedNotionRestClient();
+		using var transport = new ScriptedNotionClient();
 		return JsonConvert.SerializeObject(filter, transport.SerializerSettings);
 	}
 }

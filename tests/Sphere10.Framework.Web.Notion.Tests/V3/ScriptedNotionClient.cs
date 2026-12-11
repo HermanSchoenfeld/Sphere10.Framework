@@ -16,24 +16,24 @@ using Sphere10.Framework.Web.Notion.V3;
 namespace Sphere10.Framework.Web.Notion.Tests.V3;
 
 /// <summary>
-/// The transport of the private API with the network replaced by a script. Everything above the HTTP handler is the real transport,
+/// The client of the private API with the network replaced by a script. Everything above the HTTP handler is the real client,
 /// so the session cookie, serialization and the error mapping are exercised as in production.
 /// </summary>
-public sealed class ScriptedNotionRestClient : NotionRestClient {
+public sealed class ScriptedNotionClient : NotionClient {
 
-	/// <summary>The session token the scripted transport sends unless a test chooses another.</summary>
+	/// <summary>The session token the scripted client sends unless a test chooses another.</summary>
 	public const string TokenV2 = "v2_test_token";
 
-	/// <summary>The address the scripted transport sends to.</summary>
+	/// <summary>The address the scripted client sends to.</summary>
 	public const string ServerUrl = "https://notion.test/api/v3";
 
 	private readonly ScriptedHttpHandler _handler = new();
 
-	/// <summary>Creates a transport with an empty script.</summary>
+	/// <summary>Creates a client with an empty script.</summary>
 	/// <param name="tokenV2">The session token, or null for a client that reads public pages only.</param>
 	/// <param name="activeUserId">The user to act as, or null for the token's own.</param>
 	/// <param name="retryPolicy">Decides which failed requests are sent again, or null to send each request once.</param>
-	public ScriptedNotionRestClient(string tokenV2 = TokenV2, string activeUserId = null, IRestRetryPolicy retryPolicy = null)
+	public ScriptedNotionClient(string tokenV2 = TokenV2, string activeUserId = null, IRestRetryPolicy retryPolicy = null)
 		: base(new NotionClientOptions { TokenV2 = tokenV2, ActiveUserId = activeUserId, BaseUrl = ServerUrl, RetryPolicy = retryPolicy }) {
 	}
 
@@ -51,8 +51,8 @@ public sealed class ScriptedNotionRestClient : NotionRestClient {
 	/// <summary>Adds an answer for requests to any endpoint that has no answers of its own.</summary>
 	/// <param name="json">The body, or null for none.</param>
 	/// <param name="status">The HTTP status.</param>
-	/// <returns>The transport, for adding further answers.</returns>
-	public ScriptedNotionRestClient Answer(string json, HttpStatusCode status = HttpStatusCode.OK) {
+	/// <returns>The client, for adding further answers.</returns>
+	public ScriptedNotionClient Answer(string json, HttpStatusCode status = HttpStatusCode.OK) {
 		_handler.Answer(json, status);
 		return this;
 	}
@@ -61,8 +61,8 @@ public sealed class ScriptedNotionRestClient : NotionRestClient {
 	/// <param name="endpoint">The name of the endpoint, such as <c>queryCollection</c>.</param>
 	/// <param name="json">The body, or null for none.</param>
 	/// <param name="status">The HTTP status.</param>
-	/// <returns>The transport, for adding further answers.</returns>
-	public ScriptedNotionRestClient AnswerTo(string endpoint, string json, HttpStatusCode status = HttpStatusCode.OK) {
+	/// <returns>The client, for adding further answers.</returns>
+	public ScriptedNotionClient AnswerTo(string endpoint, string json, HttpStatusCode status = HttpStatusCode.OK) {
 		_handler.Answer(json, status, "/" + endpoint);
 		return this;
 	}

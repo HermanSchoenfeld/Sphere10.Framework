@@ -29,7 +29,7 @@ public class RefreshTokenApiTests {
 	[Test]
 	public async Task RefreshTokenRefusesAMissingRequest() {
 		// Refresh without a request.
-		using var transport = new ScriptedNotionRestClient();
+		using var transport = new ScriptedNotionClient();
 		var client = new AuthenticationClient(transport);
 
 		// The parameter is named and nothing was sent.
@@ -48,7 +48,7 @@ public class RefreshTokenApiTests {
 	[TestCase("   ")]
 	public async Task RefreshTokenRefusesAMissingRefreshToken(string refreshToken) {
 		// Only the refresh token is unusable.
-		using var transport = new ScriptedNotionRestClient();
+		using var transport = new ScriptedNotionClient();
 		var client = new AuthenticationClient(transport);
 		var request = new RefreshTokenRequest { RefreshToken = refreshToken, ClientId = "validClientId", ClientSecret = "validClientSecret" };
 
@@ -68,7 +68,7 @@ public class RefreshTokenApiTests {
 	[TestCase("   ")]
 	public async Task RefreshTokenRefusesAMissingClientId(string clientId) {
 		// Only the client ID is unusable.
-		using var transport = new ScriptedNotionRestClient();
+		using var transport = new ScriptedNotionClient();
 		var client = new AuthenticationClient(transport);
 		var request = new RefreshTokenRequest { RefreshToken = "validRefreshToken", ClientId = clientId, ClientSecret = "validClientSecret" };
 
@@ -86,7 +86,7 @@ public class RefreshTokenApiTests {
 	[Test]
 	public async Task RefreshTokenPostsTheRefreshTokenAndReadsTheNewTokens() {
 		// Notion answers with a new pair of tokens for a workspace.
-		using var transport = new ScriptedNotionRestClient().Answer(
+		using var transport = new ScriptedNotionClient().Answer(
 			"""
 			{
 				"access_token": "mockAccessToken",
@@ -118,7 +118,7 @@ public class RefreshTokenApiTests {
 		var sent = transport.Request;
 		var body = JObject.Parse(sent.Body);
 		Assert.That(sent.Method, Is.EqualTo(HttpMethod.Post));
-		Assert.That(sent.Path, Is.EqualTo(ApiEndpoints.AuthenticationUrls.RefreshToken()));
+		Assert.That(sent.Path, Is.EqualTo("/v1/oauth/token"));
 		Assert.That(sent.Headers["Authorization"], Is.EqualTo("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("validClientId:validClientSecret"))));
 		Assert.That(sent.Headers["Notion-Version"], Is.EqualTo(NotionClientOptions.DefaultNotionVersion));
 		Assert.That(body.Value<string>("grant_type"), Is.EqualTo("refresh_token"));

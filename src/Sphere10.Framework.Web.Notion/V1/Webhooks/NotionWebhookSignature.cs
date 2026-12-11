@@ -1,3 +1,11 @@
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
 using System;
 using System.Security.Cryptography;
 using System.Text;
@@ -25,7 +33,8 @@ public static class NotionWebhookSignature {
 	/// <param name="verificationToken">The verification token of the webhook.</param>
 	public static bool VerifySignature(byte[] body, string signature, string verificationToken) {
 		// Anything missing, or a signature of another scheme, cannot be valid.
-		if (body == null || string.IsNullOrEmpty(signature) || string.IsNullOrEmpty(verificationToken) || !signature.StartsWith(SignaturePrefix, StringComparison.Ordinal))
+		if (body == null || string.IsNullOrEmpty(signature) || string.IsNullOrEmpty(verificationToken)
+			|| !signature.StartsWith(SignaturePrefix, StringComparison.Ordinal))
 			return false;
 
 		// A SHA-256 digest is 32 bytes. The comparison takes the same time wherever the two digests differ.

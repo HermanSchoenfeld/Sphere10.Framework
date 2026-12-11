@@ -2,7 +2,7 @@
 
 The official Notion API, which an integration signs in to with a token: the client, its endpoint groups, the request and reply models, serialization and webhook signatures.
 
-`NotionClient` has one property per endpoint group, such as `Pages`, `Blocks` and `DataSources`, and each group is an interface that the client implements over an `IRestClient`. A call takes a request object, whose interfaces say where each member travels (the path, the query string or the body), and returns a typed model. An object whose shape depends on its `type` or `object` member, such as a block, a property value, a parent or a webhook event, is read as the subtype that member names by the Framework's `JsonSubTypeConverter`. One that the model does not name is read as a fallback type such as `UnknownObject`, `UnsupportedBlock`, `UnknownViewConfiguration` or `UnknownWebhookPayload` instead of failing the call. Every type is in the `Sphere10.Framework.Web.Notion.V1` namespace, whatever its folder.
+`NotionClient` is a Framework `RestClient` with one property per endpoint group, such as `Pages`, `Blocks` and `DataSources`. Each group is an interface with one client class behind it, and its folder under `Api` holds that client beside the requests and replies of its calls. A call takes a request object and returns a typed model. An object whose shape depends on its `type` or `object` member, such as a block, a property value, a parent, a view configuration or a webhook event, is read as the subtype that member names by the Framework's `JsonSubTypeConverter`. One that the model does not name is read as a fallback type such as `UnknownObject`, `UnsupportedBlock`, `UnknownViewConfiguration` or `UnknownWebhookPayload` instead of failing the call. Every type is in the `Sphere10.Framework.Web.Notion.V1` namespace, whatever its folder.
 
 ```csharp
 using Sphere10.Framework.Web.Notion.V1;
@@ -34,7 +34,6 @@ The client, its options and errors, and the helpers beside them.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ApiEndpoints`](Api/ApiEndpoints.cs) | class | The paths of the endpoints, in one nested class per endpoint group |
 | [`EnumExtensions`](Extensions/EnumExtensions.cs) | class | Returns the wire value that an enumeration member declares with `EnumMember` |
 | [`ExtensibleEnumConverter<T>`](Serialization/ExtensibleEnumConverter.cs) | class | A Newtonsoft.Json converter for extensible enum structs |
 | [`INotionClient`](INotionClient.cs) | interface | The Notion API version 1, the official API of integrations |
@@ -45,7 +44,6 @@ The client, its options and errors, and the helpers beside them.
 | [`NotionClientOptions`](NotionClientOptions.cs) | class | What a NotionClient needs to reach the Notion API version 1: the integration's token, and optionally another address, API version, retry policy and time limit |
 | [`NotionIdHelper`](Extensions/NotionIdHelper.cs) | class | Helper utilities for extracting and normalising Notion UUIDs from URLs or raw ID strings |
 | [`NotionPaginationHelper`](Extensions/PaginationHelper.cs) | class | Helper utilities for consuming Notion paginated list endpoints |
-| [`NotionRestClient`](NotionRestClient.cs) | class | The transport of the Notion API version 1 |
 | [`NotionWebhookSignature`](Webhooks/NotionWebhookSignature.cs) | class | Verifies and creates the signature Notion sends with a webhook in the X-Notion-Signature header |
 
 ### Authentication endpoints
@@ -54,23 +52,17 @@ OAuth tokens: create, introspect, refresh and revoke.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`AuthenticationClient`](Api/Authentication/AuthenticationClient.cs) | class | Calls the OAuth token endpoints |
-| [`BasicAuthParamValidator`](Api/Authentication/BasicAuthParamValidator.cs) | class | Checks that an authentication request carries a client ID and a client secret |
-| [`CreateTokenRequest`](Api/Authentication/CreateToken/Request/CreateTokenRequest.cs) | class | A request to create an OAuth token |
-| [`CreateTokenResponse`](Api/Authentication/CreateToken/Response/CreateTokenResponse.cs) | class | The reply to a request to create an OAuth token |
-| [`ExternalAccount`](Api/Authentication/CreateToken/Request/ExternalAccount.cs) | class | External account info |
-| [`IAuthenticationClient`](Api/Authentication/IAuthenticationClient.cs) | interface | Authentication client |
-| [`IBasicAuthenticationParameters`](Api/Authentication/IBasicAuthenticationParameters.cs) | interface | The client ID and client secret that sign an authentication request |
-| [`ICreateTokenBodyParameters`](Api/Authentication/CreateToken/Request/ICreateTokenBodyParameters.cs) | interface | The body of a request to create an OAuth token |
-| [`IIntrospectTokenBodyParameters`](Api/Authentication/IntrospectToken/Request/IIntrospectTokenBodyParameters.cs) | interface | The body of a request to introspect a token |
-| [`IntrospectTokenRequest`](Api/Authentication/IntrospectToken/Request/IntrospectTokenRequest.cs) | class | A request to introspect a token |
-| [`IntrospectTokenResponse`](Api/Authentication/IntrospectToken/Response/IntrospectTokenResponse.cs) | class | The reply to a request to introspect a token |
-| [`IRefreshTokenBodyParameters`](Api/Authentication/RefreshToken/Request/IRefreshTokenBodyParameters.cs) | interface | The body of a request to refresh a token |
-| [`IRevokeTokenBodyParameters`](Api/Authentication/RevokeToken/Request/IRevokeTokenBodyParameters.cs) | interface | The body of a request to revoke a token |
-| [`Owner`](Api/Authentication/RefreshToken/Response/Owner.cs) | class | The owner of the token in the reply to a refresh |
-| [`RefreshTokenRequest`](Api/Authentication/RefreshToken/Request/RefreshTokenRequest.cs) | class | A request to refresh a token |
-| [`RefreshTokenResponse`](Api/Authentication/RefreshToken/Response/RefreshTokenResponse.cs) | class | The reply to a request to refresh a token |
-| [`RevokeTokenRequest`](Api/Authentication/RevokeToken/Request/RevokeTokenRequest.cs) | class | A request to revoke a token |
+| [`AuthenticationClient`](Api/Authentication/AuthenticationClient.cs) | class | Sends the OAuth token calls of the Notion API through a REST client |
+| [`CreateTokenRequest`](Api/Authentication/CreateTokenRequest.cs) | class | Describes the access token that IAuthenticationClient.CreateTokenAsync creates from the code of a completed OAuth authorization |
+| [`CreateTokenResponse`](Api/Authentication/CreateTokenResponse.cs) | class | The tokens that Notion creates for an OAuth authorization, with the bot and the workspace they are for |
+| [`ExternalAccount`](Api/Authentication/ExternalAccount.cs) | class | An account outside Notion that a CreateTokenRequest names, by its key and its name |
+| [`IAuthenticationClient`](Api/Authentication/IAuthenticationClient.cs) | interface | The OAuth tokens of a public integration, which are created from an authorization and then refreshed, inspected and revoked |
+| [`IntrospectTokenRequest`](Api/Authentication/IntrospectTokenRequest.cs) | class | Names the token whose state IAuthenticationClient.IntrospectTokenAsync reads |
+| [`IntrospectTokenResponse`](Api/Authentication/IntrospectTokenResponse.cs) | class | The state of a token as Notion reports it |
+| [`Owner`](Api/Authentication/Owner.cs) | class | The owner of an integration as a RefreshTokenResponse reports it, which is always the workspace |
+| [`RefreshTokenRequest`](Api/Authentication/RefreshTokenRequest.cs) | class | Names the refresh token that IAuthenticationClient.RefreshTokenAsync exchanges for new tokens |
+| [`RefreshTokenResponse`](Api/Authentication/RefreshTokenResponse.cs) | class | The new tokens that Notion returns for a refresh token, with the bot and the workspace they are for |
+| [`RevokeTokenRequest`](Api/Authentication/RevokeTokenRequest.cs) | class | Names the token that IAuthenticationClient.RevokeTokenAsync revokes |
 
 ### Block endpoints
 
@@ -78,48 +70,44 @@ Retrieve, update and delete a block, list and append its children, and query mee
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`AppendChildrenResponse`](Api/Blocks/AppendChildren/Response/AppendChildrenResponse.cs) | class | The reply to a request to append children to a block |
-| [`AudioUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/AudioUpdateBlock.cs) | class | The changes to an audio block |
-| [`BlockAppendChildrenRequest`](Api/Blocks/AppendChildren/Request/BlockAppendChildrenRequest.cs) | class | A request to append children to a block |
-| [`BlockRetrieveChildrenRequest`](Api/Blocks/RetrieveChildren/Request/BlockRetrieveChildrenRequest.cs) | class | A request to list the children of a block |
-| [`BlocksClient`](Api/Blocks/BlocksClient.cs) | class | Calls the block endpoints |
-| [`BookmarkUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/BookmarkUpdateBlock.cs) | class | The changes to a bookmark block |
-| [`BreadcrumbUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/BreadcrumbUpdateBlock.cs) | class | The changes to a breadcrumb block |
-| [`BulletedListItemUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/BulletedListItemUpdateBlock.cs) | class | The changes to a bulleted list item block |
-| [`CalloutUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/CalloutUpdateBlock.cs) | class | The changes to a callout block |
-| [`CodeUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/CodeUpdateBlock.cs) | class | The changes to a code block |
-| [`DividerUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/DividerUpdateBlock.cs) | class | The changes to a divider block |
-| [`EmbedUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/EmbedUpdateBlock.cs) | class | The changes to an embed block |
-| [`EquationUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/EquationUpdateBlock.cs) | class | The changes to an equation block |
-| [`FileUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/FileUpdateBlock.cs) | class | The changes to a file block |
-| [`HeadingFourUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/HeadingFourUpdateBlock.cs) | class | The changes to a level 4 heading block |
-| [`HeadingOneUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/HeadingOneUpdateBlock.cs) | class | The changes to a level 1 heading block |
-| [`HeadingThreeUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/HeadingThreeeUpdateBlock.cs) | class | The changes to a level 3 heading block |
-| [`HeadingTwoUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/HeadingTwoUpdateBlock.cs) | class | The changes to a level 2 heading block |
-| [`IBlockAppendChildrenBodyParameters`](Api/Blocks/AppendChildren/Request/IBlockAppendChildrenBodyParameters.cs) | interface | The body of a request to append children to a block |
-| [`IBlockAppendChildrenPathParameters`](Api/Blocks/AppendChildren/Request/IBlockAppendChildrenPathParameters.cs) | interface | The path values of a request to append children to a block |
-| [`IBlockRetrieveChildrenPathParameters`](Api/Blocks/RetrieveChildren/Request/IBlockRetrieveChildrenPathParameters.cs) | interface | The path values of a request to list the children of a block |
-| [`IBlockRetrieveChildrenQueryParameters`](Api/Blocks/RetrieveChildren/Request/IBlockRetrieveChildrenQueryParameters.cs) | interface | The query string of a request to list the children of a block |
-| [`IBlocksClient`](Api/Blocks/IBlocksClient.cs) | interface | The block endpoints |
-| [`ImageUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/ImageUpdateBlock.cs) | class | The changes to an image block |
-| [`IUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/IUpdateBlock.cs) | interface | The changes to a block, with its trash state |
-| [`LinkToPageUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/LinkToPageUpdateBlock.cs) | class | The changes to a link to page block |
-| [`NumberedListItemUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/NumberedListItemUpdateBlock.cs) | class | The changes to a numbered list item block |
-| [`ParagraphUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/ParagraphUpdateBlock.cs) | class | The changes to a paragraph block |
-| [`PDFUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/PDFUpdateBlock.cs) | class | The changes to a PDF block |
-| [`QueryMeetingNotesRequest`](Api/Blocks/QueryMeetingNotes/Request/QueryMeetingNotesRequest.cs) | class | A request to query meeting notes |
-| [`QueryMeetingNotesResponse`](Api/Blocks/QueryMeetingNotes/Response/QueryMeetingNotesResponse.cs) | class | The reply to a request to query meeting notes |
-| [`QuoteUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/QuoteUpdateBlock.cs) | class | The changes to a quote block |
-| [`RetrieveChildrenResponse`](Api/Blocks/RetrieveChildren/Response/RetrieveChildrenResponse.cs) | class | The reply to a request to list the children of a block |
-| [`SyncedBlockUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/SyncedBlockUpdateBlock.cs) | class | The changes to a synced block |
-| [`TableOfContentsUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/TableOfContentsUpdateBlock.cs) | class | The changes to a table of contents block |
-| [`TableRowUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/TableRowUpdateBlock.cs) | class | The changes to a table row block |
-| [`TableUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/TableUpdateBlock.cs) | class | The changes to a table block |
-| [`TemplateUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/TemplateUpdateBlock.cs) | class | The changes to a template block |
-| [`ToDoUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/ToDoUpdateBlock.cs) | class | The changes to a to-do block |
-| [`ToggleUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/ToggleUpdateBlock.cs) | class | The changes to a toggle block |
-| [`UpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/UpdateBlock.cs) | class | The base of the changes to a block |
-| [`VideoUpdateBlock`](Api/Blocks/RequestParams/BlocksUpdateParameters/UpdateBlocks/VideoUpdateBlock.cs) | class | The changes to a video block |
+| [`AppendChildrenResponse`](Api/Blocks/AppendChildrenResponse.cs) | class | The first-level children that an append created under a block |
+| [`AudioUpdateBlock`](Api/Blocks/AudioUpdateBlock.cs) | class | The new content of an audio block |
+| [`BlockAppendChildrenRequest`](Api/Blocks/BlockAppendChildrenRequest.cs) | class | Names a parent block and the new blocks to create as its children |
+| [`BlockRetrieveChildrenRequest`](Api/Blocks/BlockRetrieveChildrenRequest.cs) | class | Names a parent block and chooses a page of its children |
+| [`BlocksClient`](Api/Blocks/BlocksClient.cs) | class | Sends the block calls of the Notion API through a REST client |
+| [`BookmarkUpdateBlock`](Api/Blocks/BookmarkUpdateBlock.cs) | class | The new content of a bookmark block |
+| [`BreadcrumbUpdateBlock`](Api/Blocks/BreadcrumbUpdateBlock.cs) | class | The update of a breadcrumb block |
+| [`BulletedListItemUpdateBlock`](Api/Blocks/BulletedListItemUpdateBlock.cs) | class | The new content of a bulleted list item block |
+| [`CalloutUpdateBlock`](Api/Blocks/CalloutUpdateBlock.cs) | class | The new content of a callout block |
+| [`CodeUpdateBlock`](Api/Blocks/CodeUpdateBlock.cs) | class | The new content of a code block |
+| [`DividerUpdateBlock`](Api/Blocks/DividerUpdateBlock.cs) | class | The update of a divider block |
+| [`EmbedUpdateBlock`](Api/Blocks/EmbedUpdateBlock.cs) | class | The new content of an embed block |
+| [`EquationUpdateBlock`](Api/Blocks/EquationUpdateBlock.cs) | class | The new content of an equation block |
+| [`FileUpdateBlock`](Api/Blocks/FileUpdateBlock.cs) | class | The new content of a file block |
+| [`HeadingFourUpdateBlock`](Api/Blocks/HeadingFourUpdateBlock.cs) | class | The new content of a fourth-level heading block |
+| [`HeadingOneUpdateBlock`](Api/Blocks/HeadingOneUpdateBlock.cs) | class | The new content of a first-level heading block |
+| [`HeadingThreeUpdateBlock`](Api/Blocks/HeadingThreeUpdateBlock.cs) | class | The new content of a third-level heading block |
+| [`HeadingTwoUpdateBlock`](Api/Blocks/HeadingTwoUpdateBlock.cs) | class | The new content of a second-level heading block |
+| [`IBlocksClient`](Api/Blocks/IBlocksClient.cs) | interface | Blocks, the content of pages |
+| [`ImageUpdateBlock`](Api/Blocks/ImageUpdateBlock.cs) | class | The new content of an image block |
+| [`IUpdateBlock`](Api/Blocks/IUpdateBlock.cs) | interface | The new content of a block, sent as the body of a block update |
+| [`LinkToPageUpdateBlock`](Api/Blocks/LinkToPageUpdateBlock.cs) | class | The new content of a link-to-page block |
+| [`NumberedListItemUpdateBlock`](Api/Blocks/NumberedListItemUpdateBlock.cs) | class | The new content of a numbered list item block |
+| [`ParagraphUpdateBlock`](Api/Blocks/ParagraphUpdateBlock.cs) | class | The new content of a paragraph block |
+| [`PDFUpdateBlock`](Api/Blocks/PDFUpdateBlock.cs) | class | The new content of a PDF block |
+| [`QueryMeetingNotesRequest`](Api/Blocks/QueryMeetingNotesRequest.cs) | class | A query over the meeting notes blocks of the workspace, sent as the body |
+| [`QueryMeetingNotesResponse`](Api/Blocks/QueryMeetingNotesResponse.cs) | class | A page of the meeting notes blocks that a query found |
+| [`QuoteUpdateBlock`](Api/Blocks/QuoteUpdateBlock.cs) | class | The new content of a quote block |
+| [`RetrieveChildrenResponse`](Api/Blocks/RetrieveChildrenResponse.cs) | class | A page of the first-level children of a block |
+| [`SyncedBlockUpdateBlock`](Api/Blocks/SyncedBlockUpdateBlock.cs) | class | The new content of a synced block |
+| [`TableOfContentsUpdateBlock`](Api/Blocks/TableOfContentsUpdateBlock.cs) | class | The update of a table of contents block |
+| [`TableRowUpdateBlock`](Api/Blocks/TableRowUpdateBlock.cs) | class | The new content of a table row block |
+| [`TableUpdateBlock`](Api/Blocks/TableUpdateBlock.cs) | class | The new settings of a table block |
+| [`TemplateUpdateBlock`](Api/Blocks/TemplateUpdateBlock.cs) | class | The new content of a template block |
+| [`ToDoUpdateBlock`](Api/Blocks/ToDoUpdateBlock.cs) | class | The new content of a to-do block |
+| [`ToggleUpdateBlock`](Api/Blocks/ToggleUpdateBlock.cs) | class | The new content of a toggle block |
+| [`UpdateBlock`](Api/Blocks/UpdateBlock.cs) | class | The base of most block updates, which holds the trash flag they all send |
+| [`VideoUpdateBlock`](Api/Blocks/VideoUpdateBlock.cs) | class | The new content of a video block |
 
 ### Comment endpoints
 
@@ -127,17 +115,13 @@ Create, list, retrieve, update and delete comments.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`CommentsClient`](Api/Comments/CommentsClient.cs) | class | Calls the comment endpoints |
-| [`CreateCommentRequest`](Api/Comments/Create/Request/CreateCommentRequest.cs) | class | A request to create a comment |
-| [`ICommentsClient`](Api/Comments/ICommentsClient.cs) | interface | The comment endpoints |
-| [`ICreateCommentsBodyParameters`](Api/Comments/Create/Request/ICreateCommentsBodyParameters.cs) | interface | The text of a comment to create |
-| [`ICreateDiscussionCommentBodyParameters`](Api/Comments/Create/Request/ICreateDiscussionCommentBodyParameters.cs) | interface | The body of a request to add a comment to a discussion |
-| [`ICreatePageCommentBodyParameters`](Api/Comments/Create/Request/ICreatePageCommentBodyParameters.cs) | interface | The body of a request to start a discussion on a page |
-| [`IRetrieveCommentsQueryParameters`](Api/Comments/Retrieve/Request/IRetrieveCommentsQueryParameters.cs) | interface | The query string of a request to list the comments of a block or page |
-| [`RetrieveCommentsRequest`](Api/Comments/Retrieve/Request/RetrieveCommentsRequest.cs) | class | A request to list the comments of a block or page |
-| [`RetrieveCommentsResponse`](Api/Comments/Retrieve/Response/RetrieveCommentsResponse.cs) | class | The reply to a request to list the comments of a block or page |
-| [`RetrieveSingleCommentRequest`](Api/Comments/RetrieveSingle/Request/RetrieveSingleCommentRequest.cs) | class | A request to retrieve one comment |
-| [`UpdateCommentRequest`](Api/Comments/Update/Request/UpdateCommentRequest.cs) | class | A request to update a comment |
+| [`CommentsClient`](Api/Comments/CommentsClient.cs) | class | Sends the comment calls of the Notion API through a REST client |
+| [`CreateCommentRequest`](Api/Comments/CreateCommentRequest.cs) | class | A new comment, sent as the body |
+| [`ICommentsClient`](Api/Comments/ICommentsClient.cs) | interface | Comments on pages and blocks |
+| [`RetrieveCommentsRequest`](Api/Comments/RetrieveCommentsRequest.cs) | class | Names a page or block and chooses a page of its comments |
+| [`RetrieveCommentsResponse`](Api/Comments/RetrieveCommentsResponse.cs) | class | A page of the comments of a page or block |
+| [`RetrieveSingleCommentRequest`](Api/Comments/RetrieveSingleCommentRequest.cs) | class | Names the comment to fetch |
+| [`UpdateCommentRequest`](Api/Comments/UpdateCommentRequest.cs) | class | Names a comment and gives its new text |
 
 ### Data source endpoints
 
@@ -145,31 +129,22 @@ Create, retrieve, update and query a data source, and list its page templates.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`CreateDataSourceRequest`](Api/DataSources/Create/Request/CreateDataSourceRequest.cs) | class | A request to create a data source |
-| [`DataSourcesClient`](Api/DataSources/DataSourcesClient.cs) | class | Calls the data source endpoints |
-| [`DataSourceTemplate`](Api/DataSources/ListTemplates/Response/DataSourceTemplate.cs) | class | A page template of a data source, with its ID, its name and whether it is the default |
-| [`ICreateDataSourceBodyParameters`](Api/DataSources/Create/Request/ICreateDataSourceBodyParameters.cs) | interface | The body of a request to create a data source |
-| [`IDataSourcesClient`](Api/DataSources/IDataSourcesClient.cs) | interface | The data source endpoints |
-| [`IListDataSourceTemplatesPathParameters`](Api/DataSources/ListTemplates/Request/IListDataSourceTemplatesPathParameters.cs) | interface | The path values of a request to list the page templates of a data source |
-| [`IListDataSourceTemplatesQueryParameters`](Api/DataSources/ListTemplates/Request/IListDataSourceTemplatesQueryParameters.cs) | interface | The query string of a request to list the page templates of a data source |
-| [`IQueryDataSourceBodyParameters`](Api/DataSources/Query/Request/IQueryDataSourceBodyParameters.cs) | interface | The body of a request to query a data source |
-| [`IQueryDataSourcePathParameters`](Api/DataSources/Query/Request/IQueryDataSourcePathParameters.cs) | interface | The path values of a request to query a data source |
-| [`IQueryDataSourceQueryParameters`](Api/DataSources/Query/Request/IQueryDataSourceQueryParameters.cs) | interface | The query string of a request to query a data source |
-| [`IQueryDataSourceResponseObject`](Api/DataSources/Query/Response/IQueryDataSourceResponseObject.cs) | interface | An object that a data source query returns, a page or a data source |
-| [`IRetrieveDataSourcePathParameters`](Api/DataSources/Retrieve/Request/IRetrieveDataSourcePathParameters.cs) | interface | The path values of a request to retrieve a data source |
-| [`IUpdateDataSourceBodyParameters`](Api/DataSources/Update/Request/IUpdateDataSourceBodyParameters.cs) | interface | The body of a request to update a data source |
-| [`IUpdateDataSourcePathParameters`](Api/DataSources/Update/Request/IUpdateDataSourcePathParameters.cs) | interface | The path values of a request to update a data source |
-| [`IUpdatePropertyConfigurationRequest`](Api/DataSources/Update/Request/IUpdatePropertyConfigurationRequest.cs) | interface | Non-generic base interface for update property configuration requests |
-| [`ListDataSourceTemplatesRequest`](Api/DataSources/ListTemplates/Request/ListDataSourceTemplatesRequest.cs) | class | A request to list the page templates of a data source |
-| [`ListDataSourceTemplatesResponse`](Api/DataSources/ListTemplates/Response/ListDataSourceTemplatesResponse.cs) | class | The reply to a request to list the page templates of a data source |
-| [`QueryDataSourceRequest`](Api/DataSources/Query/Request/QueryDataSourceRequest.cs) | class | A request to query a data source |
-| [`QueryDataSourceResponse`](Api/DataSources/Query/Response/QueryDataSourceResponse.cs) | class | The reply to a request to query a data source |
-| [`QueryResultType`](Api/DataSources/Query/Request/QueryResultType.cs) | enum | Whether a data source query returns pages or data sources |
-| [`RetrieveDataSourceRequest`](Api/DataSources/Retrieve/Request/RetrieveDataSourceRequest.cs) | class | A request to retrieve a data source |
-| [`UpdateDataSourceRequest`](Api/DataSources/Update/Request/UpdateDataSourceRequest.cs) | class | A request to update a data source |
-| [`UpdatePropertyConfigurationRequest<T>`](Api/DataSources/Update/Request/UpdatePropertyConfigurationRequest.cs) | class | A change to one property of a data source, its new name and its new schema |
-| [`UpdatePropertyConfigurationRequestConverter<T>`](Api/DataSources/Update/Request/UpdatePropertyConfigurationRequestConverter.cs) | class | Writes an `UpdatePropertyConfigurationRequest<T>` as the one JSON object that Notion expects |
-| [`UpdatePropertyConfigurationRequestConverterFactory`](Api/DataSources/Update/Request/UpdatePropertyConfigurationRequestConverterFactory.cs) | class | Converter factory that creates the appropriate generic converter for UpdatePropertyConfigurationRequest |
+| [`CreateDataSourceRequest`](Api/DataSources/CreateDataSourceRequest.cs) | class | Describes a data source to add to a database |
+| [`DataSourcesClient`](Api/DataSources/DataSourcesClient.cs) | class | Sends the data source calls of the Notion API through a REST client |
+| [`DataSourceTemplate`](Api/DataSources/DataSourceTemplate.cs) | class | A page template of a data source, from which new pages of the data source can be made |
+| [`IDataSourcesClient`](Api/DataSources/IDataSourcesClient.cs) | interface | The data sources of the workspace's databases, with their property schema, their page templates and the pages they hold |
+| [`IQueryDataSourceResponseObject`](Api/DataSources/IQueryDataSourceResponseObject.cs) | interface | A result of a data source query |
+| [`IUpdatePropertyConfigurationRequest`](Api/DataSources/IUpdatePropertyConfigurationRequest.cs) | interface | The update of one property of a data source's schema, whatever the type of the property |
+| [`ListDataSourceTemplatesRequest`](Api/DataSources/ListDataSourceTemplatesRequest.cs) | class | Chooses a page of the page templates of a data source |
+| [`ListDataSourceTemplatesResponse`](Api/DataSources/ListDataSourceTemplatesResponse.cs) | class | A page of the page templates of a data source |
+| [`QueryDataSourceRequest`](Api/DataSources/QueryDataSourceRequest.cs) | class | Names a data source and chooses which of its pages to list, in what order, with which properties, and which page of the results |
+| [`QueryDataSourceResponse`](Api/DataSources/QueryDataSourceResponse.cs) | class | A page of the results of a data source query |
+| [`QueryResultType`](Api/DataSources/QueryResultType.cs) | enum | The kind of object a data source query is limited to |
+| [`RetrieveDataSourceRequest`](Api/DataSources/RetrieveDataSourceRequest.cs) | class | Names the data source to fetch |
+| [`UpdateDataSourceRequest`](Api/DataSources/UpdateDataSourceRequest.cs) | class | Names a data source and holds the changes to make to it |
+| [`UpdatePropertyConfigurationRequest<T>`](Api/DataSources/UpdatePropertyConfigurationRequest.cs) | class | The update of one property of a data source's schema, which gives the property a new name, a new configuration or both |
+| [`UpdatePropertyConfigurationRequestConverter<T>`](Api/DataSources/UpdatePropertyConfigurationRequestConverter.cs) | class | Writes an UpdatePropertyConfigurationRequest{T} as one flat JSON object, with the members of the property's configuration beside the new name |
+| [`UpdatePropertyConfigurationRequestConverterFactory`](Api/DataSources/UpdatePropertyConfigurationRequestConverterFactory.cs) | class | Writes any UpdatePropertyConfigurationRequest{T} through the UpdatePropertyConfigurationRequestConverter{T} of its own property type |
 
 ### Database endpoints
 
@@ -177,26 +152,23 @@ Create, retrieve and update a database.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`DatabasesClient`](Api/Databases/DatabasesClient.cs) | class | Calls the database endpoints |
-| [`DatabasesCreateRequest`](Api/Databases/Create/Request/DatabasesCreateRequest.cs) | class | A request to create a database |
-| [`DatabasesUpdateRequest`](Api/Databases/RequestParams/DatabasesUpdateParameters/DatabasesUpdateRequest.cs) | class | A request to update a database |
-| [`Direction`](Api/Databases/RequestParams/Direction.cs) | enum | The ascending or descending order of a sort |
-| [`IDatabasesClient`](Api/Databases/IDatabasesClient.cs) | interface | The database endpoints |
-| [`IDatabasesCreateBodyParameters`](Api/Databases/Create/Request/IDatabasesCreateBodyParameters.cs) | interface | The body of a request to create a database |
-| [`IDatabasesUpdateBodyParameters`](Api/Databases/RequestParams/DatabasesUpdateParameters/IDatabasesUpdateBodyParameters.cs) | interface | The body of a request to update a database |
-| [`IDatabasesUpdatePathParameters`](Api/Databases/RequestParams/DatabasesUpdateParameters/DatabasesUpdateRequest.cs) | interface | The path values of a request to update a database |
-| [`InitialDataSourceRequest`](Api/Databases/Create/Request/DatabasesCreateRequest.cs) | class | The first data source of a database to create, with its properties |
-| [`IParentOfDatabaseRequest`](Api/Databases/Models/Request/IParentOfDatabaseRequest.cs) | interface | The parent of a database to create |
-| [`MentionInput`](Api/Databases/Create/Request/MentionInput.cs) | class | What a mention to write refers to: a user, a page, a database or a date |
-| [`PageParentOfDatabaseRequest`](Api/Databases/Models/Request/PageParentOfDatabaseRequest.cs) | class | A page as the parent of a database to create |
-| [`ParentPageInput`](Api/Databases/Create/Request/ParentPageInput.cs) | class | A page by its ID, as the parent of what a request creates |
-| [`RichTextBaseInput`](Api/Databases/Create/Request/RichTextBaseInput.cs) | class | The base of the rich text runs to write |
-| [`RichTextEquationInput`](Api/Databases/Create/Request/RichTextEquationInput.cs) | class | An inline equation to write |
-| [`RichTextMentionInput`](Api/Databases/Create/Request/RichTextMentionInput.cs) | class | A mention to write |
-| [`RichTextTextInput`](Api/Databases/Create/Request/RichTextTextInput.cs) | class | A run of text to write |
-| [`Sort`](Api/Databases/RequestParams/Sort.cs) | class | A sort of a query, by a property or by a timestamp |
-| [`Timestamp`](Api/Databases/RequestParams/Timestamp.cs) | enum | The created time or the last-edited time, as the key of a sort |
-| [`WorkspaceParentOfDatabaseRequest`](Api/Databases/Models/Request/WorkspaceParentOfDatabaseRequest.cs) | class | The workspace as the parent of a database to create |
+| [`DatabasesClient`](Api/Databases/DatabasesClient.cs) | class | Sends the database calls of the Notion API through a REST client |
+| [`DatabasesCreateRequest`](Api/Databases/DatabasesCreateRequest.cs) | class | Describes a database to create |
+| [`DatabasesUpdateRequest`](Api/Databases/DatabasesUpdateRequest.cs) | class | Names a database and holds the changes to make to it |
+| [`Direction`](Api/Databases/Direction.cs) | enum | The direction of a sort |
+| [`IDatabasesClient`](Api/Databases/IDatabasesClient.cs) | interface | The databases of the workspace |
+| [`InitialDataSourceRequest`](Api/Databases/InitialDataSourceRequest.cs) | class | The first data source of a database that is being created |
+| [`IParentOfDatabaseRequest`](Api/Databases/IParentOfDatabaseRequest.cs) | interface | The parent a database is created under or moved to, which is a page or the workspace |
+| [`MentionInput`](Api/Databases/MentionInput.cs) | class | What a mention in rich text sent to Notion refers to |
+| [`PageParentOfDatabaseRequest`](Api/Databases/PageParentOfDatabaseRequest.cs) | class | Names a page as the parent of a database |
+| [`ParentPageInput`](Api/Databases/ParentPageInput.cs) | class | Names a page as the parent of what a request creates |
+| [`RichTextBaseInput`](Api/Databases/RichTextBaseInput.cs) | class | A piece of rich text as it is sent to Notion |
+| [`RichTextEquationInput`](Api/Databases/RichTextEquationInput.cs) | class | An inline equation in rich text sent to Notion |
+| [`RichTextMentionInput`](Api/Databases/RichTextMentionInput.cs) | class | A mention of a user, page, database or date in rich text sent to Notion |
+| [`RichTextTextInput`](Api/Databases/RichTextTextInput.cs) | class | A piece of plain or linked text in rich text sent to Notion |
+| [`Sort`](Api/Databases/Sort.cs) | class | One sort of a data source query, which orders the results by a property or by a timestamp of the pages |
+| [`Timestamp`](Api/Databases/Timestamp.cs) | enum | A timestamp of a page that a sort can order by |
+| [`WorkspaceParentOfDatabaseRequest`](Api/Databases/WorkspaceParentOfDatabaseRequest.cs) | class | Names the workspace as the parent of a database, which puts the database at the top level |
 
 ### Emoji endpoints
 
@@ -204,11 +176,10 @@ List the custom emojis of a workspace.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`EmojisClient`](Api/Emojis/EmojisClient.cs) | class | Calls the custom emoji endpoints |
-| [`IEmojisClient`](Api/Emojis/IEmojisClient.cs) | interface | The custom emoji endpoints |
-| [`IListEmojisQueryParameters`](Api/Emojis/List/Request/IListEmojisQueryParameters.cs) | interface | The query string of a request to list custom emojis |
-| [`ListEmojisRequest`](Api/Emojis/List/Request/ListEmojisRequest.cs) | class | A request to list custom emojis |
-| [`ListEmojisResponse`](Api/Emojis/List/Response/ListEmojisResponse.cs) | class | The reply to a request to list custom emojis |
+| [`EmojisClient`](Api/Emojis/EmojisClient.cs) | class | Sends the custom emoji calls of the Notion API through a REST client |
+| [`IEmojisClient`](Api/Emojis/IEmojisClient.cs) | interface | The custom emojis of the workspace |
+| [`ListEmojisRequest`](Api/Emojis/ListEmojisRequest.cs) | class | Chooses a page of the workspace's custom emojis |
+| [`ListEmojisResponse`](Api/Emojis/ListEmojisResponse.cs) | class | A page of the workspace's custom emojis |
 
 ### File upload endpoints
 
@@ -216,22 +187,16 @@ Create a file upload, send its content, complete it, and retrieve and list uploa
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`CompleteFileUploadRequest`](Api/FileUploads/Complete/Request/CompleteFileUploadRequest.cs) | class | A request to complete a multi-part file upload |
-| [`CreateFileUploadRequest`](Api/FileUploads/Create/Request/CreateFileUploadRequest.cs) | class | A request to create a file upload |
-| [`FileData`](Api/FileUploads/Send/Request/FileData.cs) | class | The name, content and content type of the file part to send |
-| [`FileUploadMode`](Api/FileUploads/Create/Request/FileUploadMode.cs) | enum | How a file upload receives its content: in one part, in several parts or from an external URL |
-| [`FileUploadsClient`](Api/FileUploads/FileUploadsClient.cs) | class | Calls the file upload endpoints |
-| [`ICompleteFileUploadPathParameters`](Api/FileUploads/Complete/Request/ICompleteFileUploadPathParameters.cs) | interface | The path values of a request to complete a multi-part file upload |
-| [`ICreateFileUploadBodyParameters`](Api/FileUploads/Create/Request/ICreateFileUploadBodyParameters.cs) | interface | The body of a request to create a file upload |
-| [`IFileUploadsClient`](Api/FileUploads/IFileUploadsClient.cs) | interface | The file upload endpoints |
-| [`IListFileUploadsQueryParameters`](Api/FileUploads/List/Request/IListFileUploadsQueryParameters.cs) | interface | The query string of a request to list file uploads |
-| [`IRetrieveFileUploadPathParameters`](Api/FileUploads/Retrieve/Request/IRetrieveFileUploadQueryParameters.cs) | interface | The path values of a request to retrieve a file upload |
-| [`ISendFileUploadFormDataParameters`](Api/FileUploads/Send/Request/ISendFileUploadFormDataParameters.cs) | interface | The form data of a request to send the content of a file upload |
-| [`ISendFileUploadPathParameters`](Api/FileUploads/Send/Request/ISendFileUploadPathParameters.cs) | interface | The path values of a request to send the content of a file upload |
-| [`ListFileUploadsRequest`](Api/FileUploads/List/Request/ListFileUploadsRequest.cs) | class | A request to list file uploads |
-| [`ListFileUploadsResponse`](Api/FileUploads/List/Response/ListFileUploadsResponse.cs) | class | The reply to a request to list file uploads |
-| [`RetrieveFileUploadRequest`](Api/FileUploads/Retrieve/Request/RetrieveFileUploadRequest.cs) | class | A request to retrieve a file upload |
-| [`SendFileUploadRequest`](Api/FileUploads/Send/Request/SendFileUploadRequest.cs) | class | A request to send the content of a file upload |
+| [`CompleteFileUploadRequest`](Api/FileUploads/CompleteFileUploadRequest.cs) | class | Names the upload in several parts that IFileUploadsClient.CompleteAsync completes |
+| [`CreateFileUploadRequest`](Api/FileUploads/CreateFileUploadRequest.cs) | class | Describes the file upload that IFileUploadsClient.CreateAsync starts |
+| [`FileData`](Api/FileUploads/FileData.cs) | class | A file, or one part of a file, as it is sent to a file upload |
+| [`FileUploadMode`](Api/FileUploads/FileUploadMode.cs) | enum | How the content of a file upload reaches Notion |
+| [`FileUploadsClient`](Api/FileUploads/FileUploadsClient.cs) | class | Sends the file upload calls of the Notion API through a REST client |
+| [`IFileUploadsClient`](Api/FileUploads/IFileUploadsClient.cs) | interface | The file uploads of the integration, which bring a file into the workspace |
+| [`ListFileUploadsRequest`](Api/FileUploads/ListFileUploadsRequest.cs) | class | Chooses a page of the integration's file uploads, optionally only those of one status |
+| [`ListFileUploadsResponse`](Api/FileUploads/ListFileUploadsResponse.cs) | class | A page of the integration's file uploads |
+| [`RetrieveFileUploadRequest`](Api/FileUploads/RetrieveFileUploadRequest.cs) | class | Names the file upload that IFileUploadsClient.RetrieveAsync fetches |
+| [`SendFileUploadRequest`](Api/FileUploads/SendFileUploadRequest.cs) | class | The content that IFileUploadsClient.SendAsync sends to a file upload, which is a whole file or one numbered part of a file that is sent in several parts |
 
 ### Page endpoints
 
@@ -239,38 +204,28 @@ Create, retrieve, update and move a page, read a property item, and read and wri
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ContentUpdate`](Api/Pages/UpdatePageMarkdown/Request/UpdateContentMarkdownBody.cs) | class | One search-and-replace update: the old text, the new text and whether every match is replaced |
-| [`EndMarkdownInsertPosition`](Api/Pages/UpdatePageMarkdown/Request/InsertContentMarkdownBody.cs) | class | Inserts content at the end of the page |
-| [`IMovePageBodyParameters`](Api/Pages/Move/IMovePageBodyParameters.cs) | interface | The body of a request to move a page |
-| [`IMovePagePathParameters`](Api/Pages/Move/IMovePagePathParameters.cs) | interface | The path values of a request to move a page |
-| [`InsertContentData`](Api/Pages/UpdatePageMarkdown/Request/InsertContentMarkdownBody.cs) | class | The Markdown to insert and where it goes |
-| [`InsertContentMarkdownBody`](Api/Pages/UpdatePageMarkdown/Request/InsertContentMarkdownBody.cs) | class | Inserts new markdown content into the page at the specified position |
-| [`IPagesClient`](Api/Pages/IPagesClient.cs) | interface | The page endpoints |
-| [`IPagesCreateBodyParameters`](Api/Pages/RequestParams/PagesCreateParameters/IPagesCreateBodyParameters.cs) | interface | The body of a request to create a page |
-| [`IPagesCreateQueryParameters`](Api/Pages/RequestParams/PagesCreateParameters/IPagesCreateQueryParameters.cs) | interface | The query string of a request to create a page |
-| [`IPagesUpdateBodyParameters`](Api/Pages/RequestParams/IPagesUpdateBodyParameters.cs) | interface | The body of a request to update a page |
-| [`IRetrievePageAsMarkdownPathParameters`](Api/Pages/RetrievePageAsMarkdown/Request/IRetrievePageAsMarkdownPathParameters.cs) | interface | The path values of a request to retrieve a page as Markdown |
-| [`IRetrievePageAsMarkdownQueryParameters`](Api/Pages/RetrievePageAsMarkdown/Request/IRetrievePageAsMarkdownQueryParameters.cs) | interface | The query string of a request to retrieve a page as Markdown |
-| [`IRetrievePropertyItemPathParameters`](Api/Pages/RequestParams/RetrievePropertyItemParameters/IRetrievePropertyItemPathParameters.cs) | interface | The path values of a request to retrieve a property item of a page |
-| [`IRetrievePropertyQueryParameters`](Api/Pages/RequestParams/RetrievePropertyItemParameters/IRetrievePropertyQueryParameters.cs) | interface | The query string of a request to retrieve a property item of a page |
-| [`MarkdownInsertPosition`](Api/Pages/UpdatePageMarkdown/Request/InsertContentMarkdownBody.cs) | class | Controls where inserted markdown content is placed within the page |
-| [`MovePageBodyParameters`](Api/Pages/Move/MovePageBodyParameters.cs) | class | The body of a request to move a page |
-| [`MovePageParent`](Api/Pages/Move/MovePageParent.cs) | class | The database or page that a page moves to |
-| [`MovePageRequest`](Api/Pages/Move/MovePageRequest.cs) | class | A request to move a page |
-| [`PagesClient`](Api/Pages/PagesClient.cs) | class | Calls the page endpoints |
-| [`PagesCreateParameters`](Api/Pages/RequestParams/PagesCreateParameters/PagesCreateParameters.cs) | class | A request to create a page, with its parent, properties, content, icon and cover |
-| [`PagesCreateParametersBuilder`](Api/Pages/RequestParams/PagesCreateParameters/PagesCreateParametersBuilder.cs) | class | Builds a `PagesCreateParameters` step by step |
-| [`PagesUpdateParameters`](Api/Pages/RequestParams/PagesUpdateParameters.cs) | class | A request to update a page: its properties, icon, cover, lock and trash state |
-| [`ReplaceContentData`](Api/Pages/UpdatePageMarkdown/Request/ReplaceContentMarkdownBody.cs) | class | The Markdown that replaces the page's content |
-| [`ReplaceContentMarkdownBody`](Api/Pages/UpdatePageMarkdown/Request/ReplaceContentMarkdownBody.cs) | class | Replaces the entire page content with new markdown |
-| [`ReplaceContentRangeData`](Api/Pages/UpdatePageMarkdown/Request/ReplaceContentRangeMarkdownBody.cs) | class | The Markdown that replaces a range of the page's content |
-| [`ReplaceContentRangeMarkdownBody`](Api/Pages/UpdatePageMarkdown/Request/ReplaceContentRangeMarkdownBody.cs) | class | Replaces a range of existing page content with new markdown |
-| [`RetrievePageAsMarkdownRequest`](Api/Pages/RetrievePageAsMarkdown/Request/RetrievePageAsMarkdownRequest.cs) | class | A request to retrieve a page as Markdown |
-| [`RetrievePropertyItemParameters`](Api/Pages/RequestParams/RetrievePropertyItemParameters/RetrievePropertyItemParameters.cs) | class | A request to retrieve a property item of a page |
-| [`StartMarkdownInsertPosition`](Api/Pages/UpdatePageMarkdown/Request/InsertContentMarkdownBody.cs) | class | Inserts content at the start of the page |
-| [`UpdateContentData`](Api/Pages/UpdatePageMarkdown/Request/UpdateContentMarkdownBody.cs) | class | Search-and-replace updates of the page's Markdown |
-| [`UpdateContentMarkdownBody`](Api/Pages/UpdatePageMarkdown/Request/UpdateContentMarkdownBody.cs) | class | Updates specific content in the page using search-and-replace operations |
-| [`UpdatePageMarkdownBody`](Api/Pages/UpdatePageMarkdown/Request/UpdatePageMarkdownBody.cs) | class | Base class for all Update Page Markdown operations |
+| [`ContentUpdate`](Api/Pages/ContentUpdate.cs) | class | One replacement of an UpdateContentMarkdownBody, with the text to find in a page and the text that replaces it |
+| [`EndMarkdownInsertPosition`](Api/Pages/EndMarkdownInsertPosition.cs) | class | Places inserted Markdown at the end of the page |
+| [`InsertContentData`](Api/Pages/InsertContentData.cs) | class | The Markdown that an InsertContentMarkdownBody inserts into a page, and where it goes |
+| [`InsertContentMarkdownBody`](Api/Pages/InsertContentMarkdownBody.cs) | class | Inserts Markdown into a page at a chosen place, or at its end |
+| [`IPagesClient`](Api/Pages/IPagesClient.cs) | interface | The pages of the workspace, with their property values and their content as Markdown |
+| [`MarkdownInsertPosition`](Api/Pages/MarkdownInsertPosition.cs) | class | A place in a page where inserted Markdown goes, which is a StartMarkdownInsertPosition or an EndMarkdownInsertPosition |
+| [`MovePageParent`](Api/Pages/MovePageParent.cs) | class | The new parent of a page that IPagesClient.MoveAsync moves: a page, or the data source of a database |
+| [`MovePageRequest`](Api/Pages/MovePageRequest.cs) | class | Names the page that IPagesClient.MoveAsync moves and the parent it moves under |
+| [`PagesClient`](Api/Pages/PagesClient.cs) | class | Sends the page calls of the Notion API through a REST client |
+| [`PagesCreateParameters`](Api/Pages/PagesCreateParameters.cs) | class | Describes the page that IPagesClient.CreateAsync creates, with its parent, its property values and optionally its content, icon, cover, template and position |
+| [`PagesCreateParametersBuilder`](Api/Pages/PagesCreateParametersBuilder.cs) | class | Builds the PagesCreateParameters of a new page step by step |
+| [`PagesUpdateParameters`](Api/Pages/PagesUpdateParameters.cs) | class | Describes what IPagesClient.UpdateAsync changes on a page |
+| [`ReplaceContentData`](Api/Pages/ReplaceContentData.cs) | class | The Markdown that a ReplaceContentMarkdownBody puts in place of all content of a page |
+| [`ReplaceContentMarkdownBody`](Api/Pages/ReplaceContentMarkdownBody.cs) | class | Replaces all content of a page with new Markdown |
+| [`ReplaceContentRangeData`](Api/Pages/ReplaceContentRangeData.cs) | class | The range of a page's content that a ReplaceContentRangeMarkdownBody replaces, and the Markdown that replaces it |
+| [`ReplaceContentRangeMarkdownBody`](Api/Pages/ReplaceContentRangeMarkdownBody.cs) | class | Replaces a range of the content of a page with new Markdown |
+| [`RetrievePageAsMarkdownRequest`](Api/Pages/RetrievePageAsMarkdownRequest.cs) | class | Chooses the page whose content IPagesClient.RetrieveAsMarkdownAsync fetches as Markdown |
+| [`RetrievePropertyItemParameters`](Api/Pages/RetrievePropertyItemParameters.cs) | class | Chooses the property of a page that IPagesClient.RetrievePagePropertyItemAsync fetches, and a page of its values when the property holds a list of them |
+| [`StartMarkdownInsertPosition`](Api/Pages/StartMarkdownInsertPosition.cs) | class | Places inserted Markdown at the start of the page |
+| [`UpdateContentData`](Api/Pages/UpdateContentData.cs) | class | The replacements that an UpdateContentMarkdownBody makes in the content of a page |
+| [`UpdateContentMarkdownBody`](Api/Pages/UpdateContentMarkdownBody.cs) | class | Changes chosen pieces of the content of a page by searching for text and replacing it |
+| [`UpdatePageMarkdownBody`](Api/Pages/UpdatePageMarkdownBody.cs) | class | One change to the content of a page that IPagesClient.UpdateMarkdownAsync sends |
 
 ### Search endpoint
 
@@ -278,16 +233,15 @@ Search the pages and data sources shared with the integration.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`ISearchBodyParameters`](Api/Search/Request/ISearchBodyParameters.cs) | interface | The body of a search request |
-| [`ISearchClient`](Api/Search/ISearchClient.cs) | interface | The search endpoints |
-| [`ISearchResponseObject`](Api/Search/Response/ISearchResponseObject.cs) | interface | An object that a search returns, a page or a data source |
-| [`SearchClient`](Api/Search/SearchClient.cs) | class | Calls the search endpoints |
-| [`SearchDirection`](Api/Search/Request/SearchDirection.cs) | enum | The ascending or descending order of search results |
-| [`SearchFilter`](Api/Search/Request/SearchFilter.cs) | class | Limits a search to pages or to data sources |
-| [`SearchObjectType`](Api/Search/Request/SearchObjectType.cs) | enum | The object types that a search can be limited to |
-| [`SearchRequest`](Api/Search/Request/SearchRequest.cs) | class | A search request, with its query, filter, sort and paging |
-| [`SearchResponse`](Api/Search/Response/SearchResponse.cs) | class | The reply to a search |
-| [`SearchSort`](Api/Search/Request/SearchSort.cs) | class | The order of search results, by their last-edited time |
+| [`ISearchClient`](Api/Search/ISearchClient.cs) | interface | The search over the pages and data sources shared with the integration |
+| [`ISearchResponseObject`](Api/Search/ISearchResponseObject.cs) | interface | A result of a search, which is a Page or a DataSource |
+| [`SearchClient`](Api/Search/SearchClient.cs) | class | Sends the search call of the Notion API through a REST client |
+| [`SearchDirection`](Api/Search/SearchDirection.cs) | enum | The direction search results are ordered in |
+| [`SearchFilter`](Api/Search/SearchFilter.cs) | class | Limits a search to one kind of object |
+| [`SearchObjectType`](Api/Search/SearchObjectType.cs) | enum | The kinds of object a search can be limited to |
+| [`SearchRequest`](Api/Search/SearchRequest.cs) | class | A search over the pages and data sources shared with the integration, sent as the body |
+| [`SearchResponse`](Api/Search/SearchResponse.cs) | class | A page of the pages and data sources that a search found |
+| [`SearchSort`](Api/Search/SearchSort.cs) | class | The order of search results, by a time of the results and a direction |
 
 ### User endpoints
 
@@ -295,11 +249,10 @@ Retrieve a user, list users and retrieve the bot of the token.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`IListUsersQueryParameters`](Api/Users/List/Request/ListUsersRequest.cs) | interface | The query string of a request to list users |
-| [`IUsersClient`](Api/Users/IUsersClient.cs) | interface | The user endpoints |
-| [`ListUsersRequest`](Api/Users/List/Request/ListUsersRequest.cs) | class | A request to list users |
-| [`ListUsersResponse`](Api/Users/List/Response/ListUsersResponse.cs) | class | The reply to a request to list users |
-| [`UsersClient`](Api/Users/UsersClient.cs) | class | Calls the user endpoints |
+| [`IUsersClient`](Api/Users/IUsersClient.cs) | interface | The users of the workspace and the integration's own bot user |
+| [`ListUsersRequest`](Api/Users/ListUsersRequest.cs) | class | Chooses a page of the workspace's users |
+| [`ListUsersResponse`](Api/Users/ListUsersResponse.cs) | class | A page of the workspace's users |
+| [`UsersClient`](Api/Users/UsersClient.cs) | class | Sends the user calls of the Notion API through a REST client |
 
 ### View endpoints
 
@@ -307,17 +260,17 @@ Create, retrieve, update, delete and list views, and run their queries.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`CreateViewQueryRequest`](Api/Views/Queries/Create/Request/CreateViewQueryRequest.cs) | class | A request to create a query of a view |
-| [`CreateViewRequest`](Api/Views/Create/Request/CreateViewRequest.cs) | class | A request to create a view |
-| [`DeletedViewQueryResponse`](Api/Views/Queries/Delete/Response/DeletedViewQueryResponse.cs) | class | The reply to a request to delete a query of a view |
-| [`DeleteViewQueryRequest`](Api/Views/Queries/Delete/Request/DeleteViewQueryRequest.cs) | class | A request to delete a query of a view |
-| [`GetViewQueryResultsRequest`](Api/Views/Queries/Get/Request/GetViewQueryResultsRequest.cs) | class | A request to get the results of a view query |
-| [`IViewsClient`](Api/Views/IViewsClient.cs) | interface | The view endpoints |
-| [`ListViewsRequest`](Api/Views/List/Request/ListViewsRequest.cs) | class | A request to list views |
-| [`UpdateViewRequest`](Api/Views/Update/Request/UpdateViewRequest.cs) | class | A request to update a view |
-| [`UpdateViewSort`](Api/Views/Update/Request/UpdateViewRequest.cs) | class | A sort of a view to write, by property and direction |
-| [`ViewQueryResponse`](Api/Views/Queries/Create/Response/ViewQueryResponse.cs) | class | The reply to a request to create a query of a view |
-| [`ViewsClient`](Api/Views/ViewsClient.cs) | class | Calls the view endpoints |
+| [`CreateViewQueryRequest`](Api/Views/CreateViewQueryRequest.cs) | class | Names the view to query and sizes the first page of results |
+| [`CreateViewRequest`](Api/Views/CreateViewRequest.cs) | class | Describes a view to create |
+| [`DeletedViewQueryResponse`](Api/Views/DeletedViewQueryResponse.cs) | class | Notion's confirmation that a view query is deleted |
+| [`DeleteViewQueryRequest`](Api/Views/DeleteViewQueryRequest.cs) | class | Names the view query to delete |
+| [`GetViewQueryResultsRequest`](Api/Views/GetViewQueryResultsRequest.cs) | class | Chooses a page of the results of a view query that was created before |
+| [`IViewsClient`](Api/Views/IViewsClient.cs) | interface | The views of the workspace's databases and the queries made through them |
+| [`ListViewsRequest`](Api/Views/ListViewsRequest.cs) | class | Chooses a page of the views of a database or of a data source |
+| [`UpdateViewRequest`](Api/Views/UpdateViewRequest.cs) | class | Names a view and holds the changes to make to it |
+| [`UpdateViewSort`](Api/Views/UpdateViewSort.cs) | class | One sort of a view as it is sent when the view is changed, which orders the view by a property |
+| [`ViewQueryResponse`](Api/Views/ViewQueryResponse.cs) | class | A query of a view as Notion returns it when the query is created, with the first page of its results |
+| [`ViewsClient`](Api/Views/ViewsClient.cs) | class | Sends the view and view query calls of the Notion API through a REST client |
 
 ### Objects and paging
 
@@ -807,21 +760,32 @@ The values of the properties of a page.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`BoardViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a board view |
-| [`CalendarViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a calendar view |
-| [`ChartViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a chart view |
-| [`DashboardViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a dashboard view |
-| [`FormViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a form view |
-| [`GalleryViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a gallery view |
-| [`ListViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a list view |
-| [`MapViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a map view |
-| [`PageReference`](Models/View/PageReference.cs) | class | A page by its ID |
-| [`TableViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a table view |
-| [`TimelineViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a timeline view |
-| [`UnknownViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The configuration of a view type that the model does not name |
-| [`View`](Models/View/View.cs) | class | A view of a data source, with its type, name and configuration |
-| [`ViewConfiguration`](Models/View/ViewConfiguration.cs) | class | The base of the view configurations |
-| [`ViewSort`](Models/View/ViewSort.cs) | class | A sort of a view, by a property or by a timestamp |
+| [`BoardViewConfiguration`](Models/View/BoardViewConfiguration.cs) | class | The configuration of a board view |
+| [`CalendarViewConfiguration`](Models/View/CalendarViewConfiguration.cs) | class | The configuration of a calendar view |
+| [`ChartViewConfiguration`](Models/View/ChartViewConfiguration.cs) | class | The configuration of a chart view |
+| [`DashboardViewConfiguration`](Models/View/DashboardViewConfiguration.cs) | class | The configuration of a dashboard view, which places other views in rows |
+| [`FormViewConfiguration`](Models/View/FormViewConfiguration.cs) | class | The configuration of a form view |
+| [`GalleryViewConfiguration`](Models/View/GalleryViewConfiguration.cs) | class | The configuration of a gallery view |
+| [`ListViewConfiguration`](Models/View/ListViewConfiguration.cs) | class | The configuration of a list view |
+| [`MapViewConfiguration`](Models/View/MapViewConfiguration.cs) | class | The configuration of a map view |
+| [`PageReference`](Models/View/PageReference.cs) | class | A page named by its ID alone, as the results of a view query list the pages a view shows |
+| [`TableViewConfiguration`](Models/View/TableViewConfiguration.cs) | class | The configuration of a table view |
+| [`TimelineViewConfiguration`](Models/View/TimelineViewConfiguration.cs) | class | The configuration of a timeline view |
+| [`UnknownViewConfiguration`](Models/View/UnknownViewConfiguration.cs) | class | The configuration of a view whose layout this library does not know |
+| [`View`](Models/View/View.cs) | class | A view of a database: one way of showing a data source, as a table, board, calendar or another layout, with its own filter, sorts and configuration |
+| [`ViewChartAggregation`](Models/View/ViewChartAggregation.cs) | class | What a chart counts or calculates for each of its categories |
+| [`ViewChartReferenceLine`](Models/View/ViewChartReferenceLine.cs) | class | A line drawn across a chart at a fixed value |
+| [`ViewConfiguration`](Models/View/ViewConfiguration.cs) | class | How a view presents its data source |
+| [`ViewCover`](Models/View/ViewCover.cs) | class | Where the image of the cards of a gallery or board comes from |
+| [`ViewDashboardRow`](Models/View/ViewDashboardRow.cs) | class | One row of a dashboard view |
+| [`ViewDashboardWidget`](Models/View/ViewDashboardWidget.cs) | class | A view placed in a row of a dashboard view |
+| [`ViewGroupBy`](Models/View/ViewGroupBy.cs) | class | The property a view groups its pages by, and how the groups are made and ordered |
+| [`ViewGroupSort`](Models/View/ViewGroupSort.cs) | class | The order of the groups of a view |
+| [`ViewPropertyConfiguration`](Models/View/ViewPropertyConfiguration.cs) | class | A property as one view shows it: whether it is visible, and how |
+| [`ViewSort`](Models/View/ViewSort.cs) | class | One sort of a view, by a property or by a timestamp of the page |
+| [`ViewSubtasks`](Models/View/ViewSubtasks.cs) | class | How a table nests sub-items under their parents |
+| [`ViewTimelineArrows`](Models/View/ViewTimelineArrows.cs) | class | The relation whose links a timeline view draws as arrows between bars |
+| [`ViewTimelinePreference`](Models/View/ViewTimelinePreference.cs) | class | The zoom of a timeline view and the moment it is centred on |
 | [`ViewType`](Models/View/ViewType.cs) | struct | Represents the type of a Notion view |
 
 ### Webhook events

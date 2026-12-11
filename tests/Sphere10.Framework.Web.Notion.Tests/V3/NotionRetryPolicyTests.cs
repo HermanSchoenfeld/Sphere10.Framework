@@ -57,7 +57,8 @@ public class NotionRetryPolicyTests {
 	public void APostIsRepeatedAfterANetworkError() {
 		using var request = new HttpRequestMessage(HttpMethod.Post, "https://notion.test/api/v3/loadPageChunk") { Content = new StringContent("{}") };
 		Assert.That(new NotionRetryPolicy().ShouldRetry(request, new HttpRequestException("Connection reset"), 0), Is.True);
-		Assert.That(new RestRetryPolicy().ShouldRetry(request, new HttpRequestException("Connection reset"), 0), Is.False, "The Framework's policy does not repeat a POST");
+		Assert.That(new RestRetryPolicy().ShouldRetry(request, new HttpRequestException("Connection reset"), 0), Is.False,
+			"The Framework's policy does not repeat a POST");
 	}
 
 	/// <summary>A rate limit that names no wait is waited out for Notion's cooldown and a random part of up to a quarter of it.</summary>
@@ -89,20 +90,19 @@ public class NotionRetryPolicyTests {
 		Assert.That(new NotionRetryPolicy().GetDelay(request, fault, 0), Is.InRange(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)));
 	}
 
-	/// <summary>Through the transport, a call that was rate limited is sent again and returns the reply that followed.</summary>
+	/// <summary>Through the client, a call that was rate limited is sent again and returns the reply that followed.</summary>
 	[Test]
 	public async Task ARateLimitedCallIsSentAgain() {
 		// Notion limits the first attempt and answers the second.
 		var policy = new NotionRetryPolicy(maxRetries: 2, rateLimitCooldown: TimeSpan.FromMilliseconds(1));
-		using var transport = new ScriptedNotionRestClient(retryPolicy: policy)
+		using var client = new ScriptedNotionClient(retryPolicy: policy)
 			.Answer("""{ "errorId": "e1", "name": "RateLimited", "message": "Slow down." }""", HttpStatusCode.TooManyRequests)
 			.Answer("""{ "recordMap": { "block": { "b1": { "value": { "id": "b1", "version": 3 } } } } }""");
-		using var client = new NotionClient(transport);
 		var records = await client.GetBlocksAsync(["b1"]);
 
 		// The same body went out twice, and the caller got the second reply.
-		Assert.That(transport.Requests, Has.Length.EqualTo(2));
-		Assert.That(transport.Requests[1].Body, Is.EqualTo(transport.Requests[0].Body));
+		Assert.That(client.Requests, Has.Length.EqualTo(2));
+		Assert.That(client.Requests[1].Body, Is.EqualTo(client.Requests[0].Body));
 		Assert.That(records.RecordMap.GetBlock("b1").Version, Is.EqualTo(3));
 	}
 
@@ -110,12 +110,11 @@ public class NotionRetryPolicyTests {
 	[Test]
 	public async Task ACallThatStaysRateLimitedFailsWithNotionsError() {
 		var policy = new NotionRetryPolicy(maxRetries: 2, rateLimitCooldown: TimeSpan.FromMilliseconds(1));
-		using var transport = new ScriptedNotionRestClient(retryPolicy: policy).Answer("""{ "errorId": "e1", "name": "RateLimited", "message": "Slow down." }""", HttpStatusCode.TooManyRequests);
-		using var client = new NotionClient(transport);
+		using var client = new ScriptedNotionClient(retryPolicy: policy).Answer("""{ "errorId": "e1", "name": "RateLimited", "message": "Slow down." }""", HttpStatusCode.TooManyRequests);
 		await Assert.ThatAsync(
 			() => client.GetBlocksAsync(["b1"]),
 			Throws.TypeOf<NotionApiException>().With.Property(nameof(NotionApiException.StatusCode)).EqualTo(HttpStatusCode.TooManyRequests)
 		);
-		Assert.That(transport.Requests, Has.Length.EqualTo(3));
+		Assert.That(client.Requests, Has.Length.EqualTo(3));
 	}
 }

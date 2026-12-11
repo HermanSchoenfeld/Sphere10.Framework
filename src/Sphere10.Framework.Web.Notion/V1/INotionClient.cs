@@ -11,14 +11,14 @@ using System;
 namespace Sphere10.Framework.Web.Notion.V1;
 
 /// <summary>
-/// The Notion API version 1, the official API of integrations. Each property is the client of one family of endpoints, and all of them
-/// send through <see cref="RestClient"/>.
+/// The Notion API version 1, the official API of integrations. Each property is the client of one family of endpoints. The client is
+/// a REST client itself, whose own calls reach an endpoint the families do not cover.
 /// </summary>
-/// <remarks>Dispose the client when done with it. It releases the transport it created and leaves one it was given to its owner.</remarks>
-public interface INotionClient : IDisposable {
+/// <remarks>Dispose the client when done with it.</remarks>
+public interface INotionClient : IRestClient, IDisposable {
 
 	/// <summary>The OAuth token endpoints: create, refresh, introspect and revoke.</summary>
-	IAuthenticationClient AuthenticationClient { get; }
+	IAuthenticationClient Authentication { get; }
 
 	/// <summary>The users of the workspace and the integration's own bot user.</summary>
 	IUsersClient Users { get; }
@@ -49,7 +49,4 @@ public interface INotionClient : IDisposable {
 
 	/// <summary>The custom emojis of the workspace.</summary>
 	IEmojisClient Emojis { get; }
-
-	/// <summary>The transport every request goes through, for an endpoint the typed clients do not cover.</summary>
-	IRestClient RestClient { get; }
 }

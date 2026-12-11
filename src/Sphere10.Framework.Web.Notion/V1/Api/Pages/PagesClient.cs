@@ -1,69 +1,99 @@
-using System;
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 using System.Threading.Tasks;
-using static Sphere10.Framework.Web.Notion.V1.ApiEndpoints;
 
 namespace Sphere10.Framework.Web.Notion.V1;
 
-public partial class PagesClient : IPagesClient {
+/// <summary>Sends the page calls of the Notion API through a REST client.</summary>
+public sealed class PagesClient : IPagesClient {
+
 	private readonly IRestClient _client;
 
-	public PagesClient(IRestClient client) => _client = client;
+	/// <summary>Creates the client of the page endpoints.</summary>
+	/// <param name="client">The REST client that sends the requests, usually a <see cref="NotionClient"/>.</param>
+	public PagesClient(IRestClient client) {
+		Guard.ArgumentNotNull(client, nameof(client));
+		_client = client;
+	}
 
-	/// <summary>
-	///     Creates a new page in the specified database or as a child of an existing page.
-	///     If the parent is a database, the
-	///     <see href="https://developers.notion.com/reference-link/page#property-value-object">property values</see> of the
-	///     new page in the properties parameter must conform to the parent
-	///     <see href="https://developers.notion.com/reference-link/database">database</see>'s property schema.
-	///     If the parent is a page, the only valid property is <strong>title</strong>.
-	/// </summary>
-	/// <param name="pagesCreateParameters">Create page parameters</param>
-	/// <returns>Created page.</returns>
-	public async Task<Page> CreateAsync(PagesCreateParameters pagesCreateParameters, CancellationToken cancellationToken = default) {
+	/// <inheritdoc />
+	public Task<Page> CreateAsync(PagesCreateParameters pagesCreateParameters, CancellationToken cancellationToken = default) {
+		// A page needs its parent and its property values. The parameters are the body.
 		Guard.ArgumentNotNull(pagesCreateParameters, nameof(pagesCreateParameters));
-		var bodyParameters = (IPagesCreateBodyParameters)pagesCreateParameters;
-		Guard.ArgumentNotNull(bodyParameters.Parent, nameof(bodyParameters.Parent));
-		Guard.ArgumentNotNull(bodyParameters.Properties, nameof(bodyParameters.Properties));
-		return await _client.PostAsync<Page>(PagesApiUrls.Create(), bodyParameters, cancellationToken: cancellationToken);
+		Guard.ArgumentNotNull(pagesCreateParameters.Parent, nameof(pagesCreateParameters.Parent));
+		Guard.ArgumentNotNull(pagesCreateParameters.Properties, nameof(pagesCreateParameters.Properties));
+		return _client.PostAsync<Page>("/v1/pages", pagesCreateParameters, cancellationToken: cancellationToken);
 	}
 
-	public async Task<Page> RetrieveAsync(string pageId, CancellationToken cancellationToken = default) {
-		var url = PagesApiUrls.Retrieve(pageId);
-		return await _client.GetAsync<Page>(url, cancellationToken: cancellationToken);
+	/// <inheritdoc />
+	public Task<Page> RetrieveAsync(string pageId, CancellationToken cancellationToken = default) {
+		// The page is named in the address.
+		Guard.ArgumentNotNullOrEmpty(pageId, nameof(pageId));
+		return _client.GetAsync<Page>($"/v1/pages/{pageId}", cancellationToken: cancellationToken);
 	}
 
-	public async Task<IPropertyItemObject> RetrievePagePropertyItemAsync(
-		RetrievePropertyItemParameters retrievePropertyItemParameters, CancellationToken cancellationToken = default) {
-		var pathParameters = (IRetrievePropertyItemPathParameters)retrievePropertyItemParameters;
-		var queryParameters = (IRetrievePropertyQueryParameters)retrievePropertyItemParameters;
-		var url = PagesApiUrls.RetrievePropertyItem(pathParameters.PageId, pathParameters.PropertyId);
-		var queryParams = new Dictionary<string, string> {
-			{ "start_cursor", queryParameters?.StartCursor },
-			{ "page_size", queryParameters?.PageSize?.ToString() }
+	/// <inheritdoc />
+	public Task<Page> UpdateAsync(string pageId, PagesUpdateParameters pagesUpdateParameters, CancellationToken cancellationToken = default) {
+		// The page is named in the address and the parameters are the body.
+		Guard.ArgumentNotNullOrEmpty(pageId, nameof(pageId));
+		return _client.PatchAsync<Page>($"/v1/pages/{pageId}", pagesUpdateParameters, cancellationToken: cancellationToken);
+	}
+
+	/// <inheritdoc />
+	public Task<IPropertyItemObject> RetrievePagePropertyItemAsync(
+		RetrievePropertyItemParameters retrievePropertyItemParameters,
+		CancellationToken cancellationToken = default) {
+		// The page and the property are named in the address.
+		Guard.ArgumentNotNull(retrievePropertyItemParameters, nameof(retrievePropertyItemParameters));
+		Guard.ArgumentNotNullOrEmpty(retrievePropertyItemParameters.PageId, nameof(retrievePropertyItemParameters.PageId));
+		Guard.ArgumentNotNullOrEmpty(retrievePropertyItemParameters.PropertyId, nameof(retrievePropertyItemParameters.PropertyId));
+
+		// The page of a list of values is chosen in the query string. A parameter without a value is left out of the address.
+		var query = new Dictionary<string, string> {
+			["start_cursor"] = retrievePropertyItemParameters.StartCursor,
+			["page_size"] = retrievePropertyItemParameters.PageSize?.ToString()
 		};
-		return await _client.GetAsync<IPropertyItemObject>(url, queryParams, cancellationToken: cancellationToken);
+		return _client.GetAsync<IPropertyItemObject>(
+			$"/v1/pages/{retrievePropertyItemParameters.PageId}/properties/{retrievePropertyItemParameters.PropertyId}",
+			query,
+			cancellationToken: cancellationToken
+		);
 	}
 
-	public async Task<Page> UpdateAsync(string pageId, PagesUpdateParameters pagesUpdateParameters, CancellationToken cancellationToken = default) {
-		var url = PagesApiUrls.Update(pageId);
-		var body = (IPagesUpdateBodyParameters)pagesUpdateParameters;
-		return await _client.PatchAsync<Page>(url, body, cancellationToken: cancellationToken);
+	/// <inheritdoc />
+	public Task<PageMarkdownResponse> RetrieveAsMarkdownAsync(RetrievePageAsMarkdownRequest request, CancellationToken cancellationToken = default) {
+		// The page is named in the address, and the query string says whether transcripts are included.
+		Guard.ArgumentNotNull(request, nameof(request));
+		Guard.ArgumentNotNullOrEmpty(request.PageId, nameof(request.PageId));
+		var query = new Dictionary<string, string> {
+			["include_transcript"] = request.IncludeTranscript ? "true" : "false",
+			["markdown_version"] = request.MarkdownVersion
+		};
+		return _client.GetAsync<PageMarkdownResponse>($"/v1/pages/{request.PageId}/markdown", query, cancellationToken: cancellationToken);
 	}
 
-	[Obsolete("This method is obsolete. Use UpdateAsync instead. This API will be removed in future release")]
-	public async Task<Page> UpdatePropertiesAsync(
-		string pageId,
-		IDictionary<string, PropertyValue> updatedProperties, CancellationToken cancellationToken = default) {
-		var url = PagesApiUrls.UpdateProperties(pageId);
-		var body = new UpdatePropertiesParameters { Properties = updatedProperties };
-		return await _client.PatchAsync<Page>(url, body, cancellationToken: cancellationToken);
+	/// <inheritdoc />
+	public Task<Page> MoveAsync(MovePageRequest request, CancellationToken cancellationToken = default) {
+		// The page is named in the address, and the request without the page's ID is the body.
+		Guard.ArgumentNotNull(request, nameof(request));
+		Guard.ArgumentNotNullOrEmpty(request.PageId, nameof(request.PageId));
+		Guard.ArgumentNotNull(request.Parent, nameof(request.Parent));
+		return _client.PostAsync<Page>($"/v1/pages/{request.PageId}/move", request, cancellationToken: cancellationToken);
 	}
 
-	[SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local")]
-	private class UpdatePropertiesParameters {
-		public IDictionary<string, PropertyValue> Properties { get; set; }
+	/// <inheritdoc />
+	public Task<PageMarkdownResponse> UpdateMarkdownAsync(string pageId, UpdatePageMarkdownBody body, CancellationToken cancellationToken = default) {
+		// The page is named in the address and the operation is the body.
+		Guard.ArgumentNotNull(pageId, nameof(pageId));
+		Guard.ArgumentNotNull(body, nameof(body));
+		return _client.PatchAsync<PageMarkdownResponse>($"/v1/pages/{pageId}/markdown", body, cancellationToken: cancellationToken);
 	}
 }

@@ -36,5 +36,6 @@ public class PropertyMap : Dictionary<string, Decoration[]> {
 	/// <summary>The text of some runs without their formatting. Mentions and inline equations, which have no text of their own, are left out.</summary>
 	/// <param name="decorations">The runs, or null for none.</param>
 	public static string ToPlainText(IEnumerable<Decoration> decorations)
-		=> decorations == null ? string.Empty : string.Concat(decorations.Where(decoration => decoration is { IsPlaceholder: false }).Select(decoration => decoration.Text));
+		=> decorations == null ? string.Empty
+			: string.Concat(decorations.Where(decoration => decoration is { IsPlaceholder: false }).Select(decoration => decoration.Text));
 }

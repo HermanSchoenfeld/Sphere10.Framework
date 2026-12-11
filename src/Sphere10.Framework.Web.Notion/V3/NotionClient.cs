@@ -10,9 +10,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Sphere10.Framework.Application;
 
 namespace Sphere10.Framework.Web.Notion.V3;
 
@@ -25,10 +28,11 @@ namespace Sphere10.Framework.Web.Notion.V3;
 /// </code>
 /// </summary>
 /// <remarks>
-/// A client created from a token or options owns its <see cref="NotionRestClient"/> and releases it when disposed. A client created
-/// over a transport leaves that transport to the caller. See <see cref="INotionClient"/> for what the private API is and is not.
+/// The client is the Framework's <see cref="RestClient"/> with the session cookie on every request and with Notion's error replies
+/// raised as <see cref="NotionApiException"/>. Derive from it to replace the HTTP pipeline, for example with one that answers without
+/// a network. See <see cref="INotionClient"/> for what the private API is and is not.
 /// </remarks>
-public class NotionClient : INotionClient {
+public class NotionClient : RestClient, INotionClient {
 
 	/// <summary>A file of a block that Notion hosts, by its stable source. The main file of a block is also found by the block's ID.</summary>
 	private record SignableFile(string Url, string BlockId, bool IsPrimary);
@@ -36,7 +40,9 @@ public class NotionClient : INotionClient {
 	/// <summary>One view of a database on a page, with what a query of it needs.</summary>
 	private record CollectionViewInstance(string CollectionId, string ViewId, CollectionView View, string SpaceId);
 
-	private readonly IDisposable _ownedTransport;
+	private readonly string _tokenV2;
+	private readonly string _activeUserId;
+	private readonly string _userAgent;
 	private readonly string _userTimeZone;
 
 	/// <summary>Creates a client that signs its requests with a session token.</summary>
@@ -46,25 +52,20 @@ public class NotionClient : INotionClient {
 		: this(new NotionClientOptions { TokenV2 = tokenV2 }, logger) {
 	}
 
-	/// <summary>Creates a client from options, with a transport of its own.</summary>
+	/// <summary>Creates a client from options.</summary>
 	/// <param name="options">The session token, and optionally the address, acting user, time zone, retry policy and time limit.</param>
 	/// <param name="logger">Receives each request, reply and repetition at debug level, or null for no logging.</param>
 	public NotionClient(NotionClientOptions options, ILogger logger = null)
-		: this(new NotionRestClient(options, logger), options.UserTimeZone) {
-		_ownedTransport = (IDisposable)RestClient;
+		: base(options?.BaseUrl ?? NotionClientOptions.DefaultBaseUrl, new JsonSerializerSettings(), logger) {
+		// The options decide how every request is signed, repeated and limited.
+		Guard.ArgumentNotNull(options, nameof(options));
+		_tokenV2 = options.TokenV2;
+		_activeUserId = options.ActiveUserId;
+		_userAgent = options.UserAgent;
+		_userTimeZone = options.UserTimeZone ?? NotionClientOptions.DefaultUserTimeZone;
+		RetryPolicy = options.RetryPolicy;
+		RequestTimeout = options.RequestTimeout;
 	}
-
-	/// <summary>Creates a client over a transport that the caller owns.</summary>
-	/// <param name="restClient">The transport, usually a <see cref="NotionRestClient"/>.</param>
-	/// <param name="userTimeZone">The IANA time zone date filters are evaluated in, or null for <see cref="NotionClientOptions.DefaultUserTimeZone"/>.</param>
-	public NotionClient(IRestClient restClient, string userTimeZone = null) {
-		Guard.ArgumentNotNull(restClient, nameof(restClient));
-		RestClient = restClient;
-		_userTimeZone = userTimeZone ?? NotionClientOptions.DefaultUserTimeZone;
-	}
-
-	/// <inheritdoc />
-	public IRestClient RestClient { get; }
 
 	/// <inheritdoc />
 	public async Task<ExtendedRecordMap> GetPageAsync(string pageId, GetPageOptions options = null, CancellationToken cancellationToken = default) {
@@ -95,7 +96,8 @@ public class NotionClient : INotionClient {
 			var instances = recordMap.GetPageContentBlockIds(rootId)
 				.Select(recordMap.GetBlock)
 				.Where(block => block is { IsCollectionView: true, ViewIds: not null } && recordMap.GetCollectionId(block) != null)
-				.SelectMany(block => block.ViewIds.Select(viewId => new CollectionViewInstance(recordMap.GetCollectionId(block), viewId, recordMap.GetCollectionView(viewId), block.SpaceId)))
+				.SelectMany(block => block.ViewIds.Select(viewId => new CollectionViewInstance(recordMap.GetCollectionId(block), viewId,
+					recordMap.GetCollectionView(viewId), block.SpaceId)))
 				.ToArray();
 			var parallelism = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, options.Concurrency), CancellationToken = cancellationToken };
 			await Parallel.ForEachAsync(instances, parallelism, async (instance, token) => {
@@ -138,7 +140,7 @@ public class NotionClient : INotionClient {
 			["cursor"] = new JObject { ["stack"] = new JArray() },
 			["verticalColumns"] = false
 		};
-		return RestClient.PostAsync<PageChunk>("loadPageChunk", body, cancellationToken: cancellationToken);
+		return PostAsync<PageChunk>("loadPageChunk", body, cancellationToken: cancellationToken);
 	}
 
 	/// <inheritdoc />
@@ -149,11 +151,18 @@ public class NotionClient : INotionClient {
 	}
 
 	/// <inheritdoc />
+	public Task<PageChunk> GetCollectionViewsAsync(IEnumerable<string> collectionViewIds, CancellationToken cancellationToken = default) {
+		// Views are records of the collection view table.
+		Guard.ArgumentNotNull(collectionViewIds, nameof(collectionViewIds));
+		return SyncRecordValuesAsync(collectionViewIds.Select(id => new RecordPointer(RecordPointer.CollectionViewTable, id)), cancellationToken);
+	}
+
+	/// <inheritdoc />
 	public Task<PageChunk> SyncRecordValuesAsync(IEnumerable<RecordPointer> records, CancellationToken cancellationToken = default) {
 		// A version of minus one asks for the current state of each record, whatever the caller holds.
 		Guard.ArgumentNotNull(records, nameof(records));
 		var requests = new JArray(records.Select(record => new JObject { ["table"] = record.Table, ["id"] = record.Id, ["version"] = -1 }));
-		return RestClient.PostAsync<PageChunk>("syncRecordValuesMain", new JObject { ["requests"] = requests }, cancellationToken: cancellationToken);
+		return PostAsync<PageChunk>("syncRecordValuesMain", new JObject { ["requests"] = requests }, cancellationToken: cancellationToken);
 	}
 
 	/// <inheritdoc />
@@ -161,7 +170,7 @@ public class NotionClient : INotionClient {
 		// Users are records of the user table.
 		Guard.ArgumentNotNull(userIds, nameof(userIds));
 		var requests = new JArray(userIds.Select(id => new JObject { ["id"] = id, ["table"] = RecordPointer.UserTable }));
-		return RestClient.PostAsync<RecordValues<User>>("getRecordValues", new JObject { ["requests"] = requests }, cancellationToken: cancellationToken);
+		return PostAsync<RecordValues<User>>("getRecordValues", new JObject { ["requests"] = requests }, cancellationToken: cancellationToken);
 	}
 
 	/// <inheritdoc />
@@ -199,7 +208,8 @@ public class NotionClient : INotionClient {
 		var reducers = new JObject();
 		loader["reducers"] = reducers;
 		if (groupBy is null or { Type: JTokenType.Null }) {
-			reducers[CollectionQueryResult.ResultsReducer] = new JObject { ["type"] = "results", ["limit"] = options.Limit, ["loadContentCover"] = options.LoadContentCover };
+			reducers[CollectionQueryResult.ResultsReducer] = new JObject { ["type"] = "results", ["limit"] = options.Limit,
+				["loadContentCover"] = options.LoadContentCover };
 			loader["sort"] = new JArray();
 		} else {
 			// A grouped view asks for its groups in their order, and for each group the rows in it and how many there are.
@@ -278,14 +288,15 @@ public class NotionClient : INotionClient {
 			["loader"] = loader
 		};
 		var headers = string.IsNullOrEmpty(options.SpaceId) ? null : new Dictionary<string, string> { ["x-notion-space-id"] = options.SpaceId };
-		return RestClient.PostAsync<CollectionInstance>("queryCollection", body, new Dictionary<string, string> { ["src"] = "initial_load" }, headers, cancellationToken: cancellationToken);
+		return PostAsync<CollectionInstance>("queryCollection", body, new Dictionary<string, string> { ["src"] = "initial_load" }, headers,
+			cancellationToken: cancellationToken);
 	}
 
 	/// <inheritdoc />
 	public Task<SignedUrlResponse> GetSignedFileUrlsAsync(IEnumerable<SignedUrlRequest> urls, CancellationToken cancellationToken = default) {
 		// The files are signed in the order given.
 		Guard.ArgumentNotNull(urls, nameof(urls));
-		return RestClient.PostAsync<SignedUrlResponse>("getSignedFileUrls", new JObject { ["urls"] = JArray.FromObject(urls.ToArray()) }, cancellationToken: cancellationToken);
+		return PostAsync<SignedUrlResponse>("getSignedFileUrls", new JObject { ["urls"] = JArray.FromObject(urls.ToArray()) }, cancellationToken: cancellationToken);
 	}
 
 	/// <inheritdoc />
@@ -328,11 +339,14 @@ public class NotionClient : INotionClient {
 		Guard.ArgumentNotNull(recordMap, nameof(recordMap));
 		for (var round = 0; round < 10; round++) {
 			var related = new HashSet<string>(StringComparer.Ordinal);
-			foreach (var row in recordMap.Blocks.Values.Select(box => box?.Value).Where(block => block is { ParentTable: RecordPointer.CollectionTable, Properties: not null })) {
+			foreach (var row in recordMap.Blocks.Values.Select(box => box?.Value)
+				.Where(block => block is { ParentTable: RecordPointer.CollectionTable, Properties: not null })) {
 				// A relation holds one mention of a page per related row.
 				var schema = recordMap.GetCollection(row.ParentId)?.Schema;
-				foreach (var (columnId, decorations) in row.Properties.Where(property => schema != null && schema.TryGetValue(property.Key, out var column) && column.Type == "relation")) {
-					foreach (var pageId in decorations.Where(decoration => decoration.Text == Decoration.MentionText).Select(decoration => decoration.FindFormat(DecorationType.Page)?.Text))
+				foreach (var (columnId, decorations) in row.Properties.Where(property => schema != null && schema.TryGetValue(property.Key, out var column)
+					&& column.Type == "relation")) {
+					foreach (var pageId in decorations.Where(decoration => decoration.Text == Decoration.MentionText)
+						.Select(decoration => decoration.FindFormat(DecorationType.Page)?.Text))
 						if (!string.IsNullOrEmpty(pageId))
 							related.Add(pageId);
 				}
@@ -366,10 +380,36 @@ public class NotionClient : INotionClient {
 		body["limit"] = request.Limit;
 		body["query"] = request.Query ?? string.Empty;
 		body["filters"] = JObject.FromObject(request.Filters ?? new SearchFilters());
-		return RestClient.PostAsync<SearchResults>("search", body, cancellationToken: cancellationToken);
+		return PostAsync<SearchResults>("search", body, cancellationToken: cancellationToken);
 	}
 
-	/// <summary>Releases the transport the client created. A transport it was given stays open.</summary>
-	public void Dispose()
-		=> _ownedTransport?.Dispose();
+	/// <summary>Adds the session cookie, and the acting user when one was chosen. A client without a token sends neither and reads public pages.</summary>
+	/// <param name="httpRequest">The request about to be sent.</param>
+	protected override void PrepareHttpRequestInternal(HttpRequestMessage httpRequest) {
+		// The handler keeps no cookies of its own, so the header is the only cookie sent.
+		if (!string.IsNullOrEmpty(_tokenV2))
+			httpRequest.Headers.TryAddWithoutValidation("Cookie", $"token_v2={_tokenV2}");
+		if (!string.IsNullOrEmpty(_activeUserId))
+			httpRequest.Headers.Add("x-notion-active-user-header", _activeUserId);
+		if (!string.IsNullOrEmpty(_userAgent))
+			httpRequest.Headers.TryAddWithoutValidation("User-Agent", _userAgent);
+	}
+
+	/// <summary>Creates a handler that keeps no cookies, so a reply of Notion cannot replace the session the options chose.</summary>
+	protected override HttpMessageHandler CreateHttpMessageHandler()
+		=> new HttpClientHandler { UseCookies = false };
+
+	/// <summary>Makes a <see cref="NotionApiException"/> of an error reply.</summary>
+	/// <param name="response">The reply that reports the error.</param>
+	protected override async Task<Exception> BuildExceptionAsync(HttpResponseMessage response) {
+		// Notion describes an error as JSON. A reply that is not JSON, such as a gateway's page, keeps its status alone.
+		var body = await response.Content.ReadAsStringAsync();
+		var error = string.IsNullOrWhiteSpace(body) ? null : Tools.Exceptions.TryOrDefault(() => JsonConvert.DeserializeObject<NotionApiError>(body), null);
+		return new NotionApiException(
+			response.StatusCode,
+			error?.Name,
+			error?.ErrorId,
+			error?.Message ?? $"Notion answered {(int)response.StatusCode} {response.ReasonPhrase}"
+		);
+	}
 }
