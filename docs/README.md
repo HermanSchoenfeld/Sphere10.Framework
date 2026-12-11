@@ -208,6 +208,7 @@ Further documents in these projects:
 | Project | Description | README |
 |---------|-------------|--------|
 | **Sphere10.Framework.Web** | HTML, sitemap and menu models without an ASP.NET Core dependency | [View](../src/Sphere10.Framework.Web/README.md) |
+| **Sphere10.Framework.Web.Notion** | Notion API clients for the official version 1 API and the private version 3 API, each with its own object model | [View](../src/Sphere10.Framework.Web.Notion/README.md) |
 | **Sphere10.Framework.Web.AspNetCore** | Shared hosting, dependency injection, logging, HTTP/session utilities and middleware | [View](../src/Sphere10.Framework.Web.AspNetCore/README.md) |
 | **Sphere10.Framework.Web.AspNetCore.MVC** | MVC results, Razor view helpers, forms, filters and routing attributes | [View](../src/Sphere10.Framework.Web.AspNetCore.MVC/README.md) |
 | **Sphere10.Framework.Web.AspNetCore.Blazor** | Interactive Server components for the ApplicationBlock workspace, CRUD grid, custom editors, dialogs and wizards | [View](../src/Sphere10.Framework.Web.AspNetCore.Blazor/README.md) |

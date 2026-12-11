@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>$(FrameworkTargetFrameworks)</TargetFrameworks>
+		<RootNamespace>Sphere10.Framework.Web.Notion</RootNamespace>
+		<IsPackable>true</IsPackable>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<Description>Notion API clients for .NET: the official version 1 API (pages, blocks, databases, data sources, search, users, comments, file uploads, views) and the private version 3 API that Notion's own applications use, each with its own object model.</Description>
+		<PackageTags>sphere10 framework notion api client v1 v3</PackageTags>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="README.md" Pack="true" PackagePath="\" />
+		<None Include="PROVENANCE.md" Pack="true" PackagePath="\" />
+		<None Include="licenses\**" Pack="true" PackagePath="licenses\" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Sphere10.Framework.Application\Sphere10.Framework.Application.csproj" />
+	</ItemGroup>
+
+</Project>

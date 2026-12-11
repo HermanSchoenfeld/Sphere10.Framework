@@ -1,0 +1,15 @@
+using Newtonsoft.Json;
+
+namespace Sphere10.Framework.Web.Notion.V1;
+
+public class ChildPageBlockRequest : BlockObjectRequest, IColumnChildrenBlockRequest, INonColumnBlockRequest {
+	[JsonProperty("child_page")]
+	public Info ChildPage { get; set; }
+
+	public override BlockType Type => BlockType.ChildPage;
+
+	public class Info {
+		[JsonProperty("title")]
+		public string Title { get; set; }
+	}
+}

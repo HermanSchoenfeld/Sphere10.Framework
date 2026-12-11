@@ -21,4 +21,8 @@ public partial class PackageUsage {
 	public static Type AssertionHelpers => typeof(AssertEx);
 
 	public static Type DatabaseHelpers => typeof(UnitTestDAC);
+
+	public static Type OfficialNotionClient => typeof(Sphere10.Framework.Web.Notion.V1.NotionClient);
+
+	public static Type PrivateNotionClient => typeof(Sphere10.Framework.Web.Notion.V3.NotionClient);
 }

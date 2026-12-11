@@ -1,0 +1,15 @@
+using Newtonsoft.Json;
+using Sphere10.Framework.Communications;
+
+namespace Sphere10.Framework.Web.Notion.V1;
+
+[JsonConverter(typeof(JsonSubTypeConverter), "type")]
+[JsonSubType(typeof(DatabaseParent), "database_id")]
+[JsonSubType(typeof(PageParent), "page_id")]
+[JsonSubType(typeof(WorkspaceParent), "workspace")]
+[JsonSubType(typeof(BlockParent), "block_id")]
+[JsonFallbackSubType(typeof(PageParent))]
+public interface IParentOfDatabase {
+	[JsonProperty("type")]
+	string Type { get; set; }
+}

@@ -230,9 +230,9 @@ jobs:
           # The UI test suites (Blazor, WinForms) exist only for .NET 10 and later, so run the suites built for this target.
           $suites = @('Sphere10.Framework.Tests', 'Sphere10.Framework.Application.Tests', 'Sphere10.Framework.CryptoEx.Tests', 'Sphere10.Framework.Data.Tests',
             'Sphere10.Framework.Communications.Tests', 'Sphere10.Framework.Web.AspNetCore.Blazor.Tests', 'Sphere10.Framework.Web.AspNetCore.Tests',
-            'Sphere10.Framework.Web.VisualRenderer.Tests')
+            'Sphere10.Framework.Web.VisualRenderer.Tests', 'Sphere10.Framework.Web.Notion.Tests')
           $assemblies = @($suites | ForEach-Object { "compiled-tests/$_/bin/Debug/${{ matrix.framework }}/$_.dll" } | Where-Object { Test-Path -LiteralPath $_ })
-          if ($assemblies.Count -lt 6) { throw "Only $($assemblies.Count) test assemblies were built for ${{ matrix.framework }}." }
+          if ($assemblies.Count -lt 7) { throw "Only $($assemblies.Count) test assemblies were built for ${{ matrix.framework }}." }
           # The slow storage-backed collection, clustered-stream and ObjectSpaces fixtures run on their own in the Integration tests workflow.
           dotnet vstest @assemblies /TestCaseFilter:TestCategory!=StorageIntegration /Logger:"console;verbosity=detailed" /Logger:trx /ResultsDirectory:TestResults -- NUnit.RandomSeed=1234567 NUnit.ExplicitMode=None NUnit.ConsoleOut=1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
