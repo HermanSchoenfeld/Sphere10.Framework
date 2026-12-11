@@ -27,4 +27,19 @@ public sealed record MediaBlock : VisualNode {
 	public EmbedProvider Provider { get; init; }
 
 	public string ProviderId { get; init; }
+
+	/// <summary>The width the author gave the media, in CSS pixels, or null to let the page decide.</summary>
+	public int? Width { get; init; }
+
+	/// <summary>The height the author gave the media, in CSS pixels, or null to follow from its width.</summary>
+	public int? Height { get; init; }
+
+	/// <summary>The height of the media divided by its width, or null when unknown. It keeps the media's place on the page before it loads.</summary>
+	public double? AspectRatio { get; init; }
+
+	/// <summary>Where the media stands when it is narrower than its container.</summary>
+	public MediaAlignment Alignment { get; init; }
+
+	/// <summary>How wide the media is in relation to its page.</summary>
+	public MediaSpan Span { get; init; }
 }

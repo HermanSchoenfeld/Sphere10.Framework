@@ -23,6 +23,14 @@
       "offline": "table-active fw-bold",
       "online": "table-active fw-bold"
     },
+    "MapTileUrl": {
+      "offline": "",
+      "online": "https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png"
+    },
+    "MapTileAttribution": {
+      "offline": "",
+      "online": "&amp;copy; &lt;a href=&quot;https://www.openstreetmap.org/copyright&quot;&gt;OpenStreetMap&lt;/a&gt; contributors"
+    },
     "SomeTokenName": {
       "offline": "This value is used for offline rendering",
       "online": "This value is used for online rendering"

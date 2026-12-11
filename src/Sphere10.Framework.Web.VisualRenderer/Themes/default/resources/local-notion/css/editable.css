@@ -23,3 +23,29 @@
     outline: dotted;
     outline-color: purple;
 }
+
+/* An editor sees what a reader is spared: the diagnostic of content that cannot be shown. */
+.ln-unsupported {
+    padding: .5rem .75rem;
+    border: 1px dashed color-mix(in srgb, currentColor 35%, transparent);
+    border-radius: .375rem;
+}
+
+.ln-unsupported::before {
+    content: "Unsupported " attr(data-ln-unsupported);
+    display: block;
+    font-weight: 600;
+    font-size: .875rem;
+}
+
+.ln-unsupported > .ln-unsupported-diagnostic[hidden] {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: .8125rem;
+}
+
+/* The mark of a card is not a box of its own, so the card stays an item of its grid or column. */
+.ln-logical-database-card {
+    display: contents;
+}

@@ -207,6 +207,7 @@ public abstract class RecursiveRendererBase<TOutput> : IRenderer<TOutput> {
 				LinkValue item => Render(item),
 				CompoundValue item => Render(item),
 				ComputedValue item => Render(item),
+				PlaceValue item => Render(item),
 				UnsupportedValue item => Render(item),
 
 				_ => throw new NotSupportedException(value.GetType().Name)
@@ -240,6 +241,11 @@ public abstract class RecursiveRendererBase<TOutput> : IRenderer<TOutput> {
 
 	protected virtual string Render(ComputedValue value) => throw new NotSupportedException(value.GetType().Name);
 
+	/// <summary>Renders a place. The base rendering is its name and its address, whichever it has.</summary>
+	/// <param name="value">The place.</param>
+	protected virtual string Render(PlaceValue value)
+		=> new[] { value.Name, value.Address }.Where(part => !part.IsNullOrWhiteSpace()).ToDelimittedString(", ");
+
 	protected virtual string Render(UnsupportedValue value) => throw new NotSupportedException(value.GetType().Name);
 
 	protected virtual string Render(Person person) => person.Name;
@@ -260,6 +266,41 @@ public abstract class RecursiveRendererBase<TOutput> : IRenderer<TOutput> {
 
 	protected virtual string RenderText(string content, bool isUrl, bool isBold, bool isItalic, bool isStrikeThrough, bool isUnderline, bool isCode, Color color, (string Url, string Icon, string Indicator) urlInfo = default)
 		=> content;
+
+	/// <summary>Whether a value has nothing to show, so that a card or a list line can leave its property out.</summary>
+	/// <param name="value">The value, or null.</param>
+	protected static bool IsEmpty(VisualValue value)
+		=> value switch {
+			null or EmptyValue => true,
+			TextValue text => text.Text.Length == 0,
+			NumberValue number => number.Number == null,
+			BooleanValue boolean => boolean.Boolean == null,
+			DateValue date => date.Date?.Start == null,
+			PeopleValue people => people.People.Length == 0,
+			FilesValue files => files.Files.Length == 0,
+			ChoiceValue choice => choice.Choices.Length == 0,
+			ReferenceValue reference => reference.References.Length == 0,
+			LinkValue link => link.Url.IsNullOrEmpty() && link.Label.IsNullOrEmpty(),
+			CompoundValue compound => compound.Values.All(IsEmpty),
+			ComputedValue computed => IsEmpty(computed.Value),
+			PlaceValue place => place.Name.IsNullOrWhiteSpace() && place.Address.IsNullOrWhiteSpace() && (place.Latitude == null || place.Longitude == null),
+			UnsupportedValue unsupported => unsupported.Text.IsNullOrEmpty() && unsupported.Diagnostic.IsNullOrEmpty(),
+			_ => false
+		};
+
+	/// <summary>
+	/// Finds the first value of a kind in a value, looking inside computed and compound values. A calendar finds the date of a row
+	/// this way, and a map its place.
+	/// </summary>
+	/// <typeparam name="TValue">The kind of value to find.</typeparam>
+	/// <param name="value">The value to look in, or null.</param>
+	protected static TValue FindValue<TValue>(VisualValue value) where TValue : VisualValue
+		=> value switch {
+			TValue found => found,
+			ComputedValue computed => FindValue<TValue>(computed.Value),
+			CompoundValue compound => compound.Values.Select(FindValue<TValue>).FirstOrDefault(found => found != null),
+			_ => null
+		};
 
 	#endregion
 }

@@ -76,6 +76,21 @@ Columns are materialized once as an ordered union of row keys; every row aligns 
 
 Boolean formulas, aligned heterogeneous rows, date-only HTML display and resolved relation links are intentional improvements over the former implementation. No formula evaluation or SDK discriminator parsing takes place in the renderer.
 
+## What the renderer accepts beyond this mapping
+
+The visual model expresses more than the source branches above use. A source adapter decides which of these it maps; the renderer has no part in that decision.
+
+| Content | Visual representation | Rendering |
+| --- | --- | --- |
+| Heading of the fourth level | `HeadingBlock` with `Level = 4` | `heading_4`, and the toggle templates when it is toggleable. |
+| Embedded page of any web address | `MediaBlock` of `MediaType.Embed` with no provider | `embed_generic`: a sandboxed frame online, a link offline, with the caption and the authored size. An address that is not an absolute web address stays unsupported. |
+| Link preview | `BookmarkBlock` | The bookmark card; a preview needs no type of its own. |
+| Transparent group | `GroupBlock` | Its children, with no markup of its own in HTML or text. |
+| Place | `PlaceValue` | `place`: name, address and coordinates as data. |
+| Unknown block or value | `UnsupportedBlock`, `UnsupportedValue` | The fallback text for a reader, the diagnostic hidden in the page and shown in Editable mode. |
+| Views of a database | `DatabaseBlock.Views` and `Sources` | Table, list, gallery, board, calendar, timeline, chart, map, form and dashboard. See [database views](database-views.md). |
+| Authored sizes | `MediaBlock.Width`, `Height`, `AspectRatio`, `Alignment`, `Span`; `DocumentBlock.CoverPosition`; `ColumnBlock.Width`; `TableBlock.ColumnWidths`; `DatabaseViewColumn.Width` | Kept in place of the theme's fixed sizes, scaling down on a narrow screen. Content without them renders as before. See the [object model](object-model.md#authored-size-and-position). |
+
 ## Composition, themes and state
 
 `TemplateBlock` combines trusted scalar presentation tokens and typed node slots. `GroupBlock` groups slot children. Nested `DocumentBlock` values can choose their own themes, retain the page-content wrapper, render only their children, or omit the outer document frame. CMS selection and link preparation stay in Core. The CMS builder HTML-encodes source titles, summaries and attribute values before inserting scalar tokens; explicit internal code stays trusted. Cover and article-feature URLs also escape CSS string delimiters.
@@ -87,6 +102,7 @@ The HTML renderer creates one theme catalog snapshot per call, shares it across 
 - `tests/LocalNotion.Core.Tests/Rendering/Characterization`: preserved legacy HTML main-DOM and text goldens from a deterministic 31-object recursive source fixture. Its README documents the deliberate list-ID/default-color/start differences.
 - `tests/Sphere10.Framework.Web.VisualRenderer.Tests`: independent consumer referencing only the renderer; typed values/media/composition, assets, no theme extraction, literal code and token-like text, self links, title-property wrappers, unknown-property diagnostics, repeated/parallel calls and containment-cycle detection.
 - `tests/LocalNotion.Core.Tests/Rendering/Projection`: source projection without repository access for early text, detached rendering after source mutation/removal, recursive ownership, missing/cyclic/deep graph handling, final link resolution, mixed ID representations, embed captions/providers, uploaded file labels and aligned database rows.
+- `tests/Sphere10.Framework.Web.VisualRenderer.Tests/Html`: `DatabaseViewRenderingTests` for every view layout, grouping, sources, widgets and degenerate input; `AuthoredSizeRenderingTests` for sized and unsized media, covers, columns and tables and for the Theme modifiers that overrule them; `BlockKindRenderingTests` for the fourth heading level, generic embeds, groups, places and unknown content.
 - `tests/Sphere10.Framework.Web.VisualRenderer.Tests/Themes`: embedded/file overlay behavior, inheritance, modes, includes, immutable snapshots and bundle references.
 - `tests/LocalNotion.Core.Tests/Rendering/Integration`: final output allocation, filename conflicts, cross-links, uploaded assets, physical output publication and CMS integration.
 - `tests/LocalNotion.Core.Tests/Repository`: existing Windows-style stored path compatibility on the current host.

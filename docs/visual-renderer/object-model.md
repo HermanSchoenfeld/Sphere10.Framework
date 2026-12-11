@@ -75,7 +75,7 @@ The content types are records with init properties. Ordered content uses arrays;
 | Concern | Properties | Meaning |
 | --- | --- | --- |
 | Document information | `Title`, `Name`, `Description`, `Keywords`, `Author`, `CreatedTime`, `UpdatedTime` | Prepared title/content metadata; no source lookup is performed. |
-| Page presentation | `Subtitle`, `Icon`, `CoverUrl`, `TitleOnCover`, `PageStyle` | Rich subtitle and optional icon/cover. `PageStyle` defaults to `"wide"`. |
+| Page presentation | `Subtitle`, `Icon`, `CoverUrl`, `CoverPosition`, `TitleOnCover`, `PageStyle` | Rich subtitle and optional icon/cover. `CoverPosition` is the part of the cover image shown, from its top (0) to its bottom (1); null leaves the theme's centring. `PageStyle` defaults to `"wide"`. |
 | Structure | `Children`, `Slots` | Ordered main content and named typed composition slots. |
 | Frame controls | `RenderFrame`, `ShowPageHeader` | Both default to `true`. `RenderFrame = false` omits the outer HTML document frame. `ShowPageHeader = false` renders children directly instead of the page-content/header wrapper. |
 | Embedded-page visibility | `HideEmbeddedPages` | Defaults to `false`. HTML omits only automatic `ReferenceBlock` widgets marked `IsEmbeddedPage` within the nearest containing document. Nested documents have their own setting; text rendering is unchanged. |
@@ -115,7 +115,7 @@ Every type in the following table derives from `VisualNode`, either directly or 
 | `TemplateBlock` | `VisualNode` | `Template`, `Tokens`, `Slots`, `Themes`: custom typed composition. |
 | `GroupBlock` | `ContainerVisual` | No additional fields; groups inherited `Children`. |
 | `ParagraphBlock` | `ContainerVisual` | `Text`, `Color`: rich paragraph and optional nested blocks. |
-| `HeadingBlock` | `ContainerVisual` | `Level` (default 1), `Text`, `Color`, `IsToggleable`, `IsOpen`. Built-in HTML supports heading levels 1–3. Non-toggle HTML headings omit their children; text includes them. |
+| `HeadingBlock` | `ContainerVisual` | `Level` (default 1), `Text`, `Color`, `IsToggleable`, `IsOpen`. Built-in HTML supports heading levels 1–4, each of which can toggle. Non-toggle HTML headings omit their children; text includes them. |
 | `QuoteBlock` | `ContainerVisual` | `Text`, `Color`: quotation with nested content. |
 | `CalloutBlock` | `ContainerVisual` | `Text`, `Icon`, `Color`: note with nested content. |
 | `ToDoBlock` | `ContainerVisual` | `Text`, `Color`, `IsChecked`: task with nested content. |
@@ -125,8 +125,8 @@ Every type in the following table derives from `VisualNode`, either directly or 
 | `ListBlock` | `VisualNode` | `Type`, `Start` (default 1), `Color`, `Items`: explicit list wrapper. |
 | `ListItemBlock` | `ContainerVisual` | `Text`, `Color`: one item; nested lists belong in its `Children`. |
 | `ColumnListBlock` | `VisualNode` | `Columns`: ordered layout columns. |
-| `ColumnBlock` | `ContainerVisual` | `Width`: optional stored width; built-in rendering uses the column-count template rather than this value. |
-| `TableBlock` | `VisualNode` | `ColumnCount`, `FirstRowIsHeader`, `FirstColumnIsHeader`, `Rows`: simple rich-text table. |
+| `ColumnBlock` | `ContainerVisual` | `Width`: the optional share of the row that the column takes, as a ratio to the other columns. |
+| `TableBlock` | `VisualNode` | `ColumnCount`, `FirstRowIsHeader`, `FirstColumnIsHeader`, `Rows`: simple rich-text table. `ColumnWidths` holds an optional width in CSS pixels for each column, null for an automatic one. |
 | `TableRowBlock` | `VisualNode` | `Cells`: ordered table cells. |
 | `TableCellBlock` | `VisualNode` | `Text`: rich-text cell contents. |
 | `CodeBlock` | `VisualNode` | `Code`, `Language` (default `CodeLanguage.Text`), `Caption`: literal code with syntax-highlighting language. `CodeLanguage.Mermaid` selects browser diagram rendering with retained source; see the [Mermaid guide](mermaid.md). |
@@ -137,9 +137,9 @@ Every type in the following table derives from `VisualNode`, either directly or 
 | `ReferenceBlock` | `VisualNode` | `Reference`: a resolved block-level link. `IsEmbeddedPage` marks a contained page's parent-facing reference; defaults to false. |
 | `BreadcrumbBlock` | `VisualNode` | `Items`: prepared ancestry links and current-page markers. |
 | `TableOfContentsBlock` | `VisualNode` | `Color`, `Entries`: navigation marker plus optional prepared text entries. |
-| `DatabaseBlock` | `VisualNode` | `Columns`, `Rows`: ordered typed records and values. |
+| `DatabaseBlock` | `VisualNode` | `Columns`, `Rows`: ordered typed records and values. `Title`, `Icon`, `Views` and `Sources` show them through [database views](database-views.md). |
 | `RawHtmlBlock` | `VisualNode` | `Html`, `Text`: explicit trusted HTML and separate plain-text representation. |
-| `UnsupportedBlock` | `VisualNode` | `Type` (default `"unsupported"`), `FallbackText`, `Diagnostic`: caller-prepared unsupported-content result. |
+| `UnsupportedBlock` | `VisualNode` | `Type` (default `"unsupported"`), `FallbackText`, `Diagnostic`: caller-prepared unsupported-content result. A reader sees the fallback text only; the diagnostic stays in the page, hidden, and Editable mode shows it. |
 
 ```mermaid
 classDiagram
@@ -152,6 +152,7 @@ classDiagram
         int ColumnCount
         bool FirstRowIsHeader
         bool FirstColumnIsHeader
+        int?[] ColumnWidths
     }
     class ColumnBlock {
         double? Width
@@ -167,6 +168,8 @@ classDiagram
 ```
 
 `ListType` is `Bulleted` or `Numbered`; the wrapper determines item presentation. Tables are not database grids: their cells contain rich text rather than `VisualValue`. The HTML column-list renderer has a deliberate 0–12 column limit, selecting `column_list_1` for an empty list and the corresponding count template otherwise. More than twelve columns throws rather than silently choosing a different layout.
+
+Sizes that the source tracks are kept. When any `ColumnBlock.Width` is positive, the columns share a wide row by their ratios: widths of 1, 2 and 1 give a quarter, a half and a quarter. A column without a width among them takes the average of the others. The columns still come from the theme's template for their number, so a Theme's column modifiers apply and a narrow screen stacks them. When any `TableBlock.ColumnWidths` entry is positive, the cells of the first row carry the widths and the table scrolls sideways inside its own box instead of squeezing its columns. Columns and tables without widths render exactly as before.
 
 `TableOfContentsBlock.Entries` is used by the text renderer. The current HTML renderer emits the selected theme's TOC template and color without rendering these entries; built-in browser scripts construct heading navigation. Do not assume populating `Entries` creates static HTML links.
 
@@ -216,9 +219,28 @@ The specialized renderers use their respective inline payloads; inheriting `Styl
 
 ## Media and navigation
 
-`MediaBlock.Type` is one of `MediaType.Image`, `Audio`, `Video`, `Pdf`, `File` or `Embed`. The block supplies `Url`, `FileName`, `AltText`, `Size`, rich-text `Caption`, `Provider` and `ProviderId`. The renderer does not download or discover content media; returned theme assets are a separate resource bundle.
+`MediaBlock.Type` is one of `MediaType.Image`, `Audio`, `Video`, `Pdf`, `File` or `Embed`. The block supplies `Url`, `FileName`, `AltText`, `Size`, rich-text `Caption`, `Provider` and `ProviderId`, and the authored presentation `Width`, `Height`, `AspectRatio`, `Alignment` and `Span`. The renderer does not download or discover content media; returned theme assets are a separate resource bundle.
 
-`EmbedProvider` is `None`, `YouTube`, `Rumble`, `BitChute`, `Vimeo` or `Twitter`. Use `MediaType.Video` with `None` for a native video URL. YouTube, Rumble, BitChute and Vimeo use `ProviderId` with either `Video` or `Embed`; Twitter uses `MediaType.Embed` and the prepared `Url`. The HTML embed branch uses unsupported rendering when both `Url` and `ProviderId` are blank, or when its provider is `None`. Other unsupported provider combinations can throw `NotSupportedException`, including Twitter in the video-provider branch.
+`EmbedProvider` is `None`, `YouTube`, `Rumble`, `BitChute`, `Vimeo` or `Twitter`. Use `MediaType.Video` with `None` for a native video URL. YouTube, Rumble, BitChute and Vimeo use `ProviderId` with either `Video` or `Embed`; Twitter uses `MediaType.Embed` and the prepared `Url`. `MediaType.Embed` with the provider `None` and an absolute `http` or `https` `Url` is a generic embedded page: an online page shows it in a sandboxed frame and an offline page links to it. The HTML embed branch uses unsupported rendering when both `Url` and `ProviderId` are blank, or when the address of a generic embed is not an absolute web address. Other unsupported provider combinations can throw `NotSupportedException`, including Twitter in the video-provider branch.
+
+A link preview has no type of its own: `BookmarkBlock` carries its address, title, description and image. See [bookmarks](bookmarks.md).
+
+### Authored size and position
+
+| Member | Meaning |
+| --- | --- |
+| `Width`, `Height` | The authored size in CSS pixels. Null or a value that is not positive leaves that dimension to the theme. |
+| `AspectRatio` | The authored height divided by the width, used for the dimension that is missing. |
+| `Alignment` | `MediaAlignment.Default`, `Left`, `Center` or `Right`. |
+| `Span` | `MediaSpan.Natural`, `PageWidth` (the width of the content) or `FullWidth` (the width of the window). |
+
+An image keeps its `img-fluid` class, so it scales down on a narrow screen whatever its authored size. A width becomes the `width` attribute. A width and a height, given or worked out from the ratio, also become the `height` attribute and an `aspect-ratio` style, so the image keeps its authored box and fills it. A height alone sets the height and leaves the width to the image. A ratio alone sets the proportions.
+
+A video, a PDF and an embedded page are frames. Their box keeps the theme's `ratio ratio-16x9` classes; an authored height or ratio replaces the proportion through `--bs-aspect-ratio`, and an authored width limits the figure with `max-width`, so the frame also scales down.
+
+Alignment and span are classes of the figure: `ln-media-left`, `ln-media-center`, `ln-media-right`, `ln-media-page-width` and `ln-media-full-width`, beside `ln-media`. The figure of a frame with an authored width also has `ln-media-sized`.
+
+A Theme's modifier wins over the authored value it replaces: `image_width_*` over the width, `image_height_*` over the height and `image_align_*` over the alignment. A media without these members renders exactly as before they existed.
 
 The media `AltText` field is the plain text of a media for attributes. The default image template emits an empty `alt`, and the CMS image template writes `AltText` into it. The `title` of a video frame or a PDF frame is `AltText`, or the caption as plain text when `AltText` is empty. Image icons use their separate `Icon.AltText` field.
 
@@ -230,7 +252,7 @@ Visible embedded references still use the `embedded_page.html` presentation slot
 
 ## Database records and values
 
-`DatabaseBlock.Columns` defines the ordered schema. Each `DatabaseColumn` has `Key`, `Label` and a presentation `Type` string (default `"text"`). `DatabaseRow` has `Metadata` and an ordered `Cells` array aligned by index to that schema. Missing trailing cells render empty; the renderer does not infer a new schema from those cells. Supply one intended value per column when constructing records.
+`DatabaseBlock.Columns` defines the ordered schema. Each `DatabaseColumn` has `Key`, `Label`, a presentation `Type` string (default `"text"`) and `IsTitle`, which marks the column that holds the title of each row so that a card or a list line does not show the title twice. `DatabaseRow` has `Metadata`, the `Key`, `Title`, `Url`, `Icon`, `CoverUrl` and `ContentImageUrl` that [database views](database-views.md) use, and an ordered `Cells` array aligned by index to that schema. Missing trailing cells render empty; the renderer does not infer a new schema from those cells. Supply one intended value per column when constructing records.
 
 ```mermaid
 classDiagram
@@ -247,6 +269,14 @@ classDiagram
     VisualValue <|-- FilesValue
     VisualValue <|-- CompoundValue
     VisualValue <|-- ComputedValue
+    VisualValue <|-- PlaceValue
+    DatabaseBlock --> "0..*" DatabaseView : Views
+    DatabaseBlock --> "0..*" DatabaseSource : Sources
+    DatabaseView --> "0..*" DatabaseViewColumn : Columns
+    DatabaseView --> "0..*" DatabaseViewGroup : Groups
+    DatabaseView --> DatabaseCard : Card
+    DatabaseView --> DatabaseChart : Chart
+    DatabaseView --> "0..*" DatabaseDashboardRow : Dashboard
     TextValue --> "0..*" VisualInline : Text
     ReferenceValue --> "0..*" Reference : References
     FilesValue --> "0..*" MediaBlock : Files
@@ -268,9 +298,12 @@ The diagram emphasizes structured values; the full `VisualValue` family is:
 | `ChoiceValue` | `Choices` | Array of colored `Choice` labels. |
 | `ReferenceValue` | `References`, `IsBlock` | Prepared links; `IsBlock` requests block instead of inline reference presentation in HTML. |
 | `LinkValue` | `Url`, `Label` | Direct URL/email-style link with display text. |
+| `PlaceValue` | `Name`, `Address`, `Latitude`, `Longitude` | A place. HTML shows the name and the address and carries the coordinates as data; text joins the name and the address. A map view places the rows whose place has both coordinates. |
 | `CompoundValue` | `Values` | Ordered recursive values, such as a materialized array. |
 | `ComputedValue` | `Value` | One already evaluated result, defaulting to `EmptyValue`. No formula or rollup computation occurs here. |
-| `UnsupportedValue` | `Text`, `Diagnostic` | Prepared fallback and diagnostic for an unsupported value. |
+| `UnsupportedValue` | `Text`, `Diagnostic` | Prepared fallback and diagnostic for an unsupported value. A reader sees the text only. |
+
+The types that describe views are `DatabaseView`, `DatabaseViewLayout`, `DatabaseViewColumn`, `DatabaseViewGroup`, `DatabaseCard`, `DatabaseCardCover`, `DatabaseCardSize`, `DatabaseTimelineScale`, `DatabaseSource`, `DatabaseChart`, `DatabaseChartType`, `DatabaseChartSeries`, `DatabaseDashboardRow` and `DatabaseDashboardWidget`. The [database views](database-views.md) guide describes their members and rendering.
 
 ## Rendering and theme API
 
@@ -296,6 +329,7 @@ These types consume the model or describe its output; they are not document chil
 | `ThemeProviderServiceCollectionExtensions` | `AddThemeProvider(next => ...)` puts a module's provider in front of the chain registered before it. |
 | `ThemeSession` | Read-only `Tokens`, `Assets`, `SuppressFormatting`, plus `GetTemplate(...)` and `Expand(...)`. |
 | `ThemeException` | Reports invalid, unavailable or cyclic theme content. |
+| `DatabaseViewContent` | The columns, rows and groups that one view of a database shows, resolved from its keys. Both renderers build their views from it, and a subclass can do the same. |
 | `VisualRenderingContext` | Per-call `Document`, `Options`, `RenderingStack`, `CurrentRenderingNode`, `CurrentIndex`, `GetParentRenderingNode()` and `GetAnchor(...)`. |
 
 `RenderSnippet` renders the supplied node without a document frame or page header. For a `DocumentBlock`, it renders the document's children in that mode. HTML snippets still need a host that loads the chosen styles/scripts.

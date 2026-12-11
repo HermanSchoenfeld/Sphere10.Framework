@@ -295,6 +295,51 @@ The actual value of `toDoHtml` is:
 
 Snippets contain only the block markup, including any child blocks. Insert them into a page that already loads the selected theme's stylesheets and scripts, such as the full document above. `RenderSnippet` also accepts a `DocumentBlock` to render its children without its page frame or header. `TextRenderer` exposes the same method for plain-text snippets.
 
+## Show a database through views
+
+A `DatabaseBlock` without views renders as one table. Give it `Views` to show the same rows as a table, a list, a gallery of cards, a board, a calendar, a timeline, a chart, a map, a form or a dashboard of other views. Several views render as a tab strip. The caller prepares which rows each view and group shows and the figures of a chart; the renderer never filters, sorts or counts.
+
+```csharp
+var database = new DatabaseBlock {
+	Title = "Projects",
+	Columns = [
+		new DatabaseColumn { Key = "name", Label = "Name", Type = "title" },
+		new DatabaseColumn { Key = "status", Label = "Status", Type = "status" },
+		new DatabaseColumn { Key = "dates", Label = "Dates", Type = "date" }
+	],
+	Rows = [
+		new DatabaseRow {
+			Key = "bridge",
+			Title = "Harbour bridge inspection",
+			Url = "/projects/bridge",
+			Cells = [
+				new TextValue { Text = [new TextInline { Text = "Harbour bridge inspection" }] },
+				new ChoiceValue { Choices = [new Choice { Label = "Done", Color = Color.Green }] },
+				new DateValue { Date = new Date { Start = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero), IncludeTime = false } }
+			]
+		}
+	],
+	Views = [
+		new DatabaseView { Key = "all", Name = "All projects", Layout = DatabaseViewLayout.Table },
+		new DatabaseView {
+			Key = "board",
+			Name = "Board",
+			Layout = DatabaseViewLayout.Board,
+			Columns = [new DatabaseViewColumn { Key = "name" }, new DatabaseViewColumn { Key = "dates" }],
+			Groups = [new DatabaseViewGroup { Label = "Done", Color = Color.Green, Rows = ["bridge"] }]
+		},
+		new DatabaseView { Key = "calendar", Name = "Calendar", Layout = DatabaseViewLayout.Calendar, DateColumn = "dates" }
+	]
+};
+var databaseHtml = renderer.RenderSnippet(database, options).Html;
+```
+
+Calendars, timelines, charts and maps are drawn in the browser by FullCalendar, Frappe Gantt, Chart.js and Leaflet, which ship in the `default` theme and load only when a view that needs one is shown. Every view also has a readable form that needs no script. See [database views](../../docs/visual-renderer/database-views.md) for each layout, the card template and its tokens, the libraries and the map tile tokens.
+
+## Sizes from the source
+
+Images, videos, PDFs and embedded pages keep an authored `Width`, `Height`, `AspectRatio`, `Alignment` and `Span`; a page cover keeps its `CoverPosition`; layout columns share a row by their `ColumnBlock.Width` ratios; and a simple table keeps its `TableBlock.ColumnWidths`. All of them scale down on a narrow screen, a Theme's own size modifiers still win, and content without these members renders exactly as before. See [authored size and position](../../docs/visual-renderer/object-model.md#authored-size-and-position).
+
 ## Display it in an embedded browser
 
 Pass the `html` string from the full-document example to your browser. For example, in a WPF application with a WebView2 control named `webView`, call this on the UI thread after the control is loaded:

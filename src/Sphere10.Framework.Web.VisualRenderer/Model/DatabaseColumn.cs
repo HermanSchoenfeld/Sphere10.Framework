@@ -14,4 +14,10 @@ public sealed record DatabaseColumn {
 	public string Label { get; init; } = "";
 
 	public string Type { get; init; } = "text";
+
+	/// <summary>
+	/// Whether the column holds the title of each row. A card and a list line already show the title of their row, so they leave this
+	/// column out of the row's other values.
+	/// </summary>
+	public bool IsTitle { get; init; }
 }

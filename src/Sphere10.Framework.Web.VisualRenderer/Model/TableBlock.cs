@@ -18,5 +18,11 @@ public sealed record TableBlock : VisualNode {
 
 	public bool FirstColumnIsHeader { get; init; }
 
+	/// <summary>
+	/// The width the author gave each column, in CSS pixels and in the order of the columns. A null entry, a missing trailing entry
+	/// and an empty array leave the width of the column to the table.
+	/// </summary>
+	public int?[] ColumnWidths { get; init; } = Array.Empty<int?>();
+
 	public TableRowBlock[] Rows { get; init; } = Array.Empty<TableRowBlock>();
 }

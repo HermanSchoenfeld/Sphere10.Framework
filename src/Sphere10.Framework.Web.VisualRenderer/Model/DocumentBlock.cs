@@ -33,6 +33,12 @@ public sealed record DocumentBlock : VisualNode {
 
 	public string CoverUrl { get; init; }
 
+	/// <summary>
+	/// The part of the cover image to keep in view when the banner is less tall than the image: 0 keeps its top, 1 its bottom and 0.5
+	/// its middle. Null leaves it to the theme.
+	/// </summary>
+	public double? CoverPosition { get; init; }
+
 	public bool TitleOnCover { get; init; }
 
 	public string PageStyle { get; init; } = "wide";

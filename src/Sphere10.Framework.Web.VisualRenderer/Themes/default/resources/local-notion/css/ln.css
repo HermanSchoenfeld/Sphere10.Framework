@@ -370,6 +370,169 @@ pre[class*="language-"] {
 }
 /* End web bookmarks */
 
+/* ====================================
+   Authored media sizes, column ratios and table widths
+   ==================================== */
+
+/* A media with an authored alignment or span. An image is aligned by its own margins and a frame by those of its figure. */
+figure.ln-media-sized { margin-inline: auto; }
+figure.ln-media-left { margin-inline: 0 auto; }
+figure.ln-media-center { margin-inline: auto; }
+figure.ln-media-right { margin-inline: auto 0; }
+figure.ln-media-left > img, figure.ln-media-left > a > img { margin-left: 0 !important; margin-right: auto !important; }
+figure.ln-media-center > img, figure.ln-media-center > a > img { margin-left: auto !important; margin-right: auto !important; }
+figure.ln-media-right > img, figure.ln-media-right > a > img { margin-left: auto !important; margin-right: 0 !important; }
+figure.ln-media-left > figcaption { text-align: left !important; }
+figure.ln-media-right > figcaption { text-align: right !important; }
+figure.ln-media-page-width > img, figure.ln-media-page-width > a > img,
+figure.ln-media-full-width > img, figure.ln-media-full-width > a > img { width: 100%; }
+/* The page's script measures the window without its scroll bar. Without it the media is as wide as its container. */
+figure.ln-media-full-width { width: var(--ln-viewport-width, 100%); max-width: none; margin-left: calc(50% - var(--ln-viewport-width, 100%) / 2); }
+.row figure.ln-media-full-width, .ln-tab figure.ln-media-full-width { width: 100%; margin-left: 0; }
+
+/* Columns with authored ratios share the row by them once the theme puts them side by side, and stack as the theme stacks them. */
+.ln-columns-weighted > .row > :nth-child(1), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(1) { flex-grow: var(--ln-column-1, 1); }
+.ln-columns-weighted > .row > :nth-child(2), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(2) { flex-grow: var(--ln-column-2, 1); }
+.ln-columns-weighted > .row > :nth-child(3), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(3) { flex-grow: var(--ln-column-3, 1); }
+.ln-columns-weighted > .row > :nth-child(4), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(4) { flex-grow: var(--ln-column-4, 1); }
+.ln-columns-weighted > .row > :nth-child(5), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(5) { flex-grow: var(--ln-column-5, 1); }
+.ln-columns-weighted > .row > :nth-child(6), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(6) { flex-grow: var(--ln-column-6, 1); }
+.ln-columns-weighted > .row > :nth-child(7), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(7) { flex-grow: var(--ln-column-7, 1); }
+.ln-columns-weighted > .row > :nth-child(8), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(8) { flex-grow: var(--ln-column-8, 1); }
+.ln-columns-weighted > .row > :nth-child(9), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(9) { flex-grow: var(--ln-column-9, 1); }
+.ln-columns-weighted > .row > :nth-child(10), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(10) { flex-grow: var(--ln-column-10, 1); }
+.ln-columns-weighted > .row > :nth-child(11), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(11) { flex-grow: var(--ln-column-11, 1); }
+.ln-columns-weighted > .row > :nth-child(12), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child(12) { flex-grow: var(--ln-column-12, 1); }
+
+/* A table with authored column widths is as wide as its columns, and scrolls instead of squeezing them. */
+.ln-table-scroll { overflow-x: auto; max-width: 100%; padding-inline: 1rem; margin-inline: -1rem; }
+.ln-table-scroll > table { width: auto; max-width: none; }
+.ln-table-scroll td { overflow-wrap: anywhere; }
+/* End authored sizes */
+
+/* ====================================
+   Content that cannot be shown
+   ==================================== */
+.ln-unsupported-text { color: var(--bs-secondary-color, #6c757d); font-size: .875rem; font-style: italic; }
+.ln-unsupported-text:empty { display: none; }
+/* End content that cannot be shown */
+
+/* ====================================
+   Database views
+   ==================================== */
+.ln-database-views { margin-block: 1rem; min-width: 0; }
+.ln-database-title { display: flex; align-items: center; gap: .5rem; font-size: 1.25rem; font-weight: 700; }
+.ln-database-title img { width: 1.25em; height: 1.25em; }
+.ln-database-title > .ln-icon-emoji, .ln-database-title > .ln-icon-image { margin: 0; }
+.ln-database-view-tabs { margin-block: .25rem 1rem; }
+.ln-database-view-label { color: var(--bs-secondary-color, #6c757d); }
+.ln-database-empty { margin: 1rem 0; font-style: italic; }
+.ln-database-views .badge { color: var(--bs-body-color, #212529); font-weight: 500; border: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.ln-database-views .badge + .badge { margin-inline-start: .25rem; }
+
+/* Values of a view */
+.ln-database-checkbox { vertical-align: text-bottom; }
+.ln-database-checkbox:disabled { opacity: .8; }
+.ln-database-thumbnail > img { width: 2rem; height: 2rem; object-fit: cover; border-radius: .25rem; margin-inline-end: .25rem; }
+.ln-place-name { font-weight: 500; }
+.ln-place-name:empty, .ln-place-address:empty { display: none; }
+.ln-place-name:not(:empty) + .ln-place-address:not(:empty)::before { content: ", "; }
+.ln-place-address { color: var(--bs-secondary-color, #6c757d); }
+
+/* Group headings */
+.ln-database-group { margin-block: 0 1.5rem; }
+.ln-database-group-heading { display: inline-flex; align-items: center; gap: .5rem; margin-block: .5rem; font-weight: 600; }
+.ln-database-group-count { color: var(--bs-secondary-color, #6c757d); font-size: .875rem; font-weight: 400; }
+
+/* Tables */
+.ln-database-table-scroll { overflow-x: auto; max-width: 100%; }
+.ln-database-table { width: auto; min-width: 100%; margin-bottom: 0; }
+.ln-database-table > thead th { white-space: nowrap; color: var(--bs-secondary-color, #6c757d); font-weight: 500; }
+.ln-database-group-row > th { border-bottom-width: 0; padding-top: 1rem; background: transparent; }
+.ln-database[data-ln-nowrap] td:not([data-ln-wrap]), .ln-database-table[data-ln-nowrap] td:not([data-ln-wrap]) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ln-database td[data-ln-wrap], .ln-database-table td[data-ln-wrap] { white-space: normal; overflow-wrap: anywhere; }
+.ln-database td > div > p, .ln-database-table td > div > p { margin: 0; }
+.ln-database[data-ln-database-view] td { padding-inline-end: 1rem; }
+
+/* Lists */
+.ln-database-list { margin: 0; padding: 0; }
+.ln-database-list-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .4rem .25rem; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.ln-database-list-title { font-weight: 500; flex: 1 1 12rem; min-width: 0; }
+.ln-database-list-title a, .ln-database-card-title a { color: inherit; font-weight: inherit; text-decoration: none; }
+.ln-database-list-title a:hover, .ln-database-card-title a:hover { text-decoration: underline; }
+.ln-database-list-title > .ln-icon-emoji, .ln-database-list-title > .ln-icon-image,
+.ln-database-card-title > .ln-icon-emoji, .ln-database-card-title > .ln-icon-image { margin-inline-end: .35rem; }
+.ln-database-list-properties { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; font-size: .875rem; }
+.ln-database-list-item > .ln-database-property { font-size: .875rem; color: var(--bs-secondary-color, #6c757d); flex: 0 0 auto; }
+
+/* Cards, galleries and boards */
+.ln-database-gallery { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.ln-database-gallery-small { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); }
+.ln-database-gallery-large { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+.ln-database-card { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--bs-body-bg, #fff); border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: .6rem; transition: box-shadow .15s ease; }
+.ln-database-card:hover { box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .12); }
+.ln-database-card-cover { aspect-ratio: 16 / 9; background: color-mix(in srgb, currentColor 5%, transparent); }
+.ln-database-card-small > .ln-database-card-cover { aspect-ratio: 4 / 3; }
+.ln-database-card-large > .ln-database-card-cover { aspect-ratio: 2 / 1; }
+.ln-database-card-cover > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ln-database-card-cover-contain > img { object-fit: contain; }
+.ln-database-card-body { padding: .65rem .8rem .75rem; min-width: 0; }
+.ln-database-card-title { font-weight: 600; overflow-wrap: anywhere; }
+/* The link of the title covers the card, and the links of its properties stay above it. */
+.ln-database-card-title a::after { content: ""; position: absolute; inset: 0; }
+.ln-database-card-properties { display: flex; flex-direction: column; gap: .3rem; margin-top: .4rem; font-size: .875rem; }
+.ln-database-card-properties:empty { display: none; }
+.ln-database-card-compact .ln-database-card-properties { flex-direction: row; flex-wrap: wrap; gap: .3rem .6rem; }
+.ln-database-card-properties a, .ln-database-card-properties input { position: relative; z-index: 1; }
+.ln-database-property { min-width: 0; overflow-wrap: anywhere; }
+.ln-database-board { display: flex; align-items: flex-start; gap: 1rem; overflow-x: auto; padding-bottom: .75rem; }
+.ln-database-board-column { flex: 0 0 17rem; min-width: 0; padding: .5rem; border-radius: .6rem; background: color-mix(in srgb, currentColor 4%, transparent); }
+.ln-database-board-cards { display: flex; flex-direction: column; gap: .6rem; }
+
+/* Views that a script draws. Each shows its readable form until then, and a page without scripts keeps it. */
+.ln-database-canvas { display: none; min-width: 0; }
+.ln-database-live-ready > .ln-database-canvas { display: block; }
+.ln-database-live-ready > .ln-database-fallback { display: none; }
+.ln-database-chart { margin: 0; }
+.ln-database-chart > .ln-database-canvas { position: relative; height: 20rem; }
+.ln-database-chart > figcaption:has(small:empty) { display: none; }
+.ln-database-legend { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .5rem; }
+.ln-database-legend:empty { display: none; }
+.ln-database-calendar .fc a { color: inherit; text-decoration: none; }
+.ln-database-calendar .fc .fc-toolbar-title { font-size: 1.25rem; }
+.ln-database-timeline .gantt-container { border-radius: .5rem; }
+.ln-database-timeline .gantt .bar-wrapper { cursor: pointer; }
+.ln-database-map > .ln-database-canvas { height: 26rem; border-radius: .5rem; z-index: 0; }
+.ln-database-map > .ln-database-places { margin-top: .75rem; }
+.ln-database-number { margin: 0; padding: 1rem .25rem; text-align: center; container-type: inline-size; }
+.ln-database-number-figure { font-size: 2.75rem; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+@supports (font-size: 1cqi) {
+    /* A figure shrinks with a narrow widget instead of scrolling it. */
+    .ln-database-number-figure { font-size: clamp(1.1rem, 20cqi, 2.75rem); }
+}
+.ln-database-number-caption:empty { display: none; }
+
+/* Forms */
+.ln-database-form { max-width: 36rem; padding: 1.25rem; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: .6rem; }
+.ln-database-form input[type="checkbox"] { display: block; width: 1.25rem; height: 1.25rem; padding: 0; }
+.ln-database-form-note { margin: 0; }
+
+/* Dashboards */
+.ln-database-dashboard { display: flex; flex-direction: column; gap: 1rem; }
+.ln-database-dashboard-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1rem; }
+.ln-database-widget { min-width: 0; padding: .75rem; overflow: auto; border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: .6rem; max-height: var(--ln-dashboard-row-height, none); height: var(--ln-dashboard-row-height, auto); }
+.ln-database-widget-title { font-weight: 600; margin-bottom: .5rem; }
+.ln-database-widget-title:empty { display: none; }
+.ln-database-widget .ln-database-chart > .ln-database-canvas { height: 14rem; }
+@media (max-width: 767.98px) {
+    .ln-database-widget { grid-column: 1 / -1 !important; }
+}
+@media print {
+    .ln-database-board { flex-wrap: wrap; overflow: visible; }
+    .ln-database-table-scroll, .ln-table-scroll { overflow: visible; }
+}
+/* End database views */
+
 /* Offline pages */
 /* A page rendered for viewing from disk has no search: it would hand the query to a web search of an address the page does not have. */
 .ln-offline .ln-articles-search, .ln-offline .ln-library-search { display: none; }

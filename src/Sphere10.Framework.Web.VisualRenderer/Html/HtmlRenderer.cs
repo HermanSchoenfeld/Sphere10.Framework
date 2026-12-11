@@ -16,6 +16,7 @@ using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -25,9 +26,26 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	private const string _mermaidRuntimeMarker = "<!--sphere10-mermaid-runtime-->";
 
+	/// <summary>
+	/// The tokens that templates name for content with an authored size or position. They are empty for every other content, so a
+	/// template renders such content as it did before it named them.
+	/// </summary>
+	private static readonly string[] _optionalTokens = [
+		"figure_attributes", "image_attributes", "frame_attributes", "cover_position", "cell_attributes", "database_attributes"
+	];
+
 	private readonly ThemeCatalog _themes;
 
 	private int _toggleCount;
+
+	/// <summary>Whether the values being rendered are those of a database view, which shows them small enough for a card or a list line.</summary>
+	private bool _compactValues;
+
+	/// <summary>The identifier of the database view being rendered, which the identifiers of its rows start with.</summary>
+	private string _viewAnchor;
+
+	/// <summary>The number of rows rendered inside database views so far, which tells the occurrences of one row apart.</summary>
+	private int _viewRowCount;
 
 	private ThemeCatalog _snapshot = null;
 
@@ -47,8 +65,13 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	protected override void OnRenderingContextCreated() {
 		_toggleCount = 0;
+		_compactValues = false;
+		_viewAnchor = null;
+		_viewRowCount = 0;
 		_snapshot = _themes.CreateSnapshot();
 		_tokens = new Dictionary<string, object>(StringComparer.Ordinal);
+		foreach (var token in _optionalTokens)
+			_tokens[token] = string.Empty;
 		_sessions = new Dictionary<string, ThemeSession>(StringComparer.Ordinal);
 		_assets = new Dictionary<string, RenderAsset>(StringComparer.Ordinal);
 		SuppressFormatting = false;
@@ -116,6 +139,9 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	#region Database
 
 	protected override string Render(DatabaseBlock database) {
+		// A database without views stays the one table of every column and row.
+		if (database.Views.Length > 0)
+			return RenderDatabaseViews(database);
 		return RenderTemplate(
 			"database",
 			new RenderTokens(database) {
@@ -156,7 +182,12 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	protected override string Render(NumberValue value) => Render(value.Number);
 
 	protected override string Render(BooleanValue value)
-		=> value.Boolean == null ? string.Empty : RenderTemplate(
+		=> value.Boolean == null ? string.Empty : _compactValues ? RenderTemplate(
+					"database_checkbox",
+					new RenderTokens {
+						["checked"] = value.Boolean.Value ? "checked" : string.Empty
+					}
+				) : RenderTemplate(
 					"to_do",
 					new RenderTokens {
 						["text"] = string.Empty,
@@ -168,9 +199,24 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	protected override string Render(DateValue value) => Render(value.Date);
 
-	protected override string Render(PeopleValue value) => Merge(value.People.Select(Render));
+	protected override string Render(PeopleValue value)
+		=> _compactValues ? value.People.Select(Render).ToDelimittedString(", ") : Merge(value.People.Select(Render));
 
-	protected override string Render(FilesValue value) => Merge(value.Files.Select(file => Render((VisualNode)file)));
+	protected override string Render(FilesValue value)
+		=> _compactValues ? Merge(value.Files.Select(RenderCompactFile)) : Merge(value.Files.Select(file => Render((VisualNode)file)));
+
+	/// <summary>Renders a file of a database view: an image as a thumbnail, and any other file as a link that names it.</summary>
+	/// <param name="file">The file.</param>
+	protected virtual string RenderCompactFile(MediaBlock file) {
+		// A file whose address a link must not follow is named without a link.
+		var url = GetFileUrl(file, out var filename);
+		var name = Render(filename.IsNullOrWhiteSpace() ? file.Url : filename);
+		if (!Tools.Url.IsNavigable(file.Url))
+			return name;
+		return file.Type == MediaType.Image
+			? RenderTemplate("database_thumbnail", new RenderTokens { ["url"] = url, ["alt_text"] = Encode(file.AltText, true, false, false) })
+			: RenderTemplate("database_file", new RenderTokens { ["url"] = url, ["filename"] = name });
+	}
 
 	protected override string Render(ChoiceValue value)
 		=> Merge(value.Choices.Select(choice => RenderTemplate(
@@ -181,16 +227,655 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			}
 		)));
 
-	protected override string Render(ReferenceValue value) => Merge(value.References.Select(reference => RenderReference(reference, !value.IsBlock)));
+	protected override string Render(ReferenceValue value)
+		=> _compactValues
+			? value.References.Select(reference => RenderReference(reference, true)).ToDelimittedString(", ")
+			: Merge(value.References.Select(reference => RenderReference(reference, !value.IsBlock)));
 
 	protected override string Render(LinkValue value) => value.Url == null ? Render(value.Label) : RenderLink(value.Url, Render(value.Label), string.Empty, string.Empty);
 
-	protected override string Render(CompoundValue value) => Merge(value.Values.Select(Render));
+	protected override string Render(CompoundValue value)
+		=> _compactValues
+			? value.Values.Where(item => !IsEmpty(item)).Select(Render).ToDelimittedString(", ")
+			: Merge(value.Values.Select(Render));
 
 	protected override string Render(ComputedValue value) => Render(value.Value);
 
+	/// <summary>Renders a place as its name and address. The coordinates go to the template for whatever shows the place on a map.</summary>
+	/// <param name="value">The place.</param>
+	protected override string Render(PlaceValue value)
+		=> RenderTemplate(
+			"place",
+			new RenderTokens {
+				["name"] = Render(value.Name),
+				["address"] = Render(value.Address),
+				["latitude"] = Render(value.Latitude),
+				["longitude"] = Render(value.Longitude)
+			}
+		);
+
 	protected override string Render(UnsupportedValue value)
 		=> RenderTemplate("unsupported", new RenderTokens { ["json"] = Encode(value.Diagnostic ?? value.Text, true, false, false), ["text"] = Render(value.Text) });
+
+	#endregion
+
+	#region Database views
+
+	/// <summary>
+	/// Renders a database through its views: a title line when the database has a name or an icon, then one panel for each view that is
+	/// not a widget of a dashboard. Several panels are the tabs of one strip, and the first is the one shown. A single view has no strip,
+	/// and shows its name only under a title.
+	/// </summary>
+	/// <param name="database">The database.</param>
+	protected virtual string RenderDatabaseViews(DatabaseBlock database) {
+		// The values inside a view are shown small enough for a card or a list line, whatever surrounds the database.
+		var surroundingValues = _compactValues;
+		_compactValues = true;
+		try {
+			// The title line is there when the database has something to show in it.
+			var anchor = RenderingContext.GetAnchor(database);
+			var views = database.Views.Where(view => !view.IsWidget).ToArray();
+			var title = database.Title.IsNullOrWhiteSpace() && database.Icon == null
+				? string.Empty
+				: RenderTemplate("database_title", new RenderTokens { ["icon"] = Render(database.Icon), ["text"] = Render(database.Title) });
+
+			// Each panel has an identifier of its own, which the tab strip and a link into the page find it by.
+			return RenderTemplate(
+				"database_views",
+				new RenderTokens(database) {
+					["title"] = title,
+					["tabs_attribute"] = views.Length > 1 ? " data-ln-tabs" : string.Empty,
+					["contents"] = views.Length == 0 ? RenderTemplate("database_empty") : Merge(views.Select((view, index) => RenderTemplate(
+						"database_view",
+						new RenderTokens {
+							["view_id"] = Encode($"{anchor}-view-{index + 1}", true, false, false),
+							["view_key"] = Encode(view.Key, true, false, false),
+							["layout"] = view.Layout.ToString().ToLowerInvariant(),
+							["label"] = views.Length > 1 || title.Length > 0
+								? RenderTemplate("database_view_label", new RenderTokens { ["name"] = Render(view.Name) })
+								: string.Empty,
+							["contents"] = RenderDatabaseView(database, view, $"{anchor}-view-{index + 1}")
+						}
+					)))
+				}
+			);
+		} finally {
+			_compactValues = surroundingValues;
+		}
+	}
+
+	/// <summary>Renders what one view of a database shows, in the layout of the view. A dashboard calls it for each view it places.</summary>
+	/// <param name="database">The database.</param>
+	/// <param name="view">The view.</param>
+	/// <param name="anchor">An identifier for this occurrence of the view, unique in the document.</param>
+	protected virtual string RenderDatabaseView(DatabaseBlock database, DatabaseView view, string anchor) {
+		// The rows of the view are identified under the view, because several views show the same row.
+		var content = new DatabaseViewContent(database, view);
+		var surroundingAnchor = _viewAnchor;
+		_viewAnchor = anchor;
+		try {
+			return view.Layout switch {
+				DatabaseViewLayout.Table => RenderTableView(content, anchor),
+				DatabaseViewLayout.Board => RenderBoardView(content),
+				DatabaseViewLayout.Gallery => RenderGalleryView(content),
+				DatabaseViewLayout.Calendar => RenderCalendarView(content),
+				DatabaseViewLayout.Timeline => RenderTimelineView(content),
+				DatabaseViewLayout.Chart => RenderChartView(content),
+				DatabaseViewLayout.Map => RenderMapView(content),
+				DatabaseViewLayout.Form => RenderFormView(content),
+				DatabaseViewLayout.Dashboard => RenderDashboardView(content, anchor),
+				_ => RenderListView(content)
+			};
+		} finally {
+			_viewAnchor = surroundingAnchor;
+		}
+	}
+
+	/// <summary>
+	/// Renders a table view: the columns of the view in its order, with their authored widths. A view without groups is the sortable
+	/// table of a database without views, and a grouped view is one table with a section and a heading for each group.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="anchor">An identifier for this occurrence of the view, unique in the document.</param>
+	protected virtual string RenderTableView(DatabaseViewContent content, string anchor) {
+		if (content.Rows.Length == 0 || content.Columns.Length == 0)
+			return RenderTemplate("database_empty");
+
+		// A column keeps its authored width, and the table cuts the text of a cell off there unless the view or the column wraps it.
+		var header = Merge(content.Columns.Select(column => RenderTemplate(
+			"database_header_cell",
+			new RenderTokens {
+				["contents"] = Render(column.Definition.Label),
+				["property_name"] = Render(column.Definition.Label),
+				["property_type"] = Render(column.Definition.Type),
+				["cell_attributes"] = column.Width > 0
+					? string.Create(CultureInfo.InvariantCulture, $" style=\"width:{column.Width}px;min-width:{column.Width}px\"")
+					: string.Empty
+			}
+		)));
+		var attributes = " data-ln-database-view" + (content.View.WrapCells ? string.Empty : " data-ln-nowrap");
+
+		// Without groups the table is the one of a database without views, under the identifier of this view.
+		if (content.Groups.Length == 0)
+			return RenderTemplate(
+				"database",
+				new RenderTokens(RenderTokens.ExtractTokens(content.Database)) {
+					["object_id"] = Encode(anchor + "-table", true, false, false),
+					["database_attributes"] = attributes,
+					["header"] = header,
+					["contents"] = RenderTableRows(content, content.Rows)
+				}
+			);
+
+		// The groups are sections of one table, so their columns stay aligned.
+		return RenderTemplate(
+			"database_table",
+			new RenderTokens {
+				["database_attributes"] = attributes,
+				["header"] = header,
+				["contents"] = Merge(content.Groups.Select(group => RenderTemplate(
+					"database_table_group",
+					new RenderTokens {
+						["column_count"] = content.Columns.Length,
+						["heading"] = RenderBadge(group.Definition.Label, group.Definition.Color),
+						["count"] = group.Rows.Length,
+						["contents"] = RenderTableRows(content, group.Rows)
+					}
+				)))
+			}
+		);
+	}
+
+	/// <summary>Renders rows of a table view, each with a cell for every column the view shows.</summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="rows">The rows to render.</param>
+	protected virtual string RenderTableRows(DatabaseViewContent content, IEnumerable<DatabaseRow> rows)
+		=> Merge(rows.Select(row => RenderTemplate(
+			"database_row",
+			new RenderTokens(GetRowTokens(row)) {
+				["contents"] = Merge(content.Columns.Select(column => RenderTemplate(
+					"database_row_cell",
+					new RenderTokens {
+						["cell_attributes"] = (column.Wrap ? " data-ln-wrap" : string.Empty) +
+							(column.Width > 0 ? string.Create(CultureInfo.InvariantCulture, $" style=\"max-width:{column.Width}px\"") : string.Empty),
+						["contents"] = IsEmpty(content.GetCell(row, column))
+							? string.Empty
+							: RenderTemplate("property_value", new RenderTokens { ["contents"] = Render(content.GetCell(row, column)) })
+					}
+				)))
+			}
+		)));
+
+	/// <summary>Renders a list view: one line for each row, under the heading of its group when the view is grouped.</summary>
+	/// <param name="content">What the view shows.</param>
+	protected virtual string RenderListView(DatabaseViewContent content)
+		=> content.Rows.Length == 0
+			? RenderTemplate("database_empty")
+			: content.Groups.Length == 0
+				? RenderList(content, content.Rows, null)
+				: Merge(content.Groups.Select(group => RenderGroup(group, RenderList(content, group.Rows, null))));
+
+	/// <summary>Renders a gallery view: a grid of cards, under the heading of each group when the view is grouped.</summary>
+	/// <param name="content">What the view shows.</param>
+	protected virtual string RenderGalleryView(DatabaseViewContent content)
+		=> content.Rows.Length == 0
+			? RenderTemplate("database_empty")
+			: content.Groups.Length == 0
+				? RenderGallery(content, content.Rows)
+				: Merge(content.Groups.Select(group => RenderGroup(group, RenderGallery(content, group.Rows))));
+
+	/// <summary>Renders a board view: a column of cards for each group, side by side. A board without groups is a gallery.</summary>
+	/// <param name="content">What the view shows.</param>
+	protected virtual string RenderBoardView(DatabaseViewContent content)
+		=> content.Groups.Length == 0
+			? RenderGalleryView(content)
+			: RenderTemplate(
+				"database_board",
+				new RenderTokens {
+					["contents"] = Merge(content.Groups.Select(group => RenderTemplate(
+						"database_board_column",
+						new RenderTokens {
+							["heading"] = RenderBadge(group.Definition.Label, group.Definition.Color),
+							["count"] = group.Rows.Length,
+							["contents"] = RenderCards(content, group.Rows)
+						}
+					)))
+				}
+			);
+
+	/// <summary>
+	/// Renders a calendar view: the rows that have a date in the view's date column, as data for the calendar that the page's script
+	/// draws and as a list that a page without scripts shows. A view with no such row is a list of its rows.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	protected virtual string RenderCalendarView(DatabaseViewContent content) {
+		// A row without a date has no day to stand on.
+		var column = content.FindColumn(content.View.DateColumn);
+		var events = column == null
+			? []
+			: content.Rows
+				.Select(row => (Row: row, Date: FindValue<DateValue>(content.GetCell(row, column))?.Date))
+				.Where(item => item.Date?.Start != null)
+				.ToArray();
+		if (events.Length == 0)
+			return RenderListView(content);
+
+		// A calendar takes the end of a whole-day event as the day after its last day.
+		var data = new JsonObject {
+			["week"] = content.View.WeekCalendar,
+			["weekends"] = content.View.ShowWeekends,
+			["events"] = new JsonArray(events.Select(item => (JsonNode)new JsonObject {
+				["title"] = item.Row.Title,
+				["url"] = ToLinkUrl(item.Row.Url),
+				["start"] = FormatScriptDate(item.Date.Start.Value, item.Date.IncludeTime),
+				["end"] = item.Date.End == null
+					? null
+					: FormatScriptDate(item.Date.IncludeTime ? item.Date.End.Value : item.Date.End.Value.AddDays(1), item.Date.IncludeTime),
+				["allDay"] = !item.Date.IncludeTime
+			}).ToArray())
+		};
+		return RenderTemplate(
+			"database_calendar",
+			new RenderTokens {
+				["data"] = data.ToJsonString(),
+				["contents"] = RenderList(content, events.Select(item => item.Row), column)
+			}
+		);
+	}
+
+	/// <summary>
+	/// Renders a timeline view: a bar for each row from its start date to its end date, as data for the chart that the page's script
+	/// draws and as a list that a page without scripts shows. A view with no dated row is a list of its rows.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	protected virtual string RenderTimelineView(DatabaseViewContent content) {
+		// The bars keep the order of the view, group after group. A view without groups is one group without a heading.
+		var view = content.View;
+		var start = content.FindColumn(view.DateColumn);
+		var end = content.FindColumn(view.EndDateColumn);
+		var bars = (content.Groups.Length == 0 ? [new DatabaseViewContent.Group(null, content.Rows)] : content.Groups)
+			.SelectMany(group => group.Rows.Select(row => (Group: group, Row: row, Bar: FindTimelineBar(content, row, start, end))))
+			.Where(item => item.Bar != null)
+			.ToArray();
+		if (bars.Length == 0)
+			return RenderListView(content);
+
+		// A scale of hours needs the time of day, and every other scale takes whole days.
+		var withTime = view.TimelineScale == DatabaseTimelineScale.Hours;
+		var data = new JsonObject {
+			["scale"] = view.TimelineScale.ToString().ToLowerInvariant(),
+			["timed"] = withTime,
+			["tasks"] = new JsonArray(bars.Select(item => (JsonNode)new JsonObject {
+				["name"] = item.Row.Title,
+				["url"] = ToLinkUrl(item.Row.Url),
+				["start"] = FormatScriptDate(item.Bar.Value.Start, withTime),
+				["end"] = FormatScriptDate(item.Bar.Value.End, withTime),
+				["group"] = item.Group.Definition?.Label,
+				["color"] = item.Group.Definition == null ? null : ToColorString(item.Group.Definition.Color)
+			}).ToArray())
+		};
+
+		// The headings of the groups are the legend of the chart, and the sections of the list.
+		var groups = content.Groups.Where(group => bars.Any(item => ReferenceEquals(item.Group, group))).ToArray();
+		return RenderTemplate(
+			"database_timeline",
+			new RenderTokens {
+				["data"] = data.ToJsonString(),
+				["legend"] = Merge(groups.Select(group => RenderBadge(group.Definition.Label, group.Definition.Color))),
+				["contents"] = groups.Length == 0
+					? RenderList(content, bars.Select(item => item.Row), start)
+					: Merge(
+						groups.Select(group => (Group: group, Rows: bars.Where(item => ReferenceEquals(item.Group, group)).Select(item => item.Row)))
+							.Select(item => RenderGroup(item.Group, RenderList(content, item.Rows, start)))
+					)
+			}
+		);
+	}
+
+	/// <summary>
+	/// Renders a chart view. A single figure is plain markup. Any other chart is data for the chart that the page's script draws, and a
+	/// table of the same figures that a page without scripts shows.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	protected virtual string RenderChartView(DatabaseViewContent content) {
+		// A chart without figures has nothing to draw.
+		var chart = content.View.Chart;
+		if (chart == null)
+			return RenderTemplate("database_empty");
+		if (chart.Type == DatabaseChartType.Number)
+			return RenderTemplate("database_chart_number", new RenderTokens { ["figure"] = Render(chart.Figure), ["caption"] = Render(chart.Caption) });
+		if (chart.Categories.Length == 0 || chart.Series.Length == 0)
+			return RenderTemplate("database_empty");
+
+		// The script only draws: every figure is already counted. A figure that is not a finite number is a missing one, since JSON has
+		// no way to write it.
+		var data = new JsonObject {
+			["type"] = chart.Type.ToString().ToLowerInvariant(),
+			["categories"] = new JsonArray(chart.Categories.Select(category => (JsonNode)category).ToArray()),
+			["series"] = new JsonArray(chart.Series.Select(series => (JsonNode)new JsonObject {
+				["label"] = series.Label,
+				["color"] = series.Color == Color.Default ? null : ToColorString(series.Color),
+				["values"] = new JsonArray(series.Values.Select(value => (JsonNode)ToFinite(value)).ToArray())
+			}).ToArray()),
+			["categoryTitle"] = chart.CategoryAxisTitle,
+			["valueTitle"] = chart.ValueAxisTitle,
+			["stacked"] = chart.Stacked,
+			["smooth"] = chart.Smooth,
+			["fill"] = chart.FillArea,
+			["labels"] = chart.ShowDataLabels,
+			["legend"] = chart.ShowLegend,
+			["minimum"] = ToFinite(chart.ValueAxisMinimum),
+			["maximum"] = ToFinite(chart.ValueAxisMaximum)
+		};
+
+		// The same figures as a table, with a row for each category and a column for each series.
+		var table = new TableBlock {
+			ColumnCount = chart.Series.Length + 1,
+			FirstRowIsHeader = true,
+			FirstColumnIsHeader = true,
+			Rows = [
+				new TableRowBlock { Cells = [CreateTableCell(chart.CategoryAxisTitle), .. chart.Series.Select(series => CreateTableCell(series.Label))] },
+				.. chart.Categories.Select((category, index) => new TableRowBlock {
+					Cells = [
+						CreateTableCell(category),
+						.. chart.Series.Select(series => CreateTableCell(index < series.Values.Length ? Render(series.Values[index]) : string.Empty))
+					]
+				})
+			]
+		};
+		return RenderTemplate(
+			"database_chart",
+			new RenderTokens {
+				["data"] = data.ToJsonString(),
+				["canvas_attributes"] = chart.Height > 0 ? string.Create(CultureInfo.InvariantCulture, $" style=\"height:{chart.Height}px\"") : string.Empty,
+				["caption"] = Render(chart.Caption),
+				["caption_text"] = Encode(chart.Caption, true, false, false),
+				["contents"] = Render((VisualNode)table)
+			}
+		);
+	}
+
+	/// <summary>
+	/// Renders a map view: the rows that have a place in the view's place column, as data for the map that the page's script draws
+	/// and as a list of the places, which is all that a page without scripts or without the web shows. A view with no such row is a list
+	/// of its rows.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	protected virtual string RenderMapView(DatabaseViewContent content) {
+		// A row without a place is not on the map.
+		var column = content.FindColumn(content.View.PlaceColumn);
+		var places = column == null
+			? []
+			: content.Rows
+				.Select(row => (Row: row, Place: FindValue<PlaceValue>(content.GetCell(row, column))))
+				.Where(item => item.Place != null)
+				.ToArray();
+		if (places.Length == 0)
+			return RenderListView(content);
+
+		// Only a place with coordinates gets a marker, because nothing here looks an address up.
+		var data = new JsonObject {
+			["places"] = new JsonArray(places
+				.Where(item => ToFinite(item.Place.Latitude) != null && ToFinite(item.Place.Longitude) != null)
+				.Select(item => (JsonNode)new JsonObject {
+					["title"] = item.Row.Title,
+					["url"] = ToLinkUrl(item.Row.Url),
+					["name"] = item.Place.Name,
+					["address"] = item.Place.Address,
+					["latitude"] = item.Place.Latitude,
+					["longitude"] = item.Place.Longitude
+				})
+				.ToArray())
+		};
+		return RenderTemplate(
+			"database_map",
+			new RenderTokens {
+				["data"] = data.ToJsonString(),
+				["contents"] = RenderList(content, places.Select(item => item.Row), column)
+			}
+		);
+	}
+
+	/// <summary>
+	/// Renders a form view as the form looks, with a disabled field for each column. A rendered page cannot take an answer, so the form
+	/// says so and links to where it can be filled in.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	protected virtual string RenderFormView(DatabaseViewContent content)
+		=> content.Columns.Length == 0
+			? RenderTemplate("database_empty")
+			: RenderTemplate(
+				"database_form",
+				new RenderTokens {
+					["link"] = ToLinkUrl(content.View.Url) is { } address ? RenderLink(address, Render("Open the form"), string.Empty, string.Empty) : string.Empty,
+					["contents"] = Merge(content.Columns.Select(column => RenderTemplate(
+						"database_form_field",
+						new RenderTokens {
+							["label"] = Render(column.Definition.Label),
+							["property_type"] = Render(column.Definition.Type),
+							["input_type"] = column.Definition.Type?.ToLowerInvariant() switch {
+								"number" => "number",
+								"date" => "date",
+								"checkbox" => "checkbox",
+								"email" => "email",
+								"url" => "url",
+								"phone" or "phone_number" => "tel",
+								_ => "text"
+							}
+						}
+					)))
+				}
+			);
+
+	/// <summary>
+	/// Renders a dashboard view: rows of twelve columns, each widget another view of the same database rendered in its place. A
+	/// dashboard does not place a dashboard, which could place it in turn.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="anchor">An identifier for this occurrence of the view, unique in the document.</param>
+	protected virtual string RenderDashboardView(DatabaseViewContent content, string anchor) {
+		// A widget that names no view of the database is left out, and so is a row that is left without widgets.
+		var database = content.Database;
+		var rows = content.View.Dashboard
+			.Select((row, rowIndex) => (
+				Row: row,
+				Index: rowIndex,
+				Widgets: row.Widgets
+					.Select((widget, index) => (
+						Widget: widget,
+						Index: index,
+						View: widget.View.IsNullOrWhiteSpace()
+							? null
+							: database.Views.FirstOrDefault(view => view.Key == widget.View && view.Layout != DatabaseViewLayout.Dashboard)
+					))
+					.Where(item => item.View != null)
+					.ToArray()
+			))
+			.Select(row => (row.Row, row.Index, row.Widgets, Spans: ShareDashboardRow(row.Widgets.Select(item => item.Widget.Width).ToArray())))
+			.Where(row => row.Widgets.Length > 0)
+			.ToArray();
+		if (rows.Length == 0)
+			return RenderTemplate("database_empty");
+
+		// A widget without a width shares what the sized widgets of its row leave.
+		return RenderTemplate(
+			"database_dashboard",
+			new RenderTokens {
+				["contents"] = Merge(rows.Select(row => RenderTemplate(
+					"database_dashboard_row",
+					new RenderTokens {
+						["row_attributes"] = row.Row.Height > 0
+							? string.Create(CultureInfo.InvariantCulture, $" style=\"--ln-dashboard-row-height:{row.Row.Height}px\"")
+							: string.Empty,
+						["contents"] = Merge(row.Widgets.Select((item, place) => RenderTemplate(
+							"database_widget",
+							new RenderTokens {
+								["span"] = row.Spans[place],
+								["layout"] = item.View.Layout.ToString().ToLowerInvariant(),
+								["name"] = Render(item.View.Name),
+								["contents"] = RenderDatabaseView(database, item.View, $"{anchor}-{row.Index + 1}-{item.Index + 1}")
+							}
+						)))
+					}
+				)))
+			}
+		);
+	}
+
+	/// <summary>Renders the heading of a group of a view, with the number of its rows, over what the group shows.</summary>
+	/// <param name="group">The group.</param>
+	/// <param name="contents">The rendered rows of the group.</param>
+	protected virtual string RenderGroup(DatabaseViewContent.Group group, string contents)
+		=> RenderTemplate(
+			"database_group",
+			new RenderTokens {
+				["heading"] = RenderBadge(group.Definition.Label, group.Definition.Color),
+				["count"] = group.Rows.Length,
+				["contents"] = contents
+			}
+		);
+
+	/// <summary>Renders rows as the lines of a list: the icon and title of each row, linked to its page, then its properties.</summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="rows">The rows to render.</param>
+	/// <param name="lead">The column whose value starts each line, such as the date of a calendar's rows, or null.</param>
+	protected virtual string RenderList(DatabaseViewContent content, IEnumerable<DatabaseRow> rows, DatabaseViewContent.Column lead)
+		=> RenderTemplate(
+			"database_list",
+			new RenderTokens {
+				["contents"] = Merge(rows.Select(row => RenderTemplate(
+					"database_list_item",
+					new RenderTokens(GetRowTokens(row)) {
+						["url"] = Encode(row.Url, true, false, false),
+						["icon"] = Render(row.Icon),
+						["title"] = RenderRowTitle(row),
+						["lead"] = lead == null ? string.Empty : RenderProperty(lead, content.GetCell(row, lead)),
+						["properties"] = RenderProperties(content, row, lead)
+					}
+				)))
+			}
+		);
+
+	/// <summary>Renders rows as the cards of a grid.</summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="rows">The rows to render.</param>
+	protected virtual string RenderGallery(DatabaseViewContent content, IEnumerable<DatabaseRow> rows)
+		=> RenderTemplate(
+			"database_gallery",
+			new RenderTokens {
+				["size"] = (content.View.Card?.Size ?? DatabaseCardSize.Medium).ToString().ToLowerInvariant(),
+				["contents"] = RenderCards(content, rows)
+			}
+		);
+
+	/// <summary>
+	/// Renders rows as cards: the cover that the view asks for, then the icon and title of the row, linked to its page, then its
+	/// properties. A row without the image that the view asks for has a card without a cover.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="rows">The rows to render.</param>
+	protected virtual string RenderCards(DatabaseViewContent content, IEnumerable<DatabaseRow> rows) {
+		// The cover comes from the row's page, or from the first image of a column of files.
+		var card = content.View.Card ?? new DatabaseCard();
+		var coverColumn = card.Cover == DatabaseCardCover.Column ? content.FindColumn(card.CoverColumn) : null;
+		return Merge(rows.Select(row => {
+			var cover = card.Cover switch {
+				DatabaseCardCover.PageCover => Encode(row.CoverUrl, true, false, false),
+				DatabaseCardCover.PageContent => Encode(row.ContentImageUrl, true, false, false),
+				DatabaseCardCover.Column when coverColumn != null &&
+					FindValue<FilesValue>(content.GetCell(row, coverColumn))?.Files.FirstOrDefault(file => file.Type == MediaType.Image) is { } image
+					=> GetFileUrl(image, out _),
+				_ => string.Empty
+			};
+			return RenderTemplate(
+				"database_card",
+				new RenderTokens(GetRowTokens(row)) {
+					["url"] = Encode(row.Url, true, false, false),
+					["icon"] = Render(row.Icon),
+					["title"] = RenderRowTitle(row),
+					["cover"] = cover.Length == 0
+						? string.Empty
+						: RenderTemplate("database_card_cover", new RenderTokens { ["url"] = cover, ["fit"] = card.FitCover ? "contain" : "cover" }),
+					["properties"] = RenderProperties(content, row, null),
+					["size"] = card.Size.ToString().ToLowerInvariant(),
+					["density"] = card.Compact ? "compact" : "comfortable"
+				}
+			);
+		}));
+	}
+
+	/// <summary>
+	/// Returns the tokens of a row inside a view. The row keeps the type and source of its metadata, and each occurrence of it has an
+	/// identifier of its own under the view, because several views, and several groups of one view, show the same row.
+	/// </summary>
+	/// <param name="row">The row.</param>
+	protected virtual IEnumerable<KeyValuePair<string, object>> GetRowTokens(DatabaseRow row)
+		=> new RenderTokens(row.Metadata) { ["object_id"] = Encode($"{_viewAnchor}-row-{++_viewRowCount}", true, false, false) };
+
+	/// <summary>Renders the title of a row, as a link to the row's page when it has one.</summary>
+	/// <param name="row">The row.</param>
+	protected virtual string RenderRowTitle(DatabaseRow row) {
+		var title = Render(row.Title.IsNullOrWhiteSpace() ? "Untitled" : row.Title);
+		return ToLinkUrl(row.Url) is { } url ? RenderLink(url, title, string.Empty, string.Empty) : title;
+	}
+
+	/// <summary>
+	/// Renders the properties of a row for a card or a list line: the values it has in the columns of the view. The column that holds
+	/// the title is left out, because the title is already there, and so is a value that is empty.
+	/// </summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="row">The row.</param>
+	/// <param name="lead">A column that is shown elsewhere on the line, or null.</param>
+	protected virtual string RenderProperties(DatabaseViewContent content, DatabaseRow row, DatabaseViewContent.Column lead)
+		=> Merge(content.Columns
+			.Where(column => column.Index != lead?.Index && !column.Definition.IsTitle)
+			.Select(column => RenderProperty(column, content.GetCell(row, column))));
+
+	/// <summary>Renders one property of a row for a card or a list line, or nothing for an empty value.</summary>
+	/// <param name="column">The column of the property.</param>
+	/// <param name="value">The value the row has in the column.</param>
+	protected virtual string RenderProperty(DatabaseViewContent.Column column, VisualValue value)
+		=> IsEmpty(value)
+			? string.Empty
+			: RenderTemplate(
+				"database_property",
+				new RenderTokens {
+					["name"] = Encode(column.Definition.Label, true, false, false),
+					["property_type"] = Encode(column.Definition.Type, true, false, false),
+					["contents"] = Render(value)
+				}
+			);
+
+	/// <summary>Returns when the bar of a row on a timeline starts and ends, or null for a row without a start date.</summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="row">The row.</param>
+	/// <param name="start">The column of the start date, or null when the view names none.</param>
+	/// <param name="end">The column of the end date, or null when the start date holds the whole range.</param>
+	private (DateTimeOffset Start, DateTimeOffset End)? FindTimelineBar(
+		DatabaseViewContent content,
+		DatabaseRow row,
+		DatabaseViewContent.Column start,
+		DatabaseViewContent.Column end
+	) {
+		var date = start == null ? null : FindValue<DateValue>(content.GetCell(row, start))?.Date;
+		if (date?.Start == null)
+			return null;
+
+		// A bar is at least its start day long, also when its dates are the wrong way round.
+		var finish = (end == null ? null : FindValue<DateValue>(content.GetCell(row, end))?.Date?.Start) ?? date.End ?? date.Start.Value;
+		return (date.Start.Value, finish < date.Start.Value ? date.Start.Value : finish);
+	}
+
+	/// <summary>Formats a date for the scripts of a page, with or without its time of day.</summary>
+	/// <param name="date">The date.</param>
+	/// <param name="includeTime">Whether the time of day and the offset from UTC are part of the date.</param>
+	private static string FormatScriptDate(DateTimeOffset date, bool includeTime)
+		=> date.ToString(includeTime ? "yyyy-MM-dd'T'HH:mm:sszzz" : "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+	/// <summary>Creates a cell of plain text for a table that is built from figures.</summary>
+	/// <param name="text">The text, or null for an empty cell.</param>
+	private static TableCellBlock CreateTableCell(string text)
+		=> new() { Text = [new TextInline { Text = text ?? string.Empty }] };
 
 	#endregion
 
@@ -304,6 +989,10 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			"page_cover",
 			new RenderTokens {
 				["cover_url"] = Encode(CssUrl(page.CoverUrl), true, false, false),
+				// The declaration follows the image in the cover's style, and a cover without a position leaves that style as it was.
+				["cover_position"] = page.CoverPosition is { } position
+					? string.Create(CultureInfo.InvariantCulture, $";background-position:50% {position.ClipTo(0, 1) * 100:0.##}%")
+					: string.Empty,
 				["cover_title"] = useCoverTitle ? RenderTemplate("page_cover_title", new() {
 					["text"] = title,
 					["cover_subtitle"] = subtitleOnCover ? RenderTemplate("page_cover_subtitle", new() { ["subtitle"] = subtitle, ["description"] = subtitle }) : string.Empty
@@ -358,8 +1047,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	protected override string Render(GroupBlock group) => RenderChildPageItems();
 
-	protected override string Render(TableBlock block)
-		=> RenderTemplate(
+	protected override string Render(TableBlock block) {
+		var table = RenderTemplate(
 					"table",
 					new RenderTokens(block) {
 						["color"] = GetContainerColor(),
@@ -368,11 +1057,17 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					}
 				);
 
+		// A table with authored column widths is as wide as its columns and scrolls inside its container. Any other table is left to the theme.
+		return block.ColumnWidths.Any(width => width > 0) ? RenderTemplate("table_scroll", new RenderTokens { ["contents"] = table }) : table;
+	}
+
 	protected override string Render(TableRowBlock block) {
 		TableBlock table = RenderingContext.GetParentRenderingNode() as TableBlock;
 		var rowIndex = RenderingContext.CurrentIndex;
 		var hasRowHeader = table?.FirstRowIsHeader == true;
 		var hasColHeader = table?.FirstColumnIsHeader == true;
+		// The cells of the first row carry the authored widths of their columns, which the browser applies to the whole column.
+		var widths = rowIndex == 0 && table != null ? table.ColumnWidths : [];
 		return RenderTemplate(
 			hasRowHeader && rowIndex == 0 ? "table_header_row" : "table_row",
 			new RenderTokens(block) {
@@ -383,6 +1078,9 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 						["row_id"] = Encode(RenderingContext.GetAnchor(block), true, false, false),
 						["row_index"] = rowIndex,
 						["col_index"] = columnIndex,
+						["cell_attributes"] = columnIndex < widths.Length && widths[columnIndex] > 0
+							? string.Create(CultureInfo.InvariantCulture, $" style=\"width:{widths[columnIndex]}px;min-width:{widths[columnIndex]}px\"")
+							: string.Empty,
 						["contents"] = Render(cell.Text)
 					}
 				)))
@@ -511,8 +1209,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	protected override string Render(ColumnBlock block)
 		=> RenderChildPageItems();
 
-	protected override string Render(ColumnListBlock block)
-		=> block.Columns.Length switch {
+	protected override string Render(ColumnListBlock block) {
+		var columns = block.Columns.Length switch {
 			0 => RenderTemplate(
 					"column_list_1",
 					new RenderTokens(block) {
@@ -534,6 +1232,26 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			var item => throw new InvalidOperationException($"Unable to render pages with {item} or more columns")
 		};
 
+		// Columns without authored widths stay as the theme lays them out.
+		var weights = block.Columns.Where(column => column.Width > 0).Select(column => column.Width.Value).ToArray();
+		if (weights.Length == 0)
+			return columns;
+
+		// The theme's own columns keep their classes and attributes, and a wrapper gives each its share of the row. A column without a
+		// width takes the average of the others.
+		var average = weights.Average();
+		return RenderTemplate(
+			"column_list_weighted",
+			new RenderTokens {
+				["contents"] = columns,
+				["weights"] = block.Columns
+					.Select((column, index) => (Number: index + 1, Weight: column.Width > 0 ? column.Width.Value : average))
+					.Select(column => string.Create(CultureInfo.InvariantCulture, $"--ln-column-{column.Number}:{column.Weight:0.####}"))
+					.ToDelimittedString(";")
+			}
+		);
+	}
+
 	protected override string Render(DividerBlock block)
 		=> RenderTemplate("divider");
 
@@ -550,6 +1268,7 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			1 => RenderHeadingOne(block),
 			2 => RenderHeadingTwo(block),
 			3 => RenderHeadingThree(block),
+			4 => RenderHeadingFour(block),
 			_ => throw new ArgumentOutOfRangeException(nameof(block.Level))
 		};
 
@@ -626,6 +1345,34 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			),
 			false => RenderTemplate(
 				"heading_3",
+				new RenderTokens(block) {
+					["text"] = Render(block.Text),
+					["color"] = ToColorString(block.Color)
+				}
+			)
+		};
+
+	/// <summary>Renders a heading of the fourth level, inside a toggle when it can be folded.</summary>
+	/// <param name="block">The heading.</param>
+	protected virtual string RenderHeadingFour(HeadingBlock block)
+		=> block.IsToggleable switch {
+			true => RenderTemplate(
+				block.IsOpen ? "toggle_open" : "toggle_closed",
+				new RenderTokens(block) {
+					["toggle_id"] = $"toggle_{++_toggleCount}",
+					["title"] = RenderTemplate(
+						"heading_4",
+						new RenderTokens(block) {
+							["text"] = Render(block.Text),
+							["color"] = ToColorString(block.Color)
+						}
+					),
+					["color"] = ToColorString(block.Color),
+					["children"] = RenderChildPageItems(),
+				}
+			),
+			false => RenderTemplate(
+				"heading_4",
 				new RenderTokens(block) {
 					["text"] = Render(block.Text),
 					["color"] = ToColorString(block.Color)
@@ -862,7 +1609,9 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 							["url"] = GetFileUrl(block, out _),
 							["caption"] = Render(block.Caption),
 							// Plain text for attributes: the caption is rendered markup.
-							["alt_text"] = Encode(block.AltText, true, false, false)
+							["alt_text"] = Encode(block.AltText, true, false, false),
+							["figure_attributes"] = GetFigureAttributes(block),
+							["image_attributes"] = GetImageAttributes(block)
 						}
 					);
 
@@ -872,7 +1621,9 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					new RenderTokens(block) {
 						["caption"] = Render(block.Caption),
 						["caption_text"] = GetCaptionText(block),
-						["url"] = GetFileUrl(block, out _)
+						["url"] = GetFileUrl(block, out _),
+						["figure_attributes"] = GetFigureAttributes(block),
+						["frame_attributes"] = GetFrameAttributes(block)
 					}
 				);
 
@@ -896,7 +1647,9 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			"embed_video",
 			new RenderTokens(block) {
 				["caption"] = Render(block.Caption),
-				["url"] = GetFileUrl(block, out _)
+				["url"] = GetFileUrl(block, out _),
+				["figure_attributes"] = GetFigureAttributes(block),
+				["frame_attributes"] = GetFrameAttributes(block)
 			}
 		);
 	}
@@ -914,7 +1667,21 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			);
 		if (block.Provider != EmbedProvider.None)
 			return RenderSocialMediaVideo(block, block.Provider, block.ProviderId ?? string.Empty, Render(block.Caption));
-		return RenderUnsupported(block);
+
+		// Any other web address is shown in a frame of its own, or as a link on a page that loads nothing from the web. An address that a
+		// browser cannot open has nothing to show.
+		if (!Uri.TryCreate(block.Url, UriKind.Absolute, out var address) || (address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps))
+			return RenderUnsupported(block);
+		return RenderTemplate(
+			"embed_generic",
+			new RenderTokens(block) {
+				["url"] = GetFileUrl(block, out _),
+				["caption"] = Render(block.Caption),
+				["caption_text"] = GetCaptionText(block),
+				["figure_attributes"] = GetFigureAttributes(block),
+				["frame_attributes"] = GetFrameAttributes(block)
+			}
+		);
 	}
 
 	protected virtual string RenderSocialMediaVideo(MediaBlock block, EmbedProvider platform, string videoID, string caption) {
@@ -925,6 +1692,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					["caption"] = caption,
 					["caption_text"] = GetCaptionText(block),
 					["video_id"] = Encode(videoID, true, false, false),
+					["figure_attributes"] = GetFigureAttributes(block),
+					["frame_attributes"] = GetFrameAttributes(block)
 				}),
 			EmbedProvider.Rumble => RenderTemplate(
 				"embed_rumble",
@@ -932,6 +1701,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					["caption"] = caption,
 					["caption_text"] = GetCaptionText(block),
 					["video_id"] = Encode(videoID, true, false, false),
+					["figure_attributes"] = GetFigureAttributes(block),
+					["frame_attributes"] = GetFrameAttributes(block)
 				}),
 			EmbedProvider.BitChute => RenderTemplate(
 				"embed_bitchute",
@@ -939,6 +1710,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					["caption"] = caption,
 					["caption_text"] = GetCaptionText(block),
 					["video_id"] = Encode(videoID, true, false, false),
+					["figure_attributes"] = GetFigureAttributes(block),
+					["frame_attributes"] = GetFrameAttributes(block)
 				}),
 			EmbedProvider.Vimeo => RenderTemplate(
 				"embed_vimeo",
@@ -946,28 +1719,149 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					["caption"] = caption,
 					["caption_text"] = GetCaptionText(block),
 					["video_id"] = Encode(videoID, true, false, false),
+					["figure_attributes"] = GetFigureAttributes(block),
+					["frame_attributes"] = GetFrameAttributes(block)
 				}),
 			_ => throw new NotSupportedException(platform.ToString())
 		};
 	}
 
-	protected override string RenderUnsupported(VisualNode node)
-		=> RenderTemplate(
-					"unsupported",
-					new RenderTokens(node) {
-						["json"] = Encode(node is UnsupportedBlock unsupported ? unsupported.Diagnostic ?? unsupported.FallbackText : "Unsupported " + node.GetType().Name, true, false, false),
-						["text"] = node is UnsupportedBlock fallback ? Render(fallback.FallbackText) : string.Empty
-					}
-				);
+	protected override string RenderUnsupported(VisualNode node) {
+		var diagnostic = node is UnsupportedBlock unsupported ? unsupported.Diagnostic ?? unsupported.FallbackText : "Unsupported " + node.GetType().Name;
+		var tokens = new RenderTokens(node) {
+			["json"] = Encode(diagnostic, true, false, false),
+			["text"] = node is UnsupportedBlock fallback ? Render(fallback.FallbackText) : string.Empty
+		};
+
+		// A block of an unknown kind says which kind it is, unless its metadata already does.
+		if (node is UnsupportedBlock { Metadata.Type: null } unknown)
+			tokens["type"] = Encode(unknown.Type, true, false, false);
+		return RenderTemplate("unsupported", tokens);
+	}
 
 	#endregion
 
 	#region Aux
 
+	/// <summary>
+	/// Returns the address of a row or a view as a link may follow it, or null when it has none or following it could run script in the
+	/// page instead of navigating.
+	/// </summary>
+	/// <param name="url">The address.</param>
+	protected static string ToLinkUrl(string url) => Tools.Url.IsNavigable(url) ? url : null;
+
+	/// <summary>Returns a figure as JSON can write it, or null for a missing figure and for one that is not a finite number.</summary>
+	/// <param name="value">The figure.</param>
+	protected static double? ToFinite(double? value) => value is { } number && double.IsFinite(number) ? number : null;
+
+	/// <summary>
+	/// Shares the twelve columns of a dashboard row among its widgets. A widget keeps the width it was given, between one and twelve.
+	/// The widgets without a width share what is left evenly, the first of them taking the columns an even share leaves over. When the
+	/// sized widgets leave less than a column each, the others share a full row of their own, onto which the grid wraps them.
+	/// </summary>
+	/// <param name="widths">The width of each widget in twelfths, or null for a widget without one.</param>
+	protected static int[] ShareDashboardRow(int?[] widths) {
+		const int Columns = 12;
+		var sized = widths.Where(width => width != null).Sum(width => width.Value.ClipTo(1, Columns));
+		var unsized = widths.Count(width => width == null);
+		if (unsized == 0)
+			return widths.Select(width => width.Value.ClipTo(1, Columns)).ToArray();
+
+		// More widgets than columns get a column each.
+		var free = Columns - sized >= unsized ? Columns - sized : Columns;
+		var share = Math.Max(1, free / unsized);
+		var spare = free >= unsized ? free % unsized : 0;
+		var spans = new int[widths.Length];
+		for (var index = 0; index < widths.Length; index++)
+			spans[index] = widths[index]?.ClipTo(1, Columns) ?? share + (spare-- > 0 ? 1 : 0);
+		return spans;
+	}
+
 	protected virtual string GetFileUrl(MediaBlock file, out string filename) {
 		filename = file.FileName;
 		return Encode(file.Url, true, false, false);
 	}
+
+	/// <summary>
+	/// Returns the attributes that give the figure of a media its authored alignment and span, and a framed media its authored width.
+	/// A media without them gets none, and its figure stays as its template wrote it.
+	/// </summary>
+	/// <param name="media">The media.</param>
+	protected virtual string GetFigureAttributes(MediaBlock media) {
+		// An image keeps its width on the image itself, where it scales with the picture. A frame is as wide as its figure.
+		var isImage = media.Type == MediaType.Image;
+		var classes = new List<string>();
+		if (media.Alignment != MediaAlignment.Default && !(isImage && HasThemeModifier("image_align")))
+			classes.Add("ln-media-" + media.Alignment.ToString().ToLowerInvariant());
+		if (media.Span != MediaSpan.Natural)
+			classes.Add(media.Span == MediaSpan.FullWidth ? "ln-media-full-width" : "ln-media-page-width");
+		var width = !isImage && media.Span == MediaSpan.Natural && media.Width > 0 ? media.Width : null;
+		if (width != null)
+			classes.Add("ln-media-sized");
+
+		// The classes are those of the base stylesheet, and the width is the figure's own.
+		if (classes.Count == 0)
+			return string.Empty;
+		return " class=\"ln-media " + classes.ToDelimittedString(" ") + "\"" +
+			(width != null ? string.Create(CultureInfo.InvariantCulture, $" style=\"max-width:{width}px\"") : string.Empty);
+	}
+
+	/// <summary>
+	/// Returns the attributes that give an image its authored size. A narrow screen scales the image down and keeps its proportions.
+	/// A theme that sets the width or the height of its images overrules that dimension. An image without a size gets none.
+	/// </summary>
+	/// <param name="media">The image.</param>
+	protected virtual string GetImageAttributes(MediaBlock media) {
+		// A theme that sets the width or the height of its images decides that dimension.
+		var width = media.Width > 0 && !HasThemeModifier("image_width") ? media.Width : null;
+		var height = media.Height > 0 && !HasThemeModifier("image_height") ? media.Height : null;
+		var ratio = media.AspectRatio > 0 ? media.AspectRatio : null;
+
+		// One dimension and the proportions give the other, which keeps the image's place on the page before it loads.
+		if (ratio != null && width != null && height == null)
+			height = (int)Math.Round(width.Value * ratio.Value);
+		else if (ratio != null && height != null && width == null && media.Span == MediaSpan.Natural)
+			width = (int)Math.Round(height.Value / ratio.Value);
+
+		// The width is an attribute, which a narrow screen scales down. With a height it also fixes the proportions of the image's box,
+		// so the authored height holds at the authored width and shrinks with it, and the picture fills that box.
+		var attributes = new StringBuilder();
+		if (width != null)
+			attributes.Append(CultureInfo.InvariantCulture, $" width=\"{width}\"");
+		if (width != null && height != null)
+			attributes.Append(CultureInfo.InvariantCulture, $" height=\"{height}\" style=\"aspect-ratio:{width} / {height};object-fit:cover\"");
+		else if (height != null)
+			// A height without a width is a style, because the theme's own style lets the height follow the width.
+			attributes.Append(
+				CultureInfo.InvariantCulture,
+				$" style=\"height:{height}px;{(media.Span == MediaSpan.Natural ? "width:auto;object-fit:contain" : "object-fit:cover")}\""
+			);
+		else if (ratio != null && width == null)
+			attributes.Append(CultureInfo.InvariantCulture, $" style=\"aspect-ratio:1 / {ratio:0.####};object-fit:cover\"");
+		return attributes.ToString();
+	}
+
+	/// <summary>
+	/// Returns the attribute that gives the frame of a video, a document or an embedded page its authored height or proportions in place
+	/// of the theme's own. The frame stays as wide as its figure, so it still narrows with the screen.
+	/// </summary>
+	/// <param name="media">The framed media.</param>
+	protected virtual string GetFrameAttributes(MediaBlock media) {
+		// The frame's box takes its height from this property of the theme's ratio box, as a share of its width or as a fixed height.
+		var height = media.Width > 0 && media.Height > 0 && media.Span == MediaSpan.Natural
+			? string.Create(CultureInfo.InvariantCulture, $"{media.Height.Value * 100d / media.Width.Value:0.####}%")
+			: media.Height > 0
+				? string.Create(CultureInfo.InvariantCulture, $"{media.Height}px")
+				: media.AspectRatio > 0
+					? string.Create(CultureInfo.InvariantCulture, $"{media.AspectRatio.Value * 100:0.####}%")
+					: null;
+		return height == null ? string.Empty : " style=\"--bs-aspect-ratio:" + height + "\"";
+	}
+
+	/// <summary>Whether the themes in use supply a modifier, as an include with content. An authored size or alignment then gives way to it.</summary>
+	/// <param name="include">The name of the modifier's include, without its extension.</param>
+	protected bool HasThemeModifier(string include)
+		=> _theme.Tokens.TryGetValue("include://" + include + ".inc", out var value) && !Convert.ToString(value, CultureInfo.InvariantCulture).IsNullOrWhiteSpace();
 
 	/// <summary>Returns the caption as plain text for an attribute, because a rendered caption is markup. A media's own plain text comes first.</summary>
 	/// <param name="media">The media.</param>

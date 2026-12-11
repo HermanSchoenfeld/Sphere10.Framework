@@ -5,6 +5,7 @@
 | [Independent rendering](renderer.md) | Build a visual document in C# and render HTML or plain text |
 | [Visual object model](object-model.md) | Block, inline and value hierarchies, typed containment, composition and rendering contracts |
 | [Themes](renderer-themes.md) | Embedded themes, overlays, online vs offline assets |
+| [Database views](database-views.md) | Table, list, gallery, board, calendar, timeline, chart, map, form and dashboard views of a database, their templates and libraries |
 | [Mermaid diagrams](mermaid.md) | Native Mermaid code blocks, browser rendering, source controls and runtime assets |
 | [Coverage](renderer-coverage.md) | Visual model surface and test coverage |
 

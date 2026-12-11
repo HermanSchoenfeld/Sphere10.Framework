@@ -93,7 +93,7 @@ Full-document root Page and database wrappers begin with `<!DOCTYPE html>` so HT
 Every template of `.root` and `default` has a variant in `.root/editable`, and `EditableRenderingTests` fails for a new template without one. Before 29 November 2026 a missing variant rendered read-only without a message. The marks change neither the structure nor the text of the read-only page:
 
 - Most variants put the mark around an include of the ordinary template, so a Theme's override of that template still applies.
-- A wrapper cannot stand between a table, a list, a flex row or a tab group and its children, and some styles and scripts find an element through its parent. `table`, `table_row`, `table_header_row`, `table_cell`, `table_header_cell`, `database_row`, `database_row_cell`, `database_header_cell`, `breadcrumb_item`, `breadcrumb_item_disabled`, `tab`, `bookmark_image` and `icon_emoji` carry the mark on the element itself. A Theme that overrides one of these supplies its own `editable/` variant, or Editable mode renders the stock one.
+- A wrapper cannot stand between a table, a list, a flex row or a tab group and its children, and some styles and scripts find an element through its parent. `table`, `table_row`, `table_header_row`, `table_cell`, `table_header_cell`, `database_row`, `database_row_cell`, `database_header_cell`, `breadcrumb_item`, `breadcrumb_item_disabled`, `tab`, `bookmark_image` and `icon_emoji` carry the mark on the element itself, and so do the parts of a [database view](database-views.md) that are children of a strip, a table, a list or a grid. A Theme that overrides one of these supplies its own `editable/` variant, or Editable mode renders the stock one.
 - An inline's mark closes up to it. A line break or a space inside or after the wrapper shows as a gap in the text.
 - `embedded_page` is a presentation slot around a reference. Its variant adds nothing, because the reference carries the mark.
 - `header_cover` owns the variants of its title group and subtitle, because the group must stay a direct child of the cover.
@@ -119,6 +119,25 @@ Select `header_cover` for a white, naturally sized title/optional Subtitle group
 The renderer does not inspect rendered HTML or identify a Theme by name to decide this placement. Default and legacy Themes without the explicit token keep their outside subtitle. A Theme opting into cover placement owns the matching title/Subtitle fragments. Without an actual cover or when `TitleOnCover` is false, native subtitles remain outside even if that Theme is selected. `TitleOnCover` continues to suppress the normal body title without a native cover, because a parent CMS or custom frame may already own it.
 
 Previously extracted files remain ordinary overrides and can mask newer built-in Theme files. Adopt the selected `header_cover` files and matching size include through the normal Theme installer when refreshing a deployment. Its markup and Bootstrap utilities work with the existing shared stylesheet; the default cover stylesheet and carousel height behavior remain unchanged. A local renderer update does not itself update an independently hosted asset URL.
+
+`DocumentBlock.CoverPosition` chooses the part of the cover image that shows, from its top (0) to its bottom (1). Both `page_cover.html` templates end the cover's style with `{cover_position}`, which is `;background-position:50% N%` for a position and nothing without one, so a cover without a position keeps the stylesheet's centring. A Theme that overrides `page_cover.html` keeps the token after its `background-image` to honour the position.
+
+## Authored sizes and their tokens
+
+Media, columns and tables keep the sizes that their model carries. The renderer passes them to the templates as attribute tokens that are empty when the model has no size, so the markup of unsized content is unchanged. A Theme that overrides one of these templates keeps the token to keep the sizes.
+
+| Token | Templates | Content |
+| --- | --- | --- |
+| `{figure_attributes}` | `image`, `pdf`, `embed_video`, `embed_youtube`, `embed_vimeo`, `embed_rumble`, `embed_bitchute`, `embed_generic` | The `ln-media` alignment and span classes of the figure, and the `max-width` of a sized frame. |
+| `{image_attributes}` | `image` | The `width` and `height` attributes and the `aspect-ratio` or `height` style of a sized image. |
+| `{frame_attributes}` | The frame templates above | `--bs-aspect-ratio` for an authored height or proportion. |
+| `{cover_position}` | `page_cover` | The `background-position` of a positioned cover. |
+| `{cell_attributes}` | `table_cell`, `table_header_cell`, `database_header_cell`, `database_row_cell` | The width of a sized column. |
+| `{database_attributes}` | `database`, `database_table` | The marks of a table that shows a view. |
+
+The `image_width_*`, `image_height_*` and `image_align_*` modifiers win over an authored width, height and alignment: the renderer leaves out the authored value when the selected Themes supply a non-empty `image_width.inc`, `image_height.inc` or `image_align.inc`.
+
+Columns with widths render through the Theme's `column_list_N` template inside `column_list_weighted.html`, whose style holds a `--ln-column-N` weight for each column. The stylesheet turns the weights into `flex-grow`, so the `columns_*` breakpoint modifiers, `columns_middle` and the `animate_columns_*` modifiers apply as they do to columns without widths, and the columns stack below the Theme's breakpoint. A table with column widths renders inside `table_scroll.html`, which scrolls sideways.
 
 ## Presentation Themes and document behavior
 
@@ -228,6 +247,8 @@ The built-in templates, stylesheets and scripts address theme files through `the
 The no-disk library contract is HTML plus in-memory resources. An offline static page requires the emitted resource files beside its output, or a host that serves the same bytes. It is not a promise of self-contained single-file HTML. External media and social embeds retain their own network requirements.
 
 Mermaid code blocks load a separate, pinned internal runtime bundle with no CDN owner. Their scripts, stylesheet and license files are returned in `Assets` in **both** environments and referenced once per render. Serve these assets even when the other online theme dependencies use CDNs. Ordinary code and documents without Mermaid do not load that runtime. See [Mermaid diagrams](mermaid.md).
+
+[Database views](database-views.md) load FullCalendar, Frappe Gantt, Chart.js and Leaflet from the `default` theme's resources when a view that needs one is shown. They are ordinary theme files: an offline or locally hosted page uses the emitted copies, and an online page with `ThemeHosting.Cdn` needs them published at the theme's `online_url` together with the current `ln.js` and `ln.css`. Until they are, a drawn view keeps its readable fallback.
 
 Run theme regressions with:
 

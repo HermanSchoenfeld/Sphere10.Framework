@@ -97,6 +97,18 @@ public class EditableRenderingTests {
 	[TestCase(".ln-code-block > pre > code")]
 	[TestCase(".ln-cover > .ln-cover-content")]
 	[TestCase("table.ln-database > tbody > tr > td")]
+	[TestCase(".ln-columns-weighted > .row > [class^='col'], .ln-columns-weighted > .ln-logical-entity > .row > [class^='col']")]
+	[TestCase(".ln-table-scroll > table")]
+	[TestCase(".ln-database-view-tabs[data-ln-tabs] > .ln-database-view[data-ln-tab] > .ln-database-view-label[data-ln-tab-label]")]
+	[TestCase(".ln-database-view > .ln-database-view-content")]
+	[TestCase("table.ln-database-table > tbody.ln-database-table-group > tr > td")]
+	[TestCase(".ln-database-card > .ln-database-card-cover > img")]
+	[TestCase(".ln-database-card-title a")]
+	[TestCase(".ln-database-board-column > .ln-database-board-cards")]
+	[TestCase(".ln-database-list > .ln-database-list-item > .ln-database-list-title")]
+	[TestCase("[data-ln-database-live] > script[type='application/json']")]
+	[TestCase("[data-ln-database-live] > .ln-database-canvas")]
+	[TestCase(".ln-database-dashboard-row > .ln-database-widget")]
 	public void AnEditablePageMatchesTheSelectorsOfItsStylesAndScripts(string selector) {
 		// The second page has the group of the header_cover theme, and otherwise the same visuals as the first.
 		var document = CreatePages()[1];
@@ -306,8 +318,29 @@ public class EditableRenderingTests {
 			},
 			.. Enumerable.Range(1, 12).Select(count => new ColumnListBlock {
 				Columns = Enumerable.Range(1, count).Select(column => new ColumnBlock { Children = [CreateParagraph($"Column {column}")] }).ToArray()
-			})
+			}),
+			new HeadingBlock { Level = 4, Text = [new TextInline { Text = "Fourth" }] },
+			new ColumnListBlock {
+				Columns = [new ColumnBlock { Width = 1, Children = [CreateParagraph("Narrow")] }, new ColumnBlock { Width = 2, Children = [CreateParagraph("Wide")] }]
+			},
+			new TableBlock {
+				ColumnCount = 2,
+				ColumnWidths = [120, null],
+				Rows = [
+					new TableRowBlock {
+						Cells = [new TableCellBlock { Text = [new TextInline { Text = "Sized" }] }, new TableCellBlock { Text = [new TextInline { Text = "Automatic" }] }]
+					}
+				]
+			},
+			new MediaBlock { Type = MediaType.Embed, Url = "https://example.test/embedded", Caption = [new TextInline { Text = "An embedded page" }] },
+			CreateDatabaseWithViews()
 		];
+
+	/// <summary>Creates a database with a view of every layout and one that shows no rows, so that every template of a view is asked for.</summary>
+	private static DatabaseBlock CreateDatabaseWithViews() {
+		var database = DatabaseViewTestData.CreateDatabase();
+		return database with { Views = [.. database.Views, new DatabaseView { Key = "nothing", Name = "Nothing", Layout = DatabaseViewLayout.List, Rows = [] }] };
+	}
 
 	/// <summary>Creates a paragraph of plain text.</summary>
 	/// <param name="text">The text.</param>

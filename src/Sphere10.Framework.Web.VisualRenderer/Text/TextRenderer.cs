@@ -190,12 +190,84 @@ public class TextRenderer : RecursiveRendererBase<string> {
 			_ => RenderUnsupported(block)
 		};
 
-	protected override string Render(DatabaseBlock database)
-		=> string.Join("\t", database.Columns.Select(column => column.Label)) + Environment.NewLine +
+	protected override string Render(DatabaseBlock database) {
+		// A database with views is the text of each view under its name, and one without views stays the one table.
+		if (database.Views.Length > 0)
+			return (database.Title.IsNullOrWhiteSpace() ? string.Empty : database.Title + Environment.NewLine) +
+				Merge(database.Views.Where(view => !view.IsWidget).Select(view => view.Name + Environment.NewLine + RenderDatabaseView(database, view)));
+		return string.Join("\t", database.Columns.Select(column => column.Label)) + Environment.NewLine +
 				   Merge(database.Rows.Select(row => string.Join(
 					   "\t",
 					   database.Columns.Select((column, index) => index < row.Cells.Length ? Render(row.Cells[index]) : string.Empty)
 				   ) + Environment.NewLine));
+	}
+
+	#endregion
+
+	#region Database views
+
+	/// <summary>
+	/// Renders what one view of a database shows as text. A chart is its figures, a form the labels of its fields and a dashboard the
+	/// views it places. Every other layout is its rows, a line each, under the heading of their group when the view is grouped.
+	/// </summary>
+	/// <param name="database">The database.</param>
+	/// <param name="view">The view.</param>
+	protected virtual string RenderDatabaseView(DatabaseBlock database, DatabaseView view) {
+		var content = new DatabaseViewContent(database, view);
+		switch (view.Layout) {
+			case DatabaseViewLayout.Chart:
+				return RenderChart(view.Chart);
+			case DatabaseViewLayout.Form:
+				return Merge(content.Columns.Select(column => column.Definition.Label + Environment.NewLine));
+			case DatabaseViewLayout.Dashboard:
+				// A dashboard does not place a dashboard, which could place it in turn.
+				return Merge(view.Dashboard
+					.SelectMany(row => row.Widgets)
+					.Where(widget => !widget.View.IsNullOrWhiteSpace())
+					.Select(widget => database.Views.FirstOrDefault(placed => placed.Key == widget.View && placed.Layout != DatabaseViewLayout.Dashboard))
+					.Where(placed => placed != null)
+					.Select(placed => placed.Name + Environment.NewLine + RenderDatabaseView(database, placed)));
+		}
+
+		// The labels of the columns head the rows. A view that shows no title column starts each line with the title of the row.
+		// Every value keeps its place on the line, so an empty one still has its tab.
+		var showTitle = !content.Columns.Any(column => column.Definition.IsTitle);
+		var header = (showTitle ? "\t" : string.Empty) + string.Join("\t", content.Columns.Select(column => column.Definition.Label)) + Environment.NewLine;
+		return content.Groups.Length == 0
+			? header + RenderRows(content, content.Rows, showTitle)
+			: header + Merge(
+				content.Groups.Select(group => $"{group.Definition.Label} ({group.Rows.Length})" + Environment.NewLine + RenderRows(content, group.Rows, showTitle))
+			);
+	}
+
+	/// <summary>Renders rows of a view as lines of text, with a tab between the values of the columns the view shows.</summary>
+	/// <param name="content">What the view shows.</param>
+	/// <param name="rows">The rows to render.</param>
+	/// <param name="showTitle">Whether each line starts with the title of its row.</param>
+	protected virtual string RenderRows(DatabaseViewContent content, IEnumerable<DatabaseRow> rows, bool showTitle)
+		=> Merge(rows.Select(row =>
+			(showTitle ? row.Title + "\t" : string.Empty) +
+			string.Join("\t", content.Columns.Select(column => Render(content.GetCell(row, column)))) +
+			Environment.NewLine
+		));
+
+	/// <summary>Renders the figures of a chart as text: its one figure, or a line for each category with the figure of each series.</summary>
+	/// <param name="chart">The chart, or null for a view without one.</param>
+	protected virtual string RenderChart(DatabaseChart chart) {
+		if (chart == null)
+			return string.Empty;
+		if (chart.Type == DatabaseChartType.Number)
+			return new[] { chart.Figure, chart.Caption }.Where(part => !part.IsNullOrWhiteSpace()).ToDelimittedString(" ") + Environment.NewLine;
+
+		// The names of the series head the figures, and the caption follows them.
+		return "\t" + string.Join("\t", chart.Series.Select(series => series.Label)) + Environment.NewLine +
+			Merge(chart.Categories.Select((category, index) =>
+				category + "\t" +
+				string.Join("\t", chart.Series.Select(series => index < series.Values.Length ? Render(series.Values[index]) : string.Empty)) +
+				Environment.NewLine
+			)) +
+			(chart.Caption.IsNullOrWhiteSpace() ? string.Empty : chart.Caption + Environment.NewLine);
+	}
 
 	#endregion
 }

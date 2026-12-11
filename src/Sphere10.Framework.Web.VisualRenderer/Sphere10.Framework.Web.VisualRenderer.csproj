@@ -25,6 +25,10 @@
     <None Include="Themes/default/resources/mathjax/LICENSE" Pack="true" PackagePath="third-party/MathJax/" Visible="false" />
     <None Include="Themes/.mermaid/resources/mermaid/LICENSE.txt" Pack="true" PackagePath="third-party/Mermaid/" Visible="false" />
     <None Include="Themes/.mermaid/resources/mermaid/DOMPurify-LICENSE.txt" Pack="true" PackagePath="third-party/Mermaid/" Visible="false" />
+    <None Include="Themes/default/resources/fullcalendar/LICENSE.md" Pack="true" PackagePath="third-party/FullCalendar/" Visible="false" />
+    <None Include="Themes/default/resources/frappe-gantt/license.txt" Pack="true" PackagePath="third-party/FrappeGantt/" Visible="false" />
+    <None Include="Themes/default/resources/chartjs/LICENSE.md" Pack="true" PackagePath="third-party/ChartJs/" Visible="false" />
+    <None Include="Themes/default/resources/leaflet/LICENSE" Pack="true" PackagePath="third-party/Leaflet/" Visible="false" />
   </ItemGroup>
   <!-- The started Sphere10 Framework holds the theme provider chain that the module starts. -->
   <ItemGroup>
@@ -37,6 +41,10 @@
     <None Update="Themes/default/resources/mathjax/LICENSE" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/MathJax/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Update="Themes/.mermaid/resources/mermaid/LICENSE.txt" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/Mermaid/LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Update="Themes/.mermaid/resources/mermaid/DOMPurify-LICENSE.txt" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/Mermaid/DOMPurify-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="Themes/default/resources/fullcalendar/LICENSE.md" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/FullCalendar/LICENSE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="Themes/default/resources/frappe-gantt/license.txt" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/FrappeGantt/license.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="Themes/default/resources/chartjs/LICENSE.md" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/ChartJs/LICENSE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="Themes/default/resources/leaflet/LICENSE" Link="licenses/Sphere10.Framework.Web.VisualRenderer/third-party/Leaflet/LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <Import Project="build/EmbeddedThemes.targets" />
 </Project>
