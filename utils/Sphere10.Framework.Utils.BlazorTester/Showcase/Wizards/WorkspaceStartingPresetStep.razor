@@ -1,0 +1,42 @@
+@*
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+*@
+
+@using Sphere10.Framework.Application.UI
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Wizard
+@inherits BlazorWizardStep<WorkspaceSetupDraft>
+
+@* Choose Preset takes a detour: the chooser replaces the remaining path, and applying a preset or going Back returns here. *@
+<GroupBox Caption="Starting Preset">
+	<FieldGrid Columns="1">
+		<FieldRow Label="Preset" For="@_presetId">
+			<div class="d-flex flex-wrap align-items-center gap-2">
+				<output id="@_presetId" data-testid="workspace-starting-preset">@Model.Preset</output>
+				<button type="button" class="btn btn-outline-primary btn-sm" aria-describedby="@($"{_presetId}-hint")" @onclick="ChoosePreset">Choose Preset</button>
+			</div>
+			<div id="@($"{_presetId}-hint")" class="form-text">A preset fills in the capacity, access and digest on the next steps. The chooser returns here.</div>
+		</FieldRow>
+	</FieldGrid>
+</GroupBox>
+
+@code {
+	private readonly string _presetId = $"workspace-preset-{Guid.NewGuid():N}";
+
+	public override string Title => "Starting Preset";
+
+	public override WizardStepTraits Traits => WizardStepTraits.AssumeHasNext;
+
+	public override Task<Result> OnNextAsync() {
+		WorkspaceSetupFlow.SetStepsAfterStartingPreset(Wizard);
+		return Task.FromResult(Result.Success);
+	}
+
+	private void ChoosePreset() => WorkspaceSetupFlow.OpenPresetChooser(Wizard);
+}

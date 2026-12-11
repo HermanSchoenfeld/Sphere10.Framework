@@ -11,16 +11,21 @@
 @using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @inherits BlazorWizardStep<NewWalletModel>
 
-<div>
-	<h5 class="h6 card-title">Summary</h5>
-	<FieldGrid>
-		<FieldRow Label="Name" Value="@Model.Name" />
-		<FieldRow Label="Type" Value="@Model.Type.ToString()" />
+@* The review: one "Label: Value" line per choice in the wizard's own Title Case terms. *@
+<GroupBox Caption="Review Wallet">
+	<FieldGrid Layout="FieldLayout.Inline">
+		<FieldRow Label="Wallet Name" Value="@Model.Name" />
+		<FieldRow Label="Wallet Type" Value="@Model.Type.GetDisplayText()" />
+		@if (Model.Type == WalletType.Restore) {
+			<FieldRow Label="Seed Text" Value="Supplied" />
+		} else {
+			<FieldRow Label="Password" Value="Set" />
+		}
 	</FieldGrid>
-</div>
+</GroupBox>
 
 @code {
-	public override string Title { get; } = "Summary";
+	public override string Title { get; } = "Review Wallet";
 
 	public override string FinishButtonText { get; } = "Create";
 }

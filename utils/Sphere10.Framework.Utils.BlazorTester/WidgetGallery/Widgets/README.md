@@ -2,7 +2,7 @@
 
 Sample models, services, validators, view models and Razor components behind the legacy dialog, table and wizard pages of the widget gallery.
 
-These types are demonstrations for the Blazor tester, not library APIs. [WidgetGalleryPlugin](../WidgetGalleryPlugin.cs) registers the services, the validator and every view model as transient services. The wizard example starts in `WizardsViewModel`, which builds an `IBlazorWizard` over a new `NewWidgetModel` with the details and summary steps. `NewWidgetWizardStepViewModel` validates the model through `IValidator<NewWidgetModel>` and then replaces the remaining steps, adding `WidgetDimensionsStep` only when `AreDimensionsKnown` is set. It converts the validation outcome with `ToResult()` from the [Extensions](../Extensions/README.md) domain.
+These types are demonstrations for the Blazor tester, not library APIs. [WidgetGalleryPlugin](../WidgetGalleryPlugin.cs) registers the services, the validator and every view model as transient services. The wizard example starts in `WizardsViewModel`, which builds an `IBlazorWizard` over a new `NewWidgetModel` with the details and review steps. `NewWidgetWizardStepViewModel` validates the model through `IValidator<NewWidgetModel>` and then replaces the remaining steps, adding `WidgetDimensionsStep` only when `AreDimensionsKnown` is set. It converts the validation outcome with `ToResult()` from the [Extensions](../Extensions/README.md) domain.
 
 The pages show the library's modal and table components with local sample data. `Tables` creates 100 sample blocks in memory, and no page contacts a server. The wizard, modal and table components come from the [Blazor library](../../../../src/Sphere10.Framework.Web.AspNetCore.Blazor/README.md).
 
@@ -14,9 +14,9 @@ The domain folder itself declares no types. Its types are grouped by subfolder b
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`NewWidgetSummaryStep`](Components/NewWidgetSummaryStep.razor) | class | Razor wizard step titled "Summary" that shows the new widget's name, description and price. |
-| [`NewWidgetWizardStep`](Components/NewWidgetWizardStep.razor) | class | Razor wizard step titled "Details" that edits the name, description, price and the "Supply dimensions" choice, and declares `WizardStepTraits.AssumeHasNext`. |
-| [`WidgetDimensionsStep`](Components/WidgetDimensionsStep.razor) | class | Razor wizard step titled "Properties" that edits the widget's height and length. |
+| [`NewWidgetSummaryStep`](Components/NewWidgetSummaryStep.razor) | class | Razor review step titled "Review Widget" whose one group box shows the name, description, price and dimensions as `Label: Value` lines (`FieldGrid` with `FieldLayout.Inline`). |
+| [`NewWidgetWizardStep`](Components/NewWidgetWizardStep.razor) | class | Razor wizard step titled "Widget Details" whose one group box edits the name, description, price and the "Supply dimensions" choice, and declares `WizardStepTraits.AssumeHasNext`. |
+| [`WidgetDimensionsStep`](Components/WidgetDimensionsStep.razor) | class | Razor wizard step titled "Widget Dimensions", injected by "Supply dimensions", whose one group box edits the widget's height and length. |
 
 ### Models
 
@@ -49,7 +49,7 @@ The domain folder itself declares no types. Its types are grouped by subfolder b
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`NewWidgetSummaryViewModel`](ViewModels/NewWidgetSummaryViewModel.cs) | class | View model of the summary step, whose next and previous actions always succeed. |
+| [`NewWidgetSummaryViewModel`](ViewModels/NewWidgetSummaryViewModel.cs) | class | View model of the review step, whose next and previous actions always succeed. |
 | [`NewWidgetWizardStepViewModel`](ViewModels/NewWidgetWizardStepViewModel.cs) | class | View model of the details step that validates the model and chooses the remaining wizard steps. |
 | [`TablesViewModel`](ViewModels/TablesViewModel.cs) | class | `ExtendedComponentViewModel` that exposes the `INodeService` used by the `Tables` page. |
 | [`WidgetDimensionsStepViewModel`](ViewModels/WidgetDimensionsStepViewModel.cs) | class | View model of the dimensions step, whose next and previous actions always succeed. |

@@ -10,10 +10,16 @@ namespace Sphere10.Framework.Utils.BlazorTester.Showcase.Wizards;
 
 /// <summary>An independent draft owned by one workspace setup wizard.</summary>
 public sealed class WorkspaceSetupDraft {
+	/// <summary>The access value that admits only invited people.</summary>
+	public const string InvitationOnly = "Invitation Only";
+
+	/// <summary>The access value that admits anyone in the organization.</summary>
+	public const string AnyoneInTheOrganization = "Anyone In The Organization";
+
 	public string Name { get; set; } = string.Empty;
 	public string Mode { get; set; } = "Solo";
 	public int Capacity { get; set; } = 6;
-	public string Access { get; set; } = "Invitation only";
+	public string Access { get; set; } = InvitationOnly;
 	public bool WeeklyDigest { get; set; } = true;
 	public string Reviewers { get; set; } = string.Empty;
 	public string Preset { get; set; } = "Custom";

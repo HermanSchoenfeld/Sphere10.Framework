@@ -35,8 +35,9 @@ This block demonstrates complete, generic application interactions composed from
 | Type | Kind | Purpose |
 |---|---|---|
 | [`EditionRecord`](Records/EditionRecord.cs) | record | Sample product edition with name, code, price and maximum seats |
-| [`NewProductDraft`](Records/NewProductDraft.cs) | class | Values entered in the one-step New Product wizard |
-| [`NewProductStep`](Records/NewProductStep.razor) | class | Razor wizard step that enters a product's name, code, version and status as `FieldGrid` rows |
+| [`NewProductDraft`](Records/NewProductDraft.cs) | class | Values entered in the New Product wizard and shown on its review step |
+| [`NewProductReviewStep`](Records/NewProductReviewStep.razor) | class | Razor review step whose "Review Product" group box shows the entered values as `Label: Value` lines and finishes with Create |
+| [`NewProductStep`](Records/NewProductStep.razor) | class | Razor wizard step whose "Product" group box enters a product's name, code, version and status (Active or Retired radios) as `FieldGrid` rows |
 | [`ProductRecord`](Records/ProductRecord.cs) | class | Circuit-local sample product with its editions |
 | [`ProductRecordSource`](Records/ProductRecordSource.cs) | class | `ListDataSource` over twelve sample products that sorts before paging and adds and removes rows for the screen's commands |
 | [`ProductStatus`](Records/ProductRecord.cs) | enum | Sample product status: `Active` or `Retired` |
@@ -54,20 +55,24 @@ This block demonstrates complete, generic application interactions composed from
 |---|---|---|
 | [`GuidedWizardsScreen`](Wizards/GuidedWizardsScreen.razor) | class | Razor screen that hosts `GuidedWorkspaceDemo` |
 | [`GuidedWorkspaceDemo`](Wizards/GuidedWorkspaceDemo.razor) | class | Razor launcher that runs the workspace setup wizard embedded in a `BlazorWizardHost` or in a dialog and shows the last completed summary |
-| [`WorkspaceDetailsStep`](Wizards/WorkspaceDetailsStep.razor) | class | Razor wizard step that names the workspace and chooses solo or team mode |
-| [`WorkspacePresetStep`](Wizards/WorkspacePresetStep.razor) | class | Razor detour step that applies a starting preset and returns to the settings step |
-| [`WorkspaceReviewersStep`](Wizards/WorkspaceReviewersStep.razor) | class | Razor wizard step, added only for team workspaces, that requires at least one reviewer |
-| [`WorkspaceReviewStep`](Wizards/WorkspaceReviewStep.razor) | class | Razor final step that reviews the values and requires acknowledgement |
-| [`WorkspaceSettingsStep`](Wizards/WorkspaceSettingsStep.razor) | class | Razor wizard step that validates a capacity of 1 to 100 and sets access and digest options, with the preset chooser detour |
+| [`WorkspaceAccessStep`](Wizards/WorkspaceAccessStep.razor) | class | Razor wizard step whose "Workspace Access" group box chooses Invitation Only or Anyone In The Organization by radio |
+| [`WorkspaceCapacityStep`](Wizards/WorkspaceCapacityStep.razor) | class | Razor wizard step whose "Workspace Capacity" group box validates a capacity of 1 to 100 people |
+| [`WorkspaceDigestStep`](Wizards/WorkspaceDigestStep.razor) | class | Razor wizard step whose "Weekly Digest" group box sets the digest option, the last step before the review, so the review asks for a fresh acknowledgement |
+| [`WorkspaceModeStep`](Wizards/WorkspaceModeStep.razor) | class | Razor wizard step whose "Workspace Mode" group box chooses Solo or Team, each in bold with its explanation, and composes the remaining route |
+| [`WorkspaceNameStep`](Wizards/WorkspaceNameStep.razor) | class | Razor wizard step whose "Workspace Name" group box requires the workspace name |
+| [`WorkspacePresetStep`](Wizards/WorkspacePresetStep.razor) | class | Razor detour step whose "Choose Preset" group box chooses a preset by radio, applies it with Apply Preset and returns to the Starting Preset step |
+| [`WorkspaceReviewersStep`](Wizards/WorkspaceReviewersStep.razor) | class | Razor wizard step whose "Team Reviewers" group box, injected after the mode only for team workspaces, requires at least one reviewer |
+| [`WorkspaceReviewStep`](Wizards/WorkspaceReviewStep.razor) | class | Razor review step whose "Review Workspace" group box shows every choice as a `Label: Value` line and requires acknowledgement |
 | [`WorkspaceSetupDraft`](Wizards/WorkspaceSetupDraft.cs) | class | Draft model owned by one wizard run, with name, mode, capacity, access, digest, reviewers, preset and acknowledgement |
-| [`WorkspaceSetupFlow`](Wizards/WorkspaceSetupFlow.cs) | static class | Replaces the steps after settings with review, or reviewers and review for team mode,, opens and returns from the preset chooser and supplies step titles |
+| [`WorkspaceSetupFlow`](Wizards/WorkspaceSetupFlow.cs) | static class | Replaces the steps after the mode with the team reviewers, if chosen, then starting preset, capacity, access, digest and review; opens and returns from the preset chooser and supplies step titles |
+| [`WorkspaceStartingPresetStep`](Wizards/WorkspaceStartingPresetStep.razor) | class | Razor wizard step whose "Starting Preset" group box shows the preset and opens the preset chooser detour with Choose Preset |
 
 ## Suggested tour
 
 1. **Cards & collections:** filter or search the nine creative collections, select a cover, switch to the native table, then open two different collections. Reopening one returns to its existing tab. Edit its name, try to leave with an unsaved draft, then use Save collection or Discard changes. Saving refreshes the shared catalogue.
 2. **Menus & commands:** choose a sample document and inspect the active File, Tools and toolbar commands. Export contains nested Documents and Structured data groups. Clear the document selection, disable review actions or reveal diagnostics to see enabled and hidden command states change. Prepared exports remain a readable local preview.
-3. **Power-user records:** the body shows only data. Select a product to fill the detail panel and enable Open, Retire and Delete in the toolbar and the Product menu; hover an icon for its name. New Product (the toolbar command that shows its text) opens a one-step wizard, Retire and Delete ask for confirmation, and File holds the screen's New and Delete beside the application's commands. Use the row icons or double-click to open, the header icon to reload, and drag or arrow-key the splitter; its position is remembered.
-4. **Guided workflows:** start Workspace setup inline or in a dialog. Required fields validate on Next. Choose Team to add Reviewers, go Back to change to Solo, and take the preset chooser detour from Settings. Applying or backing out of a preset returns to Settings. Review the values before creating a workspace; cancelling retains the last completed summary.
+3. **Power-user records:** the body shows only data. Select a product to fill the detail panel and enable Open, Retire and Delete in the toolbar and the Product menu; hover an icon for its name. New Product (the toolbar command that shows its text) opens a wizard of a Product step and a Review Product step, Retire and Delete ask for confirmation, and File holds the screen's New and Delete beside the application's commands. Use the row icons or double-click to open, the header icon to reload, and drag or arrow-key the splitter; its position is remembered.
+4. **Guided workflows:** start Workspace setup inline or in a dialog. Each step asks one thing in one group box: name, mode, team reviewers, starting preset, capacity, access, weekly digest and review. Required fields validate on Next. Choose Team to add Team Reviewers, go Back to change to Solo, and take the preset chooser detour from Starting Preset. Applying or backing out of a preset returns to Starting Preset. Review the values before creating a workspace; cancelling retains the last completed summary.
 5. **Theme studio:** browse every ThemeCatalog preset, filter by name or light/dark scheme, and inspect a complete release-board layout. Edit the note, select a chart bar by pointer or keyboard, then change the preset. The same components and draft remain in place. Open a preview dialog and compare the exhaustive color/component gallery through its link.
 
 The Overview also has an **Activate the block's default screen** checkbox. It switches the native ApplicationShell behavior between browsing a block's menus and activating its default screen. Ordinary screen guards apply in both modes.
@@ -80,7 +85,7 @@ The Overview also has an **Activate the block's default screen** checkbox. It sw
 | Card/table catalogue | [CardsScreen.razor](Cards/CardsScreen.razor), [CollectionDataSource.cs](Cards/CollectionDataSource.cs) | BulkFetchDataSource, BlazorGridController, BlazorGrid, PageSizeSelector, ExpandsToFit |
 | Keyed editor | [CollectionDetailScreen.razor](Cards/CollectionDetailScreen.razor) | ApplicationScreenActivation parameters and instance key; HasUnsavedChanges, CanDeactivateAsync, NotifyScreenChanged |
 | Native commands | [CommandsScreen.razor](Commands/CommandsScreen.razor) | Menus/ToolBarItems, merge by ID, WithChildren, EnabledWhen, WithVisibility and ViewService |
-| Power-user records | [RecordsScreen.razor](Records/RecordsScreen.razor), [NewProductStep.razor](Records/NewProductStep.razor) | Application.FileMenuId, icon-only toolbar and WithToolBarText, render-published command state, BlazorGrid Density, ActionStyle, RowCommands, ReloadPlacement, Footer, SelectedItem and ItemOpened, SplitContainer and FieldGrid |
+| Power-user records | [RecordsScreen.razor](Records/RecordsScreen.razor), [NewProductStep.razor](Records/NewProductStep.razor), [NewProductReviewStep.razor](Records/NewProductReviewStep.razor) | Application.FileMenuId, icon-only toolbar and WithToolBarText, render-published command state, BlazorGrid Density, ActionStyle, RowCommands, ReloadPlacement, Footer, SelectedItem and ItemOpened, SplitContainer and FieldGrid |
 | Guided wizard | [GuidedWorkspaceDemo.razor](Wizards/GuidedWorkspaceDemo.razor), [WorkspaceSetupFlow.cs](Wizards/WorkspaceSetupFlow.cs) | BlazorWizardBuilder, conditional UpdateSteps, BlazorWizardStep, embedded BlazorWizardHost and ViewService.WizardDialogAsync |
 | Theme studio | [ThemeStudioScreen.razor](Themes/ThemeStudioScreen.razor) | ThemeCatalog, scoped IThemeService, ThemeProvider, semantic CSS tokens and themed dialogs |
 

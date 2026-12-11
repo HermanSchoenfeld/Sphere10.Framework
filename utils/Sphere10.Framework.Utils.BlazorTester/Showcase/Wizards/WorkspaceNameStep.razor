@@ -1,0 +1,36 @@
+@*
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+*@
+
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Wizard
+@inherits BlazorWizardStep<WorkspaceSetupDraft>
+
+<GroupBox Caption="Workspace Name">
+	<FieldGrid Columns="1">
+		<FieldRow Label="Name" For="@_nameId">
+			<input id="@_nameId" class="form-control form-control-sm" maxlength="60" placeholder="e.g. Design studio" aria-describedby="@($"{_nameId}-hint")"
+				@bind="Model.Name" @bind:event="oninput" />
+			<div id="@($"{_nameId}-hint")" class="form-text">Names the workspace in the completed summary.</div>
+		</FieldRow>
+	</FieldGrid>
+</GroupBox>
+
+@code {
+	private readonly string _nameId = $"workspace-name-{Guid.NewGuid():N}";
+
+	public override string Title => "Workspace Name";
+
+	public override Task<Result> OnNextAsync() {
+		if (string.IsNullOrWhiteSpace(Model.Name))
+			return Task.FromResult(Result.Error("Enter a workspace name before continuing."));
+		Model.Name = Model.Name.Trim();
+		return Task.FromResult(Result.Success);
+	}
+}

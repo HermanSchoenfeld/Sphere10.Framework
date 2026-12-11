@@ -22,6 +22,9 @@ This notice must not be removed when duplicating this file or its contents, in w
 	font-weight: 600;
 }
 .sphere10-field-grid-stacked .sphere10-field-value ::deep .form-control, .sphere10-field-grid-stacked .sphere10-field-value ::deep .form-select { width: 100%; }
+/* A control in an input group shares the group's line with its addons, as Bootstrap sizes it, instead of pushing them below. */
+.sphere10-field-grid-stacked .sphere10-field-value ::deep .input-group > .form-control,
+.sphere10-field-grid-stacked .sphere10-field-value ::deep .input-group > .form-select { width: 1%; }
 /* Inline: the field's label and value become the grid's two columns; "Label:" on screen, the empty alternative text keeping the
    colon out of the control's accessible name. */
 .sphere10-field-grid-inline .sphere10-field { display: contents; }
@@ -44,7 +47,8 @@ This notice must not be removed when duplicating this file or its contents, in w
 .sphere10-field-grid-inline .sphere10-field-wide .sphere10-field-value { justify-self: stretch; }
 .sphere10-field-grid-inline .sphere10-field-value ::deep .form-control, .sphere10-field-grid-inline .sphere10-field-value ::deep .form-select { width: auto; max-width: 100%; }
 .sphere10-field-grid-inline .sphere10-field-wide .sphere10-field-value ::deep .form-control, .sphere10-field-grid-inline .sphere10-field-wide .sphere10-field-value ::deep .form-select { width: 100%; }
-.sphere10-field-value ::deep .form-check { margin: 0; }
+/* A check sits on the field's line without block margins; inline checks keep the space that separates them. */
+.sphere10-field-value ::deep .form-check { margin-block: 0; }
 /* A read-only value aligns with neighbouring controls' text but has no control chrome. */
 .sphere10-field-readonly {
 	display: block;

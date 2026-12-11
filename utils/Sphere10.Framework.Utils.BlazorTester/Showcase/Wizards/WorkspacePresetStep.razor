@@ -9,29 +9,35 @@
 *@
 
 @using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Wizard
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @inherits BlazorWizardStep<WorkspaceSetupDraft>
 
-<h3>Choose a starting preset</h3>
-<p class="text-body-secondary">Apply a preset to return to Settings. Back returns with your current values.</p>
-<div class="workspace-presets" role="group" aria-label="Workspace presets">
-	@foreach (var preset in _presets) {
-		<button type="button" class="workspace-preset @(_selected == preset.Name ? "selected" : string.Empty)" aria-pressed="@(_selected == preset.Name)" @onclick="() => _selected = preset.Name">
-			<i class="fas @preset.Icon" aria-hidden="true"></i>
-			<strong>@preset.Name</strong><span>@preset.Description</span><small>@preset.Capacity people · @preset.Access</small>
-		</button>
-	}
-</div>
+@* The detour from Starting Preset: a choice of presets, each in bold with its explanation; clicking anywhere on one selects it. *@
+<GroupBox Caption="Choose Preset">
+	<div class="workspace-presets" role="radiogroup" aria-label="Workspace presets" aria-describedby="@($"{_presetName}-hint")">
+		@foreach (var preset in _presets) {
+			<label class="workspace-preset">
+				<input type="radio" name="@_presetName" value="@preset.Name" aria-label="@preset.Name"
+					checked="@(_selected == preset.Name)" @onchange="() => _selected = preset.Name" />
+				<span class="workspace-preset-heading"><i class="fas @preset.Icon" aria-hidden="true"></i><strong>@preset.Name</strong></span>
+				<span>@preset.Description</span><small>@preset.Capacity People · @preset.Access</small>
+			</label>
+		}
+	</div>
+	<div id="@($"{_presetName}-hint")" class="form-text mt-2">Apply Preset returns to Starting Preset with these values; Back returns without changing them.</div>
+</GroupBox>
 
 @code {
 	private readonly Preset[] _presets = {
-		new("Focused", "fa-bullseye", "A small, quiet workspace for focused work.", 4, "Invitation only", false),
-		new("Collaborative", "fa-comments", "A welcoming space for a growing team.", 12, "Anyone in the organization", true),
-		new("Studio", "fa-palette", "A balanced workspace for creative collaboration.", 8, "Invitation only", true)
+		new("Focused", "fa-bullseye", "A small, quiet workspace for focused work.", 4, WorkspaceSetupDraft.InvitationOnly, false),
+		new("Collaborative", "fa-comments", "A welcoming space for a growing team.", 12, WorkspaceSetupDraft.AnyoneInTheOrganization, true),
+		new("Studio", "fa-palette", "A balanced workspace for creative collaboration.", 8, WorkspaceSetupDraft.InvitationOnly, true)
 	};
+	private readonly string _presetName = $"workspace-preset-choice-{Guid.NewGuid():N}";
 	private string _selected;
 
-	public override string Title => "Preset chooser";
-	public override string FinishButtonText => "Apply preset";
+	public override string Title => "Choose Preset";
+	public override string FinishButtonText => "Apply Preset";
 
 	public override Task<Result> OnNextAsync() {
 		var preset = _presets.FirstOrDefault(candidate => candidate.Name == _selected);

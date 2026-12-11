@@ -4,9 +4,9 @@ Author: Herman Schoenfeld
 Distributed under the MIT software license, see the accompanying file LICENSE or visit https://opensource.org/license/mit.
 This notice must not be removed when duplicating this file or its contents, in whole or in part.
 */
-.workspace-mode-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.workspace-mode { display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; margin: 0; border: 1px solid var(--sphere10-border); border-radius: var(--sphere10-panel-radius); cursor: pointer; background: var(--sphere10-surface); }
-.workspace-mode.selected { border-color: var(--sphere10-accent); box-shadow: inset 0 0 0 1px var(--sphere10-accent); }
+.workspace-mode-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.workspace-mode { display: flex; align-items: flex-start; gap: .75rem; padding: .7rem .8rem; margin: 0; border: 1px solid var(--sphere10-border); border-radius: var(--sphere10-panel-radius); cursor: pointer; background: var(--sphere10-surface); }
+.workspace-mode:has(> input:checked) { border-color: var(--sphere10-accent); box-shadow: inset 0 0 0 1px var(--sphere10-accent); }
 .workspace-mode > input { margin-top: .25rem; flex-shrink: 0; }
 .workspace-mode > span { flex: 1; min-width: 0; }
 .workspace-mode strong, .workspace-mode span span { display: block; }

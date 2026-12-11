@@ -12,9 +12,14 @@
 @inherits BlazorWizardStep<NewWalletModel>
 
 <EditForm Model="Model">
-	<FieldGrid>
-		<FieldRow Label="Wallet Name" For="wallet-name"><InputText id="wallet-name" @bind-Value="Model.Name" class="form-control form-control-sm" size="32" /></FieldRow>
-	</FieldGrid>
+	<GroupBox Caption="Wallet Name">
+		<FieldGrid Columns="1">
+			<FieldRow Label="Name" For="wallet-name">
+				<InputText id="wallet-name" @bind-Value="Model.Name" class="form-control form-control-sm" size="32" aria-describedby="wallet-name-hint" />
+				<div id="wallet-name-hint" class="form-text">Shown in the completion message. The demo stores no wallet.</div>
+			</FieldRow>
+		</FieldGrid>
+	</GroupBox>
 </EditForm>
 
 @code {

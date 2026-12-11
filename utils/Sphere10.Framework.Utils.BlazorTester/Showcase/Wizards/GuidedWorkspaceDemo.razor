@@ -69,9 +69,9 @@
 	<details class="guided-notes">
 		<summary>What this example demonstrates</summary>
 		<ul>
-			<li>Next validates the current step; Back keeps the values in the same draft.</li>
-			<li>Team inserts a Reviewers step. Switching back to Solo removes that branch.</li>
-			<li>Choose a preset temporarily replaces the remaining path, then returns to Settings.</li>
+			<li>Each step asks one thing in one group box. Next validates the current step; Back keeps the values in the same draft.</li>
+			<li>Team inserts a Team Reviewers step after the mode. Switching back to Solo removes that branch.</li>
+			<li>Choose Preset temporarily replaces the remaining path, then returns to Starting Preset.</li>
 			<li>Finish copies the reviewed draft into the completion summary once. Cancel leaves that summary intact.</li>
 			<li>Drafts and completed examples belong to this screen instance and last for this session.</li>
 		</ul>
@@ -102,11 +102,15 @@
 	private void CloseEmbedded() => _embeddedWizard = null;
 
 	private IBlazorWizard<WorkspaceSetupDraft> CreateWizard() => new BlazorWizardBuilder<WorkspaceSetupDraft>()
-		.NewWizard("Workspace setup")
+		.NewWizard("Workspace Setup")
 		.WithModel(new WorkspaceSetupDraft())
 		.WithCancellation(true)
-		.AddStep<WorkspaceDetailsStep>()
-		.AddStep<WorkspaceSettingsStep>()
+		.AddStep<WorkspaceNameStep>()
+		.AddStep<WorkspaceModeStep>()
+		.AddStep<WorkspaceStartingPresetStep>()
+		.AddStep<WorkspaceCapacityStep>()
+		.AddStep<WorkspaceAccessStep>()
+		.AddStep<WorkspaceDigestStep>()
 		.AddStep<WorkspaceReviewStep>()
 		.OnFinished(async draft => {
 			_completed = draft.Copy();

@@ -57,7 +57,7 @@ public class WizardBrowserTests {
 		Assert.That(await dialog.Locator("button.close").CountAsync(), Is.Zero);
 		await page.Keyboard.PressAsync("Escape");
 		await page.Mouse.ClickAsync(8, 8);
-		await dialog.GetByLabel(legacy ? "Name" : "Wallet Name", new() { Exact = true }).FillAsync("");
+		await dialog.GetByLabel("Name", new() { Exact = true }).FillAsync("");
 		await dialog.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
 		await dialog.GetByRole(AriaRole.Alert).WaitForAsync();
 		Assert.That(await dialog.IsVisibleAsync(), Is.True, "Escape and a click outside must preserve a non-cancellable wizard and its validation state.");
@@ -77,7 +77,8 @@ public class WizardBrowserTests {
 		await next.ScrollIntoViewIfNeededAsync();
 		var nextBounds = await next.BoundingBoxAsync();
 		Assert.That(nextBounds.Y, Is.GreaterThanOrEqualTo(0));
-		Assert.That(nextBounds.Y + nextBounds.Height, Is.LessThanOrEqualTo(320));
+		// The dialog scrolls in whole pixels while rem-sized content lands on fractions of one.
+		Assert.That(nextBounds.Y + nextBounds.Height, Is.LessThanOrEqualTo(320.5));
 		await page.SetViewportSizeAsync(1440, 1000);
 		await dialog.EvaluateAsync("element => element.scrollTop = 0");
 
@@ -88,21 +89,34 @@ public class WizardBrowserTests {
 		TestContext.AddTestAttachment(screenshot, "Validated wizard before completion");
 
 		if (legacy) {
+			await WaitForWizardStepAsync(dialog, "Widget Details");
 			await dialog.GetByLabel("Name", new() { Exact = true }).FillAsync("Shared widget workflow");
 			await dialog.GetByLabel("Description", new() { Exact = true }).FillAsync("Browser validation");
 			await dialog.GetByLabel("Price", new() { Exact = true }).FillAsync("12");
+			await AttachStepScreenshotAsync(dialog, directory, "widget-details");
 			await dialog.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
-			await dialog.GetByRole(AriaRole.Heading, new() { Name = "Summary", Exact = true }).WaitForAsync();
+			await WaitForWizardStepAsync(dialog, "Review Widget");
+			Assert.That(await dialog.Locator(".wizard-content").InnerTextAsync(), Does.Contain("$12").And.Contain("Not Supplied"));
+			await AttachStepScreenshotAsync(dialog, directory, "widget-review");
 			await dialog.GetByRole(AriaRole.Button, new() { Name = "Finish", Exact = true }).ClickAsync();
 			await page.GetByRole(AriaRole.Cell, new() { Name = "Shared widget workflow", Exact = true }).WaitForAsync();
 		} else {
-			await dialog.GetByLabel("Wallet Name", new() { Exact = true }).FillAsync("Shared wallet workflow");
+			await WaitForWizardStepAsync(dialog, "Wallet Name");
+			await dialog.GetByLabel("Name", new() { Exact = true }).FillAsync("Shared wallet workflow");
+			await AttachStepScreenshotAsync(dialog, directory, "wallet-name");
 			await dialog.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
+			await WaitForWizardStepAsync(dialog, "Wallet Type");
 			await dialog.GetByRole(AriaRole.Radio, new() { Name = "Standard", Exact = true }).CheckAsync();
+			await AttachStepScreenshotAsync(dialog, directory, "wallet-type");
 			await dialog.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
+			await WaitForWizardStepAsync(dialog, "Wallet Password");
 			await dialog.GetByLabel("Password", new() { Exact = true }).FillAsync("Demo-password");
-			await dialog.GetByLabel("Confirm password", new() { Exact = true }).FillAsync("Demo-password");
+			await dialog.GetByLabel("Confirm Password", new() { Exact = true }).FillAsync("Demo-password");
+			await AttachStepScreenshotAsync(dialog, directory, "wallet-password");
 			await dialog.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
+			await WaitForWizardStepAsync(dialog, "Review Wallet");
+			Assert.That(await dialog.Locator(".wizard-content").InnerTextAsync(), Does.Contain("Shared wallet workflow").And.Contain("Standard"));
+			await AttachStepScreenshotAsync(dialog, directory, "wallet-review");
 			await dialog.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
 			await page.GetByText("Demo wallet 'Shared wallet workflow' completed (Standard). No wallet is stored.", new() { Exact = true }).WaitForAsync();
 		}
@@ -122,6 +136,80 @@ public class WizardBrowserTests {
 		Assert.That(await launcher.EvaluateAsync<bool>("element => element === document.activeElement"), Is.True);
 		Assert.That(await page.Locator(".modal-backdrop").CountAsync(), Is.Zero, "Closing must remove the backdrop and release the page.");
 		Assert.That(errors, Is.Empty, "Wizard transitions and modal teardown must not fail the browser circuit.");
+	}
+
+	/// <summary>Walks the branch steps the shared workflow skips: the wallet's Restore From Seed and the widget's Widget Dimensions.</summary>
+	[TestCase(false)]
+	[TestCase(true)]
+	public async Task BranchStepsValidateAndReachTheReview(bool legacy) {
+		var url = TestContext.Parameters.Get("BlazorTesterUrl", "");
+		Assert.That(Uri.TryCreate(url, UriKind.Absolute, out var origin) && origin.IsLoopback && origin.Scheme is "http" or "https", Is.True,
+			"Run scripts/test-blazor-browser.ps1 or supply a loopback BlazorTesterUrl through runsettings.");
+		var executable = TestContext.Parameters.Get("BrowserExecutablePath", "");
+		using var playwright = await Playwright.CreateAsync();
+		await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions {
+			Headless = true,
+			ExecutablePath = string.IsNullOrWhiteSpace(executable) ? null : executable
+		});
+		await using var context = await browser.NewContextAsync(new BrowserNewContextOptions {
+			ViewportSize = new ViewportSize { Width = 1440, Height = 1000 }
+		});
+		var page = await context.NewPageAsync();
+		page.SetDefaultTimeout(15000);
+		var errors = new List<string>();
+		page.PageError += (_, error) => errors.Add(error);
+		page.Console += (_, message) => {
+			if (message.Type == "error")
+				errors.Add(message.Text);
+		};
+		var directory = Path.Combine(TestContext.CurrentContext.WorkDirectory, "WizardBrowserTests");
+		Tools.FileSystem.CreateDirectory(directory);
+
+		await OpenWizardsScreenAsync(page, origin, legacy);
+		await page.GetByRole(AriaRole.Button, new() { Name = legacy ? "New Widget" : "New Wallet", Exact = true }).ClickAsync();
+		var dialog = page.Locator(legacy ? "#legacy-modal" : "#modern-modal");
+		await dialog.WaitForAsync();
+		var next = dialog.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true });
+		if (legacy) {
+			await WaitForWizardStepAsync(dialog, "Widget Details");
+			await dialog.GetByLabel("Name", new() { Exact = true }).FillAsync("Measured widget");
+			await dialog.GetByLabel("Description", new() { Exact = true }).FillAsync("Branch walk");
+			await dialog.GetByLabel("Price", new() { Exact = true }).FillAsync("7");
+			await dialog.GetByLabel("Supply dimensions", new() { Exact = true }).CheckAsync();
+			await next.ClickAsync();
+			await WaitForWizardStepAsync(dialog, "Widget Dimensions");
+			await dialog.GetByLabel("Height", new() { Exact = true }).FillAsync("3");
+			await dialog.GetByLabel("Length", new() { Exact = true }).FillAsync("4");
+			await AttachStepScreenshotAsync(dialog, directory, "widget-dimensions");
+			await next.ClickAsync();
+			await WaitForWizardStepAsync(dialog, "Review Widget");
+			Assert.That(await dialog.Locator(".wizard-content").InnerTextAsync(), Does.Contain("Height").And.Contain("Length").And.Not.Contain("Not Supplied"));
+			await AttachStepScreenshotAsync(dialog, directory, "widget-review-dimensions");
+			await dialog.GetByRole(AriaRole.Button, new() { Name = "Finish", Exact = true }).ClickAsync();
+			await page.GetByRole(AriaRole.Cell, new() { Name = "Measured widget", Exact = true }).WaitForAsync();
+		} else {
+			await WaitForWizardStepAsync(dialog, "Wallet Name");
+			await dialog.GetByLabel("Name", new() { Exact = true }).FillAsync("Restored wallet");
+			await next.ClickAsync();
+			await WaitForWizardStepAsync(dialog, "Wallet Type");
+			await dialog.GetByRole(AriaRole.Radio, new() { Name = "Restore", Exact = true }).CheckAsync();
+			await AttachStepScreenshotAsync(dialog, directory, "wallet-type-restore");
+			await next.ClickAsync();
+			await WaitForWizardStepAsync(dialog, "Restore From Seed");
+			await next.ClickAsync();
+			await dialog.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Seed is required." }).WaitForAsync();
+			await dialog.GetByLabel("Seed Text", new() { Exact = true }).FillAsync("demo seed words for the restore branch");
+			await AttachStepScreenshotAsync(dialog, directory, "wallet-restore");
+			await next.ClickAsync();
+			await WaitForWizardStepAsync(dialog, "Review Wallet");
+			var review = await dialog.Locator(".wizard-content").InnerTextAsync();
+			Assert.That(review, Does.Contain("Restored wallet").And.Contain("Seed Text").And.Contain("Supplied").And.Not.Contain("Password"));
+			await AttachStepScreenshotAsync(dialog, directory, "wallet-review-restore");
+			await dialog.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
+			await page.GetByText("Demo wallet 'Restored wallet' completed (Restore). No wallet is stored.", new() { Exact = true }).WaitForAsync();
+		}
+		await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+		Assert.That(errors, Is.Empty, "Branch steps must not fail the browser circuit.");
 	}
 
 	/// <summary>Verifies that a click outside a wizard and Escape ask before cancelling it, that No keeps its entries and focus, and that its close button cancels directly.</summary>
@@ -153,7 +241,7 @@ public class WizardBrowserTests {
 		var dialog = page.Locator("#modern-modal");
 		var question = page.Locator("#modern-modal-confirmation");
 		await dialog.WaitForAsync();
-		var name = dialog.GetByLabel("Wallet Name", new() { Exact = true });
+		var name = dialog.GetByLabel("Name", new() { Exact = true });
 		await name.FillAsync("Kept wallet");
 
 		// A click outside asks above the wizard, which stays in place beneath the question and takes no input.
@@ -195,12 +283,27 @@ public class WizardBrowserTests {
 		// The close button cancels a new wizard without asking.
 		await launcher.ClickAsync();
 		await dialog.WaitForAsync();
-		await dialog.GetByLabel("Wallet Name", new() { Exact = true }).FillAsync("Closed wallet");
+		await dialog.GetByLabel("Name", new() { Exact = true }).FillAsync("Closed wallet");
 		await dialog.Locator("button.close").ClickAsync();
 		await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
 		Assert.That(await question.IsHiddenAsync(), Is.True, "The close button must not ask.");
 		Assert.That(await page.Locator(".modal-backdrop").CountAsync(), Is.Zero);
 		Assert.That(errors, Is.Empty, "Asking and answering must not fail the browser circuit.");
+	}
+
+	// A wizard step is exactly one group box whose legend names what it asks, with no heading of its own (wizard guideline).
+	private static async Task WaitForWizardStepAsync(ILocator dialog, string caption) {
+		await dialog.GetByRole(AriaRole.Group, new() { Name = caption, Exact = true }).WaitForAsync();
+		var content = dialog.Locator(".wizard-content");
+		Assert.That(await content.Locator("fieldset.sphere10-group-box").CountAsync(), Is.EqualTo(1), $"The {caption} step must be one group box.");
+		Assert.That(await content.Locator("h1, h2, h3, h4, h5, h6").CountAsync(), Is.Zero, $"The {caption} step must have no heading of its own.");
+	}
+
+	// Saves the dialog as it shows the current step.
+	private static async Task AttachStepScreenshotAsync(ILocator dialog, string directory, string name) {
+		var path = Path.Combine(directory, $"{name}.png");
+		await dialog.Locator(".modal-content").ScreenshotAsync(new LocatorScreenshotOptions { Path = path });
+		TestContext.AddTestAttachment(path, name);
 	}
 
 	// The module-written grid width proves the circuit is interactive before following a normal in-app link.

@@ -8,20 +8,25 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 *@
 
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Wizard
 @inherits BlazorWizardStep<WorkspaceSetupDraft>
 
-<h3>A team needs reviewers</h3>
-<p class="text-body-secondary">This step exists only in Team mode. Back to Details lets you choose the Solo branch instead.</p>
-<div class="alert alert-info" role="note"><i class="fas fa-code-branch" aria-hidden="true"></i> The workflow inserted this step after Settings.</div>
-<label class="form-label" for="@_reviewersId">Reviewers</label>
-<input id="@_reviewersId" class="form-control" placeholder="e.g. Avery, Jordan" maxlength="120" @bind="Model.Reviewers" @bind:event="oninput" />
-<p class="text-body-secondary mt-2 mb-0">Names are demonstration text. No invitations are sent.</p>
+@* Injected by Team mode and removed again when Back changes the mode to Solo. *@
+<GroupBox Caption="Team Reviewers">
+	<FieldGrid Columns="1">
+		<FieldRow Label="Reviewers" For="@_reviewersId">
+			<input id="@_reviewersId" class="form-control form-control-sm" placeholder="e.g. Avery, Jordan" maxlength="120" aria-describedby="@($"{_reviewersId}-hint")"
+				@bind="Model.Reviewers" @bind:event="oninput" />
+			<div id="@($"{_reviewersId}-hint")" class="form-text">Team mode adds this step. Names are demonstration text; no invitations are sent.</div>
+		</FieldRow>
+	</FieldGrid>
+</GroupBox>
 
 @code {
 	private readonly string _reviewersId = $"workspace-reviewers-{Guid.NewGuid():N}";
 
-	public override string Title => "Team reviewers";
+	public override string Title => "Team Reviewers";
 
 	public override Task<Result> OnNextAsync() => Task.FromResult(string.IsNullOrWhiteSpace(Model.Reviewers)
 		? Result.Error("Enter at least one reviewer for a team workspace.")

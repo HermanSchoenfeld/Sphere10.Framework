@@ -9,33 +9,34 @@
 *@
 
 @using Sphere10.Framework.Application.UI
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @inherits BlazorWizardStep<NewWidgetModel, NewWidgetWizardStepViewModel>
 
 <EditForm Model="ViewModel.Model">
-	<div class="row g-3">
-		<div class="col-12">
-			<label for="widget-name" class="form-label">Name</label>
-			<InputText id="widget-name" class="form-control" @bind-Value="ViewModel.Model.Name" />
+	<GroupBox Caption="Widget Details">
+		<FieldGrid Columns="1">
+			<FieldRow Label="Name" For="widget-name">
+				<InputText id="widget-name" class="form-control form-control-sm" @bind-Value="ViewModel.Model.Name" />
+			</FieldRow>
+			<FieldRow Label="Description" For="widget-description">
+				<InputText id="widget-description" class="form-control form-control-sm" @bind-Value="ViewModel.Model.Description" />
+			</FieldRow>
+			<FieldRow Label="Price" For="widget-price">
+				<InputNumber id="widget-price" class="form-control form-control-sm" @bind-Value="ViewModel.Model.Price" aria-describedby="widget-price-hint" />
+				<div id="widget-price-hint" class="form-text">In dollars, greater than zero.</div>
+			</FieldRow>
+		</FieldGrid>
+		<div class="form-check mt-2">
+			<InputCheckbox id="widget-dimensions" class="form-check-input" @bind-Value="ViewModel.Model.AreDimensionsKnown"
+				aria-describedby="widget-dimensions-hint" />
+			<label for="widget-dimensions" class="form-check-label">Supply dimensions</label>
 		</div>
-		<div class="col-12">
-			<label for="widget-description" class="form-label">Description</label>
-			<InputText id="widget-description" class="form-control" @bind-Value="ViewModel.Model.Description" />
-		</div>
-		<div class="col-12 col-sm-6">
-			<label for="widget-price" class="form-label">Price</label>
-			<InputNumber id="widget-price" class="form-control" @bind-Value="ViewModel.Model.Price" />
-		</div>
-		<div class="col-12">
-			<div class="form-check">
-				<InputCheckbox id="widget-dimensions" class="form-check-input" @bind-Value="ViewModel.Model.AreDimensionsKnown" />
-				<label for="widget-dimensions" class="form-check-label">Supply dimensions</label>
-			</div>
-		</div>
-	</div>
+		<div id="widget-dimensions-hint" class="form-text">Adds a Widget Dimensions step.</div>
+	</GroupBox>
 </EditForm>
 
 @code {
-	public override string Title { get; } = "Details";
+	public override string Title { get; } = "Widget Details";
 
 	public override WizardStepTraits Traits => WizardStepTraits.AssumeHasNext;
 }

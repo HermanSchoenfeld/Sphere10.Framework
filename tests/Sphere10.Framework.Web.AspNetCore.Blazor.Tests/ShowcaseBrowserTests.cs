@@ -268,6 +268,35 @@ public class ShowcaseBrowserTests {
 		Assert.That(await ApplicationCommands.GetByRole(AriaRole.Button, new() { Name = "Product", Exact = true }).CountAsync(), Is.Zero);
 	}
 
+	[Test]
+	public async Task NewProductWizardAsksForTheProductReviewsItAndAddsIt() {
+		await OpenPatternScreenAsync("Power-user records", "[data-showcase=records]");
+		var screen = ActiveScreen.Locator("[data-showcase=records]");
+		var rows = screen.Locator(".sphere10-split-panel1 > .sphere10-grid > .sphere10-grid-viewport > table > tbody > tr[aria-selected]");
+		await rows.First.WaitForAsync();
+		var count = await rows.CountAsync();
+		await ApplicationToolbar.GetByRole(AriaRole.Button, new() { Name = "New Product", Exact = true }).ClickAsync();
+		var dialog = _page.Locator("#modern-modal");
+
+		// One group box per step: the product's fields, then the review of its values.
+		await WaitForWizardStepAsync(dialog, "Product");
+		await dialog.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
+		await dialog.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Name is required." }).WaitForAsync();
+		await dialog.GetByLabel("Name", new() { Exact = true }).FillAsync("Browser Product");
+		await dialog.GetByLabel("Code", new() { Exact = true }).FillAsync("brw");
+		await dialog.GetByRole(AriaRole.Radiogroup, new() { Name = "Status", Exact = true })
+			.GetByRole(AriaRole.Radio, new() { Name = "Retired", Exact = true }).CheckAsync();
+		await AttachScreenshotAsync("new-product");
+		await NextWizardStepAsync(dialog, "Next", "Review Product");
+		var review = await dialog.Locator(".wizard-content").InnerTextAsync();
+		Assert.That(review, Does.Contain("Browser Product").And.Contain("BRW").And.Contain("1.0.0").And.Contain("Retired"));
+		await AttachScreenshotAsync("new-product-review");
+		await dialog.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
+		await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+		await screen.Locator(".sphere10-split-panel1").GetByRole(AriaRole.Cell, new() { Name = "Browser Product", Exact = true }).WaitForAsync();
+		Assert.That(await rows.CountAsync(), Is.EqualTo(count + 1));
+	}
+
 	[TestCase("dark", 1500, 1000)]
 	[TestCase("dark", 390, 844)]
 	[TestCase("landkit", 1500, 1000)]
@@ -389,53 +418,78 @@ public class ShowcaseBrowserTests {
 		var launcher = example.GetByRole(AriaRole.Button, new() { Name = modal ? "Open dialog wizard" : "Start embedded wizard", Exact = true });
 		await launcher.ClickAsync();
 		var host = modal ? _page.Locator("#modern-modal") : example.Locator("section[aria-label='Embedded workspace wizard']");
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Name your workspace", Exact = true }).WaitForAsync();
+		var phase = $"wizard-{(modal ? "modal" : "embedded")}-{width}";
+
+		// Each step asks one thing in exactly one group box whose legend names it, with no heading of its own.
+		await WaitForWizardStepAsync(host, "Workspace Name");
+		await AttachScreenshotAsync($"{phase}-name");
 		await host.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
 		await host.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Enter a workspace name before continuing." }).WaitForAsync();
-		await host.GetByLabel("Workspace name", new() { Exact = true }).FillAsync("Browser workspace");
+		await host.GetByLabel("Name", new() { Exact = true }).FillAsync("Browser workspace");
+		await NextWizardStepAsync(host, "Next", "Workspace Mode");
 		await host.GetByRole(AriaRole.Radio, new() { Name = "Team", Exact = true }).CheckAsync();
+		await AttachScreenshotAsync($"{phase}-mode");
+
+		// Team injects its reviewers straight after the mode.
+		await NextWizardStepAsync(host, "Next", "Team Reviewers");
 		await host.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Make it yours", Exact = true }).WaitForAsync();
-		await host.GetByRole(AriaRole.Button, new() { Name = "Choose a preset", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Choose a starting preset", Exact = true }).WaitForAsync();
-		await host.GetByRole(AriaRole.Button, new() { Name = "Apply preset", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Choose a preset, or use Back to keep your settings." }).WaitForAsync();
-		await host.GetByRole(AriaRole.Group, new() { Name = "Workspace presets", Exact = true })
-			.GetByRole(AriaRole.Button).Filter(new() { HasText = "Collaborative" }).ClickAsync();
-		await host.GetByRole(AriaRole.Button, new() { Name = "Apply preset", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Make it yours", Exact = true }).WaitForAsync();
-		Assert.That(await host.GetByLabel("Workspace capacity", new() { Exact = true }).InputValueAsync(), Is.EqualTo("12"));
-		Assert.That(await host.GetByLabel("Workspace access", new() { Exact = true }).InputValueAsync(), Is.EqualTo("Anyone in the organization"));
-		Assert.That(await example.GetByTestId("workspace-result").InnerTextAsync(), Does.Contain("Successful completions: 0"), "Returning from a Finish-position detour must not complete the parent wizard.");
-		await host.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "A team needs reviewers", Exact = true }).WaitForAsync();
-		await host.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Alert).WaitForAsync();
+		await host.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Enter at least one reviewer for a team workspace." }).WaitForAsync();
 		await host.GetByLabel("Reviewers", new() { Exact = true }).FillAsync("Alex Morgan, Sam Rivera");
-		await host.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Review your workspace", Exact = true }).WaitForAsync();
-		Assert.That(await host.Locator(".workspace-review").InnerTextAsync(), Does.Contain("Alex Morgan, Sam Rivera"));
-		await host.GetByRole(AriaRole.Button, new() { Name = "Back", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "A team needs reviewers", Exact = true }).WaitForAsync();
+		await AttachScreenshotAsync($"{phase}-reviewers");
+
+		// The preset detour replaces the remaining path with the chooser, whose Finish-position Apply Preset returns.
+		await NextWizardStepAsync(host, "Next", "Starting Preset");
+		await AttachScreenshotAsync($"{phase}-starting-preset");
+		await NextWizardStepAsync(host, "Choose Preset", "Choose Preset");
+		await host.GetByRole(AriaRole.Button, new() { Name = "Apply Preset", Exact = true }).ClickAsync();
+		await host.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Choose a preset, or use Back to keep your settings." }).WaitForAsync();
+		await host.GetByRole(AriaRole.Radiogroup, new() { Name = "Workspace presets", Exact = true })
+			.GetByRole(AriaRole.Radio, new() { Name = "Collaborative", Exact = true }).CheckAsync();
+		await AttachScreenshotAsync($"{phase}-preset-chooser");
+		await NextWizardStepAsync(host, "Apply Preset", "Starting Preset");
+		Assert.That(await host.GetByTestId("workspace-starting-preset").InnerTextAsync(), Is.EqualTo("Collaborative"));
+		Assert.That(await example.GetByTestId("workspace-result").InnerTextAsync(), Does.Contain("Successful completions: 0"),
+			"Returning from a Finish-position detour must not complete the parent wizard.");
+
+		// The preset filled in the settings, one step each.
+		await NextWizardStepAsync(host, "Next", "Workspace Capacity");
+		Assert.That(await host.GetByLabel("Capacity", new() { Exact = true }).InputValueAsync(), Is.EqualTo("12"));
+		await AttachScreenshotAsync($"{phase}-capacity");
+		await NextWizardStepAsync(host, "Next", "Workspace Access");
+		Assert.That(await host.GetByRole(AriaRole.Radio, new() { Name = "Anyone In The Organization", Exact = true }).IsCheckedAsync(), Is.True);
+		await AttachScreenshotAsync($"{phase}-access");
+		await NextWizardStepAsync(host, "Next", "Weekly Digest");
+		Assert.That(await host.GetByRole(AriaRole.Checkbox, new() { Name = "Send a weekly activity digest", Exact = true }).IsCheckedAsync(), Is.True);
+		await AttachScreenshotAsync($"{phase}-digest");
+		await NextWizardStepAsync(host, "Next", "Review Workspace");
+		Assert.That(await host.Locator(".workspace-review").InnerTextAsync(), Does.Contain("Alex Morgan, Sam Rivera").And.Contain("Anyone In The Organization"));
+
+		// Back keeps every value; changing to Solo removes the Team branch.
+		await NextWizardStepAsync(host, "Back", "Weekly Digest");
+		await NextWizardStepAsync(host, "Back", "Workspace Access");
+		await NextWizardStepAsync(host, "Back", "Workspace Capacity");
+		await NextWizardStepAsync(host, "Back", "Starting Preset");
+		await NextWizardStepAsync(host, "Back", "Team Reviewers");
 		Assert.That(await host.GetByLabel("Reviewers", new() { Exact = true }).InputValueAsync(), Is.EqualTo("Alex Morgan, Sam Rivera"));
-		await host.GetByRole(AriaRole.Button, new() { Name = "Back", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Make it yours", Exact = true }).WaitForAsync();
-		await host.GetByRole(AriaRole.Button, new() { Name = "Back", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Name your workspace", Exact = true }).WaitForAsync();
-		Assert.That(await host.GetByLabel("Workspace name", new() { Exact = true }).InputValueAsync(), Is.EqualTo("Browser workspace"));
+		await NextWizardStepAsync(host, "Back", "Workspace Mode");
 		Assert.That(await host.GetByRole(AriaRole.Radio, new() { Name = "Team", Exact = true }).IsCheckedAsync(), Is.True);
 		await host.GetByRole(AriaRole.Radio, new() { Name = "Solo", Exact = true }).CheckAsync();
-		await host.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Make it yours", Exact = true }).WaitForAsync();
-		await host.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true }).ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Review your workspace", Exact = true }).WaitForAsync();
-		Assert.That(await host.Locator(".workspace-review dt").AllTextContentsAsync(), Does.Not.Contain("Reviewers"), "Changing to Solo must remove the obsolete Team branch.");
-		await host.GetByRole(AriaRole.Button, new() { Name = "Create workspace", Exact = true }).ClickAsync();
+		await NextWizardStepAsync(host, "Back", "Workspace Name");
+		Assert.That(await host.GetByLabel("Name", new() { Exact = true }).InputValueAsync(), Is.EqualTo("Browser workspace"));
+		await NextWizardStepAsync(host, "Next", "Workspace Mode");
+		await NextWizardStepAsync(host, "Next", "Starting Preset");
+		await NextWizardStepAsync(host, "Next", "Workspace Capacity");
+		await NextWizardStepAsync(host, "Next", "Workspace Access");
+		await NextWizardStepAsync(host, "Next", "Weekly Digest");
+		await NextWizardStepAsync(host, "Next", "Review Workspace");
+		Assert.That(await host.Locator(".workspace-review .sphere10-field-label").AllTextContentsAsync(), Does.Not.Contain("Reviewers"),
+			"Changing to Solo must remove the obsolete Team branch.");
+		await host.GetByRole(AriaRole.Button, new() { Name = "Create Workspace", Exact = true }).ClickAsync();
 		await host.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Confirm that you have reviewed the settings" }).WaitForAsync();
 		await host.GetByRole(AriaRole.Checkbox, new() { Name = "I have reviewed these settings", Exact = true }).CheckAsync();
 		await VerifyContainmentAsync();
-		await AttachScreenshotAsync($"wizard-{(modal ? "modal" : "embedded")}-{width}-review");
-		await host.GetByRole(AriaRole.Button, new() { Name = "Create workspace", Exact = true }).ClickAsync();
+		await AttachScreenshotAsync($"{phase}-review");
+		await host.GetByRole(AriaRole.Button, new() { Name = "Create Workspace", Exact = true }).ClickAsync();
 		await host.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
 		await example.GetByTestId("workspace-result").Filter(new() { HasText = "Workspace 'Browser workspace' completed." }).WaitForAsync();
 		Assert.That(await example.GetByTestId("workspace-result").InnerTextAsync(), Does.Contain("Successful completions: 1"));
@@ -443,9 +497,9 @@ public class ShowcaseBrowserTests {
 		Assert.That(await snapshot.InnerTextAsync(), Does.Contain("Browser workspace").And.Contain("Solo").And.Contain("12 people").And.Contain("Collaborative"));
 		Assert.That(await snapshot.Locator("dt").AllTextContentsAsync(), Does.Not.Contain("Reviewers"));
 		await launcher.ClickAsync();
-		await host.GetByRole(AriaRole.Heading, new() { Name = "Name your workspace", Exact = true }).WaitForAsync();
-		Assert.That(await host.GetByLabel("Workspace name", new() { Exact = true }).InputValueAsync(), Is.Empty, "A fresh run must use its own draft.");
-		await host.GetByLabel("Workspace name", new() { Exact = true }).FillAsync("Cancel this draft");
+		await WaitForWizardStepAsync(host, "Workspace Name");
+		Assert.That(await host.GetByLabel("Name", new() { Exact = true }).InputValueAsync(), Is.Empty, "A fresh run must use its own draft.");
+		await host.GetByLabel("Name", new() { Exact = true }).FillAsync("Cancel this draft");
 		await host.GetByRole(AriaRole.Button, new() { Name = "Cancel", Exact = true }).ClickAsync();
 		await host.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
 		await example.GetByTestId("workspace-result").Filter(new() { HasText = "Setup cancelled. Latest completed workspace kept." }).WaitForAsync();
@@ -507,6 +561,19 @@ public class ShowcaseBrowserTests {
 		var dialog = _page.Locator("#modern-modal");
 		await dialog.Locator(".modal-footer").GetByRole(AriaRole.Button, new() { Name = "Close", Exact = true }).ClickAsync();
 		await dialog.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+	}
+
+	// A wizard step is exactly one group box whose legend names what it asks, with no heading of its own (wizard guideline).
+	private static async Task WaitForWizardStepAsync(ILocator host, string caption) {
+		await host.GetByRole(AriaRole.Group, new() { Name = caption, Exact = true }).WaitForAsync();
+		var content = host.Locator(".wizard-content");
+		Assert.That(await content.Locator("fieldset.sphere10-group-box").CountAsync(), Is.EqualTo(1), $"The {caption} step must be one group box.");
+		Assert.That(await content.Locator("h1, h2, h3, h4, h5, h6").CountAsync(), Is.Zero, $"The {caption} step must have no heading of its own.");
+	}
+
+	private static async Task NextWizardStepAsync(ILocator host, string button, string caption) {
+		await host.GetByRole(AriaRole.Button, new() { Name = button, Exact = true }).ClickAsync();
+		await WaitForWizardStepAsync(host, caption);
 	}
 
 	private async Task WaitForFocusAsync(ILocator element) {

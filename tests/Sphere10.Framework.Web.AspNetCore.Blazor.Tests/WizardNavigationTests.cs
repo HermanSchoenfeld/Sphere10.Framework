@@ -35,7 +35,8 @@ public class WizardNavigationTests {
 			fixture.Wizard.UpdateSteps(WizardStepUpdateType.Inject, new[] { typeof(ImportStep) });
 			fixture.Wizard.Next();
 			Assert.That(html.ToHtmlString(), Does.Contain("Import marker"));
-			Assert.That(fixture.Host.Title, Does.Contain("Import"));
+			// The header names the wizard; the step names itself in its own group box.
+			Assert.That(fixture.Host.Title, Is.EqualTo("Navigation"));
 			await fixture.Host.PreviousAsync();
 			Assert.That(fixture.Wizard.CurrentStep, Is.EqualTo(typeof(RouteStep)));
 			Assert.That(html.ToHtmlString(), Does.Contain("Route marker").And.Not.Contain("Import marker"));

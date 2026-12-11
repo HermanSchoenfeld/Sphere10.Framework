@@ -40,12 +40,12 @@ Holds the grid content, sample entities and data sources, grid cell components a
 | Type | Kind | Purpose |
 |---|---|---|
 | [`NewWalletModel`](UI/Wizard/Examples/NewWallet/NewWalletModel.cs) | class | Wizard model with wallet type, password, name and seed |
-| [`PasswordStep`](UI/Wizard/Examples/NewWallet/PasswordStep.razor) | class | Razor wizard step that collects and validates the wallet password in `FieldGrid` rows |
-| [`RestoreStep`](UI/Wizard/Examples/NewWallet/RestoreStep.razor) | class | Razor wizard step that collects and requires the seed for a restored wallet in a wide `FieldGrid` row |
-| [`SummaryStep`](UI/Wizard/Examples/NewWallet/SummaryStep.razor) | class | Razor wizard step that summarizes the chosen name and type as read-only `FieldGrid` values |
-| [`WalletNameStep`](UI/Wizard/Examples/NewWallet/WalletNameStep.razor) | class | Razor wizard step that collects and validates the wallet name in a `FieldGrid` row |
+| [`PasswordStep`](UI/Wizard/Examples/NewWallet/PasswordStep.razor) | class | Razor wizard step whose "Wallet Password" group box collects and validates the password and its confirmation in `FieldGrid` rows |
+| [`RestoreStep`](UI/Wizard/Examples/NewWallet/RestoreStep.razor) | class | Razor wizard step whose "Restore From Seed" group box requires the seed text of a restored wallet in a wide `FieldGrid` row |
+| [`SummaryStep`](UI/Wizard/Examples/NewWallet/SummaryStep.razor) | class | Razor review step whose "Review Wallet" group box shows the name, type and password or seed as inline `Label: Value` `FieldGrid` lines |
+| [`WalletNameStep`](UI/Wizard/Examples/NewWallet/WalletNameStep.razor) | class | Razor wizard step whose "Wallet Name" group box collects and validates the name in a `FieldGrid` row |
 | [`WalletType`](UI/Wizard/Examples/NewWallet/NewWalletModel.cs) | enum | Wizard branch: `Standard` creates a wallet with a password, `Restore` restores one from a seed |
-| [`WalletTypeStep`](UI/Wizard/Examples/NewWallet/WalletTypeStep.razor) | class | Razor wizard step that chooses the wallet type and replaces the following steps with password and summary, or restore and summary |
+| [`WalletTypeStep`](UI/Wizard/Examples/NewWallet/WalletTypeStep.razor) | class | Razor wizard step whose "Wallet Type" group box chooses Standard or Restore by radio, each in bold with its explanation, and replaces the following steps with password and review, or restore and review |
 
 ### Wizard
 

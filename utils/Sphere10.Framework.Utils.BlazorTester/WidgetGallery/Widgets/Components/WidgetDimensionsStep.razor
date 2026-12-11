@@ -8,21 +8,23 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 *@
 
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @inherits BlazorWizardStep<NewWidgetModel, WidgetDimensionsStepViewModel>
 
+@* Injected by the details step's "Supply dimensions" choice and removed again when it is cleared. *@
 <EditForm Model="ViewModel.Model">
-	<div class="row g-3">
-		<div class="col-12 col-sm-6">
-			<label for="widget-height" class="form-label">Height</label>
-			<InputNumber id="widget-height" class="form-control" @bind-Value="ViewModel.Model.Height" />
-		</div>
-		<div class="col-12 col-sm-6">
-			<label for="widget-length" class="form-label">Length</label>
-			<InputNumber id="widget-length" class="form-control" @bind-Value="ViewModel.Model.Length" />
-		</div>
-	</div>
+	<GroupBox Caption="Widget Dimensions">
+		<FieldGrid>
+			<FieldRow Label="Height" For="widget-height">
+				<InputNumber id="widget-height" class="form-control form-control-sm" @bind-Value="ViewModel.Model.Height" />
+			</FieldRow>
+			<FieldRow Label="Length" For="widget-length">
+				<InputNumber id="widget-length" class="form-control form-control-sm" @bind-Value="ViewModel.Model.Length" />
+			</FieldRow>
+		</FieldGrid>
+	</GroupBox>
 </EditForm>
 
 @code {
-	public override string Title { get; } = "Properties";
+	public override string Title { get; } = "Widget Dimensions";
 }

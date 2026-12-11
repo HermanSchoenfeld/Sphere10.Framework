@@ -12,25 +12,39 @@
 @using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Wizard
 @inherits BlazorWizardStep<NewProductDraft>
 
-<FieldGrid>
-	<FieldRow Label="Name" For="@($"{_id}-name")"><input id="@($"{_id}-name")" class="form-control form-control-sm" size="28" maxlength="60" @bind="Model.Name" @bind:event="oninput" /></FieldRow>
-	<FieldRow Label="Code" For="@($"{_id}-code")"><input id="@($"{_id}-code")" class="form-control form-control-sm" size="8" maxlength="8" @bind="Model.Code" @bind:event="oninput" /></FieldRow>
-	<FieldRow Label="Version" For="@($"{_id}-version")"><input id="@($"{_id}-version")" class="form-control form-control-sm" size="10" maxlength="16" @bind="Model.Version" /></FieldRow>
-	<FieldRow Label="Status" For="@($"{_id}-status")">
-		<select id="@($"{_id}-status")" class="form-select form-select-sm" @bind="Model.Status">
-			@foreach (var status in Enum.GetValues<ProductStatus>()) {
-				<option value="@status">@status</option>
-			}
-		</select>
-	</FieldRow>
-</FieldGrid>
+<GroupBox Caption="Product">
+	<FieldGrid>
+		<FieldRow Label="Name" For="@($"{_id}-name")">
+			<input id="@($"{_id}-name")" class="form-control form-control-sm" size="28" maxlength="60"
+				@bind="Model.Name" @bind:event="oninput" />
+		</FieldRow>
+		<FieldRow Label="Code" For="@($"{_id}-code")">
+			<input id="@($"{_id}-code")" class="form-control form-control-sm" size="8" maxlength="8"
+				aria-describedby="@($"{_id}-code-hint")" @bind="Model.Code" @bind:event="oninput" />
+			<div id="@($"{_id}-code-hint")" class="form-text">Up to 8, in capitals.</div>
+		</FieldRow>
+		<FieldRow Label="Version" For="@($"{_id}-version")">
+			<input id="@($"{_id}-version")" class="form-control form-control-sm" size="10" maxlength="16"
+				@bind="Model.Version" />
+		</FieldRow>
+		<FieldRow Label="Status">
+			<div role="radiogroup" aria-label="Status">
+				@foreach (var status in Enum.GetValues<ProductStatus>()) {
+					<div class="form-check form-check-inline">
+						<input id="@($"{_id}-status-{status}")" class="form-check-input" type="radio" name="@($"{_id}-status")" value="@status"
+							checked="@(Model.Status == status)" @onchange="() => Model.Status = status" />
+						<label for="@($"{_id}-status-{status}")" class="form-check-label">@status.GetDisplayText()</label>
+					</div>
+				}
+			</div>
+		</FieldRow>
+	</FieldGrid>
+</GroupBox>
 
 @code {
 	private readonly string _id = $"new-product-{Guid.NewGuid():N}";
 
-	public override string Title => "New Product";
-
-	public override string FinishButtonText => "Create";
+	public override string Title => "Product";
 
 	public override Task<Result> OnNextAsync() {
 		if (string.IsNullOrWhiteSpace(Model.Name))

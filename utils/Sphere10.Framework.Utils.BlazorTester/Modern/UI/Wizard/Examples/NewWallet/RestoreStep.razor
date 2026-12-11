@@ -11,16 +11,19 @@
 @using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @inherits BlazorWizardStep<NewWalletModel>
 
-<h6 class="mb-3">Restore from seed </h6>
 <EditForm Model="Model">
-	<FieldGrid>
-		<FieldRow Label="Seed text" For="wallet-seed" Wide="true"><InputTextArea id="wallet-seed" class="form-control form-control-sm" rows="3" @bind-Value="Model.Seed"/></FieldRow>
-	</FieldGrid>
+	<GroupBox Caption="Restore From Seed">
+		<FieldGrid Columns="1">
+			<FieldRow Label="Seed Text" For="wallet-seed" Wide="true">
+				<InputTextArea id="wallet-seed" class="form-control form-control-sm" rows="3" @bind-Value="Model.Seed" aria-describedby="wallet-seed-hint" />
+				<div id="wallet-seed-hint" class="form-text">The seed text of the wallet to restore.</div>
+			</FieldRow>
+		</FieldGrid>
+	</GroupBox>
 </EditForm>
 
-
 @code {
-	public override string Title { get; } = "Restore wallet";
+	public override string Title { get; } = "Restore From Seed";
 
 	public override Task<Result> OnNextAsync() {
 		if (string.IsNullOrEmpty(Model.Seed)) {

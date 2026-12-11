@@ -1270,6 +1270,21 @@ protected override bool IsBusy => IsWorking;
 
 `RunCommandAsync(command, action)` runs the action through the screen's `ExecuteUiActionAsync` under the command's text: the shell's loading indicator names it once it lasts, a failure is reported in the error dialog, and a command declared with `MustFinish` keeps the screen open until it ends. A screen overrides it to add a guard of its own, for example one that runs its commands one at a time after a reload. `IsBusy` is false by default. A command that closes its screen or opens another one cannot be declared with `MustFinish`, because leaving the screen is what it refuses. Such a command runs its change alone under `Activity.EnterAction(name, blocksClosing: true)` and leaves afterwards. A screen that overrides `Menus` or `ToolBarItems` publishes its own items instead.
 
+#### Group boxes
+
+`UI.Controls.GroupBox` draws a framed group box: a `fieldset` whose legend, set into the top border, shows the Title Case `Caption`. The fieldset is labelled by the caption alone (`aria-labelledby`), so tests and assistive technology find it as the group of that name. Optional `Commands` render at the legend's right without making it taller, for example `ScreenCommandIcon` buttons for the commands that act on the group. `ChildContent` is the group's content, and any other attribute, extra classes included, goes on the fieldset. A wizard step shows its one question in exactly one group box, with explanations as muted `form-text` under their controls and no heading of its own; the Blazor tester's wizards are the examples.
+
+```razor
+<GroupBox Caption="Workspace Capacity">
+	<FieldGrid Columns="1">
+		<FieldRow Label="Capacity" For="capacity">
+			<input id="capacity" class="form-control form-control-sm" type="number" @bind="Model.Capacity" />
+			<div class="form-text">Between 1 and 100 people.</div>
+		</FieldRow>
+	</FieldGrid>
+</GroupBox>
+```
+
 #### Group box caption commands and state icons
 
 A toolbar command that acts on one group box's feature also appears as an icon in that group box's caption. `UI.Controls.GroupBoxCaption` renders the heading (`Text`, `Level` 2 by default) with the group box's `Commands` as `ScreenCommandIcon` buttons on the right, after any state icons given as its child content. A `ScreenCommandIcon` is the toolbar button's twin: the same icon, disabled exactly when the toolbar item is (`ScreenCommand.IsEnabled`: its `EnabledWhen` and `BlockedBy`, and the screen's `IsBusy`), the caption with its blocker as tooltip ("Change License Template (Product: Locked)"), the command's text as accessible name and the blocker as accessible description. A click runs `ScreenCommand.RunAsync()`, the shell's path through `RunCommandAsync`, and then renders the screen, which publishes any changed command state to the toolbar. The icon renders with its screen and also refreshes when the screen calls `NotifyScreenChanged`. The icons never make the caption taller than its heading, and the caption takes over the heading's bottom spacing (`--sphere10-group-caption-spacing`, 1rem by default). `UI.Controls.StateIcon` shows a state such as Locked as an icon in a fixed slot that keeps its size while the state is off, so showing it never moves anything beside it.
@@ -1452,7 +1467,7 @@ Host transitions are serialized. Lifecycle callbacks must not await another tran
 }
 ```
 
-The tester's wallet wizard steps and the New Product wizard of its Power-user records screen use the same rows for input: `<FieldRow Label="Wallet Name" For="wallet-name"><InputText id="wallet-name" ... /></FieldRow>`.
+The tester's wallet wizard steps and the New Product wizard of its Power-user records screen use the same rows for input inside each step's one group box: `<FieldRow Label="Name" For="wallet-name"><InputText id="wallet-name" ... /></FieldRow>`. Their review steps show the choices as `Label: Value` lines with `Layout="FieldLayout.Inline"`.
 
 ## Dialogs and other components
 

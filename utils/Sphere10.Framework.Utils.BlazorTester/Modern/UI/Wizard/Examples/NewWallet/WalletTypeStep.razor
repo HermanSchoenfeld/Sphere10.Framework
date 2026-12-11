@@ -10,22 +10,31 @@
 *@
 
 @using Sphere10.Framework.Web.AspNetCore.Blazor.Wizard
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @inherits BlazorWizardStep<NewWalletModel>
 
 <EditForm Model="Model">
-	<fieldset>
-		<legend class="fs-6">Wallet type</legend>
+	@* A branch choice: each value in bold with its explanation beside it, and clicking the explanation selects the value. *@
+	<GroupBox Caption="Wallet Type">
 		<InputRadioGroup @bind-Value="Model.Type">
-			<div class="form-check mb-2">
-				<InputRadio id="wallet-standard" class="form-check-input" Value="WalletType.Standard" />
-				<label for="wallet-standard" class="form-check-label">Standard</label>
+			<div class="form-check">
+				<InputRadio id="wallet-standard" class="form-check-input" Value="WalletType.Standard"
+					aria-label="@WalletType.Standard.GetDisplayText()" aria-describedby="wallet-standard-hint" />
+				<label for="wallet-standard" class="form-check-label">
+					<strong>@WalletType.Standard.GetDisplayText()</strong>
+					<span id="wallet-standard-hint" class="text-body-secondary">creates a new wallet protected by a password</span>
+				</label>
 			</div>
 			<div class="form-check">
-				<InputRadio id="wallet-restored" class="form-check-input" Value="WalletType.Restore" />
-				<label for="wallet-restored" class="form-check-label">Restored</label>
+				<InputRadio id="wallet-restored" class="form-check-input" Value="WalletType.Restore"
+					aria-label="@WalletType.Restore.GetDisplayText()" aria-describedby="wallet-restored-hint" />
+				<label for="wallet-restored" class="form-check-label">
+					<strong>@WalletType.Restore.GetDisplayText()</strong>
+					<span id="wallet-restored-hint" class="text-body-secondary">restores an existing wallet from its seed text</span>
+				</label>
 			</div>
 		</InputRadioGroup>
-	</fieldset>
+	</GroupBox>
 </EditForm>
 
 @code {

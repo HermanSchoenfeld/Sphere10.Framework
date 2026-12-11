@@ -56,7 +56,8 @@ public partial class BlazorWizardHost : IDisposable {
 			_currentStepInstance = value;
 			_stepTraitsResolver ??= ResolveStepTraits;
 			Wizard.StepTraitsResolver = _stepTraitsResolver;
-			Title = $"{Wizard.Title} → {value?.Title}";
+			// The step names itself in its group box caption, so the header carries only the wizard's title (owner, 10 December 2026).
+			Title = Wizard.Title;
 			StateHasChanged();
 			OnStepChange.InvokeAsync();
 		}

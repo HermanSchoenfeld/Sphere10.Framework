@@ -46,6 +46,12 @@ The `Dialogs` components render through `Dialogs.ModalHost`, which the [Modal](.
 | [`FieldLayout`](Controls/FieldGrid/FieldLayout.cs) | enum | Where a `FieldGrid` puts each label: `Stacked` above its control or `Inline` beside it. |
 | [`FieldRow`](Controls/FieldGrid/FieldRow.razor) | class | One field: a `Label` naming the child control given by `For`, or a read-only `Value` labelled by the row; `Wide` spans every stacked column or stretches the inline control. |
 
+### Controls/GroupBox
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`GroupBox`](Controls/GroupBox/GroupBox.razor) | class | A framed group box: a `fieldset` whose legend shows the Title Case `Caption`, which alone names the group, with optional `Commands` (such as `ScreenCommandIcon` buttons) at the legend's right, the `ChildContent` inside and any other attributes, classes included, on the fieldset. A wizard step is exactly one group box. |
+
 ### Controls/GroupBoxCaption
 
 | Type | Kind | Purpose |

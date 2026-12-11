@@ -8,15 +8,24 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 *@
 
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @inherits BlazorWizardStep<NewWidgetModel, NewWidgetSummaryViewModel>
 
-
-<h5>Summary</h5>
-
-<p>Name: @ViewModel.Model.Name</p>
-<p>Description: @ViewModel.Model.Description</p>
-<p>Price: $@ViewModel.Model.Price</p>
+@* The review: one "Label: Value" line per choice in the wizard's own Title Case terms. *@
+<GroupBox Caption="Review Widget">
+	<FieldGrid Layout="FieldLayout.Inline">
+		<FieldRow Label="Name" Value="@ViewModel.Model.Name" />
+		<FieldRow Label="Description" Value="@ViewModel.Model.Description" />
+		<FieldRow Label="Price" Value="@($"${ViewModel.Model.Price}")" />
+		@if (ViewModel.Model.AreDimensionsKnown) {
+			<FieldRow Label="Height" Value="@ViewModel.Model.Height?.ToString()" />
+			<FieldRow Label="Length" Value="@ViewModel.Model.Length?.ToString()" />
+		} else {
+			<FieldRow Label="Dimensions" Value="Not Supplied" />
+		}
+	</FieldGrid>
+</GroupBox>
 
 @code {
-    public override string Title { get; } = "Summary";
+	public override string Title { get; } = "Review Widget";
 }

@@ -19,7 +19,7 @@ button, input, select, textarea {
 	font: inherit;
 }
 
-.valid.modified:not([type=checkbox]) {
+.valid.modified:not([type=checkbox]):not([type=radio]) {
 	outline: 1px solid var(--sphere10-success);
 }
 
@@ -55,4 +55,10 @@ button, input, select, textarea {
 	display: grid;
 	min-height: 12rem;
 	place-items: center;
+}
+
+/* A wizard step shows its one question in exactly one Framework GroupBox. Radio and check choices stacked in a group box
+   get a little air between them. */
+.sphere10-group-box .form-check:not(.form-check-inline) + .form-check:not(.form-check-inline) {
+	margin-top: .35rem;
 }

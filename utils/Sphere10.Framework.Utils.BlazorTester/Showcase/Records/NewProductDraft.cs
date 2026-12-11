@@ -8,7 +8,7 @@
 
 namespace Sphere10.Framework.Utils.BlazorTester.Showcase.Records;
 
-/// <summary>The values entered in the one-step New Product wizard.</summary>
+/// <summary>The values entered in the New Product wizard and shown on its review step.</summary>
 public sealed class NewProductDraft {
 
 	/// <summary>The product name.</summary>

@@ -8,29 +8,36 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 *@
 
+@using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Controls
 @using Sphere10.Framework.Web.AspNetCore.Blazor.UI.Wizard
 @inherits BlazorWizardStep<WorkspaceSetupDraft>
 
-<div class="workspace-review">
-	<h3>Review your workspace</h3>
-	<p class="text-body-secondary">Go Back to change the draft. Create workspace adds this snapshot to the example.</p>
-	<dl>
-		<div><dt>Workspace name</dt><dd>@Model.Name</dd></div>
-		<div><dt>Workspace mode</dt><dd>@Model.Mode</dd></div>
-		<div><dt>Capacity</dt><dd>@Model.Capacity people</dd></div>
-		<div><dt>Access</dt><dd>@Model.Access</dd></div>
-		<div><dt>Weekly digest</dt><dd>@(Model.WeeklyDigest ? "Enabled" : "Disabled")</dd></div>
-		<div><dt>Preset</dt><dd>@Model.Preset</dd></div>
+@* The review: one "Label: Value" line per choice in the wizard's own Title Case terms, then the acknowledgement that only concerns
+   finishing. *@
+<GroupBox Caption="Review Workspace" class="workspace-review">
+	<FieldGrid Layout="FieldLayout.Inline">
+		<FieldRow Label="Workspace Name" Value="@Model.Name" />
+		<FieldRow Label="Workspace Mode" Value="@Model.Mode" />
 		@if (Model.Mode == "Team") {
-			<div><dt>Reviewers</dt><dd>@Model.Reviewers</dd></div>
+			<FieldRow Label="Reviewers" Value="@Model.Reviewers" />
 		}
-	</dl>
-	<label class="workspace-confirm"><input type="checkbox" @bind="Model.Acknowledged" /><span>I have reviewed these settings</span></label>
-</div>
+		<FieldRow Label="Starting Preset" Value="@Model.Preset" />
+		<FieldRow Label="Capacity" Value="@($"{Model.Capacity} People")" />
+		<FieldRow Label="Access" Value="@Model.Access" />
+		<FieldRow Label="Weekly Digest" Value="@(Model.WeeklyDigest ? "Yes" : "No")" />
+	</FieldGrid>
+	<div class="form-check workspace-confirm">
+		<input id="@_confirmId" class="form-check-input" type="checkbox" aria-describedby="@($"{_confirmId}-hint")" @bind="Model.Acknowledged" />
+		<label for="@_confirmId" class="form-check-label">I have reviewed these settings</label>
+	</div>
+	<div id="@($"{_confirmId}-hint")" class="form-text">Create Workspace adds this snapshot to the example. Back changes the draft.</div>
+</GroupBox>
 
 @code {
-	public override string Title => "Review workspace";
-	public override string FinishButtonText => "Create workspace";
+	private readonly string _confirmId = $"workspace-confirm-{Guid.NewGuid():N}";
+
+	public override string Title => "Review Workspace";
+	public override string FinishButtonText => "Create Workspace";
 
 	public override Task<Result> OnNextAsync() => Task.FromResult(Model.Acknowledged
 		? Result.Success
