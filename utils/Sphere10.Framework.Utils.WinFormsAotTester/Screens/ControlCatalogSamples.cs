@@ -111,6 +111,7 @@ public static class ControlCatalogSamples {
 			new ControlCatalogEntry(typeof(LogOutputConfigurationDialog), "Logging", "Inspect a locally owned logging selector's real configuration dialog.", null, true, ShowLoggingConfigurationAsync),
 			WizardStep<LogOutputDestinationWizardScreen>(() => new LogOutputDestinationWizardScreen()),
 			WizardStep<LogOutputFileWizardScreen>(() => new LogOutputFileWizardScreen()),
+			WizardStep<LogOutputLevelsWizardScreen>(() => new LogOutputLevelsWizardScreen()),
 			WizardStep<LogOutputFormattingWizardScreen>(() => new LogOutputFormattingWizardScreen()),
 			WizardStep<LogOutputReviewWizardScreen>(() => new LogOutputReviewWizardScreen()),
 			WizardStep<LogOutputRollingWizardScreen>(() => new LogOutputRollingWizardScreen()),
@@ -126,6 +127,8 @@ public static class ControlCatalogSamples {
 			Sample<MultiSelectionButton>("Choices", CreateMultiSelectionButton),
 			new ControlCatalogEntry(typeof(NumericBoxBase<>), "Numbers / abstract", "NumericBoxBase<T> is abstract. IntBox demonstrates the closed NumericBoxBase<int> implementation.", () => new IntBox { Text = "42" }),
 			Sample<NumericUpDownEx>("Numbers", () => new NumericUpDownEx { Minimum = -100, Maximum = 100, Value = 42 }),
+			Sample<ObjectTextCopyButton>("Buttons", CreateObjectTextCopyButton, "Press Copy to copy the sample record as text, or choose another format from the drop-down."),
+			Sample<ObjectTextCopyToolStripButton>("Tool strip items", CreateObjectTextCopyCommand, "Press Copy to copy the sample record as text, or choose another format or Save As from the drop-down; the format of the text made is displayed beside it."),
 			Sample<PadLockButton>("Buttons", () => new PadLockTestScreen()),
 			Sample<PanelEx>("Layout", () => Composed(new PanelEx())),
 			Window<PasswordDialog>(() => new PasswordDialog("Sample password", "Enter and confirm a sample password. The secret is not printed.")),
@@ -181,7 +184,8 @@ public static class ControlCatalogSamples {
 			new ControlCatalogEntry(typeof(ApplicationScreenHostBase), "Application / abstract", "Abstract host base, demonstrated by the concrete ApplicationScreenHost.", CreateScreenHost),
 			Sample<ApplicationScreenTabControl>("Application", CreateScreenTabs),
 			new ControlCatalogEntry(typeof(ApplicationSettingsDialog), "Application", "Edits the running application's actual owner settings.", null, true, ShowOptionsAsync),
-			new ControlCatalogEntry(typeof(WinFormsWizardDialog<>), "Wizards / generic", "Runs the closed WinFormsWizardDialog<LogOutputConfiguration>. Finish validates sample settings without creating an output or writing a file.", null, true, owner => ShowLogWizardAsync(owner, new LogOutputDestinationWizardScreen(), new LogOutputFormattingWizardScreen(), new LogOutputReviewWizardScreen())),
+			new ControlCatalogEntry(typeof(WinFormsWizardDialog<>), "Wizards / generic", "Runs the closed WinFormsWizardDialog<LogOutputConfiguration>. Finish validates sample settings without creating an output or writing a file.", null, true, owner => ShowLogWizardAsync(owner, new LogOutputDestinationWizardScreen(), new LogOutputLevelsWizardScreen(), new LogOutputFormattingWizardScreen(),
+				new LogOutputReviewWizardScreen())),
 			new ControlCatalogEntry(typeof(WinFormsWizardScreen<>), "Wizards / generic", "Closed WinFormsWizardScreen<LogOutputConfiguration> with a locally owned model.", null, true, owner => ShowLogWizardAsync(owner, Composed(new WinFormsWizardScreen<LogOutputConfiguration>()))),
 			Sample<Book.VisualCalendar>("Appointments", () => new VisualCalendarScreen()),
 			Sample<Book.BaseVisualCalendar>("Appointments", () => new VisualCalendarScreen()),
@@ -366,6 +370,22 @@ public static class ControlCatalogSamples {
 		button.Disposed += (_, _) => button.ContextMenuStrip?.Dispose();
 		return button;
 	}
+
+	private static Control CreateObjectTextCopyButton()
+		=> new ObjectTextCopyButton { Source = CreateCopySample(), Title = "Sample Adapter", Height = 36 };
+
+	private static Control CreateObjectTextCopyCommand() {
+		var strip = new ToolStrip();
+		var command = new ObjectTextCopyToolStripButton { Source = CreateCopySample(), Title = "Sample Adapter" };
+		var result = new ToolStripLabel("No text made yet");
+		command.Copying += (_, e) => result.Text = $"Made {e.Format} text";
+		strip.Items.Add(command);
+		strip.Items.Add(result);
+		return strip;
+	}
+
+	private static object CreateCopySample()
+		=> new Dictionary<string, object> { ["Name"] = "Ethernet", ["Status"] = "Up", ["Speed"] = "1 Gbps", ["Addresses"] = new[] { "192.168.1.20", "fe80::1" } };
 
 	private static Control CreateLogScreen() {
 		var screen = new LogScreen();

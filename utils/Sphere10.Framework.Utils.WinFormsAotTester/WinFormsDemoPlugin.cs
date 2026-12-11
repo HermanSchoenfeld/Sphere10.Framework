@@ -31,6 +31,11 @@ public static class WinFormsDemoPlugin {
 				var mode = userInterface.ScreenHost.ScreenMode == ScreenMode.MultiView ? ScreenMode.SingleView : ScreenMode.MultiView;
 				SetScreenMode(userInterface, mode);
 			}, (Image)Resources.Generic16x16.Clone())
+			.AddActionItem("Toggle Tab Icons", userInterface => {
+				var host = userInterface.ScreenHost;
+				host.ShowTabIcons = !host.ShowTabIcons;
+				((BlockMainForm)userInterface.PrimaryUIController).Status = host.ShowTabIcons ? "Tab icons shown" : "Tab icons hidden";
+			}, (Image)Resources.Generic16x16.Clone())
 			.Build();
 		application.SetMenus(new[] { menu });
 		application.SetToolBarItems(menu.Items);
@@ -193,6 +198,7 @@ public static class WinFormsDemoPlugin {
 		using var wizard = new WinFormsWizardBuilder<DemoWizardModel>()
 			.WithTitle("Demo Wizard")
 			.WithModel(DemoWizardModel.Default)
+			.WithStepSizing(WizardStepSizing.EachStep)
 			.AddScreen(new EnterNameScreen())
 			.AddScreen(new EnterAgeScreen())
 			.AddScreen(new CantGoBackScreen())

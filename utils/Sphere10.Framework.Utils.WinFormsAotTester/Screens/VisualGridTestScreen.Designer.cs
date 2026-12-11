@@ -60,6 +60,7 @@ partial class VisualGridTestScreen {
 	private ToolTip _liveToolTip;
 	private Button _refreshSelectedLiveButton;
 	private Button _removeSelectedLiveButton;
+	private Button _inspectSelectedLiveButton;
 	private Button _selectFirstLiveButton;
 	private Label _livePageModeLabel;
 	private ComboBox _livePageMode;
@@ -139,6 +140,7 @@ partial class VisualGridTestScreen {
 		_liveToolTip = new ToolTip(_components);
 		_refreshSelectedLiveButton = new Button();
 		_removeSelectedLiveButton = new Button();
+		_inspectSelectedLiveButton = new Button();
 		_selectFirstLiveButton = new Button();
 		_livePageModeLabel = new Label();
 		_livePageMode = new ComboBox();
@@ -330,6 +332,7 @@ partial class VisualGridTestScreen {
 		_visualGrid.Dock = DockStyle.Fill;
 		_visualGrid.GridTitle = "Employees";
 		_visualGrid.HeaderContextMenuStrip = _gridConfigurationMenu;
+		_visualGrid.EnableColumnsCommand = true;
 		_visualGrid.GridTitleAlignment = ContentAlignment.MiddleLeft;
 		_visualGrid.Capabilities = DataSourceCapabilities.CanCreate | DataSourceCapabilities.CanRead;
 		_visualGrid.Location = new System.Drawing.Point(217, 15);
@@ -419,6 +422,7 @@ partial class VisualGridTestScreen {
 		_liveTab.Padding = new Padding(3);
 		_liveGrid.Name = "_liveGrid";
 		_liveGrid.HeaderContextMenuStrip = _gridConfigurationMenu;
+		_liveGrid.EnableColumnsCommand = true;
 		_liveGrid.Dock = DockStyle.Fill;
 		_liveGrid.GridTitle = "Background Snapshot Samples";
 		_liveGrid.GridTitleAlignment = ContentAlignment.MiddleLeft;
@@ -460,6 +464,12 @@ partial class VisualGridTestScreen {
 		_removeSelectedLiveButton.AutoSize = true;
 		_removeSelectedLiveButton.Enabled = false;
 		_removeSelectedLiveButton.Click += RemoveSelectedLiveClicked;
+		_inspectSelectedLiveButton.Name = "_inspectSelectedLiveButton";
+		_inspectSelectedLiveButton.Text = "Inspect Selected Row";
+		_inspectSelectedLiveButton.AutoSize = true;
+		_inspectSelectedLiveButton.Enabled = false;
+		_inspectSelectedLiveButton.Click += InspectSelectedLiveClicked;
+		_liveToolTip.SetToolTip(_inspectSelectedLiveButton, "Show the selected sample's properties read-only, with Copy.");
 		_selectFirstLiveButton.Name = "_selectFirstLiveButton";
 		_selectFirstLiveButton.Text = "Select First Visible Row";
 		_selectFirstLiveButton.AutoSize = true;
@@ -469,6 +479,7 @@ partial class VisualGridTestScreen {
 		_liveActions.Controls.Add(_livePageRefreshButton);
 		_liveActions.Controls.Add(_refreshSelectedLiveButton);
 		_liveActions.Controls.Add(_removeSelectedLiveButton);
+		_liveActions.Controls.Add(_inspectSelectedLiveButton);
 		_liveActions.Controls.Add(_selectFirstLiveButton);
 		_liveOptions.Name = "_liveOptions";
 		_liveOptions.Dock = DockStyle.Top;

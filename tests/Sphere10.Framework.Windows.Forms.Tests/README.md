@@ -101,7 +101,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [VisualEntityEditorTests](VisualEntityEditorTests.cs) | The default entity editor's nested properties, cancel, circular references and change baselines. |
 | [DemoLogOutputLifetimeTests](DemoLogOutputLifetimeTests.cs) | Application finalization joins accepted log output after its demo is destroyed. |
 | [DemoPluginRegistrationTests](DemoPluginRegistrationTests.cs) | The tester's demo plugins, blocks, screens, application tasks and launch profiles through the native host. |
-| [DesignerCompatibilityTests](DesignerCompatibilityTests.cs) | Forms and controls load as the root of a WinForms design surface with no framework running, and their designer files keep the generated shape. The covered types include `HexEditorControl`, the visual calendar controls, `CalendarRecurrenceEditor` and the tester's `VisualCalendarScreen`. |
+| [DesignerCompatibilityTests](DesignerCompatibilityTests.cs) | Forms and controls load as the root of a WinForms design surface with no framework running, and their designer files keep the generated shape. The covered types include `HexEditorControl`, the visual calendar controls, `CalendarRecurrenceEditor`, the tester's `VisualCalendarScreen` and its Demo Wizard steps. |
 | [DevAgeDrawingReuseTests](DevAgeDrawingReuseTests.cs) | Shared drawing calculations used by the imported shading, split button and task pane painting. |
 | [DisplayFrameClockTests](DisplayFrameClockTests.cs) | The display frame clock's thread, rate, throttling, slow handlers and restart. |
 | [WindowsWindowEventHookTests](WindowsWindowEventHookTests.cs) | The window-event hook raises a window's show and hide on the installing thread until uninstalled, reinstalls, rejects an inverted range, and with `SkipOwnProcess` receives no event of its own process's windows and controls. |
@@ -212,7 +212,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [WindowsInteropTests](WindowsInteropTests.cs) | Native structure layouts, rich edit formatting, cursor hotspots and device hook cleanup. |
 | [WindowsWindowLayeringTests](WindowsWindowLayeringTests.cs) | Passive overlay detection above reference windows, and restoring overlays above a window placed over them. |
 | [WindowsReleaseServerProductUpdaterTests](WindowsReleaseServerProductUpdaterTests.cs) | The release server's Windows updater downloads, verifies and starts the installer with the update's arguments and owner window and requires exit, starts nothing after a failed download, maps BITS states to installation stages, and is registered by `UseProductUpdates` unless the host chose an updater. The transfer and the process start are substituted. |
-| [WizardDemoTests](WizardDemoTests.cs) | The demo wizard's validation, model updates, back navigation and completion. |
+| [WizardDemoTests](WizardDemoTests.cs) | The demo wizard's validation, model updates, back navigation and completion, and its step layout: each step one group box filling the step at its measured height, the captions Name, Age, No Going Back and Review in order, one designer width and no wrapped explanation. Set `SPHERE10_WINFORMS_SCREENSHOTS` to a folder to save a picture of each step. |
 | [XmlDigitalSignatureTests](XmlDigitalSignatureTests.cs) | XML digital signature signing, verification and lookup. |
 
 ### DataVisualization (linked sources)

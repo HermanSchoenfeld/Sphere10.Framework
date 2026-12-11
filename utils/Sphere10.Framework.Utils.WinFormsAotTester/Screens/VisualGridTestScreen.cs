@@ -499,6 +499,14 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 		await RunDemoActionAsync(async () => { await RefreshSelectedLiveRowAsync(disappear: true); });
 	}
 
+	// Show the selected sample read-only; the dialog offers only OK and Copy.
+	private async void InspectSelectedLiveClicked(object sender, EventArgs args) {
+		await RunDemoActionAsync(async () => {
+			if (_liveGrid.SelectedEntity is LiveSample sample)
+				await VisualEntityEditorDialog.ShowReadOnlyAsync(this, $"Snapshot Sample {sample.Id}", sample);
+		});
+	}
+
 	// Select the first row in the current visible snapshot.
 	private void SelectFirstLiveClicked(object sender, EventArgs args) => _liveGrid.SelectedEntity = _liveGrid.VisibleEntities.FirstOrDefault();
 
@@ -514,7 +522,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 	private void UpdateLiveStatus() {
 		_liveStatus.Text = $"Synthetic Capture {Volatile.Read(ref _liveGeneration):N0} • {_liveSource.Count:N0} Rows • Capture Thread {Volatile.Read(ref _sampleThreadId)} • UI Thread {Environment.CurrentManagedThreadId}"
 			+ "\r\nSelect a row, keep clicking or resize during live updates. Search, sorting and the footer operate on the published snapshot. Disappearing rows return in the next full capture.";
-		_refreshSelectedLiveButton.Enabled = _removeSelectedLiveButton.Enabled = _liveGrid.SelectedEntity != null;
+		_refreshSelectedLiveButton.Enabled = _removeSelectedLiveButton.Enabled = _inspectSelectedLiveButton.Enabled = _liveGrid.SelectedEntity != null;
 	}
 
 	// Enable periodic capture only on the explicit live-updates choice.
@@ -563,7 +571,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 
 	// Keep selected-row actions available only while the grid has a real entity.
 	private void LiveSelectionChanged(VisualGrid sender, object entity)
-		=> _refreshSelectedLiveButton.Enabled = _removeSelectedLiveButton.Enabled = _liveGrid.SelectedEntity != null;
+		=> _refreshSelectedLiveButton.Enabled = _removeSelectedLiveButton.Enabled = _inspectSelectedLiveButton.Enabled = _liveGrid.SelectedEntity != null;
 
 	// Apply the laboratory presentation choices, then refresh the current immutable snapshot.
 	private async void LivePresentationChanged(object sender, EventArgs args) {

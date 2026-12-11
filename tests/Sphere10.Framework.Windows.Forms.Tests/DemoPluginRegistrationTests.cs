@@ -148,6 +148,20 @@ public class DemoPluginRegistrationTests {
 	}
 
 	[Test]
+	public async Task ApplicationTabIconToggleShowsAndHidesTheLiveHostsTabIcons() {
+		var form = await StartDemoAsync();
+		var application = (FormsUI.Application)Sphere10Framework.Instance.ServiceProvider.GetRequiredService<FormsUI.IApplication>();
+		var toggle = application.ToolBarItems.OfType<IWinFormsLinkMenuItem>().Single(item => item.Text == "Toggle Tab Icons");
+		Assert.That(form.ScreenHost.ShowTabIcons, Is.True);
+		toggle.OnSelect(form);
+		Assert.That(form.ScreenHost.ShowTabIcons, Is.False);
+		Assert.That(form.Status, Is.EqualTo("Tab icons hidden"));
+		toggle.OnSelect(form);
+		Assert.That(form.ScreenHost.ShowTabIcons, Is.True);
+		Assert.That(form.Status, Is.EqualTo("Tab icons shown"));
+	}
+
+	[Test]
 	public async Task DemoGroupsEveryExistingScreenWithoutDuplicatingRegistrations() {
 		var form = await StartDemoAsync();
 		var application = Sphere10Framework.Instance.ServiceProvider.GetRequiredService<FormsUI.IApplication>();
@@ -547,11 +561,16 @@ public class DemoPluginRegistrationTests {
 			Assert.That(details.Preferences, Is.Not.Null);
 			// Working presentation values are independent of permission to save a screen-owned grid section.
 			using var configuration = new VisualGridConfigurationContextMenu();
+			// The transient comparison offers only its Columns command; the owned grids add Save and Restore.
 			configuration.Show(standalone, Point.Empty);
-			Assert.That(configuration.Visible, Is.False);
+			Assert.That(configuration.Visible, Is.True);
+			Assert.That(configuration.Items.Cast<ToolStripItem>().Where(item => item.Available).Select(item => item.Name), Is.EqualTo(new[] { "_columnsMenuItem" }));
+			configuration.Close();
 			foreach (var grid in new[] { owned, details }) {
 				configuration.Show(grid, Point.Empty);
 				Assert.That(configuration.Visible, Is.True, grid.Name + " owns a configured settings section.");
+				Assert.That(configuration.Items.Cast<ToolStripItem>().Where(item => item.Available).Select(item => item.Name),
+					Is.EqualTo(new[] { "_columnsMenuItem", "_columnsSeparator", "_saveConfigurationMenuItem", "_restoreDefaultsMenuItem" }));
 				configuration.Close();
 			}
 			Assert.That(owned.CaptureGridPreferences().PageSize, Is.EqualTo(5));
