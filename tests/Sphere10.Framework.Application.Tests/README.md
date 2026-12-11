@@ -2,7 +2,7 @@
 
 .NET 10 NUnit tests for the UI-independent application foundation in [Sphere10.Framework.Application](../../src/Sphere10.Framework.Application/README.md). The project references only that library. It runs without a browser, ASP.NET Core host or Windows desktop runtime.
 
-The suite protects the `Application.UI` contracts shared by the Blazor and WinForms application frameworks. These include plugins, blocks, menus, parent ownership, metadata snapshots, builders, definition-owned activation metadata, actions, application interactions, host-owned block navigation, actual screen identity and guarded transitions. Further fixtures cover settings providers and user settings, product information and usage services, declarative command lines, and process framework tasks. The suite also covers the application root's initialization, finalization, exit, logger and owned resources separately from process framework tasks. Small neutral classes stand in for the screen contracts and product factories supplied by a UI adapter.
+The suite protects the `Application.UI` contracts shared by the Blazor and WinForms application frameworks. These include plugins, blocks, menus, parent ownership, metadata snapshots, builders, definition-owned activation metadata, actions, application interactions, host-owned block navigation, actual screen identity and guarded transitions. Further fixtures cover settings providers and user settings, product information and usage services, declarative command lines, the REST client with its retry policy, and process framework tasks. The suite also covers the application root's initialization, finalization, exit, logger and owned resources separately from process framework tasks. Small neutral classes stand in for the screen contracts and product factories supplied by a UI adapter.
 
 ## Run the tests
 
@@ -98,6 +98,19 @@ Product information and product services.
 | --- | --- |
 | [AssemblyProductInformationTests](Product/AssemblyProductInformationTests.cs) | Product attributes read from a supplied assembly or the entry assembly, no borrowing from another assembly when attributes are missing, and null rejection. |
 | [ProductServicesProviderTests](Product/ProductServicesProviderTests.cs) | Explicit product information that does not activate operational services, delegation of usage and instance operations, module defaults, version tokens, the last explicit source winning and framework builder product selection. |
+
+### Rest
+
+The [REST client](../../src/Sphere10.Framework.Application/Rest/README.md), answered by a script instead of a network.
+
+| Fixture | Purpose |
+| --- | --- |
+| [RestClientRetryTests](Rest/RestClientRetryTests.cs) | A rate-limited request repeated whatever its method, a server fault, a network error and a timeout repeated only for a method that is safe to send twice, the limit of repetitions, a client without a policy sending once, content given by the caller sent once, a custom policy and cancellation during a wait. |
+| [RestClientTests](Rest/RestClientTests.cs) | Addresses built from the base URL and the query, JSON and `HttpContent` bodies, the `DeleteAsync` that reads a reply, a call header replacing a prepared one, a refused request reported with its status and body, `RequestTimeout` reported as a `TimeoutException`, caller cancellation and release of the HTTP handler. |
+| [RestClientTrimmingTests](Rest/RestClientTrimmingTests.cs) | Every method that reads a reply keeping the reply type's constructors and members when the application is trimmed. |
+| [RestRetryPolicyTests](Rest/RestRetryPolicyTests.cs) | `RestRetryPolicy` waits doubling up to their cap, a wait the server asks for in seconds or as a point in time accepted up to its limit, a streamed request never repeated and the limit of attempts. |
+
+`ScriptedRestClient` is the `RestClient` these fixtures send through. A script answers its requests in order, and it keeps what was sent.
 
 ### UI
 

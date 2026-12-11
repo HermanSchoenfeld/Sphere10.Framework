@@ -41,8 +41,8 @@ public class RestClientTrimmingTests {
 		Assert.That(annotation.MemberTypes.HasFlag(DynamicallyAccessedMemberTypes.PublicProperties), Is.True);
 	}
 
-	/// <summary>The source finds Get, Post and Patch on the interface and the client, and the stream parser.</summary>
+	/// <summary>The source finds Get, Post, Patch and the typed Delete on the interface and the client, and the stream parser.</summary>
 	[Test]
 	public void EveryResponseReaderIsChecked()
-		=> Assert.That(ResponseReaders().Count(), Is.EqualTo(7));
+		=> Assert.That(ResponseReaders().Count(), Is.EqualTo(9));
 }

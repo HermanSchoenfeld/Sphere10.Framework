@@ -32,7 +32,7 @@ Every folder of `Sphere10.Framework.Application` is a domain with its own README
 | [Lifecycle](Lifecycle/README.md) | Startup and shutdown task contracts with synchronous and asynchronous bases, the `Tools.Application` task runners, progress reporting, automatic-start helpers and the application version type. | [source](Lifecycle/) |
 | [Logging](Logging/README.md) | A rolling-file logger configured from a `LoggingConfiguration` section of an `app.config` or `web.config` file. | [source](Logging/) |
 | [Product](Product/README.md) | Product identity read from assembly attributes or supplied in code, usage counters, running-instance counts, string-token resolvers and the records of support requests. | [source](Product/) |
-| [Rest](Rest/README.md) | A JSON-over-HTTP client with typed GET, POST, PATCH and DELETE calls relative to a base URL. | [source](Rest/) |
+| [Rest](Rest/README.md) | A JSON-over-HTTP client with typed GET, POST, PATCH and DELETE calls relative to a base URL, which can repeat failed requests under a retry policy. | [source](Rest/) |
 | [Settings](Settings/README.md) | Typed per-user and machine-wide settings objects with their storage providers, caching and encryption, plus helpers that read .NET configuration files. | [source](Settings/) |
 | [Support](Support/README.md) | The optional transport contract for feature requests, comments, bug reports and crash reports, and the feature-request record. | [source](Support/) |
 | [UI](UI/README.md) | UI-independent contracts, bases, fluent builders, decorators and the screen-host engine for applications made of plugins, blocks, menus, screens and wizards, which the WinForms and Blazor adapters implement. | [source](UI/) |

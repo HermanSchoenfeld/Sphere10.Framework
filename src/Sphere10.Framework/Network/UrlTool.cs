@@ -262,7 +262,13 @@ public static class Url {
 		return AddQueryString(uri, (IEnumerable<KeyValuePair<string, string>>)queryParams);
 	}
 
-	private static string AddQueryString(string uri, IEnumerable<KeyValuePair<string, string>> queryParams) {
+	/// <summary>
+	/// Appends query parameters to an address, before its anchor when it has one. A name may repeat, and a parameter without a value
+	/// is left out.
+	/// </summary>
+	/// <param name="uri">The address, which may already hold a query.</param>
+	/// <param name="queryParams">The parameters, in the order they are appended.</param>
+	public static string AddQueryString(string uri, IEnumerable<KeyValuePair<string, string>> queryParams) {
 		Guard.ArgumentNotNull(uri, nameof(uri));
 		Guard.ArgumentNotNull(queryParams, nameof(queryParams));
 
