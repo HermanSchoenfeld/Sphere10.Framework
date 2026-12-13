@@ -50,7 +50,7 @@ Every folder of `Sphere10.Framework.Communications` is a domain with its own REA
 | Network probes | `PingDataSource`, `TracerouteDataSource`, `PortScanDataSource`, `WhoisDataSource` | Run a probe step by step and serve its results as a data source while it runs |
 | Packet capture files | `PcapngWriter`, `PcapngReader`, `PcapngBlockSerializer`, `BoundedPcapngFile` | Write and read PCAPNG files that packet analyzers open, block by block, and keep the newest packets within a size |
 | Frame decoding | `Tools.Network.DecodeFrame`, `NetworkFrame`, `NetworkFrameLimit` | Read the link, IP and transport headers of a captured frame |
-| JSON converters | `ByteArrayHexConverter`, `HexadecimalValueConverterReader`, `JsonSubTypeConverter` | Hexadecimal byte arrays and integers for Newtonsoft.Json, and objects read as the subtype their discriminator member names |
+| JSON converters | `ByteArrayHexConverter`, `HexadecimalValueConverterReader`, `JsonSubTypeConverter`, `JsonReaderExtensions` | Hexadecimal byte arrays and integers for Newtonsoft.Json, objects read as the subtype their discriminator member names, and values loaded with their strings as written |
 | Data sources | `ProtocolChannelDataSource<TItem>`, `ClientWebSocketsDataSource<TItem>`, `ServerWebSocketsDataSource<TItem>` | Experimental CRUD data sources over protocol channels, whose WebSocket versions throw `NotImplementedException` from several members. The constructor starts opening the channel, and `OpenTask` completes or faults with that open |
 
 ## 🔧 JSON-RPC Server
@@ -604,7 +604,7 @@ GitHub Actions runs this test assembly in its test job.
 | `RPC/` | JSON-RPC server, client and client handler, the service registry, attributes and wire types |
 | `EndPoint/` | `IEndPoint`, `EndpointMessage`, `TcpEndPoint`, `TcpEndPointListener` and `TcpSecurityPolicies` |
 | `Frames/` | `NetworkFrame`, `NetworkFrameLimit`, `NetworkLinkType` and the decoder behind `Tools.Network.DecodeFrame` |
-| `JSON/` | `ByteArrayHexConverter`, `HexadecimalValueConverterReader`, which reads integers written in decimal or `0x` hexadecimal, and `JsonSubTypeConverter` with its `JsonSubType` and `JsonFallbackSubType` attributes |
+| `JSON/` | `ByteArrayHexConverter`, `HexadecimalValueConverterReader`, which reads integers written in decimal or `0x` hexadecimal, `JsonSubTypeConverter` with its `JsonSubType` and `JsonFallbackSubType` attributes, and `JsonReaderExtensions.LoadTokenAsWritten` |
 | `Network/` | `Tools.Network`, `Tools.Mail`, `Tools.Web.Downloader`, the DNS and TLS records and `UrlShortner` |
 | `Probes/` | `NetworkProbeDataSourceBase<TResult>` (a core `SteppedDataSourceBase<TResult>`) and the ping, traceroute, port scan and WHOIS data sources |
 | `Pcapng/` | `PcapngWriter`, `PcapngReader`, `BoundedPcapngFile`, the block records and `PcapngBlockSerializer` |

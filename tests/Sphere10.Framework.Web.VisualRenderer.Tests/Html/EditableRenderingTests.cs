@@ -97,7 +97,7 @@ public class EditableRenderingTests {
 	[TestCase(".ln-code-block > pre > code")]
 	[TestCase(".ln-cover > .ln-cover-content")]
 	[TestCase("table.ln-database > tbody > tr > td")]
-	[TestCase(".ln-columns-weighted > .row > [class^='col'], .ln-columns-weighted > .ln-logical-entity > .row > [class^='col']")]
+	[TestCase(".row[data-ln-column-weights] > [class^='col']")]
 	[TestCase(".ln-table-scroll > table")]
 	[TestCase(".ln-database-view-tabs[data-ln-tabs] > .ln-database-view[data-ln-tab] > .ln-database-view-label[data-ln-tab-label]")]
 	[TestCase(".ln-database-view > .ln-database-view-content")]

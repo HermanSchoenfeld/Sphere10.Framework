@@ -41,6 +41,19 @@ public sealed record DocumentBlock : VisualNode {
 
 	public bool TitleOnCover { get; init; }
 
+	/// <summary>
+	/// Whether the author made the page as wide as the window (true) or left it the narrow column of a document (false). Null, when the
+	/// source does not say, leaves the width to the theme. The <c>default</c> theme draws both, and a theme that keeps one width for every
+	/// page sets its <c>page_full_width</c> token to <c>off</c>.
+	/// </summary>
+	public bool? FullWidth { get; init; }
+
+	/// <summary>Whether the author made the text of the page small.</summary>
+	public bool SmallText { get; init; }
+
+	/// <summary>The font that the author gave the whole page.</summary>
+	public PageFont Font { get; init; }
+
 	public string PageStyle { get; init; } = "wide";
 
 	public bool RenderFrame { get; init; } = true;

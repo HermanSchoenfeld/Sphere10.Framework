@@ -29,6 +29,12 @@ public sealed record DatabaseRow {
 	/// <summary>The address of the cover of the row's page, or null.</summary>
 	public string CoverUrl { get; init; }
 
+	/// <summary>
+	/// Which part of the cover shows on a card that is less tall than the image: 0 keeps its top in view, 1 its bottom and 0.5 its
+	/// middle. Null leaves the choice to the theme.
+	/// </summary>
+	public double? CoverPosition { get; init; }
+
 	/// <summary>The address of the first image in the content of the row's page, or null.</summary>
 	public string ContentImageUrl { get; init; }
 

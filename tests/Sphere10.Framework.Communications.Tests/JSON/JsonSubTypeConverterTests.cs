@@ -125,6 +125,20 @@ public class JsonSubTypeConverterTests {
 		);
 	}
 
+	/// <summary>Text that looks like a date reaches a string member as it is written, and a date member is still read as a date.</summary>
+	[TestCase("2026-11-24T16:05:07.0000000+10:00")]
+	[TestCase("2026-11-24T06:05:07Z")]
+	[TestCase("2026-11-24")]
+	public void TextThatLooksLikeADateStaysText(string text) {
+		// Read a note whose text and time hold the same characters, inside a group and on its own.
+		var json = $$"""{"type":"group","items":[{"type":"note","name":"{{text}}","at":"{{text}}"}]}""";
+		var note = (Note)((Group)JsonConvert.DeserializeObject<Shape>(json)).Items[0];
+
+		// The text is untouched, and the time is what the serializer reads from that text on its own.
+		Assert.That(note.Name, Is.EqualTo(text));
+		Assert.That(note.At, Is.EqualTo(JsonConvert.DeserializeObject<DateTimeOffset>($"\"{text}\"")));
+	}
+
 	#region Inner Types
 
 	/// <summary>A drawing element, resolved by its <c>object</c> member.</summary>
@@ -139,6 +153,7 @@ public class JsonSubTypeConverterTests {
 	[JsonSubType(typeof(Circle), "circle")]
 	[JsonSubType(typeof(Square), "square")]
 	[JsonSubType(typeof(Group), "group")]
+	[JsonSubType(typeof(Note), "note")]
 	[JsonFallbackSubType(typeof(UnknownShape))]
 	public abstract class Shape : IDrawing {
 
@@ -182,6 +197,17 @@ public class JsonSubTypeConverterTests {
 		/// <summary>The shapes in the group.</summary>
 		[JsonProperty("items")]
 		public Shape[] Items { get; set; }
+	}
+
+	/// <summary>A subtype with a time beside the text of its base.</summary>
+	public class Note : Shape {
+
+		/// <inheritdoc />
+		public override string Type => "note";
+
+		/// <summary>The time the note names.</summary>
+		[JsonProperty("at")]
+		public DateTimeOffset At { get; set; }
 	}
 
 	/// <summary>The subtype read for a discriminator no declaration lists.</summary>

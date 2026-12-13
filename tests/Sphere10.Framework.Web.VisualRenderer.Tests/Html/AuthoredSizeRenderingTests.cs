@@ -208,11 +208,12 @@ public class AuthoredSizeRenderingTests {
 
 	#region Columns
 
-	/// <summary>Checks that columns without authored widths render as before, with nothing around them.</summary>
+	/// <summary>Checks that columns without authored widths render as before, with nothing around them and nothing more on their row.</summary>
 	[Test]
 	public void ColumnsWithoutWidthsRenderAsBefore() {
 		var parsed = Render(CreateColumns(null, null, null));
-		Assert.That(parsed.QuerySelector(".ln-columns-weighted"), Is.Null);
+		Assert.That(parsed.QuerySelector("[data-ln-column-weights]"), Is.Null);
+		Assert.That(parsed.QuerySelector(".row").Attributes.Length, Is.EqualTo(2));
 		Assert.That(parsed.QuerySelectorAll(".row > .col-sm"), Has.Length.EqualTo(3));
 		Assert.That(parsed.QuerySelectorAll(".row > .col-sm").Select(column => column.Attributes.Length), Is.All.EqualTo(1));
 	}
@@ -220,13 +221,13 @@ public class AuthoredSizeRenderingTests {
 	/// <summary>Checks that columns with authored widths share the row by their ratios, through the template the theme has for their number.</summary>
 	[Test]
 	public void ColumnsWithWidthsShareTheRowByTheirRatios() {
-		var weighted = Render(CreateColumns(1, 2, 1)).QuerySelector(".ln-columns-weighted");
+		var weighted = Render(CreateColumns(1, 2, 1)).QuerySelector(".row[data-ln-column-weights]");
 		Assert.That(weighted.GetAttribute("style"), Is.EqualTo("--ln-column-1:1;--ln-column-2:2;--ln-column-3:1"));
 
 		// The columns are still those of the theme, which stacks them on a narrow screen.
-		Assert.That(weighted.QuerySelectorAll(":scope > .row > .col-sm"), Has.Length.EqualTo(3));
+		Assert.That(weighted.QuerySelectorAll(":scope > .col-sm"), Has.Length.EqualTo(3));
 		Assert.That(
-			weighted.QuerySelectorAll(":scope > .row > .col-sm").Select(column => column.TextContent.Trim()),
+			weighted.QuerySelectorAll(":scope > .col-sm").Select(column => column.TextContent.Trim()),
 			Is.EqualTo(new[] { "Column 1", "Column 2", "Column 3" })
 		);
 
@@ -234,8 +235,7 @@ public class AuthoredSizeRenderingTests {
 		var session = new ThemeCatalog().CreateSession(["default"], RenderEnvironment.Offline, RenderMode.ReadOnly);
 		var styles = session.Tokens["include://resources/local-notion/css/ln.css"].ToString();
 		foreach (var column in Enumerable.Range(1, 12)) {
-			var selector = $".ln-columns-weighted > .row > :nth-child({column}), .ln-columns-weighted > .ln-logical-entity > .row > :nth-child({column})";
-			Assert.That(styles, Does.Contain($"{selector} {{ flex-grow: var(--ln-column-{column}, 1); }}"));
+			Assert.That(styles, Does.Contain($".row[data-ln-column-weights] > :nth-child({column}) {{ flex-grow: var(--ln-column-{column}, 1); }}"));
 		}
 	}
 
@@ -243,10 +243,10 @@ public class AuthoredSizeRenderingTests {
 	[Test]
 	public void AColumnWithoutAWidthTakesTheAverageOfTheOthers() {
 		Assert.That(
-			Render(CreateColumns(1, null, 3)).QuerySelector(".ln-columns-weighted").GetAttribute("style"),
+			Render(CreateColumns(1, null, 3)).QuerySelector("[data-ln-column-weights]").GetAttribute("style"),
 			Is.EqualTo("--ln-column-1:1;--ln-column-2:2;--ln-column-3:3")
 		);
-		Assert.That(Render(CreateColumns(0.25, 0.75)).QuerySelector(".ln-columns-weighted").GetAttribute("style"), Is.EqualTo("--ln-column-1:0.25;--ln-column-2:0.75"));
+		Assert.That(Render(CreateColumns(0.25, 0.75)).QuerySelector("[data-ln-column-weights]").GetAttribute("style"), Is.EqualTo("--ln-column-1:0.25;--ln-column-2:0.75"));
 	}
 
 	/// <summary>Checks that the modifiers of a theme for columns still apply to columns with authored widths.</summary>
@@ -254,13 +254,15 @@ public class AuthoredSizeRenderingTests {
 	public void TheColumnModifiersOfAThemeStillApplyToWeightedColumns() {
 		// One modifier moves the point where columns go side by side, one aligns them and one animates them.
 		string[] themes = ["default", "columns_middle", "columns_md", "animate_columns_flip"];
-		var weighted = Render(CreateColumns(2, 1), themes: themes).QuerySelector(".ln-columns-weighted");
+		var weighted = Render(CreateColumns(2, 1), themes: themes).QuerySelector(".row[data-ln-column-weights]");
 		var plain = Render(CreateColumns(null, null), themes: themes).QuerySelector(".row");
 		Assert.That(weighted.GetAttribute("style"), Is.EqualTo("--ln-column-1:2;--ln-column-2:1"));
-		Assert.That(weighted.QuerySelectorAll(":scope > .row > .col-md"), Has.Length.EqualTo(2));
+		Assert.That(weighted.QuerySelectorAll(":scope > .col-md"), Has.Length.EqualTo(2));
 
-		// The row inside is what the theme renders for columns without widths.
-		Assert.That(weighted.QuerySelector(":scope > .row").OuterHtml, Is.EqualTo(plain.OuterHtml));
+		// The columns are what the theme renders for columns without widths, in a row that differs by its ratios alone.
+		Assert.That(weighted.InnerHtml, Is.EqualTo(plain.InnerHtml));
+		Assert.That(weighted.ClassName, Is.EqualTo(plain.ClassName));
+		Assert.That(weighted.ParentElement.TagName, Is.EqualTo(plain.ParentElement.TagName));
 		Assert.That(plain.FirstElementChild.Attributes.Length, Is.GreaterThan(1));
 	}
 

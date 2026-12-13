@@ -74,8 +74,9 @@ public class JsonSubTypeConverter : JsonConverter {
 		if (reader.TokenType == JsonToken.Null)
 			return null;
 
-		// Read the whole object first, because the discriminator can stand anywhere in it.
-		var json = JObject.Load(reader);
+		// Read the whole object first, because the discriminator can stand anywhere in it. Its strings stay as they are written, so
+		// that text which only looks like a date reaches a string member unchanged.
+		var json = (JObject)reader.LoadTokenAsWritten();
 
 		// Follow the discriminators down to the subtype. A subtype that carries the converter itself is resolved by its own discriminator.
 		var subType = objectType;

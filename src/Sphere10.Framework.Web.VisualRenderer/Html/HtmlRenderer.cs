@@ -31,7 +31,7 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// template renders such content as it did before it named them.
 	/// </summary>
 	private static readonly string[] _optionalTokens = [
-		"figure_attributes", "image_attributes", "frame_attributes", "cover_position", "cell_attributes", "database_attributes"
+		"figure_attributes", "image_attributes", "frame_attributes", "cover_position", "cell_attributes", "database_attributes", "row_attributes"
 	];
 
 	private readonly ThemeCatalog _themes;
@@ -179,7 +179,7 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	protected override string Render(TextValue value) => Render(value.Text);
 
-	protected override string Render(NumberValue value) => Render(value.Number);
+	protected override string Render(NumberValue value) => value.Number != null && !string.IsNullOrEmpty(value.Text) ? Render(value.Text) : Render(value.Number);
 
 	protected override string Render(BooleanValue value)
 		=> value.Boolean == null ? string.Empty : _compactValues ? RenderTemplate(
@@ -197,7 +197,20 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					}
 				);
 
-	protected override string Render(DateValue value) => Render(value.Date);
+	protected override string Render(DateValue value) => _compactValues ? RenderViewDate(value.Date) : Render(value.Date);
+
+	/// <summary>
+	/// Renders a date of a database view as Notion writes it: the month by its name, the hour of a date that has a time, and an arrow
+	/// between the two ends of a range.
+	/// </summary>
+	/// <param name="date">The date, or null.</param>
+	protected virtual string RenderViewDate(Date date) {
+		if (date?.Start is not { } start)
+			return string.Empty;
+		var format = date.IncludeTime ? "MMMM d, yyyy h:mm tt" : "MMMM d, yyyy";
+		var text = start.ToString(format, CultureInfo.InvariantCulture);
+		return Render(date.End is { } end ? text + " \u2192 " + end.ToString(format, CultureInfo.InvariantCulture) : text);
+	}
 
 	protected override string Render(PeopleValue value)
 		=> _compactValues ? value.People.Select(Render).ToDelimittedString(", ") : Merge(value.People.Select(Render));
@@ -292,7 +305,10 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 							["view_key"] = Encode(view.Key, true, false, false),
 							["layout"] = view.Layout.ToString().ToLowerInvariant(),
 							["label"] = views.Length > 1 || title.Length > 0
-								? RenderTemplate("database_view_label", new RenderTokens { ["name"] = Render(view.Name) })
+								? RenderTemplate(
+									"database_view_label",
+									new RenderTokens { ["name"] = Render(view.Name), ["layout"] = view.Layout.ToString().ToLowerInvariant() }
+								)
 								: string.Empty,
 							["contents"] = RenderDatabaseView(database, view, $"{anchor}-view-{index + 1}")
 						}
@@ -348,9 +364,10 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				["contents"] = Render(column.Definition.Label),
 				["property_name"] = Render(column.Definition.Label),
 				["property_type"] = Render(column.Definition.Type),
-				["cell_attributes"] = column.Width > 0
+				// The type of the property lets the stylesheet draw its sign beside the name.
+				["cell_attributes"] = $" data-ln-property-type=\"{Encode(column.Definition.Type, true, false, false)}\"" + (column.Width > 0
 					? string.Create(CultureInfo.InvariantCulture, $" style=\"width:{column.Width}px;min-width:{column.Width}px\"")
-					: string.Empty
+					: string.Empty)
 			}
 		)));
 		var attributes = " data-ln-database-view" + (content.View.WrapCells ? string.Empty : " data-ln-nowrap");
@@ -396,7 +413,12 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				["contents"] = Merge(content.Columns.Select(column => RenderTemplate(
 					"database_row_cell",
 					new RenderTokens {
-						["cell_attributes"] = (column.Wrap ? " data-ln-wrap" : string.Empty) +
+						// A date is written by the name of its month, so the cell carries the instant that a sort of the column goes by.
+						["cell_attributes"] = $" data-ln-property-type=\"{Encode(column.Definition.Type, true, false, false)}\"" +
+							(FindValue<DateValue>(content.GetCell(row, column))?.Date?.Start is { } start
+								? string.Create(CultureInfo.InvariantCulture, $" data-order=\"{start.UtcDateTime:yyyy-MM-dd'T'HH:mm:ss}\"")
+								: string.Empty) +
+							(column.Wrap ? " data-ln-wrap" : string.Empty) +
 							(column.Width > 0 ? string.Create(CultureInfo.InvariantCulture, $" style=\"max-width:{column.Width}px\"") : string.Empty),
 						["contents"] = IsEmpty(content.GetCell(row, column))
 							? string.Empty
@@ -795,7 +817,17 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					["title"] = RenderRowTitle(row),
 					["cover"] = cover.Length == 0
 						? string.Empty
-						: RenderTemplate("database_card_cover", new RenderTokens { ["url"] = cover, ["fit"] = card.FitCover ? "contain" : "cover" }),
+						: RenderTemplate(
+							"database_card_cover",
+							new RenderTokens {
+								["url"] = cover,
+								["fit"] = card.FitCover ? "contain" : "cover",
+								// Only the cover of the page has a position of its own. An image without one is placed by the theme.
+								["image_attributes"] = card.Cover == DatabaseCardCover.PageCover && row.CoverPosition is { } position
+									? string.Create(CultureInfo.InvariantCulture, $" style=\"object-position:50% {position.ClipTo(0, 1) * 100:0.##}%\"")
+									: string.Empty
+							}
+						),
 					["properties"] = RenderProperties(content, row, null),
 					["size"] = card.Size.ToString().ToLowerInvariant(),
 					["density"] = card.Compact ? "compact" : "comfortable"
@@ -1008,6 +1040,7 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				["page_title"] = RenderTemplate("page_title", new() { ["text"] = !useCoverTitle ? title : string.Empty }),
 				["page_subtitle"] = subtitle.Length > 0 && !subtitleOnCover ? RenderTemplate("page_subtitle", new() { ["subtitle"] = subtitle, ["description"] = subtitle }) : string.Empty,
 				["page_cover"] = cover,
+				["page_format"] = RenderPageFormat(page),
 				["thumbnail"] = page.Icon switch {
 					{ Emoji.Length: > 0 } => RenderTemplate(
 						!string.IsNullOrEmpty(page.CoverUrl) ? "thumbnail_emoji_on_cover" : "thumbnail_emoji",
@@ -1024,6 +1057,28 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				["last_updated_time"] = page.UpdatedTime
 			}
 		);
+	}
+
+	/// <summary>
+	/// Returns the classes that say how the author formatted the whole page: as wide as the window or as a document, in small text and in a
+	/// font of its own.
+	/// Each class follows a space, so that a template writes the token straight after its own classes and a page without a format renders
+	/// as it did before. The themes in use keep one width when their <c>page_full_width</c> token is <c>off</c>.
+	/// </summary>
+	/// <param name="page">The page.</param>
+	protected virtual string RenderPageFormat(DocumentBlock page) {
+		var classes = new List<string>();
+		var keepsOneWidth = _theme.Tokens.TryGetValue("page_full_width", out var fullWidth) &&
+			string.Equals(Convert.ToString(fullWidth, CultureInfo.InvariantCulture), "off", StringComparison.Ordinal);
+		if (page.FullWidth is { } isFullWidth && !keepsOneWidth)
+			classes.Add(isFullWidth ? "ln-page-full-width" : "ln-page-normal-width");
+		if (page.SmallText)
+			classes.Add("ln-page-small-text");
+		if (page.Font == PageFont.Serif)
+			classes.Add("ln-page-font-serif");
+		else if (page.Font == PageFont.Mono)
+			classes.Add("ln-page-font-mono");
+		return string.Concat(classes.Select(name => " " + name));
 	}
 
 	protected override string Render(TemplateBlock template) {
@@ -1209,8 +1264,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	protected override string Render(ColumnBlock block)
 		=> RenderChildPageItems();
 
-	protected override string Render(ColumnListBlock block) {
-		var columns = block.Columns.Length switch {
+	protected override string Render(ColumnListBlock block)
+		=> block.Columns.Length switch {
 			0 => RenderTemplate(
 					"column_list_1",
 					new RenderTokens(block) {
@@ -1226,30 +1281,31 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 								Enumerable.Range(0, item).Select(
 										index => new KeyValuePair<string, object>($"column_{index + 1}", (object)Render((VisualNode)block.Columns[index]))
 								)
-						)
+							)
+							.Append(new KeyValuePair<string, object>("row_attributes", GetColumnRowAttributes(block)))
 					)
 				),
 			var item => throw new InvalidOperationException($"Unable to render pages with {item} or more columns")
 		};
 
-		// Columns without authored widths stay as the theme lays them out.
+	/// <summary>
+	/// Gets the attributes that give the columns of a row their authored shares of it. The row itself carries them, because a wrapper
+	/// around the row would come between it and the element that the styles of a website find it through.
+	/// </summary>
+	/// <param name="block">The columns.</param>
+	/// <returns>The attributes with a leading space, or nothing when no column has an authored width, so that the theme lays them out.</returns>
+	private static string GetColumnRowAttributes(ColumnListBlock block) {
 		var weights = block.Columns.Where(column => column.Width > 0).Select(column => column.Width.Value).ToArray();
 		if (weights.Length == 0)
-			return columns;
+			return string.Empty;
 
-		// The theme's own columns keep their classes and attributes, and a wrapper gives each its share of the row. A column without a
-		// width takes the average of the others.
+		// A column without a width takes the average of the others.
 		var average = weights.Average();
-		return RenderTemplate(
-			"column_list_weighted",
-			new RenderTokens {
-				["contents"] = columns,
-				["weights"] = block.Columns
-					.Select((column, index) => (Number: index + 1, Weight: column.Width > 0 ? column.Width.Value : average))
-					.Select(column => string.Create(CultureInfo.InvariantCulture, $"--ln-column-{column.Number}:{column.Weight:0.####}"))
-					.ToDelimittedString(";")
-			}
-		);
+		var shares = block.Columns
+			.Select((column, index) => (Number: index + 1, Weight: column.Width > 0 ? column.Width.Value : average))
+			.Select(column => string.Create(CultureInfo.InvariantCulture, $"--ln-column-{column.Number}:{column.Weight:0.####}"))
+			.ToDelimittedString(";");
+		return $" data-ln-column-weights style=\"{shares}\"";
 	}
 
 	protected override string Render(DividerBlock block)

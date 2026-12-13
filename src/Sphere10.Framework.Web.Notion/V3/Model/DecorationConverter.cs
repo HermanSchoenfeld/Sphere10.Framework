@@ -10,6 +10,7 @@ using System;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Sphere10.Framework.Communications;
 
 namespace Sphere10.Framework.Web.Notion.V3;
 
@@ -24,7 +25,7 @@ public class DecorationConverter : JsonConverter<Decoration> {
 		// A missing run stays missing.
 		if (reader.TokenType == JsonToken.Null)
 			return null;
-		return FromToken(JToken.Load(reader));
+		return FromToken(reader.LoadTokenAsWritten());
 	}
 
 	/// <inheritdoc />

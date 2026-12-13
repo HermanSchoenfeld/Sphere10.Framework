@@ -133,11 +133,35 @@ Media, columns and tables keep the sizes that their model carries. The renderer 
 | `{frame_attributes}` | The frame templates above | `--bs-aspect-ratio` for an authored height or proportion. |
 | `{cover_position}` | `page_cover` | The `background-position` of a positioned cover. |
 | `{cell_attributes}` | `table_cell`, `table_header_cell`, `database_header_cell`, `database_row_cell` | The width of a sized column. |
+| `{row_attributes}` | `column_list_1` to `column_list_12` | The `data-ln-column-weights` mark and the `--ln-column-N` weights of columns with widths. |
 | `{database_attributes}` | `database`, `database_table` | The marks of a table that shows a view. |
 
 The `image_width_*`, `image_height_*` and `image_align_*` modifiers win over an authored width, height and alignment: the renderer leaves out the authored value when the selected Themes supply a non-empty `image_width.inc`, `image_height.inc` or `image_align.inc`.
 
-Columns with widths render through the Theme's `column_list_N` template inside `column_list_weighted.html`, whose style holds a `--ln-column-N` weight for each column. The stylesheet turns the weights into `flex-grow`, so the `columns_*` breakpoint modifiers, `columns_middle` and the `animate_columns_*` modifiers apply as they do to columns without widths, and the columns stack below the Theme's breakpoint. A table with column widths renders inside `table_scroll.html`, which scrolls sideways.
+Columns with widths render through the Theme's `column_list_N` template, whose row takes a `--ln-column-N` weight for each column from the `{row_attributes}` token. The stylesheet turns the weights into `flex-grow`, so the `columns_*` breakpoint modifiers, `columns_middle` and the `animate_columns_*` modifiers apply as they do to columns without widths, and the columns stack below the Theme's breakpoint. A table with column widths renders inside `table_scroll.html`, which scrolls sideways.
+
+## Page format
+
+A document says how its author formatted the whole page with `DocumentBlock.FullWidth`, `SmallText` and `Font`. The renderer turns them into classes of the page content and passes them to the `page_content` template in the `{page_format}` token. Each class comes with its leading space and the token is empty for a page without a format, so the markup of such a page is unchanged. A Theme that overrides `page_content` keeps the token, directly after another class, to keep the format.
+
+| Member | Class | What the `default` stylesheet does |
+| --- | --- | --- |
+| `FullWidth = true` | `ln-page-full-width` | The content fills the window and keeps a margin that shrinks with it. |
+| `FullWidth = false` | `ln-page-normal-width` | The content is a column of 708 pixels, the width of a document. |
+| `FullWidth = null` | none | The content keeps the width of the Theme. |
+| `SmallText` | `ln-page-small-text` | The text of the page's children is 0.875rem. |
+| `Font = Serif` | `ln-page-font-serif` | The page uses a serif font. |
+| `Font = Mono` | `ln-page-font-mono` | The page uses a monospaced font. |
+
+A Theme that keeps one width for every page, such as the Theme of a website, sets the configuration token `page_full_width` to `off`. The renderer then adds neither width class, so a full-width page and a page of normal width render the same. Small text and the font are not affected. A Theme selected after it can set the token to another value to show the widths again.
+
+```json
+{
+  "tokens": {
+    "page_full_width": { "offline": "off", "online": "off" }
+  }
+}
+```
 
 ## Presentation Themes and document behavior
 

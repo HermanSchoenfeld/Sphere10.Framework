@@ -10,6 +10,7 @@ using System;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using Sphere10.Framework.Communications;
 
 namespace Sphere10.Framework.Web.Notion.V3;
 
@@ -25,7 +26,7 @@ public class PropertyMapConverter : JsonConverter<PropertyMap> {
 		if (reader.TokenType == JsonToken.Null)
 			return null;
 		var map = new PropertyMap();
-		if (JToken.Load(reader) is not JObject properties)
+		if (reader.LoadTokenAsWritten() is not JObject properties)
 			return map;
 
 		// Each property is its runs. Whatever is not an array of them becomes a single run.

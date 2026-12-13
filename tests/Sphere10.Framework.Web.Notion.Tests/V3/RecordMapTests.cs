@@ -93,6 +93,29 @@ public class RecordMapTests {
 		Assert.That((string)written["value"]["given_name"], Is.EqualTo("Ada"));
 	}
 
+	/// <summary>
+	/// A sharing rule's role is a name, or for an integration the capabilities it grants. Both are read, and written back as they came.
+	/// </summary>
+	[Test]
+	public void ASharingRoleIsANameOrTheCapabilitiesOfAnIntegration() {
+		const string json = """
+			{ "id": "b1", "type": "page", "permissions": [
+				{ "role": "editor", "type": "user_permission" },
+				{ "role": { "read_content": true, "insert_content": false }, "type": "bot_permission" } ] }
+			""";
+		var block = JsonConvert.DeserializeObject<Block>(json);
+		Assert.That(block.Permissions[0].Role, Is.EqualTo("editor"));
+		Assert.That(block.Permissions[0].Capabilities, Is.Null);
+		Assert.That(block.Permissions[1].Role, Is.Null);
+		Assert.That(block.Permissions[1].Capabilities["read_content"], Is.True);
+		Assert.That(block.Permissions[1].Capabilities["insert_content"], Is.False);
+
+		var written = JObject.Parse(JsonConvert.SerializeObject(block));
+		Assert.That((string)written["permissions"][0]["role"], Is.EqualTo("editor"));
+		Assert.That((bool)written["permissions"][1]["role"]["read_content"], Is.True);
+		Assert.That(written["permissions"][1]["type"].ToString(), Is.EqualTo("bot_permission"));
+	}
+
 	/// <summary>Members of a record that the types do not name are kept and written back.</summary>
 	[Test]
 	public void MembersWithoutAPropertyAreKept() {

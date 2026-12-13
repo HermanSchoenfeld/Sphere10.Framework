@@ -340,6 +340,8 @@ Calendars, timelines, charts and maps are drawn in the browser by FullCalendar, 
 
 Images, videos, PDFs and embedded pages keep an authored `Width`, `Height`, `AspectRatio`, `Alignment` and `Span`; a page cover keeps its `CoverPosition`; layout columns share a row by their `ColumnBlock.Width` ratios; and a simple table keeps its `TableBlock.ColumnWidths`. All of them scale down on a narrow screen, a Theme's own size modifiers still win, and content without these members renders exactly as before. See [authored size and position](../../docs/visual-renderer/object-model.md#authored-size-and-position).
 
+A page keeps how its author formatted the whole of it: `DocumentBlock.FullWidth` (as wide as the window, the narrow column of a document, or null for the width of the Theme), `SmallText` and `Font` (`PageFont.Serif` or `Mono`). The `default` Theme draws each, and a Theme that keeps one width for every page sets its `page_full_width` token to `off`. See [page format](../../docs/visual-renderer/renderer-themes.md#page-format).
+
 ## Display it in an embedded browser
 
 Pass the `html` string from the full-document example to your browser. For example, in a WPF application with a WebView2 control named `webView`, call this on the UI thread after the control is loaded:

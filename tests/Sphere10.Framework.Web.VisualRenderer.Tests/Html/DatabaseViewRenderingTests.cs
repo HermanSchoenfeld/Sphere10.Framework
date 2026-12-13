@@ -394,6 +394,38 @@ public class DatabaseViewRenderingTests {
 		Assert.That(plain.QuerySelector(".ln-database-card-cover"), Is.Null);
 	}
 
+	/// <summary>Checks that the cover of a page keeps the part its author chose in view on a card, and that any other cover is left to the theme.</summary>
+	[Test]
+	public void ACardKeepsThePositionOfItsPageCover([Values(DatabaseCardCover.PageCover, DatabaseCardCover.PageContent)] DatabaseCardCover cover) {
+		// The first row says which part of its cover shows, and the third has a cover without a position.
+		var database = CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.Gallery, Card = new DatabaseCard { Cover = cover } });
+		database = database with {
+			Rows = database.Rows.Select(row => row.Key switch {
+				"a" => row with { CoverPosition = 0.2 },
+				"c" => row with { CoverUrl = "https://example.test/cover-c.png", ContentImageUrl = "https://example.test/content-c.png" },
+				_ => row
+			}).ToArray()
+		};
+		var images = Render(database).QuerySelectorAll(".ln-database-card-cover img");
+		Assert.That(images, Has.Length.EqualTo(2));
+		Assert.That(images[0].GetAttribute("style"), Is.EqualTo(cover == DatabaseCardCover.PageCover ? "object-position:50% 20%" : null));
+		Assert.That(images[1].HasAttribute("style"), Is.False);
+	}
+
+	/// <summary>Checks that a number shows as its source writes it, and plainly without such a text.</summary>
+	[Test]
+	public void ANumberShowsAsItsSourceWritesIt() {
+		var database = CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.Table, Columns = [new() { Key = "name" }, new() { Key = "amount" }] });
+		var plain = Render(database).QuerySelectorAll("tbody tr")[0].LastElementChild.TextContent.Trim();
+		database = database with {
+			Rows = database.Rows.Select(row => row.Key == "a" ? row with { Cells = row.Cells.Select(cell => cell is NumberValue number ? number with { Text = "$10.00 <b>" } : cell).ToArray() } : row).ToArray()
+		};
+		var written = Render(database).QuerySelectorAll("tbody tr")[0].LastElementChild;
+		Assert.That(plain, Is.EqualTo("10"));
+		Assert.That(written.TextContent.Trim(), Is.EqualTo("$10.00 <b>"));
+		Assert.That(written.QuerySelector("b"), Is.Null);
+	}
+
 	/// <summary>Checks that a board has a column of cards for each group, headed by its label, colour and count.</summary>
 	[Test]
 	public void ABoardHasAColumnForEachGroup() {
@@ -487,7 +519,7 @@ public class DatabaseViewRenderingTests {
 
 		// The other kinds keep their inline forms.
 		Assert.That(Find("choice").QuerySelector(".badge").TextContent, Is.EqualTo("Urgent"));
-		Assert.That(Find("date").TextContent, Does.Contain("2026-03-02").And.Contain("2026-03-04"));
+		Assert.That(Find("date").TextContent, Does.Contain("March 2, 2026").And.Contain("March 4, 2026"));
 		Assert.That(Find("number").TextContent.Trim(), Is.EqualTo("12.5"));
 		Assert.That(Find("link").QuerySelector("a").GetAttribute("href"), Is.EqualTo("mailto:ada@example.test"));
 		Assert.That(Find("computed").TextContent.Trim(), Is.EqualTo("7"));
@@ -535,7 +567,7 @@ public class DatabaseViewRenderingTests {
 		var items = calendar.QuerySelectorAll(".ln-database-fallback .ln-database-list-item");
 		Assert.That(items, Has.Length.EqualTo(3));
 		Assert.That(items[0].FirstElementChild.ClassList, Does.Contain("ln-database-property"));
-		Assert.That(items[0].FirstElementChild.TextContent, Does.Contain("2026-03-02"));
+		Assert.That(items[0].FirstElementChild.TextContent, Does.Contain("March 2, 2026"));
 	}
 
 	/// <summary>Checks that the text of a row cannot end the data of a view and start a script of its own.</summary>

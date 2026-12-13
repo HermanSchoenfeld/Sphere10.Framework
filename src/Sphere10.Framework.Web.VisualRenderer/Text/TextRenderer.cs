@@ -46,7 +46,7 @@ public class TextRenderer : RecursiveRendererBase<string> {
 
 	protected override string Render(TextValue value) => Render(value.Text);
 
-	protected override string Render(NumberValue value) => Render(value.Number);
+	protected override string Render(NumberValue value) => value.Number != null && !string.IsNullOrEmpty(value.Text) ? value.Text : Render(value.Number);
 
 	protected override string Render(BooleanValue value) => Render(value.Boolean);
 

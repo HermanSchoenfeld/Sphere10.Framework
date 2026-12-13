@@ -10,6 +10,7 @@ using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
+using Sphere10.Framework.Communications;
 
 namespace Sphere10.Framework.Web.Notion.V3;
 
@@ -30,7 +31,7 @@ public class RecordBoxConverter : JsonConverter {
 			return null;
 
 		// Descend through the boxes. The role beside the record is the one that counts.
-		var record = JToken.Load(reader);
+		var record = reader.LoadTokenAsWritten();
 		string role = null;
 		while (record is JObject wrapper && wrapper["value"] is JObject inner) {
 			role = (string)wrapper["role"] ?? role;

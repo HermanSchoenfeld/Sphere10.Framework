@@ -10,4 +10,10 @@ namespace Sphere10.Framework.Web.VisualRenderer;
 
 public sealed record NumberValue : VisualValue {
 	public double? Number { get; init; }
+
+	/// <summary>
+	/// The number as its source writes it, such as <c>$1,250.00</c> or <c>15%</c>, or null for a number that is written plainly. A chart
+	/// and a sum still take <see cref="Number"/>.
+	/// </summary>
+	public string Text { get; init; }
 }
