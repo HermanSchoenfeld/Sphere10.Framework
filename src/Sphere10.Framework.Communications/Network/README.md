@@ -38,7 +38,17 @@ The [Probes](../Probes/README.md) domain runs these operations step by step as d
 
 `requiresSSL: true` uses STARTTLS, not implicit TLS. Supply the provider's STARTTLS port explicitly (typically `port: Tools.Mail.SMTPSubmissionPort`, 587). The omitted-port default is 465, which is normally used for implicit TLS and is incompatible with `System.Net.Mail.SmtpClient`. See [Microsoft's supported SMTP TLS modes](https://learn.microsoft.com/en-us/dotnet/api/system.net.mail.smtpclient.enablessl?view=net-10.0). `MailTlsIntegrationTests` exercises the helpers against a local STARTTLS server with a test certificate trusted only inside the test process. Delivery through a particular external mail provider is not verified.
 
-`Tools.Web.Downloader` saves a URL to a file. `UrlShortner` calls the third-party `tiny-url.info` service (not `tinyurl.com`) and the Google URL-shortener API over `HttpClient` with a caller-supplied key. [Google discontinued that API on March 30, 2019](https://developers.googleblog.com/transitioning-google-url-shortener-to-firebase-dynamic-links/), and live shortening through `tiny-url.info` is unverified, so treat `UrlShortner` as legacy.
+`Tools.Web.Downloader` saves a URL to a file and returns the content's media type. It writes only a successful answer: an error status, such as a storage service's 404 for a file that is gone, throws an `HttpRequestException` that carries the status, and the destination file stays as it was. Until 3.2.6 the error body was saved as the file.
+
+```csharp
+try {
+	var mediaType = await Tools.Web.Downloader.DownloadFileAsync(url, path, cancellationToken: cancellationToken);
+} catch (HttpRequestException error) when (error.StatusCode is not null) {
+	// The server answered error.StatusCode, and path was not written.
+}
+```
+
+`UrlShortner` calls the third-party `tiny-url.info` service (not `tinyurl.com`) and the Google URL-shortener API over `HttpClient` with a caller-supplied key. [Google discontinued that API on March 30, 2019](https://developers.googleblog.com/transitioning-google-url-shortener-to-firebase-dynamic-links/), and live shortening through `tiny-url.info` is unverified, so treat `UrlShortner` as legacy.
 
 ## Contents
 
@@ -55,5 +65,5 @@ The [Probes](../Probes/README.md) domain runs these operations step by step as d
 | [`TlsClientHello`](TlsClientHello.cs) | record | Decoded TLS ClientHello versions, server names, ALPN protocols, cipher-suite count and extension types. |
 | [`Tools.Mail`](MailTool.cs) | tools | SMTP and mail port constants, email syntax validation, synchronous and asynchronous `SendEmail`, and comma-separated address parsing. |
 | [`Tools.Network`](NetworkTool.cs) | tools | Local IP and MAC addresses, DNS resolution, ping with a chosen packet size and fragmentation, traceroute, WHOIS from one server or along its referrals, a TCP port probe and DNS or TLS ClientHello decoding. |
-| [`Tools.Web.Downloader`](Downloader.cs) | tools | Downloads a URL to a file, optionally without certificate validation, and parses a file name from a URL. |
+| [`Tools.Web.Downloader`](Downloader.cs) | tools | Downloads a URL to a file, optionally without certificate validation, throwing on an error status, and parses a file name from a URL. |
 | [`UrlShortner`](UrlShortner.cs) | static class | Shortens a URL through the tiny-url.info or Google URL-shortener APIs, synchronously or asynchronously. |
