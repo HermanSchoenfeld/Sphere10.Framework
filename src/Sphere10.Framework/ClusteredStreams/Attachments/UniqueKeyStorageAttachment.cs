@@ -145,8 +145,7 @@ public class UniqueKeyStorageAttachment<TKey> : CompositeStorageAttachmentBase, 
 	public void Update(long index, TKey key) {
 		CheckAttached();
 		using (Streams.EnterAccessScope()) {
-			var OldKey = _pagedListStore.Read(index);
-			_btreeStore.Tree.Remove(OldKey);
+			RemoveKeyOf(index);
 			_btreeStore.Tree.Add(key, index);
 			_pagedListStore.Update(index, key);
 		}
@@ -171,10 +170,8 @@ public class UniqueKeyStorageAttachment<TKey> : CompositeStorageAttachmentBase, 
 
 	public void Reap(long index) {
 		CheckAttached();
-		using (Streams.EnterAccessScope()) {
-			var OldKey = _pagedListStore.Read(index);
-			_btreeStore.Tree.Remove(OldKey);
-		}
+		using (Streams.EnterAccessScope())
+			RemoveKeyOf(index);
 	}
 
 	public void Clear() {
@@ -208,6 +205,11 @@ public class UniqueKeyStorageAttachment<TKey> : CompositeStorageAttachmentBase, 
 				RebuildBTree();
 		}
 	}
+
+	// Removes the key that a slot last held from the tree, unless the key belongs to another slot by now. A reaped slot keeps its
+	// last key in the paged list, and that key may have been added again elsewhere before the slot is used again
+	private void RemoveKeyOf(long index)
+		=> _btreeStore.Tree.Remove(new KeyValuePair<TKey, long>(_pagedListStore.Read(index), index));
 
 	private void RebuildBTree() {
 		using var _ = Streams.EnterAccessScope();

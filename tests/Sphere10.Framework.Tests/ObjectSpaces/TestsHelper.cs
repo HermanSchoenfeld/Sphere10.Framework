@@ -11,9 +11,6 @@ public static class TestsHelper {
 
 
 	public static ObjectSpace CreateObjectSpace(TestTraits traits, Dictionary<string, object> activationArgs = default, IndexNullPolicy nullPolicy = IndexNullPolicy.IgnoreNull) {
-		activationArgs ??= [];
-		var disposables = new Disposables();
-
 		var builder = new ObjectSpaceBuilder().WithIndexBTreeOrder(Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder);
 		builder
 			.AutoLoad()
@@ -28,8 +25,19 @@ public static class TestsHelper {
 				.WithChangeTrackingVia(x => x.Dirty)
 				.UsingEqualityComparer(CreateIdentityComparer())
 			.Done();
+		return BuildObjectSpace(builder, traits, activationArgs);
+	}
 
-		// PI 
+	/// <summary>
+	/// Builds a space from a builder whose dimensions are already declared, applying the storage, autosave and Merkle choices of
+	/// <paramref name="traits"/>. Storage passed in <paramref name="activationArgs"/> ("stream" or "folder") is borrowed and outlives the
+	/// space, so a test can open it again. Storage created here is released with the space.
+	/// </summary>
+	public static ObjectSpace BuildObjectSpace(ObjectSpaceBuilder builder, TestTraits traits, Dictionary<string, object> activationArgs = default) {
+		activationArgs ??= [];
+		var disposables = new Disposables();
+
+		// PI
 		if (traits.HasFlag(TestTraits.PersistentIgnorant))
 			builder.AutoSave();
 

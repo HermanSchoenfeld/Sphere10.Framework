@@ -15,12 +15,15 @@ namespace Sphere10.Framework;
 
 public class InMemoryIndexStorageAttachment<TData> : PagedListStorageAttachmentBase<TData>, ILookup<TData, long> {
 
+	private readonly Dictionary<TData, IExtendedCollection<long>> _groups;
 	private readonly ExtendedLookup<TData, long> _lookup;
 
 	public InMemoryIndexStorageAttachment(ClusteredStreams streams, string attachmentID, IItemSerializer<TData> datumSerializer, IEqualityComparer<TData> datumComparer)
 		: base(streams, attachmentID, datumSerializer) {
 		Guard.ArgumentNotNull(datumComparer, nameof(datumComparer));
-		_lookup = new ExtendedLookup<TData, long>(datumComparer);
+		// The lookup works over groups that this attachment owns, so that it can drop the group of a value that lost its last slot
+		_groups = new Dictionary<TData, IExtendedCollection<long>>(datumComparer);
+		_lookup = new ExtendedLookup<TData, long>(_groups, _ => new ExtendedList<long>());
 	}
 
 	public int Count => _lookup.Count;
@@ -50,8 +53,7 @@ public class InMemoryIndexStorageAttachment<TData> : PagedListStorageAttachmentB
 
 	public void Update(long index, TData data) {
 		CheckAttached();
-		var oldProjection = PagedList.Read(index);
-		_lookup.Remove(oldProjection, index);
+		RemoveSlot(PagedList.Read(index), index);
 		PagedList.Update(index, data);
 		_lookup.Add(data, index);
 	}
@@ -69,8 +71,7 @@ public class InMemoryIndexStorageAttachment<TData> : PagedListStorageAttachmentB
 
 	public void Reap(long index) {
 		CheckAttached();
-		var oldProjection = PagedList.Read(index);
-		_lookup.Remove(oldProjection, index);
+		RemoveSlot(PagedList.Read(index), index);
 		// Reap doesn't delete item, only tombstones it
 	}
 
@@ -88,6 +89,13 @@ public class InMemoryIndexStorageAttachment<TData> : PagedListStorageAttachmentB
 	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
 	public IEnumerable<long> this[TData key] => _lookup[key];
+
+	// Removes a slot from the group of a value, and the group once it is empty, so that a value without slots is gone as it is from
+	// the stored index. A slot that is not listed under the value creates no group
+	private void RemoveSlot(TData value, long index) {
+		if (_groups.TryGetValue(value, out var slots) && slots.Remove(index) && slots.Count == 0)
+			_groups.Remove(value);
+	}
 
 	private void HydrateStore() {
 		// Loads the storage and fill out the lookup with the stored projections

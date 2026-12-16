@@ -121,8 +121,12 @@ Two internal values attributes supply the policy and storage-type matrices.
 | [ClusterMapChangedEventArgsTests](ClusteredStreams/ClusterMapChangedEventArgsTests.cs) | `ClusterMapChangedEventArgs` collection ownership, move and terminal tracking, and allocation. |
 | [ClusterMapTests](ClusteredStreams/ClusterMapTests.cs) | `InMemoryClusterMap` and `StreamMappedClusterMap` chain allocation, expansion and removal, caller-storage reads and truncated reads. |
 | [ClusterSeekerTests](ClusteredStreams/ClusterSeekerTests.cs) | `ClusterSeeker` pointer validation, shortest paths, checkpoints, cycle rejection, cache invalidation and allocation. |
+| [InMemoryIndexStorageAttachmentTests](ClusteredStreams/InMemoryIndexStorageAttachmentTests.cs) | `InMemoryIndexStorageAttachment` add, update, reap, insert and removal at the end, clear, stored values, comparer, values without slots and random runs, at once and after a reopen. |
+| [InMemoryUniqueKeyStorageAttachmentTests](ClusteredStreams/InMemoryUniqueKeyStorageAttachmentTests.cs) | Runs the key store suite on `InMemoryUniqueKeyStorageAttachment`. |
 | [NestedClusteredStreamsTests](ClusteredStreams/NestedClusteredStreamsTests.cs) | A clustered container stored inside a stream of another container, including reload and clear rules. |
 | [ParallelClusteredStreamsTests](ClusteredStreams/ParallelClusteredStreamsTests.cs) | Parallel add, insert, remove and read, and lock retention by an opened stream. |
+| [UniqueKeyStorageAttachmentTests](ClusteredStreams/UniqueKeyStorageAttachmentTests.cs) | Runs the key store suite on `UniqueKeyStorageAttachment` with both tree types. |
+| [UniqueKeyStorageAttachmentTestsBase](ClusteredStreams/UniqueKeyStorageAttachmentTestsBase.cs) | Abstract key store suite for keys that change places in reaped slots, and for the update and reap of live slots. |
 
 ### Collections
 
@@ -270,6 +274,7 @@ Tests for stream-mapped collections. An internal serializer (`BrokenConstantLeng
 | [StreamMappedListTestsBase](Collections/StreamMapped/StreamMappedListTestsBase.cs) | Abstract list suite with two add cases. No fixture derives from it. |
 | [StreamMappedRecyclableListTests](Collections/StreamMapped/StreamMappedRecyclableListTests.cs) | Runs the recyclable list suite on a stream-mapped recyclable list. |
 | [StreamMappedRecyclableListWithIndexTests](Collections/StreamMapped/StreamMappedRecyclableListWithIndexTests.cs) | Runs the recyclable list suite on a stream-mapped recyclable list with a checksum index. |
+| [StreamMappedRecycledKeyTests](Collections/StreamMapped/StreamMappedRecycledKeyTests.cs) | Keys that change places in recycled slots are found and stay unique in both dictionary implementations and in hash sets, plain and Merkle-tracked, at once and after a reopen. |
 
 ### Collections/StreamMappedMerkle
 
@@ -548,6 +553,7 @@ Tests for the [ObjectSpaces domain](../../src/Sphere10.Framework/ObjectSpaces). 
 | [MerkleizedTests](ObjectSpaces/MerkleizedTests.cs) | Merkle roots change on save, and integrity checks reject corrupt roots. |
 | [ObjectSpaceIntegrationTests](ObjectSpaces/ObjectSpaceIntegrationTests.cs) | CRUD and lookups over the SafeBox-style model with cross-dimension and polymorphic references. |
 | [PersistenceIgnoranceTests](ObjectSpaces/PersistenceIgnoranceTests.cs) | Auto-save of changed objects without explicit saves. |
+| [RecycledSlotTests](ObjectSpaces/RecycledSlotTests.cs) | Every kind of member index finds objects that changed places in recycled slots and refuses their keys to others, over memory and file storage, at once and after a reopen. |
 | [RehydrationTests](ObjectSpaces/RehydrationTests.cs) | The general cases repeated after reopening the store. |
 | [SafeBoxTestHelper](ObjectSpaces/SafeBoxTestHelper.cs) | Static helper that builds an ObjectSpace over the SafeBox-style model. |
 | [TestsHelper](ObjectSpaces/TestsHelper.cs) | Static helper that builds ObjectSpaces for each trait combination and creates sample objects. |

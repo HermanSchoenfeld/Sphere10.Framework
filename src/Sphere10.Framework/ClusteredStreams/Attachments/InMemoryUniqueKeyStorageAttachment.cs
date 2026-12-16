@@ -52,8 +52,7 @@ public class InMemoryUniqueKeyStorageAttachment<TKey> : PagedListStorageAttachme
 
 	public void Update(long index, TKey key) {
 		CheckAttached();
-		var oldKey = PagedList.Read(index);
-		_dictionary.Remove(oldKey);
+		RemoveKeyOf(index);
 		_dictionary.Add(key, index);
 		PagedList.Update(index, key);
 	}
@@ -73,8 +72,7 @@ public class InMemoryUniqueKeyStorageAttachment<TKey> : PagedListStorageAttachme
 
 	public void Reap(long index) {
 		CheckAttached();
-		var oldKey = PagedList.Read(index);
-		_dictionary.Remove(oldKey);
+		RemoveKeyOf(index);
 		// Reap doesn't delete item, only tombstones it so indices are preserved
 	}
 
@@ -100,6 +98,11 @@ public class InMemoryUniqueKeyStorageAttachment<TKey> : PagedListStorageAttachme
 		base.AttachInternal();
 		HydrateStore();
 	}
+
+	// Removes the key that a slot last held from the dictionary, unless the key belongs to another slot by now. A reaped slot keeps
+	// its last key in the paged list, and that key may have been added again elsewhere before the slot is used again
+	private void RemoveKeyOf(long index)
+		=> ((ICollection<KeyValuePair<TKey, long>>)_dictionary).Remove(new KeyValuePair<TKey, long>(PagedList.Read(index), index));
 
 	private void HydrateStore() {
 		// Loads the storage and fill out the lookup with the stored projections
