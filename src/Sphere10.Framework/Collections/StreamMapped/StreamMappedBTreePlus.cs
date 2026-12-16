@@ -55,6 +55,13 @@ namespace Sphere10.Framework;
 ///     Used by internal nodes; unused by leaf nodes.
 /// </code>
 /// </para>
+///
+/// <para>
+/// Free list: a node the tree no longer needs is pushed on a free list, and the next new node takes its place instead of
+/// extending the stream. The list given to the constructor decides how long that lasts. A stored list keeps the freed
+/// nodes across a close and reopen. Without one the tree keeps the list in memory, so the nodes freed in one lifetime
+/// of the tree are never used again by a later one and their space is lost.
+/// </para>
 /// </summary>
 /// <typeparam name="K">Key type. Must have a constant-size serializer.</typeparam>
 /// <typeparam name="V">Value type. Must have a constant-size serializer.</typeparam>
@@ -95,11 +102,12 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 	private readonly int _entrySize;
 	private readonly int _childrenOffset;
 	private readonly int _nodeSize;
-	private readonly Stack<long> _freeList;
+	private readonly IStack<long> _freeList;
 	private readonly StreamMappedProperty<long> _rootIndexProperty;
 	private readonly StreamMappedProperty<long> _countProperty;
 	private readonly StreamMappedProperty<int> _freeListCountProperty;
 	private long _nodeCount;
+	private int _freeNodeCount;
 	private bool _disposed;
 
 	/// <summary>Creates a new tree in an empty stream using the framework's recommended order.</summary>
@@ -122,13 +130,19 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 	/// <param name="valueSerializer">Constant-size serializer for values.</param>
 	/// <param name="keyComparer">Optional key comparer; defaults to <see cref="Comparer{K}.Default"/>.</param>
 	/// <param name="endianness">Byte order for all binary encoding.</param>
+	/// <param name="freeList">
+	/// Holds the nodes the tree freed, so that new nodes take their place. Supply a stored stack that this tree alone uses to keep
+	/// them across a close and reopen. It must be empty for a new tree, and for an existing tree it must be the one the tree was
+	/// last written with or be empty. When omitted the list is kept in memory and is lost when the tree is closed.
+	/// </param>
 	public StreamMappedBTreePlus(
 		int order,
 		Stream stream,
 		IItemSerializer<K> keySerializer,
 		IItemSerializer<V> valueSerializer,
 		IComparer<K> keyComparer = null,
-		Endianness endianness = Sphere10FrameworkDefaults.Endianness)
+		Endianness endianness = Sphere10FrameworkDefaults.Endianness,
+		IStack<long> freeList = null)
 		: base(order, keyComparer) {
 		Guard.ArgumentNotNull(stream, nameof(stream));
 		Guard.Argument(stream.CanSeek && stream.CanRead, nameof(stream), "Tree storage must support reading and seeking.");
@@ -147,7 +161,8 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 		_keySize = checked((int)keySerializer.ConstantSize);
 		_valueSize = checked((int)valueSerializer.ConstantSize);
 		_entrySize = checked(_keySize + _valueSize);
-		_freeList = new Stack<long>();
+		_freeList = freeList ?? new StackAdapter<long>(new ExtendedList<long>());
+		_freeNodeCount = checked((int)_freeList.Count);
 
 		// Compute derived layout values
 		// During splits, a node temporarily holds up to (order) keys/entries and (order + 1) children,
@@ -165,7 +180,8 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 		_freeListCountProperty = StreamMappedProperty.From(_stream, FreeListCountOffset, FreeListCountLength, PrimitiveSerializer<int>.Instance, _reader, _writer, useCache: true);
 
 		if (stream.Length == 0) {
-			// Initialize a new tree
+			// Initialize a new tree, which has freed no node yet
+			Guard.Argument(_freeNodeCount == 0, nameof(freeList), "A new tree needs an empty free list.");
 			_stream.SetLength(HeaderSize);
 			_rootIndexProperty.Value = NoNode;
 			_countProperty.Value = 0;
@@ -229,7 +245,11 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 		return AllocateNode(record);
 	}
 
-	protected override void DeleteNode(long node) => _freeList.Push(node);
+	protected override void DeleteNode(long node) {
+		// The tree counts its free nodes itself, since a stored list may be closed before the tree writes that count to its header
+		_freeList.Push(node);
+		_freeNodeCount++;
+	}
 
 	#endregion
 
@@ -452,14 +472,14 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 	public override void Set(K key, V value, bool overwriteIfExists) {
 		base.Set(key, value, overwriteIfExists);
 		_countProperty.Value = Count;
-		_freeListCountProperty.Value = _freeList.Count;
+		_freeListCountProperty.Value = _freeNodeCount;
 	}
 
 	public override bool Remove(K key) {
 		var Result = base.Remove(key);
 		if (Result) {
 			_countProperty.Value = Count;
-			_freeListCountProperty.Value = _freeList.Count;
+			_freeListCountProperty.Value = _freeNodeCount;
 		}
 		return Result;
 	}
@@ -467,6 +487,7 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 	public override void Clear() {
 		base.Clear();
 		_freeList.Clear();
+		_freeNodeCount = 0;
 		_nodeCount = 0;
 		_stream.SetLength(HeaderSize);
 		_countProperty.Value = Count;
@@ -487,7 +508,7 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 			return;
 		if (disposing) {
 			_countProperty.Value = Count;
-			_freeListCountProperty.Value = _freeList.Count;
+			_freeListCountProperty.Value = _freeNodeCount;
 			_writer.Flush();
 		}
 		_disposed = true;
@@ -523,6 +544,8 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 				throw new InvalidDataFormatException("Tree header contains an invalid entry count.");
 			if (freeCount < 0 || freeCount > nodeCount)
 				throw new InvalidDataFormatException("Tree header contains an invalid recycled-node count.");
+			if (_freeNodeCount != 0 && _freeNodeCount != freeCount)
+				throw new InvalidDataFormatException("The supplied free list is not this tree's. Its size differs from the recycled-node count in the tree header.");
 			if ((count == 0) != (root == NoNode))
 				throw new InvalidDataFormatException("Tree root and entry count disagree.");
 			if (root != NoNode) {
@@ -567,12 +590,18 @@ public class StreamMappedBTreePlus<K, V> : BTreePlus<K, V, long>, IDisposable {
 		_stream.Write(record[.._nodeSize]);
 	}
 
+	// Writes a new node over the last freed one, or at the end of the stream when no node is free
 	private long AllocateNode(ReadOnlySpan<byte> record) {
-		if (_freeList.Count > 0) {
-			var recycled = _freeList.Pop();
+		// A freed node is taken first, and a list that names a node the stream does not hold is not this tree's
+		if (_freeList.TryPop(out var recycled)) {
+			_freeNodeCount--;
+			if (recycled <= NoNode || recycled > _nodeCount)
+				throw new InvalidDataFormatException("The free list names a node outside the tree's storage.");
 			WriteNode(recycled, record);
 			return recycled;
 		}
+
+		// Otherwise the stream grows by one node
 		var newHandle = IndexToHandle(_nodeCount);
 		_nodeCount++;
 		WriteNode(newHandle, record);

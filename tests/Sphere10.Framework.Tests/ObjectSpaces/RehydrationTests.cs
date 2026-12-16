@@ -326,7 +326,11 @@ public class RehydrationTests {
             objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
         }
 
-        using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
+        // The update frees a node of each index tree, and the first one that a free list stores takes a new cluster
+        using var rehydrationStream = new MemoryStream();
+        rehydrationStream.Write(objectSpaceBytes);
+        rehydrationStream.Position = 0;
+        using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = rehydrationStream })) {
             var rehydratedAccount1 = rehydrated.Get((Account x) => x.Name, "alpha");
             Assert.That(() => rehydrated.Save(rehydratedAccount1), Throws.Nothing);
         }
@@ -541,7 +545,11 @@ public class RehydrationTests {
             objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
         }
 
-        using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
+        // The update frees a node of each index tree, and the first one that a free list stores takes a new cluster
+        using var rehydrationStream = new MemoryStream();
+        rehydrationStream.Write(objectSpaceBytes);
+        rehydrationStream.Position = 0;
+        using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = rehydrationStream })) {
             var rehydratedAccount1 = rehydrated.Get<Account>(0);
             Assert.That(() => rehydrated.Save(rehydratedAccount1), Throws.Nothing);
         }

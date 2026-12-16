@@ -841,8 +841,9 @@ public class ClusteredStreams : SyncLoadableBase, ICriticalObject, IDisposable {
 		// track attachment
 		_attachments.Add(attachment.AttachmentID, attachment);
 
-		// If objectStream is already loaded, then attach now
-		if (!RequiresLoad)
+		// If objectStream is already loaded, then attach now. The children of a composite attachment register before it, and it is
+		// attached once they are
+		if (!RequiresLoad && !attachment.IsAttached)
 			attachment.Attach();
 	}
 

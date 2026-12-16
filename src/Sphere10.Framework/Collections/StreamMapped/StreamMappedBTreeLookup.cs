@@ -58,13 +58,18 @@ public class StreamMappedBTreeLookup<K, V> : IExtendedBTreeLookup<K, V>, IDispos
 	}
 
 	/// <summary>Creates or reopens a lookup with the selected tree specification. Preserve the specification on reopen.</summary>
+	/// <param name="freeList">
+	/// Holds the nodes the lookup's tree freed, so that new nodes take their place. Supply a stored stack that this lookup alone
+	/// uses to keep them across a close and reopen. When omitted the list is kept in memory and is lost when the lookup is closed.
+	/// </param>
 	public StreamMappedBTreeLookup(
 		BTreeSpec bTreeSpec,
 		Stream stream,
 		IItemSerializer<K> keySerializer,
 		IItemSerializer<V> valueSerializer,
 		IComparer<K> keyComparer,
-		Endianness endianness = Sphere10FrameworkDefaults.Endianness) {
+		Endianness endianness = Sphere10FrameworkDefaults.Endianness,
+		IStack<long> freeList = null) {
 		Guard.ArgumentNotNull(bTreeSpec, nameof(bTreeSpec));
 		Spec = bTreeSpec;
 		Guard.ArgumentNotNull(stream, nameof(stream));
@@ -77,8 +82,8 @@ public class StreamMappedBTreeLookup<K, V> : IExtendedBTreeLookup<K, V>, IDispos
 
 		_stream = stream;
 		_btree = Spec.Type == BTreeType.BTree
-			? new StreamMappedBTree<CompoundKey<K, int>, V>(Spec.Order, stream, compoundKeySerializer, valueSerializer, compoundComparer, endianness)
-			: new StreamMappedBTreePlus<CompoundKey<K, int>, V>(Spec.Order, stream, compoundKeySerializer, valueSerializer, compoundComparer, endianness);
+			? new StreamMappedBTree<CompoundKey<K, int>, V>(Spec.Order, stream, compoundKeySerializer, valueSerializer, compoundComparer, endianness, freeList)
+			: new StreamMappedBTreePlus<CompoundKey<K, int>, V>(Spec.Order, stream, compoundKeySerializer, valueSerializer, compoundComparer, endianness, freeList);
 		_lookup = new BTreeLookup<K, V>(_btree, keyComparer);
 	}
 

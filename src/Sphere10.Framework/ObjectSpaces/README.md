@@ -182,11 +182,13 @@ The default member-index specification combines `BTreeSpec.Default.Type` (`BTree
 The defaults apply when a store is created and never migrate an existing one. Index storage records neither the B-tree type nor its order, so a mismatched value can reinterpret old node bytes. Structural checks can reject some incompatible node layouts, but they do not authenticate the supplied type. Reopen a store with its original configuration:
 
 - The same dimension order, serialized members and type registrations, index names, kinds and row order, endianness, Merkle traits and hash function.
-- The original B-tree type and order of every member index. Use `WithIndexBTreeSpec(originalSpec)` for one shared layout. For indexes with different layouts, replace the dimension's index rows through `IObjectSpaceDimensionBuilder.WithIndexes` and give each row its original `BTreeSpec`. Recyclable-slot and Merkle attachments have no B-tree specification. Stores written with the historical defaults used order 64, with B-trees for fixed-size unique and identifier indexes and B+ trees for the other member indexes.
+- The original B-tree type and order of every member index. Use `WithIndexBTreeSpec(originalSpec)` for one shared layout. For indexes with different layouts, replace the dimension's index rows through `IObjectSpaceDimensionBuilder.WithIndexes` and give each row its original `BTreeSpec`. Recyclable-slot and Merkle attachments have no B-tree specification.
 - The original outer cluster size and page size of a file store. A memory store reads its outer cluster size from the stored header when `WithClusterSize` is omitted.
 - Dimensions without `OptimizeAssumingAverageItemSize` read their stored cluster sizes, and an explicit value must match the stored size after clipping.
 
 The builder records no difference between explicit and default settings, so supply every original value. Opening rejects a dimension whose stored attachment count differs from the supplied schema instead of adopting the changed schema. Changing a stored index's type or order requires rebuilding the data into new storage.
+
+A member index takes three reserved streams of its dimension, for its paged list, the free list of its tree and the tree, so the tree uses its freed nodes again after a reopen. Version 3.2.6 and earlier wrote no free list and reserved two. A dimension with a member index from one of those versions is refused with an `InvalidOperationException` that names both counts. Read its data with the version that wrote it and save the objects into new storage.
 
 This example reopens the Purchase store from the construction example with caller-retained original settings:
 
@@ -218,7 +220,7 @@ public static class ExistingPurchaseStore {
 }
 ```
 
-For a store written with the historical defaults, pass 64, 4096 and 256 as the order, outer cluster size and dimension cluster size, keep the original page size, and supply per-index specifications for its mixed tree types. The example assumes one shared tree type. The page-cache budget is not part of the stored layout, so it can differ from the original.
+The example assumes that every member index has the same tree type. The page-cache budget is not part of the stored layout, so it can differ from the original.
 
 To reopen a `MemoryStream`, declare the same schema with `.WithIndexBTreeOrder(originalOrder)` and call `.UseMemoryStream(stream)`. Omitted root and dimension sizes come from the stored headers, and explicit sizes must match them. Supply an expandable stream when the data will grow. `new MemoryStream(bytes)` has a fixed capacity, so copy the bytes into a new empty `MemoryStream` and reset its position first, because spare space in a cluster does not guarantee that the next write fits.
 

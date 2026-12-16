@@ -153,6 +153,30 @@ public static class Sphere10FrameworkDefaults {
 	public const string DefaultKeyStoreAttachmentName = "Key Store";
 
 	/// <summary>
+	/// Suffix that a composite attachment adds to its own name for the child attachment that stores its values by
+	/// position in a paged list. The leading space separates the suffix from the composite's name.
+	/// </summary>
+	public const string PagedListAttachmentNameSuffix = " [Paged List]";
+
+	/// <summary>
+	/// Suffix that a composite attachment adds to its own name for the child attachment that stores the free list of its
+	/// B-tree or B-tree lookup. The leading space separates the suffix from the composite's name.
+	/// </summary>
+	public const string FreeListAttachmentNameSuffix = " [Free List]";
+
+	/// <summary>
+	/// Suffix that a composite attachment adds to its own name for the child attachment that maps each unique key to
+	/// its position in a B-tree. The leading space separates the suffix from the composite's name.
+	/// </summary>
+	public const string BTreeAttachmentNameSuffix = " [BTree]";
+
+	/// <summary>
+	/// Suffix that a composite attachment adds to its own name for the child attachment that maps each key to its
+	/// positions in a B-tree lookup. The leading space separates the suffix from the composite's name.
+	/// </summary>
+	public const string BTreeLookupAttachmentNameSuffix = " [BTree Lookup]";
+
+	/// <summary>
 	/// Default order of an in-memory B-tree when no order is supplied. Order is the maximum
 	/// steady-state number of children per node; nodes hold at most order minus one keys.
 	/// </summary>

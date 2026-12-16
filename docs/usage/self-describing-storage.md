@@ -287,9 +287,14 @@ Custom comparer configuration and delegate change tracking are not persisted by
 this format. Serializer factories with captured delegates or independent mutable
 serializer state also require the legacy supplied configuration. The
 garbage-collection trait and each dimension's
-root setting are reconstructed normally; the existing experimental collector's
-reference-persistence limitations remain unchanged. Metadata describes construction;
-it is not a schema migration mechanism.
+root setting are reconstructed normally, and a store with that trait reserves four
+further streams for its stored reference indexes and their free lists. Metadata
+describes construction; it is not a schema migration mechanism.
+
+Each member index reserves three streams of its dimension, for its paged list, the
+free list of its B-tree and the tree. Version 3.2.6 and earlier reserved two, so
+`TryOpenFromStream` throws an `InvalidOperationException` for a store of theirs that
+has a member index. Write the data of such a store into new storage.
 
 The packet diagrams use [Mermaid's packet syntax](https://mermaid.js.org/syntax/packet.html)
 (Mermaid 11 or later).

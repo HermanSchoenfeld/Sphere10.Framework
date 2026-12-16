@@ -163,6 +163,7 @@ Tests for the B-tree, B+ tree and lookup implementations.
 | [BTreeSpecTests](Collections/BTree/BTreeSpecTests.cs) | `BTreeSpec` defaults, validation and JSON round trips. |
 | [BTreeTypeTests](Collections/BTree/BTreeTypeTests.cs) | Lookup storage selected by `BTreeSpec`, reserved header bytes, historical types, search without value reads and derived-tree hooks. |
 | [StreamMappedBTreeSpanTests](Collections/BTree/StreamMappedBTreeSpanTests.cs) | Short span reads, retry after serializer failures and protection against partial rewrites of truncated nodes. |
+| [StreamMappedBTreeFreeListTests](Collections/BTree/StreamMappedBTreeFreeListTests.cs) | Reuse of freed nodes by stream-mapped trees, lookups and their attachments, with a stored free list across reopen, and refusal of a free list that is not the tree's. |
 
 ### Collections/Buffer
 
@@ -540,7 +541,7 @@ Tests for the [ObjectSpaces domain](../../src/Sphere10.Framework/ObjectSpaces). 
 | Fixture | Purpose |
 |---|---|
 | [BuilderTests](ObjectSpaces/BuilderTests.cs) | `ObjectSpaceBuilder` conflicts between custom factories and registrations, and typed/runtime-Type annotation parity. |
-| [ConfigurationTests](ObjectSpaces/ConfigurationTests.cs) | Index orders, member indexes, `GetAll`, slot reuse, custom factories, autosave/no-flush disposal, stream ownership and uncommitted file-data preservation. |
+| [ConfigurationTests](ObjectSpaces/ConfigurationTests.cs) | Index orders, member indexes, the names of composite index attachments' children, `GetAll`, slot reuse, custom factories, autosave/no-flush disposal, stream ownership and uncommitted file-data preservation. |
 | [DefaultsCompatibilityTests](ObjectSpaces/DefaultsCompatibilityTests.cs) | Default and historical layouts, deferred loads, builder reuse and reopen of memory and file stores. |
 | [DimensionBuilderInterfaceTests](ObjectSpaces/DimensionBuilderInterfaceTests.cs) | Base and typed dimension builder contracts. |
 | [FileMappedTests](ObjectSpaces/FileMappedTests.cs) | File-backed load, commit, rollback and clear. |
@@ -556,6 +557,7 @@ Tests for the [ObjectSpaces domain](../../src/Sphere10.Framework/ObjectSpaces). 
 | [RecycledSlotTests](ObjectSpaces/RecycledSlotTests.cs) | Every kind of member index finds objects that changed places in recycled slots and refuses their keys to others, over memory and file storage, at once and after a reopen. |
 | [RehydrationTests](ObjectSpaces/RehydrationTests.cs) | The general cases repeated after reopening the store. |
 | [SafeBoxTestHelper](ObjectSpaces/SafeBoxTestHelper.cs) | Static helper that builds an ObjectSpace over the SafeBox-style model. |
+| [StoredFreeListTests](ObjectSpaces/StoredFreeListTests.cs) | Member-index trees use the nodes they freed again after a reopen and after a file rollback, for both tree types, over memory and file storage. Covers the order of an index's attachments and the refusal of a dimension without free-list streams. |
 | [TestsHelper](ObjectSpaces/TestsHelper.cs) | Static helper that builds ObjectSpaces for each trait combination and creates sample objects. |
 | [TestTraits](ObjectSpaces/TestTraits.cs) | Flags enum for memory, file, Merkle and auto-save configurations. |
 

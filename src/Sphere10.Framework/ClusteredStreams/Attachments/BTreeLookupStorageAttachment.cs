@@ -30,14 +30,19 @@ public class BTreeLookupStorageAttachment<TKey, TValue> : BTreeLookupStorageAtta
 	) : this(streams, attachmentID, keySerializer, valueSerializer, keyComparer, new BTreeSpec(BTreeType.BTreePlus, order)) {
 	}
 
+	/// <summary>
+	/// Creates the attachment for a lookup over a tree of the given specification. The optional <paramref name="freeList"/> holds
+	/// the nodes that tree freed. Give it a stack attachment registered before this one to keep them across a reopen.
+	/// </summary>
 	public BTreeLookupStorageAttachment(
 		ClusteredStreams streams,
 		string attachmentID,
 		IItemSerializer<TKey> keySerializer,
 		IItemSerializer<TValue> valueSerializer,
 		IComparer<TKey> keyComparer,
-		BTreeSpec bTreeSpec
-	) : base(streams, attachmentID, keySerializer, valueSerializer, keyComparer, bTreeSpec) {
+		BTreeSpec bTreeSpec,
+		IStack<long> freeList = null
+	) : base(streams, attachmentID, keySerializer, valueSerializer, keyComparer, bTreeSpec, freeList) {
 	}
 
 	public new StreamMappedBTreeLookup<TKey, TValue> BTreeLookup => base.BTreeLookup;

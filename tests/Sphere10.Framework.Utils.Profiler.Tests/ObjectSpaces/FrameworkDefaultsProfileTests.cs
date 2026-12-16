@@ -36,9 +36,9 @@ public class FrameworkDefaultsProfileTests {
 			var streams = fixture.Store.Dimensions.Single().Container.ObjectStream.Streams;
 			Assert.That(streams.Header.ClusterSize, Is.EqualTo(storage == ObjectSpaceLabStorage.Memory
 				? Sphere10FrameworkDefaults.MemoryObjectSpaceDimensionClusterSize : Sphere10FrameworkDefaults.FileObjectSpaceDimensionClusterSize));
-			Assert.That(((BTreeStorageAttachment<long, long>)streams.Attachments["Id.btree"]).BTree.Order, Is.EqualTo(Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder));
-			Assert.That(((BTreeLookupStorageAttachment<int, long>)streams.Attachments["Code.btreeLookup"]).BTreeLookup.Order, Is.EqualTo(Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder));
-			Assert.That(((BTreeLookupStorageAttachment<int, long>)streams.Attachments["Category.btreeLookup"]).BTreeLookup.Order, Is.EqualTo(Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder));
+			Assert.That(((BTreeStorageAttachment<long, long>)streams.Attachments["Id [BTree]"]).BTree.Order, Is.EqualTo(Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder));
+			Assert.That(((BTreeLookupStorageAttachment<int, long>)streams.Attachments["Code [BTree Lookup]"]).BTreeLookup.Order, Is.EqualTo(Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder));
+			Assert.That(((BTreeLookupStorageAttachment<int, long>)streams.Attachments["Category [BTree Lookup]"]).BTreeLookup.Order, Is.EqualTo(Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder));
 		}
 		if (fixture.Store is FileObjectSpace file) {
 			Assert.That(file.File.ClusterSize, Is.EqualTo(Sphere10FrameworkDefaults.FileObjectSpaceClusterSize));

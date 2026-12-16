@@ -18,10 +18,16 @@ namespace Sphere10.Framework;
 /// a stream-mapped B-tree rather than an in-memory dictionary. The forward mapping (position → key)
 /// is stored in a <see cref="StreamPagedList{TData}"/>.
 ///
-/// This is a <see cref="CompositeStorageAttachmentBase"/> that composes two child attachments:
-/// a <see cref="PagedListStorageAttachmentBase{TData}"/> for the paged list (forward mapping)
+/// This is a <see cref="CompositeStorageAttachmentBase"/> that composes three child attachments:
+/// a <see cref="PagedListStorageAttachmentBase{TData}"/> for the paged list (forward mapping),
+/// a <see cref="StackStorageAttachment{TData}"/> for the free list of the B-tree
 /// and a <see cref="BTreeStorageAttachment{TKey,TValue}"/> for the B-tree (reverse mapping).
 /// </summary>
+/// <remarks>
+/// Each child takes one reserved stream, in that order. The stored free list holds the nodes that the B-tree freed, so the tree
+/// uses them again after the container is closed and opened. Storage written when this attachment had no free list reserves one
+/// stream fewer for it and is refused.
+/// </remarks>
 public class UniqueKeyStorageAttachment<TKey> : CompositeStorageAttachmentBase, IReadOnlyDictionary<TKey, long> {
 	private readonly PagedListStorageAttachment<TKey> _pagedListStore;
 	private readonly BTreeStorageAttachment<TKey, long> _btreeStore;
@@ -75,19 +81,49 @@ public class UniqueKeyStorageAttachment<TKey> : CompositeStorageAttachmentBase, 
 		: this(
 			streams,
 			attachmentID,
-			new PagedListStorageAttachment<TKey>(streams, attachmentID + ".pagedList", keySerializer),
-			new BTreeStorageAttachment<TKey, long>(streams, attachmentID + ".btree", keySerializer, PrimitiveSerializer<long>.Instance, keyComparer ?? Comparer<TKey>.Default, bTreeSpec)
+			keySerializer,
+			keyComparer,
+			bTreeSpec,
+			new StackStorageAttachment<long>(streams, attachmentID + Sphere10FrameworkDefaults.FreeListAttachmentNameSuffix, PrimitiveSerializer<long>.Instance)
 		) {
 		Guard.ArgumentNotNull(keySerializer, nameof(keySerializer));
 		Guard.Argument(keySerializer.IsConstantSize, nameof(keySerializer), "Key serializer must be a constant-length serializer.");
 	}
 
+	// Creates the other children around the free list, which is both a child of this attachment and the free list of its B-tree
+	private UniqueKeyStorageAttachment(
+		ClusteredStreams streams,
+		string attachmentID,
+		IItemSerializer<TKey> keySerializer,
+		IComparer<TKey> keyComparer,
+		BTreeSpec bTreeSpec,
+		StackStorageAttachment<long> freeListStore
+	)
+		: this(
+			streams,
+			attachmentID,
+			new PagedListStorageAttachment<TKey>(streams, attachmentID + Sphere10FrameworkDefaults.PagedListAttachmentNameSuffix, keySerializer),
+			freeListStore,
+			new BTreeStorageAttachment<TKey, long>(
+				streams,
+				attachmentID + Sphere10FrameworkDefaults.BTreeAttachmentNameSuffix,
+				keySerializer,
+				PrimitiveSerializer<long>.Instance,
+				keyComparer ?? Comparer<TKey>.Default,
+				bTreeSpec,
+				freeListStore
+			)
+		) {
+	}
+
+	// Registers the children. The free list comes before the B-tree, so that it is attached by the time the tree opens
 	private UniqueKeyStorageAttachment(
 		ClusteredStreams streams,
 		string attachmentID,
 		PagedListStorageAttachment<TKey> pagedListStore,
+		StackStorageAttachment<long> freeListStore,
 		BTreeStorageAttachment<TKey, long> btreeStore
-	) : base(streams, attachmentID, pagedListStore, btreeStore) {
+	) : base(streams, attachmentID, pagedListStore, freeListStore, btreeStore) {
 		_pagedListStore = pagedListStore;
 		_btreeStore = btreeStore;
 	}

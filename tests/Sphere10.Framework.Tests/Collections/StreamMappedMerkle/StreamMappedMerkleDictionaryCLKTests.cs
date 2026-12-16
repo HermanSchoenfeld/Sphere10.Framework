@@ -47,7 +47,7 @@ public class StreamMappedMerkleDictionaryCLKTests : StreamMappedMerkleDictionary
 	public void TestHeader() {
 		using (CreateTestObjectDictionary(CHF.SHA2_256, out var streamMappedMerkleDictionary)) {
 			Assert.That(streamMappedMerkleDictionary.ObjectStream.Streams.Header.ClusterSize, Is.EqualTo(DefaultClusterSize));
-			Assert.That(streamMappedMerkleDictionary.ObjectStream.Streams.Header.ReservedStreams, Is.EqualTo(4));
+			Assert.That(streamMappedMerkleDictionary.ObjectStream.Streams.Header.ReservedStreams, Is.EqualTo(5));
 		}
 	}
 

@@ -18,12 +18,18 @@ namespace Sphere10.Framework;
 /// a stream-mapped B-tree lookup rather than an in-memory lookup. The forward mapping (position → data)
 /// is stored in a <see cref="StreamPagedList{TData}"/>.
 ///
-/// This is a <see cref="CompositeStorageAttachmentBase"/> that composes two child attachments:
-/// a <see cref="PagedListStorageAttachment{TData}"/> for the paged list (forward mapping)
+/// This is a <see cref="CompositeStorageAttachmentBase"/> that composes three child attachments:
+/// a <see cref="PagedListStorageAttachment{TData}"/> for the paged list (forward mapping),
+/// a <see cref="StackStorageAttachment{TData}"/> for the free list of the B-tree lookup
 /// and a <see cref="BTreeLookupStorageAttachment{TKey,TValue}"/> for the B-tree lookup (reverse mapping).
 ///
 /// This is the <see cref="ILookup{TKey,TElement}"/> analog of <see cref="UniqueKeyStorageAttachment{TKey}"/>.
 /// </summary>
+/// <remarks>
+/// Each child takes one reserved stream, in that order. The stored free list holds the nodes that the lookup's B-tree freed, so
+/// the tree uses them again after the container is closed and opened. Storage written when this attachment had no free list
+/// reserves one stream fewer for it and is refused.
+/// </remarks>
 public class IndexStorageAttachment<TData> : CompositeStorageAttachmentBase, ILookup<TData, long> {
 	private readonly PagedListStorageAttachment<TData> _pagedListStore;
 	private readonly BTreeLookupStorageAttachment<TData, long> _btreeLookupStore;
@@ -52,20 +58,48 @@ public class IndexStorageAttachment<TData> : CompositeStorageAttachmentBase, ILo
 		: this(
 			streams,
 			attachmentID,
-			new PagedListStorageAttachment<TData>(streams, attachmentID + ".pagedList", datumSerializer),
-			new BTreeLookupStorageAttachment<TData, long>(streams, attachmentID + ".btreeLookup", datumSerializer, PrimitiveSerializer<long>.Instance, Comparer<TData>.Default, bTreeSpec)
+			datumSerializer,
+			bTreeSpec,
+			new StackStorageAttachment<long>(streams, attachmentID + Sphere10FrameworkDefaults.FreeListAttachmentNameSuffix, PrimitiveSerializer<long>.Instance)
 		) {
 		Guard.ArgumentNotNull(datumSerializer, nameof(datumSerializer));
 		Guard.Argument(datumSerializer.IsConstantSize, nameof(datumSerializer), "Data serializer must be a constant-length serializer.");
 		Guard.ArgumentNotNull(datumComparer, nameof(datumComparer));
 	}
 
+	// Creates the other children around the free list, which is both a child of this attachment and the free list of its lookup
+	private IndexStorageAttachment(
+		ClusteredStreams streams,
+		string attachmentID,
+		IItemSerializer<TData> datumSerializer,
+		BTreeSpec bTreeSpec,
+		StackStorageAttachment<long> freeListStore
+	)
+		: this(
+			streams,
+			attachmentID,
+			new PagedListStorageAttachment<TData>(streams, attachmentID + Sphere10FrameworkDefaults.PagedListAttachmentNameSuffix, datumSerializer),
+			freeListStore,
+			new BTreeLookupStorageAttachment<TData, long>(
+				streams,
+				attachmentID + Sphere10FrameworkDefaults.BTreeLookupAttachmentNameSuffix,
+				datumSerializer,
+				PrimitiveSerializer<long>.Instance,
+				Comparer<TData>.Default,
+				bTreeSpec,
+				freeListStore
+			)
+		) {
+	}
+
+	// Registers the children. The free list comes before the lookup, so that it is attached by the time the lookup's tree opens
 	private IndexStorageAttachment(
 		ClusteredStreams streams,
 		string attachmentID,
 		PagedListStorageAttachment<TData> pagedListStore,
+		StackStorageAttachment<long> freeListStore,
 		BTreeLookupStorageAttachment<TData, long> btreeLookupStore
-	) : base(streams, attachmentID, pagedListStore, btreeLookupStore) {
+	) : base(streams, attachmentID, pagedListStore, freeListStore, btreeLookupStore) {
 		_pagedListStore = pagedListStore;
 		_btreeLookupStore = btreeLookupStore;
 	}

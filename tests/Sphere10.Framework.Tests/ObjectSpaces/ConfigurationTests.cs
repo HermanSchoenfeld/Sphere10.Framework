@@ -24,6 +24,20 @@ public class ConfigurationTests {
 		AssertIndexOrders(space, Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder);
 	}
 
+	/// <summary>Verifies that a composite index attachment names each child after itself, with the child's kind in brackets after a space.</summary>
+	[Test]
+	public void CompositeIndexAttachmentsNameTheirChildrenAfterThemselves() {
+		// The identifier index keeps its keys in a paged list and a B-tree, and a member index its values in a paged list and a B-tree lookup.
+		// Each stores the free list of its tree
+		using var space = CreateBuilder().UseMemoryStream().Build();
+		using var access = space.EnterAccessScope();
+		var names = space.Dimensions.Single().Container.ObjectStream.Streams.Attachments.Keys;
+		Assert.That(
+			names,
+			Is.SupersetOf(new[] { "Id [Paged List]", "Id [Free List]", "Id [BTree]", "Group [Paged List]", "Group [Free List]", "Group [BTree Lookup]" })
+		);
+	}
+
 	/// <summary>Verifies that invalid order changes preserve the existing complete index specification.</summary>
 	[TestCase(-1)]
 	[TestCase(0)]
@@ -314,10 +328,10 @@ public class ConfigurationTests {
 	private static void AssertIndexOrders(ObjectSpace space, int order) {
 		using var access = space.EnterAccessScope();
 		var attachments = space.Dimensions.Single().Container.ObjectStream.Streams.Attachments;
-		Assert.That(((BTreeStorageAttachment<long, long>)attachments["Id.btree"]).BTree.Order, Is.EqualTo(order));
-		Assert.That(((BTreeLookupStorageAttachment<int, long>)attachments["Code.btreeLookup"]).BTreeLookup.Order, Is.EqualTo(order));
-		Assert.That(((BTreeLookupStorageAttachment<int, long>)attachments["Group.btreeLookup"]).BTreeLookup.Order, Is.EqualTo(order));
-		Assert.That(((BTreeLookupStorageAttachment<int, long>)attachments["Label.btreeLookup"]).BTreeLookup.Order, Is.EqualTo(order));
+		Assert.That(((BTreeStorageAttachment<long, long>)attachments["Id [BTree]"]).BTree.Order, Is.EqualTo(order));
+		Assert.That(((BTreeLookupStorageAttachment<int, long>)attachments["Code [BTree Lookup]"]).BTreeLookup.Order, Is.EqualTo(order));
+		Assert.That(((BTreeLookupStorageAttachment<int, long>)attachments["Group [BTree Lookup]"]).BTreeLookup.Order, Is.EqualTo(order));
+		Assert.That(((BTreeLookupStorageAttachment<int, long>)attachments["Label [BTree Lookup]"]).BTreeLookup.Order, Is.EqualTo(order));
 	}
 
 	private static void CompleteWrites(ObjectSpace space) {
