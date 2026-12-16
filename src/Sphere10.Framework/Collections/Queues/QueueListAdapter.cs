@@ -13,9 +13,9 @@ using System.Collections.Generic;
 namespace Sphere10.Framework;
 
 /// <summary>
-/// Wraps a <see cref="Queue"/> as an <see cref="ICollection{T}"/>
+/// Exposes an <see cref="IList{T}"/> as a first-in, first-out <see cref="IQueue{T}"/>: items are enqueued at the end of the list and
+/// peeked and dequeued from its start.
 /// </summary>
-/// <typeparam name="T"></typeparam>
 public class QueueListAdapter<T> : IQueue<T> {
 	private readonly IList<T> _queue;
 	public QueueListAdapter(IList<T> queue) : this(queue, false) {
@@ -49,8 +49,7 @@ public class QueueListAdapter<T> : IQueue<T> {
 			value = default;
 			return false;
 		}
-		value = _queue[^1];
-		_queue.RemoveAt(^1);
+		value = _queue[0];
 		return true;
 	}
 
@@ -59,7 +58,8 @@ public class QueueListAdapter<T> : IQueue<T> {
 			value = default;
 			return false;
 		}
-		value = _queue[^1];
+		value = _queue[0];
+		_queue.RemoveAt(0);
 		return true;
 	}
 

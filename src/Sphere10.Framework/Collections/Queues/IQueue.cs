@@ -38,7 +38,7 @@ public static class IQueueExtensions {
 	}
 
 	public static T Peek<T>(this IQueue<T> queue) {
-		Guard.Ensure(queue.Count > 1, "Insufficient items");
+		Guard.Ensure(queue.Count > 0, "Insufficient items");
 		if (!queue.TryPeek(out var value))
 			throw new InvalidOperationException("Unable to peek from queue");
 		return value;

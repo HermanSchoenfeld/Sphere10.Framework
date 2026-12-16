@@ -335,7 +335,7 @@ long count = list.Count;                     // 3
 | [`ProcessingQueue<T>`](Queues/ProcessingQueue.cs) | class | Accepts items from many threads and processes them one at a time on a pool thread once `Enabled` is set, raising success, failure and error events. |
 | [`ProducerConsumerQueue<T>`](Queues/ProducerConsumerQueue.cs) | class | Producer/consumer queue bounded by a size estimate, whose puts wait for capacity, with batch put and take and completion signals. |
 | [`QueueAdapter<T>`](Queues/QueueAdapter.cs) | class | Exposes a `Queue<T>` as an `IQueue<T>`. |
-| [`QueueListAdapter<T>`](Queues/QueueListAdapter.cs) | class | Exposes an `IList<T>` as an `IQueue<T>` that enqueues at the end. `TryPeek` removes the last item and `TryDequeue` reads it without removing. |
+| [`QueueListAdapter<T>`](Queues/QueueListAdapter.cs) | class | Exposes an `IList<T>` as an `IQueue<T>` that enqueues at the end and dequeues from the start, first in, first out. `TryPeek` reads the first item without removing it. |
 
 ### Sets
 

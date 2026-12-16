@@ -44,7 +44,7 @@ public static class IStackExtensions {
 	}
 
 	public static T Peek<T>(this IStack<T> stack) {
-		Guard.Ensure(stack.Count > 1, "Stack is empty");
+		Guard.Ensure(stack.Count > 0, "Stack is empty");
 		if (!stack.TryPeek(out var value))
 			throw new InvalidOperationException("Unable to pop from stack");
 		return value;
