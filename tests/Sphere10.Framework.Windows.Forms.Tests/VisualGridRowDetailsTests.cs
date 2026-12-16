@@ -8,7 +8,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.Concurrent;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -255,7 +254,7 @@ public class VisualGridRowDetailsTests {
 			var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			using var releaseOnFailure = Tools.Scope.ExecuteOnDispose(() => release.TrySetResult());
-			var created = new ConcurrentQueue<ScenarioSource>();
+			var created = new SynchronizedQueue<ScenarioSource>();
 			HierarchyScenario scenario = null;
 			scenario = new HierarchyScenario {
 				Identity = item => ((Row)item).Id,
@@ -299,7 +298,7 @@ public class VisualGridRowDetailsTests {
 		RunWithMessageLoop(async owner => {
 			using var grid = NewGrid();
 			owner.Controls.Add(grid);
-			var created = new ConcurrentQueue<ScenarioSource>();
+			var created = new SynchronizedQueue<ScenarioSource>();
 			var failChildReads = false;
 			var scenario = new HierarchyScenario {
 				Identity = item => ((Row)item).Id,
@@ -343,7 +342,7 @@ public class VisualGridRowDetailsTests {
 			owner.Controls.Add(grid);
 			var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-			var created = new ConcurrentQueue<ScenarioSource>();
+			var created = new SynchronizedQueue<ScenarioSource>();
 			var replaceChildren = false;
 			HierarchyScenario scenario = null;
 			scenario = new HierarchyScenario {
@@ -396,7 +395,7 @@ public class VisualGridRowDetailsTests {
 			owner.Controls.Add(grid);
 			var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-			var created = new ConcurrentQueue<ScenarioSource>();
+			var created = new SynchronizedQueue<ScenarioSource>();
 			var holdChildReads = false;
 			var scenario = new HierarchyScenario {
 				Identity = item => ((Row)item).Id,
@@ -435,7 +434,7 @@ public class VisualGridRowDetailsTests {
 		RunWithMessageLoop(async owner => {
 			using var grid = NewGrid();
 			owner.Controls.Add(grid);
-			var created = new ConcurrentQueue<ScenarioSource>();
+			var created = new SynchronizedQueue<ScenarioSource>();
 			var hasChildren = true;
 			var scenario = new HierarchyScenario {
 				Identity = item => ((Row)item).Id,
@@ -460,7 +459,7 @@ public class VisualGridRowDetailsTests {
 		RunWithMessageLoop(async owner => {
 			using var grid = NewGrid();
 			owner.Controls.Add(grid);
-			var created = new ConcurrentQueue<ScenarioSource>();
+			var created = new SynchronizedQueue<ScenarioSource>();
 			var scenario = new HierarchyScenario {
 				Identity = item => ((Row)item).Id,
 				HasDetails = _ => false,
@@ -702,13 +701,17 @@ public class VisualGridRowDetailsTests {
 			var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			using var releaseOnFailure = Tools.Scope.ExecuteOnDispose(() => release.TrySetResult());
-			var models = new List<OwnedModel>();
-			var calls = 0;
+			var models = new SynchronizedList<OwnedModel>();
+			var calls = new Synchronized<int>(0);
 			var details = new HierarchyScenario {
 				Identity = row => ((Row)row).Id, HasDetails = _ => true,
 				PrepareAsync = async (_, token) => {
 					Assert.That(Environment.CurrentManagedThreadId, Is.Not.EqualTo(ui));
-					if (Interlocked.Increment(ref calls) == 1) {
+					// The first preparation waits for the test
+					int call;
+					using (calls.EnterWriteScope())
+						call = ++calls.Value;
+					if (call == 1) {
 						entered.TrySetResult();
 						await release.Task.WaitAsync(token);
 					}
@@ -963,7 +966,7 @@ public class VisualGridRowDetailsTests {
 			if (fullWidthColumn)
 				((VisualGridColumn<Row>)root.GridBindings.Single()).MinimumWidth = (owner.ClientSize.Width - 12) * 96 / root.DeviceDpi;
 			ScenarioSource rootSource = null;
-			var rootReads = 0;
+			var rootReads = new Synchronized<int>(0);
 			var details = new HierarchyScenario {
 				Identity = row => ((Row)row).Id, HasDetails = _ => true,
 				PrepareAsync = (row, _) => Task.FromResult<object>(Enumerable.Range(1000 * ((Row)row).Id, 40).Select(id => new Row(id, "Child " + id)).ToArray()),
@@ -974,7 +977,8 @@ public class VisualGridRowDetailsTests {
 				},
 				Read = source => {
 					if (ReferenceEquals(source, rootSource))
-						Interlocked.Increment(ref rootReads);
+						using (rootReads.EnterWriteScope())
+							rootReads.Value++;
 					return Task.CompletedTask;
 				},
 				FitHeightToChildRows = true, Height = 80, ShareParentColumns = shareColumns
@@ -996,13 +1000,13 @@ public class VisualGridRowDetailsTests {
 			AssertPageFits(native, "Before any detail opens");
 
 			// Expanding details pushes rows below the viewport. The page keeps its rows and the outer grid scrolls instead of paging.
-			var reads = rootReads;
+			var reads = rootReads.Value;
 			Assert.That(await root.SetRowExpandedAsync(page[1], true), Is.True);
 			Assert.That(await root.SetRowExpandedAsync(page[3], true), Is.True);
 			await SettleAsync(owner);
 			Assert.That(root.VisibleEntities.Cast<Row>().ToArray(), Is.EqualTo(page), "Expanding a detail never changes the Auto page.");
 			Assert.That(root.CaptureGridPreferences().PageNumber, Is.EqualTo(1), "Expanding a detail never moves to another page.");
-			Assert.That(rootReads, Is.EqualTo(reads), "Expanding a detail never re-pages the parent.");
+			Assert.That(rootReads.Value, Is.EqualTo(reads), "Expanding a detail never re-pages the parent.");
 			Assert.That(native.VScrollBarVisible, Is.True, "The rows an expanded detail pushes past the viewport are reached by scrolling.");
 
 			// A refresh while details are open computes the same page as with every detail closed.
@@ -1012,13 +1016,13 @@ public class VisualGridRowDetailsTests {
 			Assert.That(root.IsRowExpanded(page[1]) && root.IsRowExpanded(page[3]), Is.True);
 
 			// Collapsing every detail returns to a page that fits exactly.
-			reads = rootReads;
+			reads = rootReads.Value;
 			Assert.That(await root.SetRowExpandedAsync(page[1], false), Is.True);
 			Assert.That(await root.SetRowExpandedAsync(page[3], false), Is.True);
 			await SettleAsync(owner);
 			Assert.That(root.VisibleEntities.Cast<Row>().ToArray(), Is.EqualTo(page), "Collapsing a detail never changes the Auto page.");
 			Assert.That(root.CaptureGridPreferences().PageNumber, Is.EqualTo(1));
-			Assert.That(rootReads, Is.EqualTo(reads), "Collapsing a detail never re-pages the parent.");
+			Assert.That(rootReads.Value, Is.EqualTo(reads), "Collapsing a detail never re-pages the parent.");
 			AssertPageFits(native, "After every detail closes");
 			await root.RefreshGrid();
 			await SettleAsync(owner);

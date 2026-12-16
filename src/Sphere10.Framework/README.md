@@ -1268,10 +1268,12 @@ using (syncDict.EnterWriteScope()) {
 		account.Balance += 25m;
 }
 
-// The current SynchronizedSet members require explicit scopes.
+// Each SynchronizedSet member locks on its own; check-then-add takes one outer write scope.
 var visited = new SynchronizedSet<int>();
-using (visited.EnterWriteScope())
-	visited.Add(42);
+using (visited.EnterWriteScope()) {
+	if (!visited.Contains(42))
+		visited.Add(42);
+}
 
 // Wrap a real repository; the wrapper owns disposal of its inner repository.
 using var syncRepo = new SynchronizedRepository<Product, int>(new DictionaryRepositoryAdapter<Product, int>(product => product.Id));
@@ -1335,11 +1337,9 @@ entities returned by a dictionary or repository remain borrowed: users that
 mutate them must participate in the same synchronization protocol.
 
 `SynchronizedCollection<T>`, `SynchronizedList<T>`, `SynchronizedExtendedList<T>`,
-`SynchronizedDictionary<TKey, TValue>`, `SynchronizedQueue<T>` and
-`SynchronizedHeap<T>` provide self-locking ordinary operations. The current
-`SynchronizedSet<T>` locks its enumerator but requires explicit scopes for its
-ordinary methods and properties. Returned deferred range sequences likewise
-need a scope covering their actual consumption.
+`SynchronizedDictionary<TKey, TValue>`, `SynchronizedQueue<T>`, `SynchronizedHeap<T>`
+and `SynchronizedSet<T>` provide self-locking ordinary operations. Returned
+deferred range sequences need a scope covering their actual consumption.
 
 `SynchronizedRepository<TEntity, TIdentity>` adds locking around an existing
 `IRepository<TEntity, TIdentity>`; it does not add caching or a fetch delegate.

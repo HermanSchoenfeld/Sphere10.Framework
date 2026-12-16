@@ -20,9 +20,12 @@ namespace Sphere10.Framework.Web.AspNetCore.Blazor;
 /// Each nested grid uses a separate controller. Compatible child-source replacements retain the current rows until a new page succeeds,
 /// keeping those rows paired with the source that returned them. Edits remain buffered until an explicit save.
 /// Asynchronous disposal waits for admitted source calls to finish. The data source remains owned by the caller.
+/// Source calls are admitted one at a time by a gate. A source may raise its change notification on any thread, so the query version,
+/// the notification flags, the owner's context and the disposal mark are kept under a lock that the renderer and the notification share.
 /// </remarks>
 public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
-	private readonly SemaphoreSlim _operations = new(1, 1);
+	private readonly AsyncSynchronizedGate _operations = new();
+	private readonly SynchronizedObject _lock = new();
 	private IDataSource<TItem> _source;
 	private IDataSource<TItem> _itemsSource;
 	private DataSourceCapabilities _allowedCapabilities;
@@ -57,8 +60,8 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 	private SynchronizationContext _ownerContext;
 	private IDataSource<TItem> _notifyingSource;
 	private EventHandlerEx _sourceChangedHandler;
-	private int _sourceNotificationQueued;
-	private int _sourceChangePending;
+	private bool _sourceNotificationQueued;
+	private bool _sourceChangePending;
 
 	public override TItem[] Items => Tools.Array.Clone(_items);
 
@@ -132,6 +135,14 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 
 	private bool UsesPages => HasCapability(DataSourceCapabilities.CanPage) && _pageMode != BlazorGridPageMode.Single;
 
+	// The version of the latest query. A source's notification advances it from its own thread.
+	private long QueryVersion {
+		get {
+			using (_lock.EnterReadScope())
+				return _queryVersion;
+		}
+	}
+
 	public override Task BindAsync(IDataSource<TItem> source, DataSourceCapabilities allowedCapabilities, int pageSize) => BindAsync(source, allowedCapabilities, pageSize, _pageMode);
 
 	public override Task BindAsync(IDataSource<TItem> source, DataSourceCapabilities allowedCapabilities, int pageSize, BlazorGridPageMode pageMode)
@@ -140,7 +151,8 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 	/// <summary>Seeds restored query values before the first read while preserving the ordinary bind contract.</summary>
 	public override Task BindAsync(IDataSource<TItem> source, DataSourceCapabilities allowedCapabilities, int pageSize, BlazorGridPageMode pageMode, BlazorGridSettings initialSettings) {
 		EnsureUsable();
-		_ownerContext ??= SynchronizationContext.Current;
+		using (_lock.EnterWriteScope())
+			_ownerContext ??= SynchronizationContext.Current;
 		Guard.ArgumentInRange(pageSize, 1, 9999, nameof(pageSize));
 		ValidatePageMode(pageMode);
 		if (initialSettings == null && ReferenceEquals(_source, source) && _allowedCapabilities == allowedCapabilities && _manualPageSize == pageSize && _pageMode == pageMode)
@@ -243,8 +255,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 		var configuration = _configurationVersion;
 		if (source == null || !HasCapability(DataSourceCapabilities.CanRead))
 			return Array.Empty<TItem>();
-		await _operations.WaitAsync(cancellationToken);
-		using var operation = Tools.Scope.ExecuteOnDispose(() => _operations.Release());
+		using var operation = await _operations.EnterScopeAsync(cancellationToken);
 		EnsureBindingCurrent();
 		var available = await source.CapabilitiesAsync;
 		EnsureBindingCurrent();
@@ -388,8 +399,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 		var write = BeginWrite();
 		var saved = false;
 		using (Tools.Scope.ExecuteOnDispose(() => EndWrite(write))) {
-			await _operations.WaitAsync();
-			using var operation = Tools.Scope.ExecuteOnDispose(() => _operations.Release());
+			using var operation = await _operations.EnterScopeAsync();
 			if (!IsCurrentEdit(edit, configuration))
 				return false;
 			var applied = new List<BlazorGridColumn<TItem>>();
@@ -459,8 +469,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 		var write = BeginWrite();
 		var deleted = false;
 		using (Tools.Scope.ExecuteOnDispose(() => EndWrite(write))) {
-			await _operations.WaitAsync();
-			using var operation = Tools.Scope.ExecuteOnDispose(() => _operations.Release());
+			using var operation = await _operations.EnterScopeAsync();
 			if (!IsCurrentConfiguration(configuration))
 				return false;
 			var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
@@ -512,12 +521,15 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 	}
 
 	protected override void DisposeInternal() {
+		// A notification that arrives from now on finds the controller disposed and its query outdated
 		if (_disposed)
 			return;
-		_disposed = true;
+		using (_lock.EnterWriteScope()) {
+			_disposed = true;
+			_ownerContext = null;
+			_queryVersion++;
+		}
 		ReleaseSourceNotifications();
-		_ownerContext = null;
-		Interlocked.Increment(ref _queryVersion);
 		InvalidateEdit();
 		_source = null;
 		_itemsSource = null;
@@ -529,10 +541,10 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 	}
 
 	protected override async ValueTask DisposeInternalAsync() {
+		// The admitted source calls end before the gate admits the disposal, which then lets go at once
 		DisposeInternal();
 		await _pendingRead;
-		await _operations.WaitAsync();
-		_operations.Release();
+		using var drained = await _operations.EnterScopeAsync();
 	}
 
 	// Query capabilities are checked again by ReadAsync before the source is called, including the first restored query.
@@ -549,7 +561,8 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 	}
 
 	private Task QueueReadAsync(bool showLoadingIndicator = true) {
-		Interlocked.Increment(ref _queryVersion);
+		using (_lock.EnterWriteScope())
+			_queryVersion++;
 		_isLoading |= showLoadingIndicator || !_hasLoaded;
 		_isRefreshing = true;
 		ClearProblems();
@@ -568,9 +581,9 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 	private async Task DrainReadsAsync(TaskCompletionSource completion) {
 		try {
 			while (!_disposed && _edit == null) {
-				var version = _queryVersion;
+				var version = QueryVersion;
 				await ReadAsync(version);
-				if (version == _queryVersion)
+				if (version == QueryVersion)
 					break;
 			}
 			_readCompletion = null;
@@ -588,13 +601,17 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 	}
 
 	private async Task ReadAsync(long version) {
-		await _operations.WaitAsync();
-		using var operation = Tools.Scope.ExecuteOnDispose(() => _operations.Release());
+		using var operation = await _operations.EnterScopeAsync();
 
+		// The read takes over a pending change of the source
 		if (!IsCurrentQuery(version))
 			return;
 		var source = _source;
-		var sourceChanged = Interlocked.Exchange(ref _sourceChangePending, 0) != 0;
+		bool sourceChanged;
+		using (_lock.EnterWriteScope()) {
+			sourceChanged = _sourceChangePending;
+			_sourceChangePending = false;
+		}
 		var view = _viewVersion;
 		if (source == null)
 			return;
@@ -658,7 +675,8 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 				_errorMessage = error.ToUserMessage();
 		}
 		if (sourceChanged && !_disposed && ReferenceEquals(source, _source) && !IsCurrentQuery(version))
-			Interlocked.Exchange(ref _sourceChangePending, 1);
+			using (_lock.EnterWriteScope())
+				_sourceChangePending = true;
 	}
 
 	private async Task<bool> RefreshRowsCoreAsync(IEnumerable<TItem> entities) {
@@ -672,10 +690,9 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 		if (rows.Length == 0)
 			return false;
 		var source = _source;
-		var version = _queryVersion;
+		var version = QueryVersion;
 		var view = _viewVersion;
-		await _operations.WaitAsync();
-		using var operation = Tools.Scope.ExecuteOnDispose(() => _operations.Release());
+		using var operation = await _operations.EnterScopeAsync();
 		if (!IsCurrentQuery(version) || _edit != null || view != _viewVersion)
 			return false;
 		var succeeded = false;
@@ -725,7 +742,8 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 			var values = _columns.Where(column => column.CanEdit(item)).ToDictionary(column => column, column => column.PropertyValue(item));
 			_edit = new EditSession(item, isNew, values);
 			// A silent read must not publish a replacement over a newly started draft.
-			Interlocked.Increment(ref _queryVersion);
+			using (_lock.EnterWriteScope())
+				_queryVersion++;
 		}, out var error);
 		if (error != null) {
 			_errorMessage = error.ToUserMessage();
@@ -787,55 +805,77 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 	private DataSourceCapabilities EffectiveCapabilities(DataSourceCapabilities available) => available & (_allowedCapabilities | DataSourceCapabilities.CanNotify);
 
 	private void ObserveSourceNotifications(IDataSource<TItem> source, DataSourceCapabilities available) {
-		if (ReferenceEquals(source, _notifyingSource) && available.HasFlag(DataSourceCapabilities.CanNotify))
-			return;
+		// A source that is already observed keeps its subscription
+		using (_lock.EnterReadScope())
+			if (ReferenceEquals(source, _notifyingSource) && available.HasFlag(DataSourceCapabilities.CanNotify))
+				return;
 		ReleaseSourceNotifications();
 		if (!available.HasFlag(DataSourceCapabilities.CanNotify))
 			return;
-		_notifyingSource = source;
+
+		// The handler runs on the source's thread, so it marks the change under the lock and leaves the rest to the renderer
 		_sourceChangedHandler = () => {
-			if (_disposed || !ReferenceEquals(source, Volatile.Read(ref _notifyingSource)))
-				return;
-			// A background publication rejects an old query before the renderer processes the notification.
-			Interlocked.Increment(ref _queryVersion);
-			Interlocked.Exchange(ref _sourceChangePending, 1);
+			using (_lock.EnterWriteScope()) {
+				if (_disposed || !ReferenceEquals(source, _notifyingSource))
+					return;
+				// A background publication rejects an old query before the renderer processes the notification.
+				_queryVersion++;
+				_sourceChangePending = true;
+			}
 			QueueSourceNotification();
 		};
+		using (_lock.EnterWriteScope())
+			_notifyingSource = source;
 		source.Changed += _sourceChangedHandler;
 	}
 
 	private void ReleaseSourceNotifications() {
-		var source = Interlocked.Exchange(ref _notifyingSource, null);
+		// The source is unsubscribed outside the lock
+		IDataSource<TItem> source;
+		using (_lock.EnterWriteScope()) {
+			source = _notifyingSource;
+			_notifyingSource = null;
+			_sourceChangePending = false;
+		}
 		if (source != null && _sourceChangedHandler != null)
 			source.Changed -= _sourceChangedHandler;
 		_sourceChangedHandler = null;
-		Interlocked.Exchange(ref _sourceChangePending, 0);
 	}
 
 	private void QueueSourceNotification() {
-		if (_disposed || Volatile.Read(ref _sourceChangePending) == 0
-			|| Interlocked.CompareExchange(ref _sourceNotificationQueued, 1, 0) != 0)
-			return;
-		if (_ownerContext == null) {
+		// One presentation is queued at a time and only for a pending change. It is posted to the owner's context outside the lock.
+		SynchronizationContext context;
+		using (_lock.EnterWriteScope()) {
+			if (_disposed || !_sourceChangePending || _sourceNotificationQueued)
+				return;
+			_sourceNotificationQueued = true;
+			context = _ownerContext;
+		}
+		if (context == null) {
 			_ = Task.Run(PresentSourceNotificationsAsync);
 			return;
 		}
-		Tools.Exceptions.ExecuteCapturingException(() => _ownerContext.Post(_ => { _ = PresentSourceNotificationsAsync(); }, null), out var error);
+		Tools.Exceptions.ExecuteCapturingException(() => context.Post(_ => { _ = PresentSourceNotificationsAsync(); }, null), out var error);
 		if (error != null) {
-			Interlocked.Exchange(ref _sourceNotificationQueued, 0);
+			using (_lock.EnterWriteScope())
+				_sourceNotificationQueued = false;
 			Tools.Exceptions.ExecuteIgnoringException(() => SystemLog.Logger.Exception(error, "Could not dispatch changed grid data."));
 		}
 	}
 
 	private async Task PresentSourceNotificationsAsync() {
+		// Reads follow the pending change until none is left, and a change that came meanwhile queues the next presentation
 		using var completed = Tools.Scope.ExecuteOnDispose(() => {
-			Interlocked.Exchange(ref _sourceNotificationQueued, 0);
+			using (_lock.EnterWriteScope())
+				_sourceNotificationQueued = false;
 			if (!_disposed && _edit == null && !_isSaving)
 				QueueSourceNotification();
 		});
 		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
-			while (!_disposed && _edit == null && !_isSaving
-				&& Volatile.Read(ref _sourceChangePending) != 0) {
+			while (!_disposed && _edit == null && !_isSaving) {
+				using (_lock.EnterReadScope())
+					if (!_sourceChangePending)
+						break;
 				if (_readCompletion != null)
 					await _pendingRead;
 				else
@@ -843,7 +883,8 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 			}
 		});
 		if (error != null && !_disposed) {
-			Interlocked.Exchange(ref _sourceChangePending, 0);
+			using (_lock.EnterWriteScope())
+				_sourceChangePending = false;
 			_errorMessage = error.ToUserMessage();
 			OnChanged();
 		}
@@ -853,7 +894,7 @@ public class BlazorGridController<TItem> : BlazorGridControllerBase<TItem> {
 
 	private bool IsCurrentEdit(EditSession edit, long version) => IsCurrentConfiguration(version) && ReferenceEquals(_edit, edit);
 
-	private bool IsCurrentQuery(long version) => !_disposed && version == _queryVersion;
+	private bool IsCurrentQuery(long version) => !_disposed && version == QueryVersion;
 
 	private bool HasCapability(DataSourceCapabilities capability) => (Capabilities & capability) == capability;
 

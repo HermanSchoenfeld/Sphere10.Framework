@@ -24,7 +24,8 @@ public partial class VisualGridDetailsDemo : UserControl {
 	private readonly CancellationTokenSource _lifetime = new();
 	private readonly VisualGridArrayController<Sample> _controller;
 	private readonly HierarchySettings _hierarchySettings = new();
-	private int _generation;
+	// Advanced by each refresh on a worker.
+	private readonly Synchronized<int> _generation = new(0);
 	private bool _started;
 	private Task _work = Task.CompletedTask;
 
@@ -37,7 +38,9 @@ public partial class VisualGridDetailsDemo : UserControl {
 		var store = new ArrayDataSource<Sample>();
 		var hierarchy = new SampleHierarchySource(store, _hierarchySettings);
 		_controller = new VisualGridArrayController<Sample>(_grid, store, row => row.Id, token => Task.Run(() => {
-			var generation = Interlocked.Increment(ref _generation);
+			int generation;
+			using (_generation.EnterWriteScope())
+				generation = ++_generation.Value;
 			return new[] { new Sample(1, "Recursive child tables", 0, 0, generation), new Sample(2, "Image and descriptive panel", 1, 0, generation), new Sample(3, "Editable custom panel", 2, 0, generation) };
 		}, token), viewSource: hierarchy);
 		_controller.VisibleSelectionIdentity = row => row.Id;
@@ -103,7 +106,7 @@ public partial class VisualGridDetailsDemo : UserControl {
 	private async void RefreshClick(object sender, EventArgs args) => await RefreshAsync();
 
 	private void OptionsChanged(object sender, EventArgs args) {
-		Volatile.Write(ref _hierarchySettings.Delay, _delayCheck.Checked ? 800 : 0);
+		_hierarchySettings.Delay.Value = _delayCheck.Checked ? 800 : 0;
 		_grid.HeaderVisible = _headerCheck.Checked;
 		_grid.ColumnHeadersVisible = _columnsCheck.Checked;
 		_grid.FooterVisible = _footerCheck.Checked;
@@ -115,8 +118,9 @@ public partial class VisualGridDetailsDemo : UserControl {
 	private sealed record Sample(int Id, string Name, int Kind, int Depth, int Generation);
 
 	/// <summary>Shares the simulated child-query delay across the demo's root and child sources.</summary>
+	/// <remarks>The UI sets the delay and child queries read it on workers.</remarks>
 	private sealed class HierarchySettings {
-		public int Delay;
+		public Synchronized<int> Delay { get; } = new(0);
 	}
 
 	/// <summary>Generates the demo's child rows and identifies each child query by row and refresh generation.</summary>
@@ -139,7 +143,7 @@ public partial class VisualGridDetailsDemo : UserControl {
 			=> Task.ExecuteSyncOverAsync(() => GetChildrenAsync(node));
 
 		public override async Task<IHierarchicalDataSource<Sample>> GetChildrenAsync(Sample node, CancellationToken cancellationToken = default) {
-			await Task.Delay(Volatile.Read(ref _settings.Delay), cancellationToken).ConfigureAwait(false);
+			await Task.Delay(_settings.Delay.Value, cancellationToken).ConfigureAwait(false);
 			var rows = Enumerable.Range(1, 4).Select(index => new Sample(node.Id * 10 + index,
 				$"Child {node.Id}.{index}", 0, node.Depth + 1, node.Generation)).ToArray();
 			return new SampleHierarchySource(new ArrayDataSource<Sample>(rows), _settings);

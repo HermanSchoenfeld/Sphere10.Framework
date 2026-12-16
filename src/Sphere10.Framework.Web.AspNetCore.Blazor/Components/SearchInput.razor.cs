@@ -20,7 +20,8 @@ namespace Sphere10.Framework.Web.AspNetCore.Blazor.Components;
 /// <summary>Searches application routes and renders keyboard-accessible result links.</summary>
 public partial class SearchInput : IDisposable {
 	private readonly string _resultsId = $"sphere10-search-{Guid.NewGuid():N}";
-	private readonly SemaphoreSlim _throttleGate = new(1);
+	// Throttle.WaitAsync does not serialize its callers, so they pass the gate one at a time.
+	private readonly AsyncSynchronizedGate _throttleGate = new();
 	private readonly CancellationTokenSource _lifetime = new();
 	private Throttle _throttle;
 	private SearchProviderDelegate _previousProvider;
@@ -75,8 +76,7 @@ public partial class SearchInput : IDisposable {
 		try {
 			var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
 				await InvokeAsync(StateHasChanged);
-				await _throttleGate.WaitAsync(cancellationToken);
-				using (Tools.Scope.ExecuteOnDispose(() => _throttleGate.Release())) {
+				using (await _throttleGate.EnterScopeAsync(cancellationToken)) {
 					if (!IsCurrent(requestVersion))
 						return;
 					await throttle.WaitAsync().WaitAsync(cancellationToken);
@@ -155,8 +155,5 @@ public partial class SearchInput : IDisposable {
 			DisposeResources();
 	}
 
-	private void DisposeResources() {
-		_throttleGate.Dispose();
-		_lifetime.Dispose();
-	}
+	private void DisposeResources() => _lifetime.Dispose();
 }

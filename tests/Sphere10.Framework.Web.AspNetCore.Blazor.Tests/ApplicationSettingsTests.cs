@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -406,7 +405,7 @@ public class ApplicationSettingsTests {
 		var defaults = Defaults();
 		defaults.Nested.Text = "Configured nested default";
 		await owner.Provider.SaveSettingAsync(defaults);
-		var key = browser.Values.Keys.Single();
+		var key = browser.Values.Single().Key;
 		browser.Values[key] = payload;
 		var provider = new SettingsProviderDecorator(owner.Provider);
 		await using var services = CreateServices(provider, SettingsBlock("preferences", defaults));
@@ -444,7 +443,7 @@ public class ApplicationSettingsTests {
 		await using var owner = new ProviderOwner(browser, null);
 		var defaults = new AnnotatedOptions { ID = "annotations", Number = 5, Caption = "Configured default" };
 		await owner.Provider.SaveSettingAsync(defaults);
-		var key = browser.Values.Keys.Single();
+		var key = browser.Values.Single().Key;
 		browser.Values[key] = "{\"Number\":0,\"Caption\":\"Changed\"}";
 		var definition = new BlazorUI.ApplicationScreenDefinition(typeof(DeclaredEditorScreen), "Annotations", stableKey: "annotations", settings: defaults);
 		await using var services = CreateServices(owner.Provider,
@@ -640,7 +639,7 @@ public class ApplicationSettingsTests {
 		var browser = new BrowserState("browser");
 		await using var owner = new ProviderOwner(browser, "alice");
 		await owner.Provider.SaveSettingAsync(Snapshot(18));
-		var key = browser.Values.Keys.Single();
+		var key = browser.Values.Single().Key;
 		var payload = JObject.Parse(browser.Values[key]);
 		payload["$type"] = typeof(UnrelatedSettings).AssemblyQualifiedName;
 		browser.Values[key] = payload.ToString();
@@ -666,7 +665,7 @@ public class ApplicationSettingsTests {
 			Roles = new Dictionary<string, string> { ["factory"] = "Factory role" }
 		};
 		await owner.Provider.SaveSettingAsync(defaults);
-		var key = browser.Values.Keys.Single();
+		var key = browser.Values.Single().Key;
 		browser.Values[key] = "{\"Nested\":{},\"Items\":[],\"Tags\":[],\"Roles\":{}}";
 		var storedPayload = browser.Values[key];
 
@@ -687,7 +686,7 @@ public class ApplicationSettingsTests {
 		await using var owner = new ProviderOwner(browser, null);
 		var defaults = new PartialOptions { ID = "partial", Caption = "Factory caption" };
 		await owner.Provider.SaveSettingAsync(defaults);
-		var key = browser.Values.Keys.Single();
+		var key = browser.Values.Single().Key;
 		browser.Values[key] = "{\"Caption\":null}";
 
 		var loaded = await owner.Provider.LoadSettingAsync(defaults);
@@ -1369,7 +1368,7 @@ public class ApplicationSettingsTests {
 		public string AnonymousProfile { get; } = anonymousProfile;
 
 		/// <summary>The current actual settings instance applied to this screen.</summary>
-		public ConcurrentDictionary<string, string> Values { get; } = new();
+		public SynchronizedDictionary<string, string> Values { get; } = new();
 
 		/// <summary>The callback executed after browser storage acknowledges a write.</summary>
 		public Action AfterWrite { get; init; }
@@ -1436,11 +1435,13 @@ public class ApplicationSettingsTests {
 					value = stored;
 					break;
 				case "Delete":
-					browser.Values.TryRemove((string)arguments[0], out _);
+					browser.Values.Remove((string)arguments[0]);
 					break;
 				case "Clear":
-					foreach (var key in browser.Values.Keys.Where(key => key.StartsWith((string)arguments[0], StringComparison.Ordinal)))
-						browser.Values.TryRemove(key, out _);
+					// The matching keys are copied and removed under one write scope
+					using (browser.Values.EnterWriteScope())
+						foreach (var key in browser.Values.Keys.Where(key => key.StartsWith((string)arguments[0], StringComparison.Ordinal)).ToArray())
+							browser.Values.Remove(key);
 					break;
 				case "Write":
 					if (browser.FailWrite)

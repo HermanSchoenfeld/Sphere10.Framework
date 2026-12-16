@@ -42,22 +42,21 @@ public class ProducerConsumerQueueTest {
 		[Values(1, 10, 100)] int maxConsumePerIteration) {
 		var expected = Enumerable.Range(0, totalProduction).ToArray();
 		var result = new List<int>();
-		var @lock = new object();
-		var counter = 0;
+		var counter = new Synchronized<int>(0);
 
 		using var queue = new ProducerConsumerQueue<int>(queueCapacity);
 
 		void ProduceAction() {
 			var RNG = new Random(31337);
-			while (counter < totalProduction) {
+			while (counter.Value < totalProduction) {
 				//await Task.Delay(10);
 				var iterationProduction = new List<int>();
-				lock (@lock) {
+				using (counter.EnterWriteScope()) {
 					var numToProduce = RNG.Next(0, maxProducePerIteration + 1);
 					for (var i = 0; i < numToProduce; i++) {
-						if (counter == totalProduction)
+						if (counter.Value == totalProduction)
 							break;
-						iterationProduction.Add(counter++);
+						iterationProduction.Add(counter.Value++);
 					}
 				}
 				queue.PutMany(iterationProduction);

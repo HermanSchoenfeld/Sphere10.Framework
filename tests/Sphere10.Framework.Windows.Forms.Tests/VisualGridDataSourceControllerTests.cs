@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Drawing;
 using System.Linq;
 using System.Threading;
@@ -247,7 +246,7 @@ public sealed class VisualGridDataSourceControllerTests {
 	}
 
 	private sealed class RangedSource : ArrayDataSource<Row>, IDisposable {
-		public ConcurrentBag<int> Lengths { get; } = new();
+		public SynchronizedList<int> Lengths { get; } = new();
 		public Row[] LastRows { get; private set; } = Array.Empty<Row>();
 		public bool DelayNext { get; set; }
 		public bool Empty { get; set; }

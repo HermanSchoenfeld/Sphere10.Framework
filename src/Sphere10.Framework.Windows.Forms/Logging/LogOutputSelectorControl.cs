@@ -30,12 +30,16 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 
 	private readonly NoOpLogger _inactiveLogger = new();
 	private readonly int _ownerThreadId;
+	// Guards the output state that workers read or write too: the active session, the drain of closed sessions, the last error, a failure
+	// waiting for the UI, whether its notification is queued, whether notifications have ended and whether a stop is draining. It is taken
+	// for a moment, and never while a session, an event handler or the UI is called.
+	private readonly SynchronizedObject _outputScope = new();
 	private LogOutputConfiguration _configuration = new();
 	private LogOutputSession _activeSession;
 	private Exception _lastError;
 	private Exception _pendingFailure;
-	private int _failureNotificationQueued;
-	private int _notificationsDisposed;
+	private bool _failureNotificationQueued;
+	private bool _notificationsDisposed;
 	private bool _updatingControls;
 	private bool _configuring;
 	private bool _detailsOpen;
@@ -46,7 +50,7 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 	private LogScreen _activeLogScreen;
 	private ApplicationScreenHost _standaloneScreenHost;
 	private Task _pendingDrain = Task.CompletedTask;
-	private volatile bool _stopping;
+	private bool _stopping;
 
 	public LogOutputSelectorControl() {
 		_ownerThreadId = Environment.CurrentManagedThreadId;
@@ -81,14 +85,14 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 	public ILogger Logger {
 		get {
-			var session = Volatile.Read(ref _activeSession);
+			var session = ActiveSession;
 			return session?.IsLogging == true ? session : _inactiveLogger;
 		}
 	}
 
 	[Browsable(false)]
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-	public bool IsLogging => Volatile.Read(ref _activeSession)?.IsLogging == true;
+	public bool IsLogging => ActiveSession?.IsLogging == true;
 
 	[Browsable(false)]
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -96,18 +100,32 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 
 	[Browsable(false)]
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-	public Exception LastError => Volatile.Read(ref _lastError);
+	public Exception LastError {
+		get {
+			using (_outputScope.EnterReadScope())
+				return _lastError;
+		}
+		private set {
+			using (_outputScope.EnterWriteScope())
+				_lastError = value;
+		}
+	}
 
 	/// <summary>Queues an information entry without file IO or UI dispatch waits on the caller. Returns false while off or when the bounded queue is full.</summary>
-	public bool EnqueueInfo(string message) => Volatile.Read(ref _activeSession)?.EnqueueInfo(message) == true;
+	public bool EnqueueInfo(string message) => ActiveSession?.EnqueueInfo(message) == true;
 
 	/// <summary>Queues a record with its own capture timestamp, bypassing the optional processing-time prefix when requested.</summary>
-	public bool EnqueueInfo(string message, bool includesTimestamp) => Volatile.Read(ref _activeSession)?.EnqueueInfo(message, includesTimestamp) == true;
+	public bool EnqueueInfo(string message, bool includesTimestamp) => ActiveSession?.EnqueueInfo(message, includesTimestamp) == true;
 
 	/// <summary>Completes when all entries accepted before this call have been written. It requires no UI continuation.</summary>
 	public Task FlushLoggingAsync() {
-		var session = Volatile.Read(ref _activeSession);
-		var preceding = Volatile.Read(ref _pendingDrain);
+		// The session and the drain are read together, so a session that is closing is seen either open or in the drain
+		LogOutputSession session;
+		Task preceding;
+		using (_outputScope.EnterReadScope()) {
+			session = _activeSession;
+			preceding = _pendingDrain;
+		}
 		return session == null ? preceding : Task.WhenAll(preceding, session.FlushAsync());
 	}
 
@@ -117,7 +135,7 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 	public LogOutputConfiguration Configuration {
 		get {
 			var configuration = _configuration.Clone();
-			var session = Volatile.Read(ref _activeSession);
+			var session = ActiveSession;
 			if (session?.IsLogging == true)
 				configuration.Options = session.Options;
 			return configuration;
@@ -140,25 +158,27 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 		Guard.Ensure(!Tools.Runtime.IsDesignMode, "Logging cannot start on the design surface.");
 		NotifyPendingFailure();
 		Guard.Ensure(!IsLogging, "Stop logging before starting another output.");
-		Guard.Ensure(!_stopping, "Wait for the previous logging output to finish closing.");
+		Guard.Ensure(!Stopping, "Wait for the previous logging output to finish closing.");
 		Guard.ArgumentNotNull(configuration, nameof(configuration));
 		try {
 			var normalized = configuration.ValidateAndNormalize();
 			LoggingStarting?.Invoke(normalized.Clone());
 			var session = CreateSession(normalized);
 			session.LoggingFailed += OnLoggerFailed;
-			Interlocked.Exchange(ref _activeSession, session)?.Dispose();
+			ExchangeActiveSession(session)?.Dispose();
 			_configuration = normalized;
 			_hasConfiguration = true;
 			_rememberedEnabled = true;
-			Volatile.Write(ref _lastError, null);
-			var preceding = Volatile.Read(ref _pendingDrain);
-			if (preceding.IsCompleted) {
-				_ = preceding.Exception;
-				Volatile.Write(ref _pendingDrain, Task.CompletedTask);
+			// A drain that has ended is observed and dropped
+			using (_outputScope.EnterWriteScope()) {
+				_lastError = null;
+				if (_pendingDrain.IsCompleted) {
+					_ = _pendingDrain.Exception;
+					_pendingDrain = Task.CompletedTask;
+				}
 			}
 		} catch (Exception error) {
-			Volatile.Write(ref _lastError, error);
+			LastError = error;
 			UpdateUiState();
 			NotifyLoggingStateChanged();
 			throw;
@@ -180,12 +200,14 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 	/// <summary>Turns output off, drains accepted queued entries and closes owned file output without blocking the UI.</summary>
 	public Task StopLoggingAsync() {
 		EnsureOwnerThread();
-		if (_stopping)
-			return Volatile.Read(ref _pendingDrain);
-		_stopping = true;
+		using (_outputScope.EnterWriteScope()) {
+			if (_stopping)
+				return _pendingDrain;
+			_stopping = true;
+		}
 		DetachSession(userStopped: true, out var stateError);
-		var completion = CompleteStopAsync(Volatile.Read(ref _pendingDrain), stateError);
-		Volatile.Write(ref _pendingDrain, completion);
+		var completion = CompleteStopAsync(PendingDrain, stateError);
+		PendingDrain = completion;
 		return completion;
 	}
 
@@ -193,14 +215,14 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 	/// Hosted log views remain available through their host; a standalone fallback host is owned by this control.</summary>
 	public ValueTask DisposeAsync() {
 		if (IsDisposed)
-			return new ValueTask(Volatile.Read(ref _pendingDrain));
+			return new ValueTask(PendingDrain);
 		EnsureOwnerThread();
 		DetachSession(userStopped: false, out var stateError);
-		var completion = Task.WhenAll(Volatile.Read(ref _pendingDrain),
-			stateError == null ? Task.CompletedTask : Task.FromException(stateError));
-		Volatile.Write(ref _pendingDrain, completion);
+		var stateCompletion = stateError == null ? Task.CompletedTask : Task.FromException(stateError);
+		using (_outputScope.EnterWriteScope())
+			_pendingDrain = Task.WhenAll(_pendingDrain, stateCompletion);
 		Dispose();
-		return new ValueTask(Volatile.Read(ref _pendingDrain));
+		return new ValueTask(PendingDrain);
 	}
 
 	/// <summary>Shows output, file/rolling, formatting and review steps. Cancellation never opens output.</summary>
@@ -356,14 +378,17 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 	}
 
 	private LogOutputSession CloseActiveSession() {
-		var session = Volatile.Read(ref _activeSession);
+		var session = ActiveSession;
 		if (session == null)
 			return null;
-		// Publish the actual drain before removing the session or notifying consumers. A worker
-		// flushing during this transition must see either the old session or its retained drain.
-		var completion = Task.WhenAll(Volatile.Read(ref _pendingDrain), session.DisposeAsync());
-		Volatile.Write(ref _pendingDrain, completion);
-		Interlocked.Exchange(ref _activeSession, null);
+		// Publish the actual drain and remove the session together, before notifying consumers. A worker
+		// flushing during this transition sees either the old session or its retained drain.
+		var disposal = session.DisposeAsync();
+		Task completion;
+		using (_outputScope.EnterWriteScope()) {
+			completion = _pendingDrain = Task.WhenAll(_pendingDrain, disposal);
+			_activeSession = null;
+		}
 		_activeLogScreen = null;
 		session.LoggingFailed -= OnLoggerFailed;
 		_ = completion.ContinueWith(task => { _ = task.Exception; }, CancellationToken.None,
@@ -376,10 +401,15 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 			await drain.ConfigureAwait(false);
 		}).ConfigureAwait(false);
 		error ??= stateError;
-		_stopping = false;
-		if (error != null)
-			Volatile.Write(ref _lastError, error);
-		if (Volatile.Read(ref _notificationsDisposed) == 0 && IsHandleCreated) {
+		// The stop ends on this worker; the UI is told outside the scope
+		bool notificationsDisposed;
+		using (_outputScope.EnterWriteScope()) {
+			_stopping = false;
+			if (error != null)
+				_lastError = error;
+			notificationsDisposed = _notificationsDisposed;
+		}
+		if (!notificationsDisposed && IsHandleCreated) {
 			Tools.Exceptions.ExecuteCapturingException<InvalidOperationException>(() => BeginInvoke((Action)(() => {
 				if (IsDisposed || Disposing)
 					return;
@@ -414,7 +444,8 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 	}
 
 	protected override void OnHandleDestroyed(EventArgs e) {
-		Interlocked.Exchange(ref _failureNotificationQueued, 0);
+		using (_outputScope.EnterWriteScope())
+			_failureNotificationQueued = false;
 		base.OnHandleDestroyed(e);
 	}
 
@@ -426,9 +457,10 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 	private void UpdateUiState() {
 		_updatingControls = true;
 		using var controlsScope = Tools.Scope.ExecuteOnDispose(() => _updatingControls = false);
+		var stopping = Stopping;
 		_loggingCheckBox.Checked = IsLogging;
-		_loggingCheckBox.Enabled = !_configuring && !_detailsOpen && !_stopping;
-		_configureButton.Enabled = !_configuring && !_detailsOpen && !_stopping;
+		_loggingCheckBox.Enabled = !_configuring && !_detailsOpen && !stopping;
+		_configureButton.Enabled = !_configuring && !_detailsOpen && !stopping;
 		_loggingCheckBox.AccessibleDescription = GetDetailsText();
 	}
 
@@ -469,7 +501,7 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 				await StopLoggingAsync();
 		});
 		if (error != null) {
-			Volatile.Write(ref _lastError, error);
+			LastError = error;
 			UpdateUiState();
 			LoggingFailed?.Invoke(error);
 			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Log Output", error.ToUserMessage(), "OK");
@@ -481,32 +513,47 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 			await ShowConfigurationAsync();
 		});
 		if (error != null) {
-			Volatile.Write(ref _lastError, error);
+			LastError = error;
 			UpdateUiState();
 			LoggingFailed?.Invoke(error);
 			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Log Output", error.ToUserMessage(), "OK");
 		}
 	}
 
+	// Runs on the thread whose write failed. The failure is recorded under the scope; the UI is notified, or one notification queued, outside it.
 	private void OnLoggerFailed(Exception error) {
-		if (Volatile.Read(ref _notificationsDisposed) != 0)
-			return;
-		Volatile.Write(ref _lastError, error);
-		Interlocked.Exchange(ref _pendingFailure, error);
-		if (Environment.CurrentManagedThreadId == _ownerThreadId)
+		var onOwnerThread = Environment.CurrentManagedThreadId == _ownerThreadId;
+		var canDispatch = !onOwnerThread && IsHandleCreated;
+		var dispatch = false;
+		using (_outputScope.EnterWriteScope()) {
+			if (_notificationsDisposed)
+				return;
+			_lastError = error;
+			_pendingFailure = error;
+			if (canDispatch && !_failureNotificationQueued)
+				dispatch = _failureNotificationQueued = true;
+		}
+		if (onOwnerThread)
 			NotifyPendingFailure();
-		else if (IsHandleCreated && Interlocked.CompareExchange(ref _failureNotificationQueued, 1, 0) == 0) {
+		else if (dispatch) {
 			Tools.Exceptions.ExecuteCapturingException<InvalidOperationException>(() => BeginInvoke((Action)NotifyPendingFailure), out var dispatchError);
 			if (dispatchError != null)
-				Interlocked.Exchange(ref _failureNotificationQueued, 0);
+				using (_outputScope.EnterWriteScope())
+					_failureNotificationQueued = false;
 		}
 	}
 
 	private void NotifyPendingFailure() {
-		Interlocked.Exchange(ref _failureNotificationQueued, 0);
-		if (Volatile.Read(ref _notificationsDisposed) != 0 || IsDisposed || Disposing)
-			return;
-		var error = Interlocked.Exchange(ref _pendingFailure, null);
+		// Take the pending failure, then notify outside the scope
+		var controlDisposed = IsDisposed || Disposing;
+		Exception error;
+		using (_outputScope.EnterWriteScope()) {
+			_failureNotificationQueued = false;
+			if (_notificationsDisposed || controlDisposed)
+				return;
+			error = _pendingFailure;
+			_pendingFailure = null;
+		}
 		if (error == null)
 			return;
 		UpdateUiState();
@@ -516,7 +563,7 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 
 	private void NotifyLoggingStateChanged(bool loggerReplaced = false) {
 		var active = IsLogging;
-		if (active == _lastNotifiedLoggingState && !loggerReplaced || Volatile.Read(ref _notificationsDisposed) != 0)
+		if (active == _lastNotifiedLoggingState && !loggerReplaced || NotificationsDisposed)
 			return;
 		_lastNotifiedLoggingState = active;
 		LoggingStateChanged?.Invoke();
@@ -533,33 +580,33 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 			normalized = configuration.ValidateAndNormalize();
 			LoggingStarting?.Invoke(normalized.Clone());
 		} catch (Exception error) {
-			Volatile.Write(ref _lastError, error);
+			LastError = error;
 			UpdateUiState();
 			throw;
 		}
 		var previousConfiguration = Configuration;
 		CloseActiveSession();
-		var drain = Volatile.Read(ref _pendingDrain);
+		var drain = PendingDrain;
 		try {
 			await drain;
 			if (OutputLifetimeEnded)
 				return;
 			var session = CreateSession(normalized);
 			session.LoggingFailed += OnLoggerFailed;
-			Interlocked.Exchange(ref _activeSession, session);
+			ExchangeActiveSession(session);
 		} catch (Exception error) {
 			if (OutputLifetimeEnded) {
 				CloseActiveSession();
 				return;
 			}
 			// Cancellation never reaches this boundary. A failed Finish recovers the old output when possible.
-			Volatile.Write(ref _lastError, error);
+			LastError = error;
 			try {
 				var recovered = CreateSession(previousConfiguration);
 				recovered.LoggingFailed += OnLoggerFailed;
-				Interlocked.Exchange(ref _activeSession, recovered)?.Dispose();
+				ExchangeActiveSession(recovered)?.Dispose();
 			} catch (Exception recoveryError) {
-				Volatile.Write(ref _lastError, new AggregateException("The changed output failed and the previous output could not be reopened.", error, recoveryError));
+				LastError = new AggregateException("The changed output failed and the previous output could not be reopened.", error, recoveryError);
 			}
 			if (OutputLifetimeEnded) {
 				CloseActiveSession();
@@ -576,17 +623,63 @@ public partial class LogOutputSelectorControl : UserControlEx, IAsyncDisposable 
 		_configuration = normalized;
 		_hasConfiguration = true;
 		_rememberedEnabled = true;
-		Volatile.Write(ref _lastError, null);
+		LastError = null;
 		AcceptLogOutputSettings();
 		UpdateUiState();
 		NotifyLoggingStateChanged(loggerReplaced: true);
 	}
 
-	private bool OutputLifetimeEnded => Volatile.Read(ref _notificationsDisposed) != 0 || IsDisposed || Disposing;
+	// The active session, which workers read to queue entries
+	private LogOutputSession ActiveSession {
+		get {
+			using (_outputScope.EnterReadScope())
+				return _activeSession;
+		}
+	}
+
+	// The drain of closed sessions, which workers join to flush
+	private Task PendingDrain {
+		get {
+			using (_outputScope.EnterReadScope())
+				return _pendingDrain;
+		}
+		set {
+			using (_outputScope.EnterWriteScope())
+				_pendingDrain = value;
+		}
+	}
+
+	// Whether a stop is draining. The drain's worker clears it.
+	private bool Stopping {
+		get {
+			using (_outputScope.EnterReadScope())
+				return _stopping;
+		}
+	}
+
+	private bool NotificationsDisposed {
+		get {
+			using (_outputScope.EnterReadScope())
+				return _notificationsDisposed;
+		}
+	}
+
+	private bool OutputLifetimeEnded => NotificationsDisposed || IsDisposed || Disposing;
+
+	// Publishes a session and returns the one it replaced, which the caller disposes outside the scope.
+	private LogOutputSession ExchangeActiveSession(LogOutputSession session) {
+		using (_outputScope.EnterWriteScope()) {
+			var previous = _activeSession;
+			_activeSession = session;
+			return previous;
+		}
+	}
 
 	private void DisposeLogger() {
-		Volatile.Write(ref _notificationsDisposed, 1);
-		Interlocked.Exchange(ref _pendingFailure, null);
+		using (_outputScope.EnterWriteScope()) {
+			_notificationsDisposed = true;
+			_pendingFailure = null;
+		}
 		CloseActiveSession()?.Dispose();
 		foreach (var screen in _logScreens)
 			screen.ScreenDestroyed -= OutputScreenDestroyed;

@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -105,23 +106,25 @@ public class ThrottleTests {
 	public async Task PeriodicModeKeepsDeliveringDuringContinuousInputAndFinishesWithLatestRequest() {
 		var throttle = new Throttle(TimeSpan.FromMilliseconds(80), ThrottleMode.NotifyEveryInterval);
 		var watch = System.Diagnostics.Stopwatch.StartNew();
-		var starts = new System.Collections.Concurrent.ConcurrentQueue<long>();
+		var starts = new SynchronizedQueue<long>();
 		var latest = 0;
-		var received = 0;
+		var received = new Synchronized<int>(0);
 		Task drain = Task.CompletedTask;
 		while (watch.Elapsed < TimeSpan.FromMilliseconds(500)) {
 			var value = ++latest;
 			drain = throttle.ExecuteAsync(() => {
 				starts.Enqueue(watch.ElapsedMilliseconds);
-				Volatile.Write(ref received, value);
+				received.Value = value;
 				return Task.CompletedTask;
 			});
 			await Task.Delay(10);
 		}
 		Assert.That(starts.Count, Is.GreaterThanOrEqualTo(3), "A continuing burst must not postpone periodic delivery until it goes quiet.");
 		await drain.WaitAsync(Deadline);
-		Assert.That(Volatile.Read(ref received), Is.EqualTo(latest));
-		var delivered = starts.ToArray();
+		Assert.That(received.Value, Is.EqualTo(latest));
+		long[] delivered;
+		using (starts.EnterReadScope())
+			delivered = starts.ToArray();
 		for (var index = 1; index < delivered.Length; index++)
 			Assert.That(delivered[index] - delivered[index - 1], Is.GreaterThanOrEqualTo(60));
 	}
@@ -129,7 +132,7 @@ public class ThrottleTests {
 	[Test]
 	public async Task BurstFinishedDeliversOnlyLatestAfterQuietPeriod() {
 		var throttle = new Throttle(TimeSpan.FromMilliseconds(100), ThrottleMode.NotifyOnEventBurstFinished);
-		var calls = new System.Collections.Concurrent.ConcurrentQueue<int>();
+		var calls = new SynchronizedQueue<int>();
 		Task drain = Task.CompletedTask;
 		for (var index = 1; index <= 6; index++) {
 			var value = index;
@@ -144,19 +147,24 @@ public class ThrottleTests {
 	[Test]
 	public async Task BurstStartAndFinishedDoesNotDuplicateAnIsolatedInput() {
 		var throttle = new Throttle(TimeSpan.FromMilliseconds(100), ThrottleMode.NotifyOnEventBurstStartAndFinished);
-		var calls = 0;
-		await throttle.ExecuteAsync(() => { Interlocked.Increment(ref calls); return Task.CompletedTask; });
-		Assert.That(calls, Is.EqualTo(1), "The first input delivers immediately.");
+		var calls = new Synchronized<int>(0);
+		Task Count() {
+			using (calls.EnterWriteScope())
+				calls.Value++;
+			return Task.CompletedTask;
+		}
+		await throttle.ExecuteAsync(Count);
+		Assert.That(calls.Value, Is.EqualTo(1), "The first input delivers immediately.");
 		await Task.Delay(150);
-		Assert.That(calls, Is.EqualTo(1), "A single input must not generate a second trailing delivery.");
-		await throttle.ExecuteAsync(() => { Interlocked.Increment(ref calls); return Task.CompletedTask; });
-		Assert.That(calls, Is.EqualTo(2), "An independent later burst starts immediately.");
+		Assert.That(calls.Value, Is.EqualTo(1), "A single input must not generate a second trailing delivery.");
+		await throttle.ExecuteAsync(Count);
+		Assert.That(calls.Value, Is.EqualTo(2), "An independent later burst starts immediately.");
 	}
 
 	[Test]
 	public async Task BurstStartAndFinishedDeliversLeadingAndLatestAdditionalInput() {
 		var throttle = new Throttle(TimeSpan.FromMilliseconds(150), ThrottleMode.NotifyOnEventBurstStartAndFinished);
-		var calls = new System.Collections.Concurrent.ConcurrentQueue<int>();
+		var calls = new SynchronizedQueue<int>();
 		await throttle.ExecuteAsync(() => { calls.Enqueue(1); return Task.CompletedTask; });
 		var second = throttle.ExecuteAsync(() => { calls.Enqueue(2); return Task.CompletedTask; });
 		var last = throttle.ExecuteAsync(() => { calls.Enqueue(3); return Task.CompletedTask; });
@@ -169,7 +177,7 @@ public class ThrottleTests {
 	public async Task NoneRunsEveryPendingCallbackSequentiallyWithoutIntervalDelay() {
 		var throttle = new Throttle(TimeSpan.FromHours(1), ThrottleMode.None);
 		var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var calls = new List<int>();
+		var calls = new SynchronizedList<int>();
 		var first = throttle.ExecuteAsync(() => { calls.Add(1); return release.Task; });
 		var second = throttle.ExecuteAsync(() => { calls.Add(2); return Task.CompletedTask; });
 		var third = throttle.ExecuteAsync(() => { calls.Add(3); return Task.CompletedTask; });
@@ -207,11 +215,14 @@ public class ThrottleTests {
 
 	#region Inner Types
 	private sealed class RetiredSynchronizationContext : SynchronizationContext {
-		private int _posts;
+		private readonly Synchronized<int> _posts = new(0);
 
-		public int Posts => Volatile.Read(ref _posts);
+		public int Posts => _posts.Value;
 
-		public override void Post(SendOrPostCallback callback, object state) => Interlocked.Increment(ref _posts);
+		public override void Post(SendOrPostCallback callback, object state) {
+			using (_posts.EnterWriteScope())
+				_posts.Value++;
+		}
 
 		public override SynchronizationContext CreateCopy() => this;
 	}

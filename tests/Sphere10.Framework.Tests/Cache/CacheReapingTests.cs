@@ -396,10 +396,17 @@ public class CacheReapingTests {
 
 	[Test]
 	public void ConcurrentSameKeyMisses_FetchOnceAndKeepMetadataCounts() {
-		var fetches = 0;
-		using var cache = new ActionCache<int, int>(key => Interlocked.Increment(ref fetches), value => 1, maxCapacity: 1);
+		var fetches = new Synchronized<int>(0);
+		using var cache = new ActionCache<int, int>(
+			key => {
+				using (fetches.EnterWriteScope())
+					return ++fetches.Value;
+			},
+			value => 1,
+			maxCapacity: 1
+		);
 		Parallel.For(0, 2000, index => Assert.That(cache.Get(42).Value, Is.EqualTo(1)));
-		Assert.That(fetches, Is.EqualTo(1));
+		Assert.That(fetches.Value, Is.EqualTo(1));
 		Assert.That(cache.ItemCount, Is.EqualTo(1));
 		Assert.That(cache.CurrentSize, Is.EqualTo(1));
 		Assert.That(cache.TotalAccesses, Is.EqualTo(2000));

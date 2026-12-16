@@ -12,11 +12,12 @@ namespace Sphere10.Framework.Consensus.Tests.ReferenceChain;
 /// A single account balance adjustment that is fully invertible.
 /// </summary>
 public class AccountOperation : BlockchainOperationBase<AccountState, int> {
-	private static int _nextId;
+	private static readonly Synchronized<int> NextId = new(0);
 	private readonly int _id;
 
 	public AccountOperation(string account, long amount) {
-		_id = System.Threading.Interlocked.Increment(ref _nextId);
+		using (NextId.EnterWriteScope())
+			_id = ++NextId.Value;
 		Account = account;
 		Amount = amount;
 	}

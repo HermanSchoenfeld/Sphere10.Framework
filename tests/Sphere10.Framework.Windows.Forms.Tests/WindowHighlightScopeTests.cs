@@ -31,10 +31,11 @@ public class WindowHighlightScopeTests {
 		var uiThread = Environment.CurrentManagedThreadId;
 		var hover = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var selectedWindow = new WindowsWindowInfo(new IntPtr(123), "Owned Target", "OwnedClass", 42, 7, "Owned", DateTime.UnixEpoch, true, string.Empty);
-		var reads = 0;
+		var reads = new Synchronized<int>(0);
 		using var picker = new WindowPicker(owner, mouse, keyboard, (point, token) => {
 			Assert.That(Environment.CurrentManagedThreadId, Is.Not.EqualTo(uiThread));
-			Interlocked.Increment(ref reads);
+			using (reads.EnterWriteScope())
+				reads.Value++;
 			hover.TrySetResult();
 			return Task.FromResult(new WindowsWindowTarget(selectedWindow, new Rectangle(-19000, -19000, 350, 200)));
 		});
@@ -47,7 +48,7 @@ public class WindowHighlightScopeTests {
 		Assert.That(mouse.Raise(MouseButton.Left, MouseButtonState.Up, 200, 200), Is.True);
 		var selected = await choosing;
 		Assert.That(selected.Window, Is.SameAs(selectedWindow));
-		Assert.That(reads, Is.GreaterThanOrEqualTo(2), "Accepting a click requires a fresh read, not the previous hover target.");
+		Assert.That(reads.Value, Is.GreaterThanOrEqualTo(2), "Accepting a click requires a fresh read, not the previous hover target.");
 		Assert.That(owner.Visible && detached.Visible, Is.True);
 		Assert.That(detached.Owner, Is.SameAs(owner));
 		Assert.That(mouse.Status, Is.EqualTo(DeviceHookStatus.Uninstalled));

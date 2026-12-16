@@ -32,7 +32,7 @@ public abstract class RefreshableDataSourceBase<TItem, TConcrete> : DataSourceDe
 	private EventHandlerEx _changed;
 	private Task _pending = Task.CompletedTask;
 	private Task _dispose;
-	private volatile bool _published;
+	private bool _published;
 
 	/// <summary>Serves the initial source as a placeholder: the first load refreshes through <see cref="CreateDataSource"/>.</summary>
 	protected RefreshableDataSourceBase(TConcrete initial)
@@ -51,7 +51,18 @@ public abstract class RefreshableDataSourceBase<TItem, TConcrete> : DataSourceDe
 	public TConcrete Current => InternalDataSource;
 
 	/// <summary>True until a refresh or publication has served real data, or while the served source still requires a load; reads then refresh first.</summary>
-	public bool RequiresLoad => !_published || InternalDataSource is ILoadable { RequiresLoad: true };
+	public bool RequiresLoad {
+		get {
+			// The served source is asked after the state scope is left
+			TConcrete served;
+			using (_state.EnterReadScope()) {
+				if (!_published)
+					return true;
+				served = InternalDataSource;
+			}
+			return served is ILoadable { RequiresLoad: true };
+		}
+	}
 
 	public Task Completion {
 		get {

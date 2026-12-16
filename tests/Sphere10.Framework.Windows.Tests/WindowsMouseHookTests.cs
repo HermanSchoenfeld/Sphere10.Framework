@@ -25,7 +25,7 @@ public class WindowsMouseHookTests {
 		using var firstEntered = new ManualResetEventSlim();
 		using var releaseFirst = new ManualResetEventSlim();
 		using var completed = new ManualResetEventSlim();
-		var positions = new List<int>();
+		var positions = new SynchronizedList<int>();
 		var callbackThreads = new List<int>();
 		var callerThread = Environment.CurrentManagedThreadId;
 		var firstWaitSucceeded = false;
@@ -34,12 +34,15 @@ public class WindowsMouseHookTests {
 				firstEntered.Set();
 				firstWaitSucceeded = releaseFirst.Wait(TimeSpan.FromSeconds(5));
 			}
-			lock (positions) {
+			// The positions and their threads share the list's scope
+			bool isComplete;
+			using (positions.EnterWriteScope()) {
 				positions.Add(motion.X);
 				callbackThreads.Add(Environment.CurrentManagedThreadId);
-				if (positions.Count == 40)
-					completed.Set();
+				isComplete = positions.Count == 40;
 			}
+			if (isComplete)
+				completed.Set();
 		};
 		try {
 			RaiseNativeMotion(hook, 10);
@@ -49,7 +52,7 @@ public class WindowsMouseHookTests {
 			releaseFirst.Set();
 			Assert.That(completed.Wait(TimeSpan.FromSeconds(5)), Is.True);
 			Assert.That(firstWaitSucceeded, Is.True);
-			lock (positions) {
+			using (positions.EnterReadScope()) {
 				Assert.That(positions, Is.EqualTo(Enumerable.Range(1, 40).Select(value => value * 10)));
 				Assert.That(callbackThreads, Has.All.Not.EqualTo(callerThread));
 			}
@@ -114,14 +117,13 @@ public class WindowsMouseHookTests {
 		using var firstEntered = new ManualResetEventSlim();
 		using var releaseFirst = new ManualResetEventSlim();
 		using var completed = new ManualResetEventSlim();
-		var positions = new List<int>();
+		var positions = new SynchronizedList<int>();
 		hook.Motion += (_, motion) => {
 			if (motion.X == 10) {
 				firstEntered.Set();
 				releaseFirst.Wait(TimeSpan.FromSeconds(5));
 			}
-			lock (positions)
-				positions.Add(motion.X);
+			positions.Add(motion.X);
 			if (motion.X == 40)
 				completed.Set();
 		};
@@ -135,8 +137,7 @@ public class WindowsMouseHookTests {
 			RaiseNativeMotion(hook, 40);
 			releaseFirst.Set();
 			Assert.That(completed.Wait(TimeSpan.FromSeconds(5)), Is.True);
-			lock (positions)
-				Assert.That(positions, Is.EqualTo(new[] { 10, 40 }), "An earlier hook activation must not deliver stale coordinates after a restart.");
+			Assert.That(positions, Is.EqualTo(new[] { 10, 40 }), "An earlier hook activation must not deliver stale coordinates after a restart.");
 		} finally {
 			releaseFirst.Set();
 		}

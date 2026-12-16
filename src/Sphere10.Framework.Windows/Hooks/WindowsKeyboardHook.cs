@@ -33,7 +33,7 @@ public sealed class WindowsKeyboardHook : BaseKeyboardHook, IComponent {
 
 
 	public override void InstallHook() {
-		lock (_syncObject) {
+		using (_syncObject.EnterWriteScope()) {
 			if (Status != DeviceHookStatus.Uninstalled && !Disposing) {
 				throw new SoftwareException("Keyboard hook has already been installed. Current Status is '{0}'", Status);
 			}
@@ -61,7 +61,7 @@ public sealed class WindowsKeyboardHook : BaseKeyboardHook, IComponent {
 	}
 
 	public override void UninstallHook() {
-		lock (_syncObject) {
+		using (_syncObject.EnterWriteScope()) {
 			if (Status == DeviceHookStatus.Uninstalled && !Disposing) {
 				throw new SoftwareException("Keyboard hook has not installed. Current Status is '{0}'", Status);
 			}

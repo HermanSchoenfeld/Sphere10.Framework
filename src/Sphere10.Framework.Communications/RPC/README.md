@@ -14,8 +14,8 @@ The registry is process-wide, so register services before clients connect. Handl
 | [`ApiDescriptor`](ApiDescriptor.cs) | class | Holder for an API name and its method descriptors, with protected fields only and no current use |
 | [`ApiMethodDescriptor`](ApiMethodDescriptor.cs) | class | Registered method name, argument names and types, return type and the bound delegate that executes it |
 | [`ApiRemoteService`](ApiRemoteService.cs) | abstract class | Client-side service base over an `IEndPoint` with abstract single, typed and batch `RemoteCall` methods |
-| [`ApiService`](ApiService.cs) | class | Binds an object's `[RpcAPIMethod]` methods by lower-case name and invokes them from JSON arguments, returning a `JsonResponse` |
-| [`ApiServiceManager`](ApiServiceManager.cs) | class | Static, lock-protected registry of services keyed by service name that resolves a `service.method` call to its service |
+| [`ApiService`](ApiService.cs) | class | Binds an object's `[RpcAPIMethod]` methods by lower-case name in a protected `SynchronizedDictionary` and invokes them from JSON arguments, returning a `JsonResponse` |
+| [`ApiServiceManager`](ApiServiceManager.cs) | class | Static registry of services keyed by service name, guarded by the scopes of one `SynchronizedObject`, that resolves a `service.method` call to its service |
 | [`ApiServiceProxy`](ApiServiceProxy.cs) | class | `ApiService` that wraps a registered object which does not derive from `ApiService` |
 | [`JsonRequest`](JsonRequest.cs) | class | JSON-RPC 2.0 request envelope with `method`, `params` and `id` |
 | [`JsonResponse`](JsonResult.cs) | class | JSON-RPC 2.0 response envelope with `result`, `error` and `id` |

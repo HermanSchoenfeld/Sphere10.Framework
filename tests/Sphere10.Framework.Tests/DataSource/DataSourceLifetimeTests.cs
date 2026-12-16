@@ -160,11 +160,11 @@ public class DataSourceLifetimeTests {
 	private sealed class OwnedSource : IRefreshingDataSource {
 		public bool AutoRefresh { get; set; } = true;
 		private readonly Func<Task> _stop;
-		private int _stopCalls;
+		private readonly Synchronized<int> _stopCalls = new(0);
 
 		public OwnedSource(Func<Task> stop) => _stop = stop;
 
-		public int StopCalls => Volatile.Read(ref _stopCalls);
+		public int StopCalls => _stopCalls.Value;
 		public bool Enabled { get; set; }
 		public TimeSpan RefreshInterval { get; set; } = TimeSpan.FromSeconds(1);
 		public event EventHandlerEx<Exception> RefreshFailed { add { } remove { } }
@@ -172,7 +172,8 @@ public class DataSourceLifetimeTests {
 		public Task RefreshAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
 		public Task StopAsync() {
-			Interlocked.Increment(ref _stopCalls);
+			using (_stopCalls.EnterWriteScope())
+				_stopCalls.Value++;
 			return _stop();
 		}
 	}

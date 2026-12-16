@@ -27,6 +27,9 @@ public class PortScanDataSource : NetworkProbeDataSourceBase<NetworkPortProbeRes
 	/// <summary>How long the lookup of the host's name may take.</summary>
 	public static readonly TimeSpan NameLookupTimeout = TimeSpan.FromSeconds(5);
 	private readonly int[] _ports;
+
+	// The counts are added after each step and read from any thread, so they change together under one scope
+	private readonly SynchronizedObject _counts = new();
 	private int _scanned;
 	private int _open;
 	private int _closed;
@@ -67,16 +70,36 @@ public class PortScanDataSource : NetworkProbeDataSourceBase<NetworkPortProbeRes
 	public int TotalPorts => _ports.Length;
 
 	/// <summary>How many ports were tried so far.</summary>
-	public int ScannedPorts => Volatile.Read(ref _scanned);
+	public int ScannedPorts {
+		get {
+			using (_counts.EnterReadScope())
+				return _scanned;
+		}
+	}
 
 	/// <summary>How many of the ports tried so far accepted the connection.</summary>
-	public int OpenPorts => Volatile.Read(ref _open);
+	public int OpenPorts {
+		get {
+			using (_counts.EnterReadScope())
+				return _open;
+		}
+	}
 
 	/// <summary>How many of the ports tried so far refused the connection.</summary>
-	public int ClosedPorts => Volatile.Read(ref _closed);
+	public int ClosedPorts {
+		get {
+			using (_counts.EnterReadScope())
+				return _closed;
+		}
+	}
 
 	/// <summary>How many of the ports tried so far did not answer in time.</summary>
-	public int UnansweredPorts => Volatile.Read(ref _unanswered);
+	public int UnansweredPorts {
+		get {
+			using (_counts.EnterReadScope())
+				return _unanswered;
+		}
+	}
 
 	/// <summary>Whether ports are left to try.</summary>
 	protected override bool HasMoreSteps => ScannedPorts < _ports.Length;
@@ -92,10 +115,12 @@ public class PortScanDataSource : NetworkProbeDataSourceBase<NetworkPortProbeRes
 		var outcomes = await Task.WhenAll(batch.Select(port => Tools.Network.ProbeTcpPortAsync(address, port, Timeout, cancellationToken))).ConfigureAwait(false);
 
 		// Every port is counted by its outcome, also when only open ports are results.
-		Interlocked.Add(ref _open, outcomes.Count(outcome => outcome.State == NetworkPortState.Open));
-		Interlocked.Add(ref _closed, outcomes.Count(outcome => outcome.State == NetworkPortState.Closed));
-		Interlocked.Add(ref _unanswered, outcomes.Count(outcome => outcome.State == NetworkPortState.NoReply));
-		Interlocked.Add(ref _scanned, outcomes.Length);
+		using (_counts.EnterWriteScope()) {
+			_open += outcomes.Count(outcome => outcome.State == NetworkPortState.Open);
+			_closed += outcomes.Count(outcome => outcome.State == NetworkPortState.Closed);
+			_unanswered += outcomes.Count(outcome => outcome.State == NetworkPortState.NoReply);
+			_scanned += outcomes.Length;
+		}
 		return IncludeUnopened ? outcomes : outcomes.Where(outcome => outcome.State == NetworkPortState.Open).ToArray();
 	}
 }

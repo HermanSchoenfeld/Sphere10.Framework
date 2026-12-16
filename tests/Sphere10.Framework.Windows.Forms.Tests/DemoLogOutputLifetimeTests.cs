@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -140,7 +139,7 @@ public class DemoLogOutputLifetimeTests {
 		private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		public BlockingLogger() => Options = LogOptions.InfoEnabled;
-		public ConcurrentQueue<string> Messages { get; } = new();
+		public SynchronizedQueue<string> Messages { get; } = new();
 		public Task Entered => _entered.Task;
 		public bool Disposed { get; private set; }
 		public void Release() => _release.TrySetResult();

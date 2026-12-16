@@ -36,6 +36,25 @@ public sealed class AsyncSynchronizedGate : SynchronizedObject {
 		return await waiter.Completion.Task.ConfigureAwait(false);
 	}
 
+	/// <summary>Takes admission at once when nobody holds it, and never waits.</summary>
+	/// <param name="admission">The admission to dispose once when the work is done. It is left default, and is not disposed, when the call returns false.</param>
+	/// <returns>True when admission was taken, false when someone holds it.</returns>
+	/// <remarks>
+	/// A caller that is refused joins no queue. Use it where work that finds the gate occupied is dropped or refused rather than queued:
+	/// <c>if (!gate.TryEnterScope(out var admission)) return; using (admission) { ... }</c>.
+	/// </remarks>
+	public bool TryEnterScope(out ActionScope<AsyncSynchronizedGate> admission) {
+		using (EnterWriteScope()) {
+			if (!_occupied) {
+				_occupied = true;
+				admission = Tools.Scope.ExecuteOnDispose<AsyncSynchronizedGate>(static gate => gate.Release(), this);
+				return true;
+			}
+		}
+		admission = default;
+		return false;
+	}
+
 	private void Cancel(Waiter waiter) {
 		using var scope = EnterWriteScope();
 		if (waiter.Granted)

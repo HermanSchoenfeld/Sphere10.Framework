@@ -22,7 +22,7 @@ namespace Sphere10.Framework;
 public sealed class HashRandom : IRandomNumberGenerator {
 	public const int MinimumSeedLength = 16;
 	private readonly CHF _chf;
-	private readonly object _lock;
+	private readonly SynchronizedObject _lock;
 	private readonly byte[] _data;
 	private int _index;
 	private long _counter;
@@ -43,7 +43,7 @@ public sealed class HashRandom : IRandomNumberGenerator {
 		_chf = chf;
 		_index = 0;
 		_counter = 0;
-		_lock = new object();
+		_lock = new SynchronizedObject();
 		_data = Hashers.Hash(_chf, Tools.Array.Concat<byte>(seed, EndianBitConverter.Little.GetBytes(_counter)));
 	}
 
@@ -51,7 +51,8 @@ public sealed class HashRandom : IRandomNumberGenerator {
 		if (result.Length == 0)
 			return;
 
-		lock (_lock) { // Critical to ensure deterministic generation in multi-threaded scenarios
+		// One generation at a time keeps the sequence deterministic when several threads draw from it
+		using (_lock.EnterWriteScope()) {
 			var count = result.Length;
 			var resultIndex = 0;
 			Span<byte> counterBytes = stackalloc byte[sizeof(ulong)];

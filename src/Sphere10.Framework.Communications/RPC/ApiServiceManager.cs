@@ -17,13 +17,12 @@ namespace Sphere10.Framework.Communications.RPC;
 public class ApiServiceManager {
 	private static Dictionary<string, ApiService> Services = new Dictionary<string, ApiService>();
 
-	//TODO: use SynchronizedObject
-	static private object _mutex = new object();
+	private static readonly SynchronizedObject _mutex = new();
 
 	//Register an object with RpcAPIService attribute.
 	//If the object is not an APIService, the manager will create one as a placeholder.
 	public static void RegisterService(object service) {
-		lock (_mutex) {
+		using (_mutex.EnterWriteScope()) {
 			var apiNameAttr = service.GetType().GetCustomAttribute(typeof(RpcAPIServiceAttribute));
 			string apiName = apiNameAttr == null ? "" : (apiNameAttr as RpcAPIServiceAttribute).ApiName;
 			apiName = apiName.ToLower();
@@ -50,7 +49,7 @@ public class ApiServiceManager {
 	}
 
 	public static ApiService GetService(string serviceName) {
-		lock (_mutex) {
+		using (_mutex.EnterReadScope()) {
 			ApiService service;
 			if (Services.TryGetValue(serviceName.ToLower(), out service))
 				return service;
@@ -61,7 +60,7 @@ public class ApiServiceManager {
 
 	//handle 'methodname' or 'service.methodname'
 	public static ApiService GetServiceFromMethod(string methodName) {
-		lock (_mutex) {
+		using (_mutex.EnterReadScope()) {
 			string[] sm = methodName.Split('.', 2).Select(x => x.Trim()).ToArray();
 			if (sm.Length == 2)
 				return GetService(sm[0]);
@@ -72,7 +71,7 @@ public class ApiServiceManager {
 	}
 	//Unregister service by it's name. One service instance for one name.
 	public static void UnregisterService(string serviceName) {
-		lock (_mutex) {
+		using (_mutex.EnterWriteScope()) {
 			foreach (var s in Services) {
 				if (s.Key == serviceName.ToLower()) {
 					s.Value.RemoveApi(s.Value);
@@ -84,7 +83,7 @@ public class ApiServiceManager {
 	}
 	//Unregister service instance that is potentially inside another service (ex. anonymous RPC methods)
 	public static void UnregisterService(object service) {
-		lock (_mutex) {
+		using (_mutex.EnterWriteScope()) {
 			var toRemove = new List<string>();
 			foreach (var s in Services) {
 				if (s.Value.RemoveApi(service))

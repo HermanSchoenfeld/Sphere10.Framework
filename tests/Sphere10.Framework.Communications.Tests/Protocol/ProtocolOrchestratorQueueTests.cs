@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,12 +24,16 @@ public class ProtocolOrchestratorQueueTests {
 	public async Task OutgoingMessagesWaitForStartupAndPreserveOrder(int bufferedCount) {
 		const int liveCount = 100;
 		var expectedCount = bufferedCount + liveCount;
-		var processed = new ConcurrentQueue<int>();
+		var processed = new SynchronizedQueue<int>();
 		var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		using var channel = new TestChannel();
 		var orchestrator = new TestOrchestrator(channel, envelope => {
-			processed.Enqueue(envelope.RequestID);
-			if (processed.Count == expectedCount)
+			bool isLast;
+			using (processed.EnterWriteScope()) {
+				processed.Enqueue(envelope.RequestID);
+				isLast = processed.Count == expectedCount;
+			}
+			if (isLast)
 				finished.TrySetResult();
 		});
 

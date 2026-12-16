@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
@@ -35,20 +34,26 @@ public class VisualGridBackgroundPreparationTests {
 	public void PreparationRunsReadsEnumerationGettersAndConvertersOffOwnerThreadWhileMessagesContinue() => RunWithMessageLoop(async owner => {
 		using var crud = NewGrid(owner);
 		var ownerThread = Environment.CurrentManagedThreadId;
-		var modelThreads = new ConcurrentQueue<int>();
+		var modelThreads = new SynchronizedQueue<int>();
 		DisplayValueConverter.Threads.Clear();
 		DisplayValueConverter.ConfigurationThreads.Clear();
 		using var release = new ManualResetEventSlim();
 		using var releaseOnFailure = Tools.Scope.ExecuteOnDispose(release.Set);
 		var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var block = 0;
+		var block = new Synchronized<bool>(false);
 		var source = new RecordingSource { Rows = new[] { new Row { Value = new DisplayValue { Number = 1 } } } };
 		crud.GridBindings = new[] { new VisualGridColumn<Row> {
 			ColumnName = "Value", DataType = typeof(DisplayValue),
 			PropertyHasValue = row => { modelThreads.Enqueue(Environment.CurrentManagedThreadId); return row.HasValue; },
 			PropertyValue = row => {
 				modelThreads.Enqueue(Environment.CurrentManagedThreadId);
-				if (Interlocked.Exchange(ref block, 0) != 0) {
+				// Only the armed evaluation is held
+				bool isArmed;
+				using (block.EnterWriteScope()) {
+					isArmed = block.Value;
+					block.Value = false;
+				}
+				if (isArmed) {
 					started.TrySetResult();
 					if (!release.Wait(TimeSpan.FromSeconds(5)))
 						throw new TimeoutException("The test's model evaluation was not released.");
@@ -66,7 +71,7 @@ public class VisualGridBackgroundPreparationTests {
 		var originalControllers = originalCell.Controller;
 		var replacement = new Row { Value = new DisplayValue { Number = 2 } };
 		source.Rows = new[] { replacement };
-		Volatile.Write(ref block, 1);
+		block.Value = true;
 		var pending = crud.RefreshGrid();
 		await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
 		var ticks = 0;
@@ -232,7 +237,7 @@ public class VisualGridBackgroundPreparationTests {
 		using var crud = NewGrid(owner);
 		crud.AllowCellEditing = allowEditing;
 		var ownerThread = Environment.CurrentManagedThreadId;
-		var getterThreads = new ConcurrentQueue<int>();
+		var getterThreads = new SynchronizedQueue<int>();
 		crud.GridBindings = new[] { new VisualGridColumn<Row> { ColumnName = "Value", DataType = typeof(int), DisplayType = displayType,
 			CanEditCell = true, PropertyValue = row => { getterThreads.Enqueue(Environment.CurrentManagedThreadId); return row.Value; }
 		} };
@@ -376,10 +381,14 @@ public class VisualGridBackgroundPreparationTests {
 		owner.ClientSize = new Size(2600, 650);
 		using var crud = NewGrid(owner);
 		var ownerThread = Environment.CurrentManagedThreadId;
-		var evaluations = 0;
+		var evaluations = new Synchronized<int>(0);
 		var columns = Enumerable.Range(0, 20).Select(column => new VisualGridColumn<Row> {
 			ColumnName = "C" + column, DataType = typeof(string), ExpandsToFit = column == 19,
-			PropertyValue = row => { Interlocked.Increment(ref evaluations); return row.Value; }
+			PropertyValue = row => {
+				using (evaluations.EnterWriteScope())
+					evaluations.Value++;
+				return row.Value;
+			}
 		}).ToArray();
 		crud.GridBindings = columns;
 		var source = new RecordingSource { Rows = Enumerable.Range(0, 500).Select(index => new Row { Value = index.ToString("D3") }).ToArray() };
@@ -387,7 +396,7 @@ public class VisualGridBackgroundPreparationTests {
 		await crud.RefreshGrid();
 		var native = FindGrid(crud);
 		var reads = source.ReadThreads.Count;
-		var beforeEvaluations = Volatile.Read(ref evaluations);
+		var beforeEvaluations = evaluations.Value;
 		foreach (var row in source.Rows)
 			row.Value = "New";
 		Task pending = null;
@@ -411,10 +420,10 @@ public class VisualGridBackgroundPreparationTests {
 		pending = crud.RefreshGrid();
 		await pending;
 		resizing.Stop();
-		TestContext.Out.WriteLine($"Warm 500x20 refresh with {resizes} resizes: reads={source.ReadThreads.Count - reads}, preparations={(Volatile.Read(ref evaluations) - beforeEvaluations) / 10000.0}, ticks={ticks}, elapsed={started.Elapsed.TotalMilliseconds:F1}ms, max timer gap={maximumGap.TotalMilliseconds:F1}ms.");
+		TestContext.Out.WriteLine($"Warm 500x20 refresh with {resizes} resizes: reads={source.ReadThreads.Count - reads}, preparations={(evaluations.Value - beforeEvaluations) / 10000.0}, ticks={ticks}, elapsed={started.Elapsed.TotalMilliseconds:F1}ms, max timer gap={maximumGap.TotalMilliseconds:F1}ms.");
 		Assert.That(resizes, Is.GreaterThan(0), "Exercise resizing after the new cells are accepted, during yielding native measurement.");
 		Assert.That(source.ReadThreads.Count - reads, Is.EqualTo(1), "A geometry change must resize committed cells without collecting or querying the same data again.");
-		Assert.That(Volatile.Read(ref evaluations) - beforeEvaluations, Is.EqualTo(10000), "Resizing must not repeat the worker's column evaluation/conversion pass.");
+		Assert.That(evaluations.Value - beforeEvaluations, Is.EqualTo(10000), "Resizing must not repeat the worker's column evaluation/conversion pass.");
 		Assert.That(source.ReadThreads, Is.All.Not.EqualTo(ownerThread));
 		Assert.That(crud.VisibleEntities.Count(), Is.EqualTo(500));
 		Assert.That(native[500, 19].Value, Is.EqualTo("New"));
@@ -634,9 +643,9 @@ public class VisualGridBackgroundPreparationTests {
 
 		public Row[] Rows { get; set; } = Array.Empty<Row>();
 		public Row Refreshed { get; set; }
-		public ConcurrentQueue<int> ReadThreads { get; } = new();
-		public ConcurrentQueue<int> EnumerationThreads { get; } = new();
-		public ConcurrentQueue<int> RefreshThreads { get; } = new();
+		public SynchronizedQueue<int> ReadThreads { get; } = new();
+		public SynchronizedQueue<int> EnumerationThreads { get; } = new();
+		public SynchronizedQueue<int> RefreshThreads { get; } = new();
 		public TaskCompletionSource RefreshEntered { get; init; }
 		public TaskCompletionSource RefreshRelease { get; init; }
 
@@ -674,8 +683,8 @@ public class VisualGridBackgroundPreparationTests {
 	}
 
 	public sealed class DisplayValueConverter : TypeConverter {
-		public static ConcurrentQueue<int> Threads { get; } = new();
-		public static ConcurrentQueue<int> ConfigurationThreads { get; } = new();
+		public static SynchronizedQueue<int> Threads { get; } = new();
+		public static SynchronizedQueue<int> ConfigurationThreads { get; } = new();
 
 		public override bool CanConvertFrom(ITypeDescriptorContext context, Type sourceType) => sourceType == typeof(string) || base.CanConvertFrom(context, sourceType);
 		public override bool CanConvertTo(ITypeDescriptorContext context, Type destinationType) => destinationType == typeof(string) || base.CanConvertTo(context, destinationType);

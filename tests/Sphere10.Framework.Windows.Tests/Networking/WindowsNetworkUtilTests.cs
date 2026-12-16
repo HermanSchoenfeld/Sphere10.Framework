@@ -108,18 +108,19 @@ public class WindowsNetworkUtilTests {
 		using var release = new ManualResetEventSlim();
 		using var finishRead = Tools.Scope.ExecuteOnDispose(release.Set);
 		var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var workerThread = 0;
-		var workerCancellationExceptions = 0;
+		var workerThread = new Synchronized<int>(0);
+		var workerCancellationExceptions = new Synchronized<int>(0);
 		var cleanedUp = false;
 		EventHandler<FirstChanceExceptionEventArgs> observe = (_, args) => {
-			if (args.Exception is OperationCanceledException && Environment.CurrentManagedThreadId == Volatile.Read(ref workerThread))
-				Interlocked.Increment(ref workerCancellationExceptions);
+			if (args.Exception is OperationCanceledException && Environment.CurrentManagedThreadId == workerThread.Value)
+				using (workerCancellationExceptions.EnterWriteScope())
+					workerCancellationExceptions.Value++;
 		};
 		Task<WindowsNetworkInterface[]> pending;
 		AppDomain.CurrentDomain.FirstChanceException += observe;
 		using (Tools.Scope.ExecuteOnDispose(() => AppDomain.CurrentDomain.FirstChanceException -= observe)) {
 			pending = Tools.Windows.Network.GetInterfacesAsync(() => {
-				Volatile.Write(ref workerThread, Environment.CurrentManagedThreadId);
+				workerThread.Value = Environment.CurrentManagedThreadId;
 				using var cleanup = Tools.Scope.ExecuteOnDispose(() => cleanedUp = true);
 				entered.TrySetResult();
 				release.Wait();
@@ -132,7 +133,7 @@ public class WindowsNetworkUtilTests {
 			Assert.That(await Task.WhenAny(pending, Task.Delay(TimeSpan.FromSeconds(20))), Is.SameAs(pending));
 			Assert.That(pending.Status, Is.EqualTo(TaskStatus.Canceled));
 			Assert.That(cleanedUp, Is.True);
-			Assert.That(workerCancellationExceptions, Is.Zero, "Expected cancellation must not throw from the synchronous enumeration worker.");
+			Assert.That(workerCancellationExceptions.Value, Is.Zero, "Expected cancellation must not throw from the synchronous enumeration worker.");
 		}
 		await Assert.ThatAsync(async () => await pending, Throws.InstanceOf<OperationCanceledException>()
 			.With.Property(nameof(OperationCanceledException.CancellationToken)).EqualTo(cancellation.Token));

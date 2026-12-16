@@ -66,19 +66,20 @@ public class WindowsBluetoothDiscoveryDataSourceTests {
 	// A search whose rounds answer from a script instead of a radio; rounds beyond the script find nothing.
 	private sealed class ScriptedDiscovery : WindowsBluetoothDiscoveryDataSource {
 		private readonly Queue<WindowsBluetoothDevice[]> _rounds;
-		private int _roundsRun;
+		private readonly Synchronized<int> _roundsRun = new(0);
 
 		/// <summary>A search of the given time whose rounds answer with the devices of each array in turn.</summary>
 		public ScriptedDiscovery(TimeSpan searchTime, params WindowsBluetoothDevice[][] rounds)
 			: base(null, searchTime) => _rounds = new Queue<WindowsBluetoothDevice[]>(rounds);
 
 		/// <summary>How many rounds the search has run.</summary>
-		public int RoundsRun => Volatile.Read(ref _roundsRun);
+		public int RoundsRun => _roundsRun.Value;
 
 		/// <summary>Answers with the next scripted round.</summary>
 		protected override WindowsBluetoothDevice[] SearchRound() {
 			// Rounds run one at a time, so the script needs no lock.
-			Interlocked.Increment(ref _roundsRun);
+			using (_roundsRun.EnterWriteScope())
+				_roundsRun.Value++;
 			return _rounds.Count > 0 ? _rounds.Dequeue() : Array.Empty<WindowsBluetoothDevice>();
 		}
 	}

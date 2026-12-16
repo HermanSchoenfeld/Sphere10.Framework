@@ -31,7 +31,11 @@ admission on disposal. This is a non-reentrant FIFO gate, not a read/write lock.
 Its internal queue/state is protected by short synchronized write scopes;
 its admission scope can span `await` without holding a thread-affine lock.
 Cancelled queued admissions do not consume ownership or block later callers.
-Do not implement another semaphore/gate with manual releases in a consumer.
+Where work that finds the gate occupied is dropped or refused rather than
+queued, `TryEnterScope(out var admission)` takes a free gate at once and
+returns false without queueing otherwise; dispose the admission only when it
+returned true. Do not implement another semaphore/gate with manual releases in
+a consumer.
 
 [ISynchronizedObject](../../../src/Sphere10.Framework/Threading/ISynchronizedObject.cs)
 exposes `EnterReadScope()`, `EnterWriteScope()`, `ThreadLock` and
@@ -100,7 +104,7 @@ participate in the same synchronization protocol.
 | [SynchronizedCollection](../../../src/Sphere10.Framework/Collections/Synchronized/SynchronizedCollection.cs), [SynchronizedList](../../../src/Sphere10.Framework/Collections/Synchronized/SynchronizedList.cs) and [SynchronizedDictionary](../../../src/Sphere10.Framework/Collections/Synchronized/SynchronizedDictionary.cs) | Ordinary reads and writes self-lock. `GetEnumerator()` holds a read scope until the enumerator is disposed. |
 | [SynchronizedExtendedList](../../../src/Sphere10.Framework/Collections/Synchronized/SynchronizedExtendedList.cs) | Extended reads and writes self-lock, including range calls. Its enumerator retains a read scope, but a returned `ReadRange` or `ContainsRange` sequence can remain deferred depending on the wrapped implementation. Consume it under an outer scope. |
 | [SynchronizedQueue](../../../src/Sphere10.Framework/Collections/Synchronized/SynchronizedQueue.cs) and [SynchronizedHeap](../../../src/Sphere10.Framework/Collections/Synchronized/SynchronizedHeap.cs) | Collection operations inherit the synchronized decorator; queue enqueue/dequeue and heap pop take write scopes, while peek takes a read scope. |
-| [SynchronizedSet](../../../src/Sphere10.Framework/Collections/Synchronized/SynchronizedSet.cs) | Exposes scopes and locks its enumerator, but its current ordinary set methods and properties forward without acquiring a scope. Explicitly scope reads and writes; its name alone does not guarantee self-locking. |
+| [SynchronizedSet](../../../src/Sphere10.Framework/Collections/Synchronized/SynchronizedSet.cs) | Queries and properties take a read scope, mutations a write scope, and `GetEnumerator()` holds a read scope until the enumerator is disposed. A set operation given the set itself enumerates it under the same recursive lock. |
 | [Synchronized<T>](../../../src/Sphere10.Framework/Threading/Synchronized.cs) | The `Value` getter/setter self-lock. A mutable referenced value remains borrowed after the getter returns; protect mutations and compound operations with an outer scope. |
 
 `SynchronizedDictionary.Keys` and `Values` return the inner dictionary's
@@ -268,9 +272,9 @@ that may have changed. If an operation must serialize an entire asynchronous
 workflow, use the scope-returning `AsyncSynchronizedGate` described above rather
 than wrapping it in a thread-affine read/write scope. The existing
 [ApplicationScreenHost](../../../src/Sphere10.Framework.Application/UI/ApplicationScreenHost.cs)
-coordinates transitions with `SemaphoreSlim.WaitAsync` and releases through
-`ActionScope`; that is an existing implementation, not the
-consumer pattern for new coordination code.
+serializes screen transitions with an `AsyncSynchronizedGate`: awaited
+transitions enter through `EnterScopeAsync`, and the synchronous `ScreenMode`
+setter takes `TryEnterScope` and refuses while a transition runs.
 
 [SynchronizedRepository](../../../src/Sphere10.Framework/Repository/SynchronizedRepository.cs)
 has existing CRUD async adapters that call `ContinueOnSameThread` inside these

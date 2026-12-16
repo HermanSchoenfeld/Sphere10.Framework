@@ -47,7 +47,7 @@ public partial class LogOutputSelectorControl {
 	public void ApplyPreferences(LogOutputSelectorPreferences preferences) {
 		EnsureOwnerThread();
 		Guard.ArgumentNotNull(preferences, nameof(preferences));
-		Guard.Ensure(!IsLogging && !_configuring && !_stopping, "Stop logging and await its drain before applying preferences.");
+		Guard.Ensure(!IsLogging && !_configuring && !Stopping, "Stop logging and await its drain before applying preferences.");
 		var configuration = preferences.Configuration?.Clone() ?? new LogOutputConfiguration();
 		if (preferences.HasConfiguration)
 			configuration = configuration.ValidateOptionsAndNormalize();

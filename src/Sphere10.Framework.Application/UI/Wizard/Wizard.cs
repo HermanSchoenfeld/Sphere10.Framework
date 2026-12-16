@@ -9,7 +9,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Sphere10.Framework.Application.UI;
@@ -22,8 +21,8 @@ public class Wizard<TModel, TStep> : WizardBase<TModel, TStep> {
 	private readonly Func<TModel, Task<Result<bool>>> _finish;
 	private readonly Func<TModel, Task<Result<bool>>> _cancel;
 	private Result<bool> _completionResult;
+	private readonly Synchronized<bool> _busy = new(false);
 	private WizardState _state = WizardState.Active;
-	private int _operation;
 	private int _currentStepIndex;
 	private Func<TStep, WizardStepTraits> _stepTraitsResolver;
 
@@ -60,7 +59,7 @@ public class Wizard<TModel, TStep> : WizardBase<TModel, TStep> {
 	public override bool HasNext => _currentStepIndex < _steps.Count - 1 || (CurrentStepTraits & WizardStepTraits.AssumeHasNext) != 0;
 	public override bool HasPrevious => _currentStepIndex > 0;
 	public override bool IsCancellable { get; set; } = true;
-	public override bool IsBusy => Volatile.Read(ref _operation) != 0;
+	public override bool IsBusy => _busy.Value;
 	public override WizardState State => _state;
 
 	private WizardStepTraits CurrentStepTraits => StepTraitsResolver?.Invoke(CurrentStep) ?? (CurrentStep is IWizardStep step ? step.Traits : WizardStepTraits.None);
@@ -156,12 +155,16 @@ public class Wizard<TModel, TStep> : WizardBase<TModel, TStep> {
 	public override Task<Result<bool>> CancelAsync(Func<bool> canCancel = null) => CompleteAsync(true, canCancel);
 
 	private async Task<Result<bool>> CompleteAsync(bool cancel, Func<bool> canCancel = null) {
-		if (Interlocked.CompareExchange(ref _operation, 1, 0) != 0)
-			return false;
+		// One terminal operation runs at a time, and a concurrent one is refused
+		using (_busy.EnterWriteScope()) {
+			if (_busy.Value)
+				return false;
+			_busy.Value = true;
+		}
 		using var operation = Tools.Scope.ExecuteOnDispose(() => {
 			if (State is WizardState.Finishing or WizardState.Cancelling)
 				_state = WizardState.Active;
-			Volatile.Write(ref _operation, 0);
+			_busy.Value = false;
 			OnChanged();
 		});
 		if (State != WizardState.Active)

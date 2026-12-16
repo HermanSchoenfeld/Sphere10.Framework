@@ -21,10 +21,12 @@ using Sphere10.Framework;
 namespace Tools;
 
 public static class Runtime {
-	private static readonly object _threadLock = new object();
-	private static bool _hasDeterminedDesignMode = false;
-	private static bool _isDesignMode = false;
-	private static Assembly _entryAssembly = null;
+	private static readonly SynchronizedLazyLoad<bool> _isDesignMode = new(
+		() => Process.GetCurrentProcess().ProcessName.ToUpperInvariant().IsIn("DEVENV", "SHARPDEVELOP", "DESIGNTOOLSSERVER")
+	);
+	private static readonly SynchronizedLazyLoad<Assembly> _entryAssembly = new(
+		() => (IsWebApp ? GetWebEntryAssembly() : Assembly.GetEntryAssembly()) ?? throw new SoftwareException("Unable to determine entry assembly")
+	);
 	private static readonly Func<IntPtr> GetExceptionPointers = BuildGetExceptionPointersFunc();
 
 	public static bool IsWasmExecutable() => (int)Environment.OSVersion.Platform == 7;
@@ -78,35 +80,11 @@ public static class Runtime {
 		}
 	}
 
-	public static bool IsDesignMode {
-		get {
-			if (!_hasDeterminedDesignMode) {
-				lock (_threadLock) {
-					if (!_hasDeterminedDesignMode) {
-						var processName = Process.GetCurrentProcess().ProcessName.ToUpperInvariant();
+	/// <summary>Whether the process is a design-time host such as Visual Studio. It is determined once.</summary>
+	public static bool IsDesignMode => _isDesignMode.Value;
 
-						//System.IO.File.AppendAllText("c:/temp/a.txt", processName);
-						_isDesignMode = processName.IsIn("DEVENV", "SHARPDEVELOP", "DESIGNTOOLSSERVER");
-						_hasDeterminedDesignMode = true;
-					}
-				}
-			}
-			return _isDesignMode;
-		}
-	}
-
-	public static Assembly GetEntryAssembly() {
-		if (_entryAssembly == null) {
-			lock (_threadLock) {
-				if (_entryAssembly == null) {
-					_entryAssembly = IsWebApp ? GetWebEntryAssembly() : Assembly.GetEntryAssembly();
-					if (_entryAssembly == null)
-						throw new SoftwareException("Unable to determine entry assembly");
-				}
-			}
-		}
-		return _entryAssembly;
-	}
+	/// <summary>The entry assembly, determined once. A process without one throws, and the next call tries again.</summary>
+	public static Assembly GetEntryAssembly() => _entryAssembly.Value;
 
 	private static Assembly GetWebEntryAssembly() {
 		throw new NotImplementedException();

@@ -28,11 +28,13 @@ public class VisualGridArrayControllerTests {
 		grid.SuppressLoadingIndicator = true;
 		grid.PrepareReadOnlyCellsInBackground = true;
 		var uiThread = Environment.CurrentManagedThreadId;
-		var captures = 0;
+		var captures = new Synchronized<int>(0);
 		// A preloaded empty capture is served until the owner refreshes; presentation never acquires the first capture itself.
 		await using var source = new ActionRefreshableDataSource<Row>(new ListDataSource<Row>(Array.Empty<Row>()), () => new ActionAsyncListDataSource<Row>(_ => {
 			Assert.That(Environment.CurrentManagedThreadId, Is.Not.EqualTo(uiThread));
-			var capture = Interlocked.Increment(ref captures);
+			int capture;
+			using (captures.EnterWriteScope())
+				capture = ++captures.Value;
 			return Task.FromResult<IEnumerable<Row>>(new[] { new Row { Id = 1, Name = "Sample " + capture }, new Row { Id = 2, Name = "Second " + capture } });
 		}));
 		Row[] Rows() => source.Current.ReadRange(null, int.MaxValue, 0, nameof(Row.Id), SortDirection.Ascending).Items.ToArray();
@@ -41,7 +43,7 @@ public class VisualGridArrayControllerTests {
 		Assert.That(source.RequiresLoad, Is.False);
 		Assert.That(source.Count, Is.Zero);
 		await grid.RefreshDataSourceAsync();
-		Assert.That(captures, Is.Zero, "A source-owned presentation must not implicitly acquire the source's first capture.");
+		Assert.That(captures.Value, Is.Zero, "A source-owned presentation must not implicitly acquire the source's first capture.");
 		await source.RefreshAsync();
 		await grid.RefreshDataSourceAsync();
 		grid.SelectedEntity = Rows()[1];
@@ -51,7 +53,7 @@ public class VisualGridArrayControllerTests {
 		Assert.That(((Row)grid.SelectedEntity).Name, Is.EqualTo("Second 2"));
 		await grid.SetSearchTextAsync("Sample");
 		Assert.That((await grid.ReadFilteredEntitiesAsync()).Cast<Row>().Single().Id, Is.EqualTo(1));
-		Assert.That(captures, Is.EqualTo(2), "Filtering and export read the accepted inventory without invoking acquisition.");
+		Assert.That(captures.Value, Is.EqualTo(2), "Filtering and export read the accepted inventory without invoking acquisition.");
 	});
 
 	// Export captures exactly the displayed page; Single page mode displays every matching row.
@@ -194,10 +196,16 @@ public class VisualGridArrayControllerTests {
 		using var release = new ManualResetEventSlim();
 		using var releaseOnFailure = Tools.Scope.ExecuteOnDispose(release.Set);
 		var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var block = 0;
+		var block = new Synchronized<bool>(false);
 		grid.GridBindings = new[] {
 			new VisualGridColumn<Row> { ColumnName = "Name", DataType = typeof(string), CanEditCell = false, PropertyValue = row => {
-				if (Interlocked.Exchange(ref block, 0) != 0) {
+				// Only the armed evaluation is held
+				bool isArmed;
+				using (block.EnterWriteScope()) {
+					isArmed = block.Value;
+					block.Value = false;
+				}
+				if (isArmed) {
 					started.TrySetResult();
 					release.Wait();
 				}
@@ -208,7 +216,7 @@ public class VisualGridArrayControllerTests {
 		await controller.RefreshAsync();
 		grid.SelectedEntity = original[0];
 		rows = new[] { new Row { Id = 1, Name = "Updated first" }, new Row { Id = 2, Name = "Updated second" } };
-		Interlocked.Exchange(ref block, 1);
+		block.Value = true;
 		var refresh = controller.RefreshAsync();
 		await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
 		grid.SelectedEntity = deselect ? null : original[1];
@@ -328,13 +336,18 @@ public class VisualGridArrayControllerTests {
 	}
 
 	private sealed class EditableArraySource : ArrayDataSource<Row> {
-		private int _updates;
+		private readonly Synchronized<int> _updates = new(0);
 
-		public int Updates => Volatile.Read(ref _updates);
+		public int Updates => _updates.Value;
 
 		public override DataSourceCapabilities Capabilities => DataSourceCapabilities.Default;
 
-		public override void UpdateRange(IEnumerable<Row> entities) => Interlocked.Add(ref _updates, entities.Count());
+		public override void UpdateRange(IEnumerable<Row> entities) {
+			// The rows are counted before the scope
+			var count = entities.Count();
+			using (_updates.EnterWriteScope())
+				_updates.Value += count;
+		}
 
 		public override Result ValidateRange(IEnumerable<(Row entity, CrudAction action)> actions) => Result.Success;
 	}

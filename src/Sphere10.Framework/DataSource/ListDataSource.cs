@@ -29,15 +29,14 @@ public class ListDataSource<TItem> : SyncBatchDataSourceBase<TItem>, ILoadableDa
 	public event EventHandlerEx<object> Loading;
 	public event EventHandlerEx<object> Loaded;
 
-	private readonly object _loadLock = new();
-	private IExtendedList<TItem> _list;
-	private volatile bool _loaded;
+	// The load lock is held for a whole fetch. The list is null until it is loaded, and a read takes only its own short scope.
+	private readonly SynchronizedObject _loadLock = new();
+	private readonly Synchronized<IExtendedList<TItem>> _list = new(null);
 
 	/// <summary>Serves the supplied list; nothing is fetched.</summary>
 	public ListDataSource(IExtendedList<TItem> list) {
 		Guard.ArgumentNotNull(list, nameof(list));
-		_list = list;
-		_loaded = true;
+		_list.Value = list;
 	}
 
 	/// <summary>Serves a list copied from the rows; nothing is fetched.</summary>
@@ -53,7 +52,7 @@ public class ListDataSource<TItem> : SyncBatchDataSourceBase<TItem>, ILoadableDa
 
 	public SortDirection DefaultSortDirection { get; set; } = SortDirection.Ascending;
 
-	public bool RequiresLoad => !_loaded;
+	public bool RequiresLoad => _list.Value == null;
 
 	public override long Count => List.Count;
 
@@ -64,20 +63,19 @@ public class ListDataSource<TItem> : SyncBatchDataSourceBase<TItem>, ILoadableDa
 		get {
 			if (RequiresLoad)
 				Load();
-			return _list;
+			return _list.Value;
 		}
 	}
 
 	public void Load() {
 		// Concurrent callers wait for the first caller's fetch rather than fetch twice
-		lock (_loadLock) {
+		using (_loadLock.EnterWriteScope()) {
 			if (!RequiresLoad)
 				return;
 			NotifyLoading();
 			var rows = Fetch();
 			Guard.Ensure(rows != null, "A fetch must return its complete list.");
-			_list = ToList(rows);
-			_loaded = true;
+			_list.Value = ToList(rows);
 		}
 		NotifyLoaded();
 	}

@@ -15,7 +15,7 @@ using Timer = System.Timers.Timer;
 namespace Sphere10.Framework;
 
 public class Scheduler<TJob, TJobSchedule> : SyncDisposable where TJob : class, IJob where TJobSchedule : class, IJobSchedule, IComparable<TJobSchedule> {
-	private readonly object _threadLock; // only used for start, stop & interrupt method
+	private readonly SynchronizedObject _threadLock; // guards the status, and serializes start, stop, interrupt and their notifications
 	private readonly ElapsedEventHandler _timerHandler;
 	private readonly Timer _timer;
 	private readonly SynchronizedHeap<TJobSchedule> _timeLine;
@@ -30,7 +30,7 @@ public class Scheduler<TJob, TJobSchedule> : SyncDisposable where TJob : class, 
 	}
 
 	public Scheduler(SchedulerPolicy policy, ILogger logger = null) {
-		_threadLock = new object();
+		_threadLock = new SynchronizedObject();
 		_timer = new Timer {
 			AutoReset = false,
 			SynchronizingObject = null
@@ -47,7 +47,13 @@ public class Scheduler<TJob, TJobSchedule> : SyncDisposable where TJob : class, 
 
 	#region Properties
 
-	public SchedulerStatus Status { get; private set; }
+	public SchedulerStatus Status {
+		get {
+			using (_threadLock.EnterReadScope())
+				return field;
+		}
+		private set;
+	}
 
 	public SchedulerPolicy Policy { get; set; }
 
@@ -200,32 +206,35 @@ public class Scheduler<TJob, TJobSchedule> : SyncDisposable where TJob : class, 
 	}
 
 	public virtual void Start() {
+		// Statuses change and are announced under the scope, so handlers hear of the changes in the order they happened
 		Log.Debug($"Scheduler Start");
-		lock (_threadLock) {
+		using (_threadLock.EnterWriteScope()) {
 			if (Status != SchedulerStatus.Off)
 				return;
-			using (_timeLine.EnterReadScope())
-				_timeLine.Select(t => t.Job).Distinct().Update(j => UpdateJobStatus((TJob)j, JobStatus.Scheduled));
+			foreach (var job in GetScheduledJobs())
+				UpdateJobStatus(job, JobStatus.Scheduled);
 			UpdateStatus(SchedulerStatus.Idle);
 			RestartTimer();
 		}
 	}
 
 	public virtual void Stop() {
+		// Statuses change and are announced under the scope, so handlers hear of the changes in the order they happened
 		Log.Debug($"Scheduler Stop");
-		lock (_threadLock) {
+		using (_threadLock.EnterWriteScope()) {
 			if (Status != SchedulerStatus.Off) {
 				_timer.Stop();
-				using (_timeLine.EnterReadScope())
-					_timeLine.Select(t => t.Job).Distinct().Update(j => UpdateJobStatus((TJob)j, JobStatus.Paused));
+				foreach (var job in GetScheduledJobs())
+					UpdateJobStatus(job, JobStatus.Paused);
 				UpdateStatus(SchedulerStatus.Off);
 			}
 		}
 	}
 
 	public bool InterruptWith(TJob job) {
+		// A start or stop from another thread waits for the interruption to end
 		Log.Debug($"Scheduler InterruptWith {job.Name}");
-		lock (_threadLock) {
+		using (_threadLock.EnterWriteScope()) {
 			var result = false;
 			var needsRestart = Status != SchedulerStatus.Off;
 			if (needsRestart)
@@ -404,12 +413,13 @@ public class Scheduler<TJob, TJobSchedule> : SyncDisposable where TJob : class, 
 	}
 
 	protected void UpdateStatus(SchedulerStatus status) {
+		// The status changes and is announced under the scope, so handlers hear of the changes in the order they happened
 		Log.Debug($"Scheduler UpdateStatus {status}");
-		lock (_threadLock) {
+		using (_threadLock.EnterWriteScope()) {
 			var oldStatus = Status;
 			if (oldStatus != status) {
 				Status = status;
-				ExecuteSafely(() => StatusChanged?.Invoke(oldStatus, Status));
+				ExecuteSafely(() => StatusChanged?.Invoke(oldStatus, status));
 			}
 		}
 	}
@@ -420,6 +430,12 @@ public class Scheduler<TJob, TJobSchedule> : SyncDisposable where TJob : class, 
 		_timeLine.Clear();
 		_userPausedJobs.Clear();
 		Tools.Exceptions.ExecuteIgnoringException(() => Log.Debug("Scheduler Disposed"));
+	}
+
+	// The jobs on the timeline, copied under its read scope so that status handlers never run inside it
+	private TJob[] GetScheduledJobs() {
+		using (_timeLine.EnterReadScope())
+			return _timeLine.Select(t => (TJob)t.Job).Distinct().ToArray();
 	}
 
 	private void ExecuteSafely(Action action) {
@@ -450,8 +466,8 @@ public class Scheduler<TJob> : Scheduler<TJob, IJobSchedule> where TJob : class,
 
 
 public class Scheduler : Scheduler<IJob, IJobSchedule>, IScheduler {
-	private static volatile Scheduler _asynchronousScheduler;
-	private static volatile Scheduler _synchronousScheduler;
+	private static readonly Scheduler _asynchronousScheduler;
+	private static readonly Scheduler _synchronousScheduler;
 
 	static Scheduler() {
 		_asynchronousScheduler = new Scheduler(SchedulerPolicy.DontThrow | SchedulerPolicy.RemoveJobOnError);

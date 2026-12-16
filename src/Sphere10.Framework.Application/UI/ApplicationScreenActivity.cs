@@ -34,7 +34,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// text changes. It is raised on the thread that made the change, with the change already applied.</summary>
 	public event EventHandlerEx Changed;
 
-	private readonly object _lock = new();
+	private readonly SynchronizedObject _lock = new();
 	private readonly IApplicationScreen _screen;
 	private readonly List<Work> _work = new();
 	private string _statusText;
@@ -57,7 +57,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// <summary>Whether an action or background work is running.</summary>
 	public bool IsWorking {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return _work.Count > 0;
 		}
 	}
@@ -65,7 +65,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// <summary>How many actions are running, counting each command entered and not yet ended.</summary>
 	public int ActionCount {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return _work.Count(work => work.Action != null);
 		}
 	}
@@ -73,7 +73,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// <summary>Whether a running action keeps the screen from closing, such as one that changes the system and must finish.</summary>
 	public bool BlocksClosing {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return _work.Any(work => work.BlocksClosing);
 		}
 	}
@@ -81,7 +81,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// <summary>The most recently started action still running, or null.</summary>
 	public string Action {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return LatestAction;
 		}
 	}
@@ -89,7 +89,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// <summary>The description of the most recently started background work still running that has one, or null.</summary>
 	public string Description {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return LatestDescription;
 		}
 	}
@@ -98,7 +98,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// ("Export Snapshot…"), else a read of the screen ("Reading Services…"). Null while the screen is not working.</summary>
 	public string Message {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return CurrentMessage;
 		}
 	}
@@ -106,12 +106,12 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// <summary>What the screen shows, in a sentence or a summary, for its status line.</summary>
 	public string StatusText {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return _statusText;
 		}
 		set {
 			// Only a different text is a change.
-			lock (_lock) {
+			using (_lock.EnterWriteScope()) {
 				if (_statusText == value)
 					return;
 				_statusText = value;
@@ -125,7 +125,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	/// <summary>What the status line shows now: the running background work's description, else <see cref="StatusText"/>.</summary>
 	public string DisplayedStatus {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return LatestDescription ?? _statusText;
 		}
 	}
@@ -150,7 +150,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 	protected override void DisposeInternal() {
 		// Later scopes still count, but nothing shows again.
 		IScope indicator;
-		lock (_lock) {
+		using (_lock.EnterWriteScope()) {
 			_disposed = true;
 			_generation++;
 			_pending = false;
@@ -161,7 +161,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 		indicator?.Dispose();
 	}
 
-	// The innermost action, the latest description and the indicator's message, read under the lock.
+	// The innermost action, the latest description and the indicator's message, read under a scope of the activity.
 	private string LatestAction => _work.LastOrDefault(work => work.Action != null)?.Action;
 
 	private string LatestDescription => _work.LastOrDefault(work => work.Description != null)?.Description;
@@ -175,7 +175,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 		// The title and the host are read here, where the screen allows it.
 		work.Title = _screen.Title;
 		var target = _screen.Host?.UserInterfaceServices?.LoadingIndicator;
-		lock (_lock) {
+		using (_lock.EnterWriteScope()) {
 			_work.Add(work);
 			if (target != null)
 				_target = target;
@@ -189,7 +189,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 
 	// Removes ended work once; a scope disposed again changes nothing.
 	private void Leave(Work work) {
-		lock (_lock)
+		using (_lock.EnterWriteScope())
 			if (!_work.Remove(work))
 				return;
 		UpdateIndicator();
@@ -198,11 +198,11 @@ public class ApplicationScreenActivity : SyncDisposable {
 
 	// Hides the indicator once the work ends, keeps its message current while it shows, and otherwise shows lasting work after the delay.
 	private void UpdateIndicator() {
-		// Decide under the lock, then show or hide outside it: the indicator raises its own change notification.
+		// Decide under the write scope, then show or hide outside it, because the indicator raises its own change notification.
 		IScope hidden = null;
 		int? showNow = null;
 		int? showLater = null;
-		lock (_lock) {
+		using (_lock.EnterWriteScope()) {
 			if (_work.Count == 0 || _disposed) {
 				_generation++;
 				_pending = false;
@@ -242,7 +242,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 			// Read what to show, unless it already shows or the work has ended.
 			string message;
 			ILoadingIndicator target;
-			lock (_lock) {
+			using (_lock.EnterWriteScope()) {
 				if (generation != _generation || _work.Count == 0 || _disposed)
 					return;
 				message = CurrentMessage;
@@ -256,7 +256,7 @@ public class ApplicationScreenActivity : SyncDisposable {
 			// Show the new message before releasing the old one, so the indicator stays on between them.
 			var shown = target?.Show(message);
 			IScope released;
-			lock (_lock) {
+			using (_lock.EnterWriteScope()) {
 				if (generation != _generation || _work.Count == 0 || _disposed) {
 					released = shown;
 					shown = null;

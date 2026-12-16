@@ -79,12 +79,13 @@ public class FragmentedStreamDisposalTests {
 		using var entered = new ManualResetEventSlim();
 		using var release = new ManualResetEventSlim();
 		using var returned = new ManualResetEventSlim();
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var provider = new SyncProvider(() => {
 			entered.Set();
 			if (!release.Wait(TimeSpan.FromSeconds(10)))
 				throw new TimeoutException("Provider cleanup was not released.");
-			Interlocked.Increment(ref calls);
+			using (calls.EnterWriteScope())
+				calls.Value++;
 		});
 		var stream = new FragmentedStream(provider);
 		var operation = ValueTask.CompletedTask;
@@ -109,7 +110,7 @@ public class FragmentedStreamDisposalTests {
 			Assert.That(caller.Join(TimeSpan.FromSeconds(5)), Is.True);
 			await operation.AsTask().WaitAsync(TimeSpan.FromSeconds(5));
 		}
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 	}
 
 	private sealed class AsyncProvider(Func<ValueTask> cleanup) : ByteArrayStreamFragmentProvider, IAsyncDisposable {

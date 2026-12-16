@@ -25,7 +25,7 @@ public abstract class BaseMouseHook : BaseDeviceHook, IMouseHook {
 	private DateTime _lastMouseMoveOn = DateTime.UtcNow;
 	private double _distanceMovedSinceStart;
 	private double _distanceMovedSinceClick;
-	private readonly SemaphoreSlim _detectingMouseStoppedSemaphore = new(1);
+	private readonly AsyncSynchronizedGate _stopDetection = new();
 
 	protected BaseMouseHook(IActiveApplicationMonitor activeApplicationMonitor, TimeSpan movingStoppedInterval) {
 		MovingStoppedInterval = movingStoppedInterval;
@@ -108,10 +108,20 @@ public abstract class BaseMouseHook : BaseDeviceHook, IMouseHook {
 	protected virtual void ProcessMouseActivity(int currentX, int currentY, MouseButton buttonClicked, MouseButtonState buttonState, MouseClickType clickType, int wheelDelta)
 		=> ProcessMouseActivity(currentX, currentY, buttonClicked, buttonState, clickType, wheelDelta, null);
 
+	/// <summary>
+	/// Turns one input message into events. The hook's state changes under its write scope, and the events are raised after the scope in the
+	/// order they happened, so a handler may call the hook.
+	/// </summary>
 	protected virtual void ProcessMouseActivity(int currentX, int currentY, MouseButton buttonClicked, MouseButtonState buttonState, MouseClickType clickType, int wheelDelta, long? monotonicTimestampMilliseconds) {
-		lock (this) {
-			string activeProcessName = ActiveApplicationMonitor.GetActiveApplicationName();
-			DateTime now = DateTime.Now;
+		// The monitor is asked before the scope is taken
+		var activeProcessName = ActiveApplicationMonitor.GetActiveApplicationName();
+		var now = DateTime.Now;
+		MouseClickEvent clickEvent = null;
+		MouseMoveEvent motionStartEvent = null;
+		MouseMoveEvent motionEvent = null;
+		var distanceSinceLastEvent = 0D;
+		var moved = false;
+		using (_syncObject.EnterWriteScope()) {
 			if (buttonClicked != MouseButton.None) {
 
 				#region Mouse was clicked
@@ -119,17 +129,14 @@ public abstract class BaseMouseHook : BaseDeviceHook, IMouseHook {
 				LastClickX = CurrentMouseX;
 				LastClickY = CurrentMouseY;
 				_distanceMovedSinceClick = 0D;
-				// Fire click event
-				FireClickEvent(
-					new MouseClickEvent(
-						activeProcessName,
-						currentX,
-						currentY,
-						buttonClicked,
-						buttonState,
-						clickType,
-						now
-					)
+				clickEvent = new MouseClickEvent(
+					activeProcessName,
+					currentX,
+					currentY,
+					buttonClicked,
+					buttonState,
+					clickType,
+					now
 				);
 
 				#endregion
@@ -147,7 +154,7 @@ public abstract class BaseMouseHook : BaseDeviceHook, IMouseHook {
 				CurrentMouseY = currentY;
 
 				// Keep track of distances moved by mouse
-				var distanceSinceLastEvent = Math.Sqrt(Math.Pow(CurrentMouseX - PreviousMouseX, 2) + Math.Pow(CurrentMouseY - PreviousMouseY, 2));
+				distanceSinceLastEvent = Math.Sqrt(Math.Pow(CurrentMouseX - PreviousMouseX, 2) + Math.Pow(CurrentMouseY - PreviousMouseY, 2));
 				_distanceMovedSinceStart += distanceSinceLastEvent;
 				_distanceMovedSinceClick += distanceSinceLastEvent;
 
@@ -159,68 +166,9 @@ public abstract class BaseMouseHook : BaseDeviceHook, IMouseHook {
 					MotionStartY = CurrentMouseY;
 					PreviousMouseX = CurrentMouseX;
 					PreviousMouseY = CurrentMouseY;
-
-					// Raise move start moving event
-					FireMotionStartEvent(
-						new MouseMoveEvent(
-							activeProcessName,
-							MouseMotionType.Started,
-							CurrentMouseX,
-							CurrentMouseY,
-							_distanceMovedSinceStart,
-							distanceSinceLastEvent,
-							_distanceMovedSinceClick,
-							now,
-							monotonicTimestampMilliseconds
-						)
-					);
-				}
-
-				if (_inMotion) {
-
-					#region Detect mouse stopped
-
-					if (_detectingMouseStoppedSemaphore.Wait(0)) {
-						// We detect a stop in motion when the mouse hasn't moved within MovingStoppedInterval
-						if (_inMotion) {
-							Tools.Lambda.ActionAsAsyncronous(
-								() => {
-									try {
-										while (DateTime.Now.Subtract(_lastMouseMoveOn) < MovingStoppedInterval) {
-											Thread.Sleep(MovingStoppedInterval / 2);
-										}
-										_inMotion = false;
-
-										// The mouse hasn't moved in MovingStoppedInterval, so fire a mouse stopped event
-										FireMotionStopEvent(
-											new MouseMoveEvent(
-												ActiveApplicationMonitor.GetActiveApplicationName(),
-												MouseMotionType.Stopped,
-												CurrentMouseX,
-												CurrentMouseY,
-												_distanceMovedSinceStart,
-												distanceSinceLastEvent,
-												_distanceMovedSinceClick,
-												DateTime.UtcNow
-											)
-										);
-									} finally {
-										_detectingMouseStoppedSemaphore.Release();
-									}
-								}
-							).Invoke();
-						}
-
-						#endregion
-
-					}
-				}
-
-				// Raise mouse motion event
-				FireMotionEvent(
-					new MouseMoveEvent(
+					motionStartEvent = new MouseMoveEvent(
 						activeProcessName,
-						MouseMotionType.Move,
+						MouseMotionType.Started,
 						CurrentMouseX,
 						CurrentMouseY,
 						_distanceMovedSinceStart,
@@ -228,41 +176,107 @@ public abstract class BaseMouseHook : BaseDeviceHook, IMouseHook {
 						_distanceMovedSinceClick,
 						now,
 						monotonicTimestampMilliseconds
-					)
+					);
+				}
+
+				moved = true;
+
+				motionEvent = new MouseMoveEvent(
+					activeProcessName,
+					MouseMotionType.Move,
+					CurrentMouseX,
+					CurrentMouseY,
+					_distanceMovedSinceStart,
+					distanceSinceLastEvent,
+					_distanceMovedSinceClick,
+					now,
+					monotonicTimestampMilliseconds
 				);
 
 				#endregion
 
 			}
+		}
 
-			if (wheelDelta != 0) {
+		// Raise the click and the start of a motion
+		if (clickEvent != null)
+			FireClickEvent(clickEvent);
+		if (motionStartEvent != null)
+			FireMotionStartEvent(motionStartEvent);
 
-				#region Mouse was scrolled
+		#region Detect mouse stopped
 
-				FireScrollEvent(
-					new MouseWheelEvent(
-						activeProcessName,
-						currentX,
-						currentY,
-						now,
-						wheelDelta
-					)
-				);
+		// We detect a stop in motion when the mouse hasn't moved within MovingStoppedInterval. One detection runs at a time, and a motion
+		// that finds one running leaves the stop to it. The admission is taken after the handlers above have run, so a handler that throws
+		// cannot leak it, and the detection owns it and lets it go when it ends.
+		if (moved && _stopDetection.TryEnterScope(out var stopDetection)) {
+			Tools.Lambda.ActionAsAsyncronous(
+				() => {
+					try {
+						while (true) {
+							DateTime lastMouseMoveOn;
+							using (_syncObject.EnterReadScope())
+								lastMouseMoveOn = _lastMouseMoveOn;
+							if (DateTime.Now.Subtract(lastMouseMoveOn) >= MovingStoppedInterval)
+								break;
+							Thread.Sleep(MovingStoppedInterval / 2);
+						}
 
-				#endregion
+						// The mouse hasn't moved in MovingStoppedInterval, so end the motion and fire a mouse stopped event
+						var processName = ActiveApplicationMonitor.GetActiveApplicationName();
+						MouseMoveEvent motionStopEvent;
+						using (_syncObject.EnterWriteScope()) {
+							_inMotion = false;
+							motionStopEvent = new MouseMoveEvent(
+								processName,
+								MouseMotionType.Stopped,
+								CurrentMouseX,
+								CurrentMouseY,
+								_distanceMovedSinceStart,
+								distanceSinceLastEvent,
+								_distanceMovedSinceClick,
+								DateTime.UtcNow
+							);
+						}
+						FireMotionStopEvent(motionStopEvent);
+					} finally {
+						stopDetection.Dispose();
+					}
+				}
+			).Invoke();
+		}
 
-			}
+		#endregion
 
-			// Raise generic mouse activity event
-			FireActivityEvent(
-				new MouseEvent(
+		// Raise mouse motion event
+		if (motionEvent != null)
+			FireMotionEvent(motionEvent);
+
+		#region Mouse was scrolled
+
+		if (wheelDelta != 0) {
+			FireScrollEvent(
+				new MouseWheelEvent(
 					activeProcessName,
 					currentX,
 					currentY,
-					now
+					now,
+					wheelDelta
 				)
 			);
 		}
+
+		#endregion
+
+		// Raise generic mouse activity event
+		FireActivityEvent(
+			new MouseEvent(
+				activeProcessName,
+				currentX,
+				currentY,
+				now
+			)
+		);
 	}
 
 }

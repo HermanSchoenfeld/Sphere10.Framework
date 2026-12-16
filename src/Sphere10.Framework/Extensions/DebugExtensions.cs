@@ -15,13 +15,13 @@ using System.Threading;
 namespace Sphere10.Framework;
 
 public static class DebugExtensions {
-	private static volatile Thread _mainThread;
+	private static readonly Synchronized<Thread> _mainThread = new(null);
 
 	extension(Debug) {
 		/// <summary>The application's main thread, assigned at its entry point. Null leaves thread assertions unconfigured.</summary>
 		public static Thread MainThread {
-			get => _mainThread;
-			set => _mainThread = value;
+			get => _mainThread.Value;
+			set => _mainThread.Value = value;
 		}
 
 		[Conditional("DEBUG")]
@@ -34,6 +34,6 @@ public static class DebugExtensions {
 
 		[Conditional("DEBUG")]
 		public static void AssertNotMainThread(string message, string detailMessage)
-			=> Debug.Assert(Thread.CurrentThread != _mainThread, message, detailMessage);
+			=> Debug.Assert(Thread.CurrentThread != _mainThread.Value, message, detailMessage);
 	}
 }

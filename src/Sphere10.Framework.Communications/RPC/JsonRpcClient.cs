@@ -18,7 +18,7 @@ namespace Sphere10.Framework.Communications.RPC;
 
 //Makes remote calls on a server
 public class JsonRpcClient : ApiRemoteService {
-	protected static int CallID = 1;
+	protected static readonly Synchronized<int> CallID = new(1);
 	protected SynchronizedDictionary<int, Tuple<AutoResetEvent, string>> persistantCallResults = new SynchronizedDictionary<int, Tuple<AutoResetEvent, string>>();
 	protected JsonRpcConfig Config;
 
@@ -42,7 +42,7 @@ public class JsonRpcClient : ApiRemoteService {
 
 		var messagesJson = new List<JsonRequest>();
 		foreach (var func in batchCalls.FunctionCalls) {
-			var id = Interlocked.Increment(ref CallID);
+			var id = NextCallID();
 			messagesJson.Add(new JsonRequest { Method = func.Item2, Params = func.Item3, Id = id });
 		}
 		var messageStr = JsonConvert.SerializeObject(messagesJson, JsonSettings) + "\n";
@@ -134,7 +134,7 @@ public class JsonRpcClient : ApiRemoteService {
 			//Reconnect at every call, as per standard.
 			EndPoint.Stop();
 
-		var id = Interlocked.Increment(ref CallID);
+		var id = NextCallID();
 		var messageJson = new JsonRequest { Method = methodName, Params = arguments, Id = id };
 		var messageStr = JsonConvert.SerializeObject(messageJson, JsonSettings) + "\n";
 		var resultStr = "";
@@ -197,6 +197,11 @@ public class JsonRpcClient : ApiRemoteService {
 		return (TReturnType)ProperCast<TReturnType>(result.Result);
 	}
 
+	//Takes the next call ID, which every client of the process shares
+	private static int NextCallID() {
+		using (CallID.EnterWriteScope())
+			return ++CallID.Value;
+	}
 
 }
 

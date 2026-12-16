@@ -35,7 +35,7 @@ public abstract class ProductUpdaterBase {
 
 	public event EventHandlerEx<ProductUpdateProgress> InstallProgressChanged;
 
-	private int _installing;
+	private readonly AsyncSynchronizedGate _installation = new();
 
 	protected ProductUpdaterBase(ILogger logger = null) => Logger = logger ?? new NoOpLogger();
 
@@ -61,8 +61,8 @@ public abstract class ProductUpdaterBase {
 	public async Task<ProductUpdateInstallResult> InstallAsync(ProductUpdate update, nint ownerWindow = default, CancellationToken cancellationToken = default) {
 		Guard.ArgumentNotNull(update, nameof(update));
 		cancellationToken.ThrowIfCancellationRequested();
-		Guard.Ensure(Interlocked.Exchange(ref _installing, 1) == 0, "An update is already being installed.");
-		using (Tools.Scope.ExecuteOnDispose(() => Interlocked.Exchange(ref _installing, 0))) {
+		Guard.Ensure(_installation.TryEnterScope(out var admission), "An update is already being installed.");
+		using (admission) {
 			try {
 				return await InstallUpdateAsync(update, ownerWindow, cancellationToken).ConfigureAwait(false);
 			} catch (Exception error) when (error is not OperationCanceledException) {

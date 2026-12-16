@@ -14,8 +14,8 @@ using System.Threading;
 namespace Sphere10.Framework;
 
 public class BlockingStream : Stream {
-	private readonly object _lockForRead;
-	private readonly object _lockForAll;
+	private readonly SynchronizedObject _lockForRead;
+	private readonly SynchronizedObject _lockForAll;
 	private readonly Queue<byte[]> _chunks;
 	private byte[] _currentChunk;
 	private int _currentChunkPosition;
@@ -23,7 +23,7 @@ public class BlockingStream : Stream {
 	private ManualResetEvent _dataAvailable;
 	private readonly WaitHandle[] _events;
 	private readonly int _doneWritingHandleIndex;
-	private volatile bool _illegalToWrite;
+	private bool _illegalToWrite;
 
 	public BlockingStream() {
 		_chunks = new Queue<byte[]>();
@@ -31,13 +31,19 @@ public class BlockingStream : Stream {
 		_dataAvailable = new ManualResetEvent(false);
 		_events = new WaitHandle[] { _dataAvailable, _doneWriting };
 		_doneWritingHandleIndex = 1;
-		_lockForRead = new object();
-		_lockForAll = new object();
+		_lockForRead = new SynchronizedObject();
+		_lockForAll = new SynchronizedObject();
 	}
 
 	public override bool CanRead => true;
 	public override bool CanSeek => false;
-	public override bool CanWrite => !_illegalToWrite;
+
+	public override bool CanWrite {
+		get {
+			using (_lockForAll.EnterReadScope())
+				return !_illegalToWrite;
+		}
+	}
 
 	public override void Flush() {
 	}
@@ -62,9 +68,10 @@ public class BlockingStream : Stream {
 		if (count == 0) return 0;
 
 		while (true) {
+			// Wait for data or the end of writing. Readers take turns under the read lock, and the queue is shared with the writers.
 			var handleIndex = WaitHandle.WaitAny(_events);
-			lock (_lockForRead) {
-				lock (_lockForAll) {
+			using (_lockForRead.EnterWriteScope()) {
+				using (_lockForAll.EnterWriteScope()) {
 					if (_currentChunk == null) {
 						if (_chunks.Count == 0) {
 							if (handleIndex == _doneWritingHandleIndex)
@@ -95,9 +102,9 @@ public class BlockingStream : Stream {
 						bytesToCopy);
 					_currentChunk = null;
 					_currentChunkPosition = 0;
-					lock (_lockForAll) {
-						if (_chunks.Count == 0) _dataAvailable.Reset();
-					}
+					using (_lockForAll.EnterWriteScope())
+						if (_chunks.Count == 0)
+							_dataAvailable.Reset();
 				}
 				return bytesToCopy;
 			}
@@ -116,7 +123,7 @@ public class BlockingStream : Stream {
 
 		var chunk = new byte[count];
 		System.Buffer.BlockCopy(buffer, offset, chunk, 0, count);
-		lock (_lockForAll) {
+		using (_lockForAll.EnterWriteScope()) {
 			if (_illegalToWrite)
 				throw new InvalidOperationException(
 					"Writing has already been completed.");
@@ -127,7 +134,7 @@ public class BlockingStream : Stream {
 
 	public void SetEndOfStream() {
 		ObjectDisposedException.ThrowIf(_dataAvailable == null, this);
-		lock (_lockForAll) {
+		using (_lockForAll.EnterWriteScope()) {
 			_illegalToWrite = true;
 			_doneWriting.Set();
 		}
@@ -135,7 +142,7 @@ public class BlockingStream : Stream {
 
 	internal void SetEndOfStreamDueToFailure() {
 		try {
-			lock (_lockForAll) {
+			using (_lockForAll.EnterWriteScope()) {
 				_illegalToWrite = true;
 				_doneWriting.Set();
 			}

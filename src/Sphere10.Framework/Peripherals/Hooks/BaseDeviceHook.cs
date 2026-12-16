@@ -7,16 +7,17 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Threading;
+using System.Threading.Tasks;
 
 
 namespace Sphere10.Framework;
 
 public abstract class BaseDeviceHook : IDeviceHook {
-	protected object _syncObject;
+	/// <summary>Guards the hook's lifecycle and the state a subclass keeps of its input. Its scopes are recursive.</summary>
+	protected readonly SynchronizedObject _syncObject;
 
 	public BaseDeviceHook() {
-		_syncObject = new object();
+		_syncObject = new SynchronizedObject();
 		ProcessAsyncronously = true;
 		Status = DeviceHookStatus.Uninstalled;
 		Disposed = false;
@@ -35,7 +36,7 @@ public abstract class BaseDeviceHook : IDeviceHook {
 	public abstract void InstallHook();
 
 	public virtual void StartHook() {
-		lock (_syncObject) {
+		using (_syncObject.EnterWriteScope()) {
 			if (Status == DeviceHookStatus.Uninstalled) {
 				InstallHook();
 			}
@@ -44,21 +45,22 @@ public abstract class BaseDeviceHook : IDeviceHook {
 	}
 
 	public virtual void StopHook() {
-		lock (_syncObject) {
+		using (_syncObject.EnterWriteScope()) {
 			if (Status != DeviceHookStatus.Uninstalled) {
 				Status = DeviceHookStatus.Disabled;
 			}
 		}
 	}
 
+	/// <summary>Stops the hook and starts it again when <paramref name="timespan"/> has passed, unless it was started, uninstalled or disposed meanwhile.</summary>
 	public virtual void DisableHook(TimeSpan timespan) {
-		lock (_syncObject) {
-			StopHook();
-			Tools.Lambda.ActionAsAsyncronous(() => {
-				Thread.Sleep(timespan);
-				StartHook();
-			});
-		}
+		StopHook();
+		Task.Delay(timespan).ContinueWith(_ => {
+			using (_syncObject.EnterWriteScope()) {
+				if (!Disposed && !Disposing && Status == DeviceHookStatus.Disabled)
+					StartHook();
+			}
+		}, TaskScheduler.Default);
 	}
 
 	public abstract void UninstallHook();
@@ -70,7 +72,7 @@ public abstract class BaseDeviceHook : IDeviceHook {
 
 	/// <summary>Releases the hook without invoking public managed disposal callbacks during finalization.</summary>
 	protected virtual void Dispose(bool disposing) {
-		lock (_syncObject) {
+		using (_syncObject.EnterWriteScope()) {
 			if (Disposed)
 				return;
 			Disposing = true;

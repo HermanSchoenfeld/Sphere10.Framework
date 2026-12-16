@@ -7,7 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -24,7 +24,7 @@ namespace Sphere10.Framework.Utils.WinFormsTester;
 /// <summary>Demonstrates channel messaging and WebSocket data sources with UI-owned reporting.</summary>
 public partial class CommunicationsTestScreen : ApplicationScreen {
 	private readonly System.Windows.Forms.Timer _reportTimer;
-	private readonly ConcurrentQueue<string> _received = new();
+	private readonly SynchronizedQueue<string> _received = new();
 	private ProtocolChannel _channel;
 	private ServerWebSocketsDataSource<TestClass> _dataSource;
 	private Task _closing = Task.CompletedTask;
@@ -174,14 +174,21 @@ public partial class CommunicationsTestScreen : ApplicationScreen {
 
 	// Native callbacks only queue detached text; the owning UI timer updates controls.
 	private void ReceivedBytes(ReadOnlyMemory<byte> bytes) {
-		if (_received.Count < 1000)
-			_received.Enqueue(Encoding.UTF8.GetString(bytes.Span));
+		var text = Encoding.UTF8.GetString(bytes.Span);
+		using (_received.EnterWriteScope())
+			if (_received.Count < 1000)
+				_received.Enqueue(text);
 	}
 
 	private void RefreshReport(object sender, EventArgs e) {
 		if (IsDisposed || Disposing)
 			return;
-		while (_received.TryDequeue(out var message))
+		// Take the queued text under its scope, then append it outside
+		var messages = new List<string>();
+		using (_received.EnterWriteScope())
+			while (_received.Count > 0)
+				messages.Add(_received.Dequeue());
+		foreach (var message in messages)
 			_output.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + message + Environment.NewLine);
 		if (_output.TextLength > 24000)
 			_output.Text = _output.Text[^18000..];

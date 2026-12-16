@@ -30,25 +30,23 @@ public sealed class WindowsMachineIdentifierGenerator : IMachineIdentifierGenera
 	private const MachineIdentitySources AllSources = MachineIdentitySources.BaseBoard | MachineIdentitySources.Processor | MachineIdentitySources.Bios |
 		MachineIdentitySources.SystemDisk | MachineIdentitySources.PhysicalNetworkAdapters;
 	private const string PhysicalAdaptersQuery = "SELECT MACAddress,PNPDeviceID FROM Win32_NetworkAdapter WHERE PhysicalAdapter=TRUE";
-	private readonly object _lock = new();
-	private string _identifier;
+	private readonly SynchronizedLazyLoad<string> _identifier;
 
 	/// <summary>Creates a generator over the selected sources; <see cref="MachineIdentitySources.Default"/> unless another selection is given.</summary>
 	/// <exception cref="ArgumentException">The selection is empty or names an undefined source.</exception>
 	public WindowsMachineIdentifierGenerator(MachineIdentitySources sources = MachineIdentitySources.Default) {
 		Guard.Argument(sources != MachineIdentitySources.None && (sources & ~AllSources) == 0, nameof(sources), "Select at least one defined machine identity source.");
 		Sources = sources;
+
+		// Hardware identity does not change while the process runs, so WMI is read once per instance. A read that throws is tried again.
+		_identifier = new SynchronizedLazyLoad<string>(() => MachineIdentity.ComputeIdentifier(ReadComponents(Sources)));
 	}
 
 	/// <summary>The hardware sources this generator combines.</summary>
 	public MachineIdentitySources Sources { get; }
 
 	/// <inheritdoc />
-	public string Generate() {
-		// Hardware identity does not change while the process runs, so WMI is read once per instance.
-		lock (_lock)
-			return _identifier ??= MachineIdentity.ComputeIdentifier(ReadComponents(Sources));
-	}
+	public string Generate() => _identifier.Value;
 
 	/// <summary>Reads the raw values of the selected sources, before normalisation and placeholder filtering.</summary>
 	internal static MachineIdentity.Component[] ReadComponents(MachineIdentitySources sources) {

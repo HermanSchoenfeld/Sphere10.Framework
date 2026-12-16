@@ -17,13 +17,13 @@
 
 //namespace Sphere10.Framework.Data.NHibernate {
 //	internal class BusinessObjectSealer : IPreInsertEventListener, IPreUpdateEventListener, IPreLoadEventListener {
-//		private static volatile BusinessObjectSealer _instance;
-//		private static volatile object _threadLock;
+//		private static BusinessObjectSealer _instance;
+//		private static readonly SynchronizedObject _threadLock;
 //		private byte[] _sealSecret;
 
 //		static BusinessObjectSealer() {
 //			_instance = null;
-//			_threadLock = new object();
+//			_threadLock = new SynchronizedObject();
 //		}
 
 //		private BusinessObjectSealer() {
@@ -32,14 +32,8 @@
 
 //		public static BusinessObjectSealer Instance {
 //			get {
-//				if (_instance == null) {
-//					lock (_threadLock) {
-//						if (_instance == null) {
-//							_instance = new BusinessObjectSealer();
-//						}
-//					}
-//				}
-//				return _instance;
+//				using (_threadLock.EnterWriteScope())
+//					return _instance ??= new BusinessObjectSealer();
 //			}
 //		}
 

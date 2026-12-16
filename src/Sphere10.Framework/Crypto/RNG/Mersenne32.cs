@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Threading;
 
 namespace Sphere10.Framework;
 
@@ -18,7 +17,7 @@ public sealed class Mersenne32 : IRandomNumberGenerator {
 	private readonly Mersenne32Algorithm _mersenne32;
 	private readonly byte[] _data = new byte[4];
 	private int _index;
-	private readonly object _lock = new object();
+	private readonly SynchronizedObject _lock = new();
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="Mersenne32"/> class with the specified seed.
@@ -37,7 +36,8 @@ public sealed class Mersenne32 : IRandomNumberGenerator {
 		if (result.Length == 0)
 			return;
 
-		lock (_lock) { // Critical to ensure deterministic generation in multi-threaded scenarios
+		// One generation at a time keeps the sequence deterministic when several threads draw from it
+		using (_lock.EnterWriteScope()) {
 			var count = result.Length;
 			var resultIndex = 0;
 

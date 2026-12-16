@@ -10,13 +10,13 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using System.Threading;
 
 namespace Sphere10.Framework;
 
 public abstract class ExtendedCollectionBase<T> : IExtendedCollection<T> {
 
-	protected volatile int Version;
+	// Detects a change during enumeration. The collection is not synchronized, so a synchronized decorator's scope guards it with the rest.
+	protected int Version;
 	
 	protected ExtendedCollectionBase() => Version = 0;
 	
@@ -72,7 +72,7 @@ public abstract class ExtendedCollectionBase<T> : IExtendedCollection<T> {
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	protected void UpdateVersion() => Interlocked.Increment(ref Version);
+	protected void UpdateVersion() => Version++;
 
 }
 

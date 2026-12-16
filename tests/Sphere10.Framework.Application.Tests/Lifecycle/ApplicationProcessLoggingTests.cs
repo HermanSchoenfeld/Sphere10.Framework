@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Sphere10.Framework.Application.UI;
@@ -22,7 +21,7 @@ public class ApplicationProcessLoggingTests {
 		var logger = new RecordingLogger();
 		var framework = new Sphere10Framework();
 		var applicationResolutions = 0;
-		var progress = new ConcurrentQueue<decimal>();
+		var progress = new SynchronizedQueue<decimal>();
 		framework.Progress += (_, _, _, _, percent) => progress.Enqueue(percent);
 		framework.Build()
 			.AddServices(services => {
@@ -111,7 +110,7 @@ public class ApplicationProcessLoggingTests {
 	private sealed class RecordingLogger : LoggerBase {
 		public RecordingLogger() => Options = LogOptions.VerboseProfile;
 
-		public ConcurrentQueue<string> Messages { get; } = new();
+		public SynchronizedQueue<string> Messages { get; } = new();
 
 		protected override void Log(LogLevel logLevel, string message) => Messages.Enqueue(message);
 	}

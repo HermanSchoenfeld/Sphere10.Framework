@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -300,7 +299,7 @@ public class CalendarViewDataSourceTests {
 			: base(calendars) {
 		}
 
-		public ConcurrentBag<int> Threads { get; } = new();
+		public SynchronizedList<int> Threads { get; } = new();
 
 		protected override bool Includes(ICalendar<string, Color, string> calendar, CalendarEvent<string, Color, string> calendarEvent) {
 			Threads.Add(Environment.CurrentManagedThreadId);

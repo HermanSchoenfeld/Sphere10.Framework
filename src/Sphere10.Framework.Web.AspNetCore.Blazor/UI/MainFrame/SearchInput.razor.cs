@@ -9,7 +9,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Sphere10.Framework;
@@ -17,9 +16,14 @@ using Sphere10.Framework;
 namespace Sphere10.Framework.Web.AspNetCore.Blazor.UI.MainFrame;
 
 /// <summary>
-/// Search input component
+/// Search box that asks a provider for the strings matching what the user types, at most once per <see cref="SearchFreqLimitMs"/>.
 /// </summary>
+/// <remarks>
+/// Searches go through a <see cref="Sphere10.Framework.Throttle"/>. The first runs at once, and while the user keeps typing the latest term
+/// is searched once per interval, so a provider never runs twice at the same time and an older term never replaces a newer one's results.
+/// </remarks>
 public partial class SearchInput {
+	private int _configuredInterval = -1;
 
 	/// <summary>
 	/// Search provider delegate - 
@@ -35,7 +39,7 @@ public partial class SearchInput {
 	public SearchProviderDelegate? SearchProvider { get; set; }
 
 	/// <summary>
-	/// Gets or sets the limit in MS of search frequency - optional, default value of 10ms.
+	/// Gets or sets the shortest time between two searches, in milliseconds. The default is 100.
 	/// </summary>
 	[Parameter]
 	public int SearchFreqLimitMs { get; set; } = 100;
@@ -52,44 +56,35 @@ public partial class SearchInput {
 	public string[] Results { get; set; } = Array.Empty<string>();
 
 	/// <summary>
-	/// Gets or sets the throttle object use
+	/// Gets or sets the throttle that spaces the searches, made again when <see cref="SearchFreqLimitMs"/> changes.
 	/// </summary>
 	private Throttle? Throttle { get; set; }
 
 	/// <summary>
-	/// Gets the semaphore used to throttle requests. 
+	/// Searches the term, now or once the interval since the last search has passed. A later term that arrives meanwhile is searched instead.
 	/// </summary>
-	private SemaphoreSlim Semaphore { get; } = new(1);
+	/// <param name="term">The search term. A blank term searches nothing.</param>
+	/// <returns>Completes when the searches requested so far have run, with what a provider threw.</returns>
+	public Task OnSearchAsync(string term) {
+		// A blank term, or a component without a provider or parameters, searches nothing
+		if (string.IsNullOrWhiteSpace(term) || SearchProvider is not { } provider || Throttle is not { } throttle)
+			return Task.CompletedTask;
 
-	/// <summary>
-	/// handles the user's request to search, probably on key press.
-	/// </summary>
-	/// <param name="term"> search term</param>
-	/// <returns></returns>
-	public async Task OnSearchAsync(string term) {
-		if (!string.IsNullOrWhiteSpace(term)) {
-			if (SearchProvider is not null) {
-				if (Throttle is not null) {
-					try {
-						string latest = term;
-
-						if (Semaphore.CurrentCount != 1) {
-							await Throttle.WaitAsync();
-
-							var results = await SearchProvider(latest);
-							Results = results.ToArray();
-						}
-					} finally {
-						Semaphore.Release();
-					}
-				}
-			}
-		}
+		// The throttle runs the latest request on its own schedule, and the search itself runs on the renderer's context
+		return throttle.ExecuteAsync(() => InvokeAsync(async () => {
+			var results = await provider(term);
+			Results = results.ToArray();
+			StateHasChanged();
+		}));
 	}
 
 	/// <inheritdoc />
 	protected override void OnParametersSet() {
+		// A throttle is kept across renders, so that a burst of keys is spaced by one schedule
 		base.OnParametersSet();
+		if (_configuredInterval == SearchFreqLimitMs)
+			return;
+		_configuredInterval = SearchFreqLimitMs;
 		Throttle = new Throttle(TimeSpan.FromMilliseconds(SearchFreqLimitMs));
 	}
 }

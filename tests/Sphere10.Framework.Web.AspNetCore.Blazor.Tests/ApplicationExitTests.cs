@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -487,11 +486,16 @@ public class ApplicationExitTests {
 	}
 
 	private sealed class ExitLogger : LoggerBase {
-		private readonly ConcurrentQueue<string> _messages = new();
+		private readonly SynchronizedQueue<string> _messages = new();
 
 		public ExitLogger() => Options = LogOptions.VerboseProfile;
 
-		public string[] Messages => _messages.ToArray();
+		public string[] Messages {
+			get {
+				using (_messages.EnterReadScope())
+					return _messages.ToArray();
+			}
+		}
 
 		protected override void Log(Sphere10.Framework.LogLevel logLevel, string message) => _messages.Enqueue(message);
 	}

@@ -495,10 +495,13 @@ public class ApplicationExitTests {
 		};
 		var finalizations = 0;
 		var disposals = 0;
-		var notifications = 0;
+		var notifications = new Synchronized<int>(0);
 		application.ConfigureFinalizers(new[] { new ExitFinalizer(() => finalizations++) });
 		application.Disposables.Add(() => disposals++);
-		application.Changed += () => Interlocked.Increment(ref notifications);
+		application.Changed += () => {
+			using (notifications.EnterWriteScope())
+				notifications.Value++;
+		};
 		application.Initialize();
 		var pending = application.ExitAsync();
 		Assert.That(block.Parent, Is.SameAs(application));
@@ -514,9 +517,9 @@ public class ApplicationExitTests {
 		Assert.That(application.IsInitialized, Is.False);
 		Assert.That(block.Parent, Is.Null);
 		Assert.That(host.Blocks.Single(), Is.SameAs(block), "Failure cleanup still preserves the borrowed host's ownership.");
-		var beforeNotification = notifications;
+		var beforeNotification = notifications.Value;
 		application.NotifyChange();
-		Assert.That(notifications, Is.EqualTo(beforeNotification));
+		Assert.That(notifications.Value, Is.EqualTo(beforeNotification));
 		await Assert.ThatAsync(async () => await application.ExitAsync(force: true), Throws.TypeOf<ObjectDisposedException>());
 	}
 

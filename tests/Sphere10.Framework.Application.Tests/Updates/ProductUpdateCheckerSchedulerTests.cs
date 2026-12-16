@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -79,17 +78,18 @@ public class ProductUpdateCheckerSchedulerTests {
 	private sealed class GatedService : IProductUpdateService {
 		private readonly TaskCompletionSource<int> _entered;
 		private readonly TaskCompletionSource _release;
-		private int _calls;
+		private readonly Synchronized<int> _calls = new(0);
 
 		public GatedService(TaskCompletionSource<int> entered, TaskCompletionSource release) {
 			_entered = entered;
 			_release = release;
 		}
 
-		public int Calls => Volatile.Read(ref _calls);
+		public int Calls => _calls.Value;
 
 		public async Task<ProductUpdateCheckResult> CheckForUpdateAsync(CancellationToken cancellationToken = default) {
-			Interlocked.Increment(ref _calls);
+			using (_calls.EnterWriteScope())
+				_calls.Value++;
 			_entered.TrySetResult(Environment.CurrentManagedThreadId);
 			await _release.Task.WaitAsync(cancellationToken);
 			return ProductUpdateCheckResult.Available(new ReleaseServerProductUpdate { Version = ApplicationVersion.Parse("2.0.0.0"), DownloadUrl = "https://updates.example.com/setup.exe" });
@@ -98,7 +98,7 @@ public class ProductUpdateCheckerSchedulerTests {
 
 	/// <summary>A checker on a real scheduler that records its job's status changes.</summary>
 	private sealed class ObservedChecker : ProductUpdateChecker {
-		private readonly ConcurrentQueue<JobStatus> _statuses = new();
+		private readonly SynchronizedQueue<JobStatus> _statuses = new();
 
 		public ObservedChecker(IProductUpdateService service, ProductUpdateCheckOptions options)
 			: base(new ReleaseServerProductUpdater(service), options) {
@@ -106,7 +106,12 @@ public class ProductUpdateCheckerSchedulerTests {
 
 		public Scheduler<BaseJob> JobScheduler { get; private set; }
 
-		public JobStatus[] Statuses => _statuses.ToArray();
+		public JobStatus[] Statuses {
+			get {
+				using (_statuses.EnterReadScope())
+					return _statuses.ToArray();
+			}
+		}
 
 		protected override Scheduler<BaseJob> CreateScheduler() {
 			JobScheduler = base.CreateScheduler();

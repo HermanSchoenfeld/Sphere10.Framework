@@ -21,7 +21,7 @@ public class Maths {
 
 	public const double MAX_SIMPSON_RECURSION = 100;
 
-	private static readonly Random _globalRandom = new Random(Environment.TickCount);
+	private static readonly Synchronized<Random> _globalRandom = new(new Random(Environment.TickCount));
 
 	[ThreadStatic] private static Random _threadRandom;
 
@@ -30,8 +30,10 @@ public class Maths {
 			if (_threadRandom != null)
 				return _threadRandom;
 
+			// Each thread's generator is seeded from the shared one, which is not thread safe
 			int seed;
-			lock (_globalRandom) seed = _globalRandom.Next();
+			using (_globalRandom.EnterWriteScope())
+				seed = _globalRandom.Value.Next();
 			_threadRandom = new Random(seed);
 			return _threadRandom;
 		}

@@ -84,7 +84,8 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 	public sealed class Inventories : RefreshableDataSourceBase<AlternateDataStreamEntry, Inventory> {
 		private readonly CancellationToken _lifetime;
 		private readonly AsyncSynchronizedGate _operations = new();
-		private volatile string _requestedFilePath;
+		// The user interface sets the requested file while a refresh on a worker reads it.
+		private readonly Synchronized<string> _requestedFilePath = new(null);
 
 		internal Inventories(CancellationToken lifetime)
 			: base(new Inventory(lifetime, new AsyncSynchronizedGate())) {
@@ -92,8 +93,8 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 		}
 
 		public string RequestedFilePath {
-			get => _requestedFilePath;
-			set => _requestedFilePath = value;
+			get => _requestedFilePath.Value;
+			set => _requestedFilePath.Value = value;
 		}
 
 		/// <summary>The owning data source, assigned once by its constructor.</summary>
@@ -106,7 +107,7 @@ public class AlternateDataStreamDataSource : PollingDataSource<AlternateDataStre
 		}
 
 		protected override Inventory CreateDataSource() {
-			var path = _requestedFilePath ?? Current.FilePath;
+			var path = _requestedFilePath.Value ?? Current.FilePath;
 			var inventory = path == null
 				? new Inventory(_lifetime, _operations)
 				: new Inventory(_lifetime, _operations, Path.GetFullPath(path));

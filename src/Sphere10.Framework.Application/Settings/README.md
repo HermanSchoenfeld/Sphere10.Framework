@@ -178,18 +178,18 @@ This provider keeps each record as a JSON string in memory, which suits tests an
 
 ```csharp
 using System;
-using System.Collections.Concurrent;
 using System.IO;
+using Sphere10.Framework;
 using Sphere10.Framework.Application;
 
 public class MemorySettingsProvider : SyncSettingsProviderBase {
-	private readonly ConcurrentDictionary<string, string> _records = new();
+	private readonly SynchronizedDictionary<string, string> _records = new();
 
 	public override bool ContainsSetting(Type settingsObjectType, object id = null)
 		=> _records.ContainsKey(KeyOf(settingsObjectType, id));
 
 	public override void DeleteSetting(SettingsObject settings) {
-		_records.TryRemove(KeyOf(settings.GetType(), settings.ID), out _);
+		_records.Remove(KeyOf(settings.GetType(), settings.ID));
 		FireChanged();
 	}
 

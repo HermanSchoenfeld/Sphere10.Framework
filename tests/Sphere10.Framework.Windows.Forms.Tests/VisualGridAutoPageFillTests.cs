@@ -232,17 +232,30 @@ public class VisualGridAutoPageFillTests {
 	}
 
 	private sealed class RecordingSource : ArrayDataSource<Row> {
+		private readonly SynchronizedObject _lock = new();
 		private int _readCount;
 		private int _lastPageLength;
 
 		public RecordingSource(Row[] rows) => ReplaceData(rows);
 
-		public int ReadCount => Volatile.Read(ref _readCount);
-		public int LastPageLength => Volatile.Read(ref _lastPageLength);
+		public int ReadCount {
+			get {
+				using (_lock.EnterReadScope())
+					return _readCount;
+			}
+		}
+		public int LastPageLength {
+			get {
+				using (_lock.EnterReadScope())
+					return _lastPageLength;
+			}
+		}
 
 		public override DataSourceItems<Row> ReadRange(string searchTerm, int pageLength, int page, string sortProperty, SortDirection sortDirection) {
-			Interlocked.Increment(ref _readCount);
-			Volatile.Write(ref _lastPageLength, pageLength);
+			using (_lock.EnterWriteScope()) {
+				_readCount++;
+				_lastPageLength = pageLength;
+			}
 			return base.ReadRange(searchTerm, pageLength, page, sortProperty, sortDirection);
 		}
 	}

@@ -17,12 +17,13 @@ using System.Threading.Tasks;
 namespace Sphere10.Framework.Windows;
 
 /// <summary>Owns one isolated helper, bounded redirected transport and asynchronous termination. It does not interpret result protocols or operation outcomes.</summary>
+/// <remarks>One lock guards the disposal task and what the error drain and the cleanup publish, which any thread may read.</remarks>
 public sealed class WindowsProcessWorkerSession : IAsyncDisposable {
 	private readonly Process _process;
 	private readonly WindowsProcessWorkerSessionOptions _options;
 	private readonly char[] _outputBuffer = new char[4096];
 	private readonly CancellationTokenSource _errorLifetime = new();
-	private readonly SynchronizedObject _disposeSync = new();
+	private readonly SynchronizedObject _lock = new();
 	private int _outputOffset;
 	private int _outputCount;
 	private Task _errors;
@@ -46,10 +47,35 @@ public sealed class WindowsProcessWorkerSession : IAsyncDisposable {
 
 	public ProcessIdentity Identity { get; private set; }
 	public Task<int> Exit { get; private set; }
-	public string StandardError => Volatile.Read(ref _standardError);
-	public bool ErrorTruncated => Volatile.Read(ref _errorTruncated);
+
+	/// <summary>The standard error the worker has written so far, up to the options' character budget.</summary>
+	public string StandardError {
+		get {
+			using (_lock.EnterReadScope())
+				return _standardError;
+		}
+	}
+
+	/// <summary>Whether the worker wrote more standard error than the budget kept.</summary>
+	public bool ErrorTruncated {
+		get {
+			using (_lock.EnterReadScope())
+				return _errorTruncated;
+		}
+	}
+
 	public bool TerminationConfirmed => Exit?.IsCompletedSuccessfully == true;
-	public Exception[] CleanupErrors => (Exception[])Volatile.Read(ref _cleanupErrors).Clone();
+
+	/// <summary>A copy of what failed during disposal. It is empty until disposal has finished.</summary>
+	public Exception[] CleanupErrors {
+		get {
+			// The published array is never changed, so it is copied outside the lock
+			Exception[] errors;
+			using (_lock.EnterReadScope())
+				errors = _cleanupErrors;
+			return (Exception[])errors.Clone();
+		}
+	}
 
 	/// <summary>Transfers the fresh start descriptor to an owned worker. Starting and reading native process identity occur on a worker.</summary>
 	public static async Task<WindowsProcessWorkerSession> StartAsync(ProcessStartInfo startInfo, WindowsProcessWorkerSessionOptions options = null, CancellationToken cancellationToken = default) {
@@ -106,7 +132,7 @@ public sealed class WindowsProcessWorkerSession : IAsyncDisposable {
 
 	/// <summary>Runs cleanup once, with independent bounded budgets even when the operation was canceled.</summary>
 	public ValueTask DisposeAsync() {
-		using var scope = _disposeSync.EnterWriteScope();
+		using var scope = _lock.EnterWriteScope();
 		return new ValueTask(_disposal ??= Task.Run(DisposeCoreAsync));
 	}
 
@@ -136,9 +162,12 @@ public sealed class WindowsProcessWorkerSession : IAsyncDisposable {
 				return;
 			var retain = Math.Min(count, _options.MaximumErrorCharacters - text.Length);
 			text.Append(buffer, 0, retain);
-			Volatile.Write(ref _standardError, text.ToString());
-			if (retain < count)
-				Volatile.Write(ref _errorTruncated, true);
+			var standardError = text.ToString();
+			using (_lock.EnterWriteScope()) {
+				_standardError = standardError;
+				if (retain < count)
+					_errorTruncated = true;
+			}
 		}
 	}
 
@@ -168,6 +197,8 @@ public sealed class WindowsProcessWorkerSession : IAsyncDisposable {
 		}
 		if (Exit != null && !Exit.IsCompleted)
 			_ = Tools.Exceptions.ExecuteCapturingExceptionAsync(() => Exit);
-		Volatile.Write(ref _cleanupErrors, errors.ToArray());
+		var cleanupErrors = errors.ToArray();
+		using (_lock.EnterWriteScope())
+			_cleanupErrors = cleanupErrors;
 	}
 }

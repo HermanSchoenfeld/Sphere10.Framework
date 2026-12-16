@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 
 namespace Sphere10.Framework;
 
@@ -44,7 +43,8 @@ internal class DynamicStreamPage<TItem> : StreamPageBase<TItem> {
 	private const int Object0SizeFieldOffset = NextPageOffsetFieldOffset + NextPageOffsetFieldSize;
 
 
-	private volatile int _version;
+	// Detects a change during enumeration. A page is not synchronized, like the list that owns it.
+	private int _version;
 	private readonly StreamPagedList<TItem> _parent;
 	private long[] _itemSizes;
 	private long _previousPagePosition;
@@ -226,7 +226,7 @@ internal class DynamicStreamPage<TItem> : StreamPageBase<TItem> {
 		newItemsSize = itemSizes.Sum();
 		SetItemSizes(index, itemSizes, out oldItemsSize);
 		NextPagePosition += newItemsSize - oldItemsSize;
-		Interlocked.Increment(ref _version);
+		_version++;
 	}
 
 	protected override void EraseFromEndInternal(long count, out long oldItemsSize) {
@@ -234,7 +234,7 @@ internal class DynamicStreamPage<TItem> : StreamPageBase<TItem> {
 		var removeFrom = this.Count - count;
 		SetItemSizes(removeFrom, new long[count], out oldItemsSize);
 		Stream.SetLength(Stream.Length - oldItemsSize);
-		Interlocked.Increment(ref _version);
+		_version++;
 	}
 
 	private long GetItem0DataOffset() => StartPosition + Object0SizeFieldOffset + MaxItems * ObjectSizeFieldSize;

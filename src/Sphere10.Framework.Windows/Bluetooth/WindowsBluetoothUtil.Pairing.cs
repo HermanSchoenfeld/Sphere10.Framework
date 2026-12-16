@@ -90,13 +90,12 @@ public static partial class Windows {
 			// The radio that knows the device pairs with it, and answers are sent through it until Windows stops waiting.
 			var radio = ChooseRadio(radios, device.RadioAddress);
 			var info = NewDeviceInfo(device.Address);
-			var answering = Task.CompletedTask;
-			var answeringLock = new object();
+			var answering = new Synchronized<Task>(Task.CompletedTask);
 			WinAPI.BTHPROPS.PFN_AUTHENTICATION_CALLBACK_EX callback = (registrationContext, parameters) => {
 				// The request is read now, while its memory is Windows', and answered on a worker so that Windows' thread returns at once.
 				var request = ReadPairingRequest(parameters, radio.Info);
-				lock (answeringLock)
-					answering = answering.ContinueWith(previous => Answer(radio, request, answer, cancellationToken), TaskScheduler.Default).Unwrap();
+				using (answering.EnterWriteScope())
+					answering.Value = answering.Value.ContinueWith(previous => Answer(radio, request, answer, cancellationToken), TaskScheduler.Default).Unwrap();
 				return true;
 			};
 			var registered = WinAPI.BTHPROPS.BluetoothRegisterForAuthenticationEx(ref info, out var registration, callback, IntPtr.Zero);
@@ -107,9 +106,7 @@ public static partial class Windows {
 			try {
 				var error = WinAPI.BTHPROPS.BluetoothAuthenticateDeviceEx(IntPtr.Zero, radio.Handle.DangerousGetHandle(), ref info, IntPtr.Zero,
 					WinAPI.BTHPROPS.AUTHENTICATION_REQUIREMENTS.MITMProtectionRequiredGeneralBonding);
-				Task last;
-				lock (answeringLock)
-					last = answering;
+				var last = answering.Value;
 				Tools.Exceptions.ExecuteIgnoringException(() => last.Wait(CancellationToken.None));
 				if (error is 0 or ErrorNoMoreItems)
 					return true;

@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
@@ -35,7 +34,7 @@ public class VisualGridLiveInputTests {
 		var originalRows = source.Rows;
 		var grid = FindGrid(crud);
 		crud.SelectedEntity = originalRows[0];
-		var selected = new ConcurrentQueue<object>();
+		var selected = new SynchronizedQueue<object>();
 		crud.EntitySelected += (_, entity) => selected.Enqueue(entity);
 		Task pending = null;
 		await using var finishRead = Tools.Scope.ExecuteOnDisposeAsync(async () => { source.ReleaseRead(); if (pending != null) await pending; });
@@ -110,7 +109,7 @@ public class VisualGridLiveInputTests {
 		var source = await BindAsync(crud);
 		var grid = FindGrid(crud);
 		crud.SelectedEntity = source.Rows[1];
-		var deselected = new ConcurrentQueue<object>();
+		var deselected = new SynchronizedQueue<object>();
 		crud.EntityDeselected += (_, entity) => deselected.Enqueue(entity);
 		Task pending = null;
 		await using var finishRead = Tools.Scope.ExecuteOnDisposeAsync(async () => { source.ReleaseRead(); if (pending != null) await pending; });
@@ -266,7 +265,7 @@ public class VisualGridLiveInputTests {
 	}
 
 	private sealed class ControlledSource : ListDataSource<Row> {
-		private int _holdNext;
+		private readonly Synchronized<bool> _holdNext = new(false);
 
 		public ControlledSource()
 			: base(new ExtendedList<Row>()) {
@@ -283,7 +282,7 @@ public class VisualGridLiveInputTests {
 		public void HoldNextRead() {
 			ReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			ContinueRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-			Volatile.Write(ref _holdNext, 1);
+			_holdNext.Value = true;
 		}
 
 		public void ReleaseRead() => ContinueRead?.TrySetResult();
@@ -291,7 +290,13 @@ public class VisualGridLiveInputTests {
 		public override async Task<DataSourceItems<Row>> ReadRangeAsync(string searchTerm, int pageLength, int page, string sortProperty, SortDirection sortDirection) {
 			ReadThread = Environment.CurrentManagedThreadId;
 			var rows = Rows;
-			if (Interlocked.Exchange(ref _holdNext, 0) != 0) {
+			// Only the armed evaluation is held
+			bool isArmed;
+			using (_holdNext.EnterWriteScope()) {
+				isArmed = _holdNext.Value;
+				_holdNext.Value = false;
+			}
+			if (isArmed) {
 				ReadStarted.TrySetResult();
 				await ContinueRead.Task.ConfigureAwait(false);
 			}

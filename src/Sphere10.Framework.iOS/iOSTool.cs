@@ -328,8 +328,7 @@ namespace Tools {
 
 		#region NSObject tool
 
-		private static readonly object ThreadLock = new object();
-		private static readonly IDictionary<string, NSObject> KeyLookup = new Dictionary<string, NSObject>();
+		private static readonly SynchronizedDictionary<string, NSObject> KeyLookup = new SynchronizedDictionary<string, NSObject>();
 
 		public static void AddRuntimeProperty(NSObject @object, NSObject @property, string key, AssociationPolicy policy) {
 			var alreadyHasProp = HasRuntimeProperty(@object, key);
@@ -360,11 +359,16 @@ namespace Tools {
 		}
 
 		private static NSObject GetKeyObject(string key) {
-			lock (ThreadLock) {
-				if (!KeyLookup.ContainsKey(key)) {
-					KeyLookup.Add(key, new NSObject());
-				}
-				return KeyLookup[key];
+			// A key asked for before is found under the read scope
+			using (KeyLookup.EnterReadScope())
+				if (KeyLookup.TryGetValue(key, out var found))
+					return found;
+
+			// The first caller for a key creates its object
+			using (KeyLookup.EnterWriteScope()) {
+				if (!KeyLookup.TryGetValue(key, out var found))
+					KeyLookup.Add(key, found = new NSObject());
+				return found;
 			}
 		}
 

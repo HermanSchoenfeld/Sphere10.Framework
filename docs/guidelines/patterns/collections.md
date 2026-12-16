@@ -237,9 +237,9 @@ acquiring thread and do not mutate through a write operation while retaining
 a read-scoped enumerator. Returning `Keys` or `Values` does not retain the
 property getter's read scope for later enumeration.
 
-The current `SynchronizedSet` scopes its enumerator but directly forwards
-ordinary set operations and properties without read/write scopes. Use explicit
-outer scopes for its reads/writes. `SynchronizedExtendedList.ReadRange` and
+`SynchronizedSet` takes a read scope for each query and property and a write
+scope for each mutation, and its enumerator holds a read scope until disposed.
+`SynchronizedExtendedList.ReadRange` and
 `ContainsRange` dispose their method scopes before consumers enumerate the
 returned sequence; keep an outer read scope while consuming a deferred source.
 These wrappers cannot guarantee snapshot semantics for every source merely

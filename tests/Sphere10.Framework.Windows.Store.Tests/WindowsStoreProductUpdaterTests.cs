@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -176,15 +175,15 @@ public class WindowsStoreProductUpdaterTests {
 
 	/// <summary>An updater that answers for the Store from what the case gives it and records what it was asked.</summary>
 	private sealed class ScriptedUpdater : WindowsStoreProductUpdater {
-		private readonly ConcurrentQueue<string> _infos;
-		private readonly ConcurrentQueue<string> _warnings;
-		private readonly ConcurrentQueue<string> _errors;
+		private readonly SynchronizedQueue<string> _infos;
+		private readonly SynchronizedQueue<string> _warnings;
+		private readonly SynchronizedQueue<string> _errors;
 
 		public ScriptedUpdater()
-			: this(new ConcurrentQueue<string>(), new ConcurrentQueue<string>(), new ConcurrentQueue<string>()) {
+			: this(new SynchronizedQueue<string>(), new SynchronizedQueue<string>(), new SynchronizedQueue<string>()) {
 		}
 
-		private ScriptedUpdater(ConcurrentQueue<string> infos, ConcurrentQueue<string> warnings, ConcurrentQueue<string> errors)
+		private ScriptedUpdater(SynchronizedQueue<string> infos, SynchronizedQueue<string> warnings, SynchronizedQueue<string> errors)
 			: base(new ActionLogger(_ => { }, infos.Enqueue, warnings.Enqueue, errors.Enqueue) { Options = LogOptions.VerboseProfile }) {
 			_infos = infos;
 			_warnings = warnings;
@@ -203,11 +202,26 @@ public class WindowsStoreProductUpdaterTests {
 
 		public CancellationToken LastToken { get; private set; }
 
-		public string[] Infos => _infos.ToArray();
+		public string[] Infos {
+			get {
+				using (_infos.EnterReadScope())
+					return _infos.ToArray();
+			}
+		}
 
-		public string[] Warnings => _warnings.ToArray();
+		public string[] Warnings {
+			get {
+				using (_warnings.EnterReadScope())
+					return _warnings.ToArray();
+			}
+		}
 
-		public string[] Errors => _errors.ToArray();
+		public string[] Errors {
+			get {
+				using (_errors.EnterReadScope())
+					return _errors.ToArray();
+			}
+		}
 
 		protected override string GetPackageFamilyName() => FamilyName;
 

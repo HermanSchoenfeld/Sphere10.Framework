@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -28,6 +27,7 @@ public partial class ValidationIndicator : UserControlEx {
 
 	private ValidationState _validationState;
 	private string _validationMessage;
+	// Counted on the UI thread only: RunValidation is called there and resumes there after each await.
 	private int _validationRequests;
 
 	public ValidationIndicator() {
@@ -127,9 +127,9 @@ public partial class ValidationIndicator : UserControlEx {
 		if (!this.Enabled)
 			return;
 
-		if (Interlocked.Increment(ref _validationRequests) == 1) {
-			while (Volatile.Read(ref _validationRequests) > 0) {
-				Volatile.Write(ref _validationRequests, 1);
+		if (++_validationRequests == 1) {
+			while (_validationRequests > 0) {
+				_validationRequests = 1;
 				var results = new Queue<ValidationIndicatorEvent>();
 				State = ValidationState.Validating;
 				var superClassResult = new ValidationIndicatorEvent();
@@ -144,7 +144,7 @@ public partial class ValidationIndicator : UserControlEx {
 				}
 
 				// Only show result on last validation cycle
-				if (Interlocked.Decrement(ref _validationRequests) == 0) {
+				if (--_validationRequests == 0) {
 					var valid = results.All(r => r.ValidationResult == true);
 					State = valid ? ValidationState.Valid : ValidationState.Error;
 					_validationMessage = results.Where(r => r.ValidationResult == valid).Select(r => r.ValidationMessage).ToParagraphCase();

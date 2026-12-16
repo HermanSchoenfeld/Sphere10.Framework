@@ -2045,7 +2045,7 @@ public partial class CsvReader
 	/// <summary>
 	/// Contains the locking object for multi-threading purpose.
 	/// </summary>
-	private readonly object _lock = new object();
+	private readonly SynchronizedObject _lock = new();
 
 	/// <summary>
 	/// Occurs when the instance is disposed of.
@@ -2117,17 +2117,14 @@ public partial class CsvReader
 
 				// Dispose-time code should also set references of all owned objects to null, after disposing them. This will allow the referenced objects to be garbage collected even if not all references to the "parent" are released. It may be a significant memory consumption win if the referenced objects are large, such as big arrays, collections, etc. 
 				if (disposing) {
-					// Acquire a lock on the object while disposing.
+					// The owned reader is disposed once, under the write scope.
+					using (_lock.EnterWriteScope()) {
+						if (_reader != null) {
+							_reader.Dispose();
 
-					if (_reader != null) {
-						lock (_lock) {
-							if (_reader != null) {
-								_reader.Dispose();
-
-								_reader = null;
-								_buffer = null;
-								_eof = true;
-							}
+							_reader = null;
+							_buffer = null;
+							_eof = true;
 						}
 					}
 				}

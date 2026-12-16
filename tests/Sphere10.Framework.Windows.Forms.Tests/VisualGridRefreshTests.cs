@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -37,7 +36,7 @@ public class VisualGridRefreshTests {
 			var source = new ArrayDataSource<string>();
 			source.ReplaceData(new[] { "First", "Second" });
 			var ownerThread = Environment.CurrentManagedThreadId;
-			var styleThreads = new ConcurrentBag<int>();
+			var styleThreads = new SynchronizedList<int>();
 			crud.RowStyleProvider = row => {
 				styleThreads.Add(Environment.CurrentManagedThreadId);
 				return new VisualGridRowStyle(Color.Navy, Equals(row, "First") ? Color.LightBlue : Color.LightYellow);
@@ -213,7 +212,7 @@ public class VisualGridRefreshTests {
 	public void FirstBindingHidesDesignerChromeUntilItsReadCompletesEvenWhenRoutineIndicatorsAreSuppressed(bool suppress) => RunWithMessageLoop(async owner => {
 		var ownerThread = Environment.CurrentManagedThreadId;
 		using var crud = NewGrid(owner, suppress);
-		var handleThreads = new ConcurrentQueue<int>();
+		var handleThreads = new SynchronizedQueue<int>();
 		foreach (var control in Descendants(crud))
 			control.HandleCreated += (_, _) => handleThreads.Enqueue(Environment.CurrentManagedThreadId);
 		var loading = Find<LoadingCircle>(crud, "_initialLoadingCircle");

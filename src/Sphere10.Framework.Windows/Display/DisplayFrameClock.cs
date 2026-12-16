@@ -19,7 +19,8 @@ namespace Sphere10.Framework.Windows;
 /// re-reads every second so rate changes are followed. A frame still queued on the context is never queued twice, so a slow
 /// handler lowers the rate instead of building a backlog. Use it for work that must keep pace with the screen, such as
 /// re-rendering magnifier windows, where a WinForms timer's 15.6 millisecond granularity or a fixed interval would lag.
-/// Start, stop and dispose the clock on the thread that owns the context.
+/// Start, stop and dispose the clock on the thread that owns the context. The worker, the context and other readers share the
+/// rate, the interval, the frame count and the pending frame under one lock, which each frame takes briefly.
 /// </remarks>
 public sealed class DisplayFrameClock : SyncDisposable {
 	public event EventHandlerEx Frame;
@@ -31,11 +32,12 @@ public sealed class DisplayFrameClock : SyncDisposable {
 
 	private readonly SynchronizationContext _context;
 	private readonly SendOrPostCallback _raiseFrame;
-	private long _minimumIntervalTicks;
-	private long _refreshRateBits = BitConverter.DoubleToInt64Bits(FallbackRefreshRate);
+	private readonly SynchronizedObject _lock = new();
+	private TimeSpan _minimumInterval;
+	private double _refreshRate = FallbackRefreshRate;
 	private long _frameCount;
 	private int _generation;
-	private int _pending;
+	private bool _pending;
 	private bool _disposed;
 
 	public DisplayFrameClock()
@@ -52,35 +54,55 @@ public sealed class DisplayFrameClock : SyncDisposable {
 	public bool IsRunning { get; private set; }
 
 	/// <summary>The compositor's refresh rate, in frames per second, as last read; 60 when Windows does not report one.</summary>
-	public double RefreshRate => BitConverter.Int64BitsToDouble(Interlocked.Read(ref _refreshRateBits));
+	public double RefreshRate {
+		get {
+			using (_lock.EnterReadScope())
+				return _refreshRate;
+		}
+	}
 
 	/// <summary>The shortest time between frames; zero (the default) follows every composition frame.</summary>
 	public TimeSpan MinimumInterval {
-		get => TimeSpan.FromTicks(Interlocked.Read(ref _minimumIntervalTicks));
+		get {
+			using (_lock.EnterReadScope())
+				return _minimumInterval;
+		}
 		set {
 			Guard.Argument(value >= TimeSpan.Zero, nameof(value), "The minimum interval cannot be negative.");
-			Interlocked.Exchange(ref _minimumIntervalTicks, value.Ticks);
+			using (_lock.EnterWriteScope())
+				_minimumInterval = value;
 		}
 	}
 
 	/// <summary>The number of frames raised since the clock was created.</summary>
-	public long FrameCount => Interlocked.Read(ref _frameCount);
+	public long FrameCount {
+		get {
+			using (_lock.EnterReadScope())
+				return _frameCount;
+		}
+	}
 
+	/// <summary>Starts a worker of a new generation, which raises frames until the clock is stopped or disposed.</summary>
 	public void Start() {
+		// A running clock keeps its worker
 		ObjectDisposedException.ThrowIf(_disposed, this);
 		if (IsRunning)
 			return;
 		IsRunning = true;
-		var generation = Interlocked.Increment(ref _generation);
+		int generation;
+		using (_lock.EnterWriteScope())
+			generation = ++_generation;
 		new Thread(Run) { IsBackground = true, Name = "Display frame clock", Priority = ThreadPriority.AboveNormal }.Start(generation);
 	}
 
 	/// <summary>Stops raising frames; a frame already queued is discarded. The worker ends after its current wait.</summary>
 	public void Stop() {
+		// A new generation retires the worker and the frame it may have queued
 		if (!IsRunning)
 			return;
 		IsRunning = false;
-		Interlocked.Increment(ref _generation);
+		using (_lock.EnterWriteScope())
+			_generation++;
 	}
 
 	protected override void DisposeInternal() {
@@ -90,22 +112,37 @@ public sealed class DisplayFrameClock : SyncDisposable {
 		_disposed = true;
 	}
 
+	// Waits out each frame and queues it on the context, until the worker's generation has passed. Each frame takes the lock twice, briefly.
 	private void Run(object state) {
 		var generation = (int)state;
 		using var timer = CreateTimer();
 		var sinceRateRead = Stopwatch.StartNew();
-		while (IsCurrent(generation)) {
+		while (true) {
+			// Follow rate changes, and take the frame interval while the generation is still current
 			if (sinceRateRead.Elapsed >= RateReadInterval) {
 				ReadRefreshRate();
 				sinceRateRead.Restart();
 			}
-			var interval = TimeSpan.FromSeconds(1.0 / RefreshRate);
-			var minimum = MinimumInterval;
-			Wait(timer, minimum > interval ? minimum : interval);
-			if (!IsCurrent(generation))
-				break;
-			if (Interlocked.CompareExchange(ref _pending, 1, 0) == 0 && !TryPost(generation))
-				break;
+			TimeSpan interval;
+			using (_lock.EnterReadScope()) {
+				if (_generation != generation)
+					return;
+				interval = TimeSpan.FromSeconds(1.0 / _refreshRate);
+				if (_minimumInterval > interval)
+					interval = _minimumInterval;
+			}
+			Wait(timer, interval);
+
+			// A frame still pending on the context is not queued again, and the frame is posted outside the lock
+			using (_lock.EnterWriteScope()) {
+				if (_generation != generation)
+					return;
+				if (_pending)
+					continue;
+				_pending = true;
+			}
+			if (!TryPost(generation))
+				return;
 		}
 	}
 
@@ -115,7 +152,8 @@ public sealed class DisplayFrameClock : SyncDisposable {
 			_context.Post(_raiseFrame, generation);
 			return true;
 		} catch (Exception error) when (error is InvalidOperationException || error is ObjectDisposedException) {
-			Interlocked.Exchange(ref _pending, 0);
+			using (_lock.EnterWriteScope())
+				_pending = false;
 			return false;
 		}
 	}
@@ -124,16 +162,18 @@ public sealed class DisplayFrameClock : SyncDisposable {
 	// queued: WinForms drains marshaled callbacks in one loop, and a constant supply would starve input and painting.
 	private void RaiseFrame(object state) {
 		try {
-			if (!IsCurrent((int)state))
-				return;
-			Interlocked.Increment(ref _frameCount);
+			// A frame of a stopped or restarted clock is dropped, and handlers run outside the lock
+			using (_lock.EnterWriteScope()) {
+				if (_generation != (int)state)
+					return;
+				_frameCount++;
+			}
 			NotifyFrame();
 		} finally {
-			Interlocked.Exchange(ref _pending, 0);
+			using (_lock.EnterWriteScope())
+				_pending = false;
 		}
 	}
-
-	private bool IsCurrent(int generation) => Volatile.Read(ref _generation) == generation;
 
 	private void NotifyFrame() => Frame?.Invoke();
 
@@ -142,7 +182,8 @@ public sealed class DisplayFrameClock : SyncDisposable {
 		var rate = FallbackRefreshRate;
 		if (WinAPI.DWMAPI.DwmGetCompositionTimingInfo(IntPtr.Zero, ref info) == 0 && info.rateRefresh.uiDenominator != 0)
 			rate = ((double)info.rateRefresh.uiNumerator / info.rateRefresh.uiDenominator).ClipTo(MinimumRefreshRate, MaximumRefreshRate);
-		Interlocked.Exchange(ref _refreshRateBits, BitConverter.DoubleToInt64Bits(rate));
+		using (_lock.EnterWriteScope())
+			_refreshRate = rate;
 	}
 
 	// A high-resolution timer is not bound to the 15.6 ms system tick; older Windows falls back to an ordinary timer, then to sleeping.

@@ -1117,7 +1117,7 @@ public class DemoPluginRegistrationTests {
 
 	// Blocks only the first legacy control read; profile metadata loading remains ordinary worker IO.
 	private sealed class BlockingLegacyProvider(string directory) : DirectoryFileSettingsProvider(directory), IDisposable {
-		private int _blocked;
+		private readonly Synchronized<bool> _blocked = new(false);
 
 		public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -1126,7 +1126,14 @@ public class DemoPluginRegistrationTests {
 		public int Saves { get; private set; }
 
 		public override bool ContainsSetting(Type settingsType, object id = null) {
-			if (settingsType == typeof(VisualGridSettings) && Interlocked.Exchange(ref _blocked, 1) == 0) {
+			// Only the first read of the grid settings is blocked
+			var isFirst = false;
+			if (settingsType == typeof(VisualGridSettings))
+				using (_blocked.EnterWriteScope()) {
+					isFirst = !_blocked.Value;
+					_blocked.Value = true;
+				}
+			if (isFirst) {
 				ReadStarted.TrySetResult();
 				if (!Release.Wait(TimeSpan.FromSeconds(10)))
 					throw new TimeoutException("The test did not release the inspector's legacy read.");

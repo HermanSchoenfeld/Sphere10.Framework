@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -103,10 +102,10 @@ public class SettingsProviderPublicationTests {
 	// Supplies isolated provider storage for this fixture without changing its lifecycle contract.
 	private sealed class MemoryProvider : SyncSettingsProviderBase {
 		// Configure the fixture provider without performing storage work.
-		public MemoryProvider(ConcurrentDictionary<(Type, object), string> records = null) => Records = records ?? new ConcurrentDictionary<(Type, object), string>();
+		public MemoryProvider(SynchronizedDictionary<(Type, object), string> records = null) => Records = records ?? new SynchronizedDictionary<(Type, object), string>();
 
 		// Shares serialized fixture records between provider instances.
-		public ConcurrentDictionary<(Type, object), string> Records { get; }
+		public SynchronizedDictionary<(Type, object), string> Records { get; }
 
 		// Rejects a write before the fixture publishes it.
 		public bool FailSave { get; set; }
@@ -115,7 +114,7 @@ public class SettingsProviderPublicationTests {
 		public override bool ContainsSetting(Type type, object id = null) => Records.ContainsKey((type, id));
 
 		// Remove this fixture record.
-		public override void DeleteSetting(SettingsObject settings) => Records.TryRemove((settings.GetType(), settings.ID), out _);
+		public override void DeleteSetting(SettingsObject settings) => Records.Remove((settings.GetType(), settings.ID));
 
 		// Clear this fixture storage.
 		public override void ClearSettings() => Records.Clear();

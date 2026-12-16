@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -98,9 +97,13 @@ public class BlazorGridNotificationTests {
 		await controller.BindAsync(source, DataSourceCapabilities.Default, 10);
 		var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var oldRead = 0;
+		var oldRead = new Synchronized<int>(0);
 		source.Delay = async () => {
-			if (Interlocked.Increment(ref oldRead) == 1) {
+			// The first read waits for the test
+			int read;
+			using (oldRead.EnterWriteScope())
+				read = ++oldRead.Value;
+			if (read == 1) {
 				entered.TrySetResult();
 				await release.Task;
 			}
@@ -189,11 +192,22 @@ public class BlazorGridNotificationTests {
 	}
 
 	private sealed class Source(params Row[] rows) : ArrayDataSource<Row> {
+		private readonly SynchronizedObject _lock = new();
 		private int _reads;
 		private int _active;
 		private int _maximumActive;
-		public int Reads => Volatile.Read(ref _reads);
-		public int MaximumActiveReads => Volatile.Read(ref _maximumActive);
+		public int Reads {
+			get {
+				using (_lock.EnterReadScope())
+					return _reads;
+			}
+		}
+		public int MaximumActiveReads {
+			get {
+				using (_lock.EnterReadScope())
+					return _maximumActive;
+			}
+		}
 		public int Subscribers { get; private set; }
 		public bool Notifies { get; set; } = true;
 		public Func<Task> Delay { get; set; }
@@ -203,11 +217,18 @@ public class BlazorGridNotificationTests {
 		public void Publish(params Row[] values) => ReplaceData(values);
 
 		public override async Task<DataSourceItems<Row>> ReadRangeAsync(string searchTerm, int pageLength, int page, string sortProperty, SortDirection sortDirection) {
-			if (Interlocked.Increment(ref _reads) == 1)
+			// The first read publishes the rows before it counts as active
+			bool isFirst;
+			using (_lock.EnterWriteScope())
+				isFirst = ++_reads == 1;
+			if (isFirst)
 				PublishData(rows);
-			var active = Interlocked.Increment(ref _active);
-			Interlocked.Exchange(ref _maximumActive, Math.Max(active, _maximumActive));
-			using var finished = Tools.Scope.ExecuteOnDispose(() => Interlocked.Decrement(ref _active));
+			using (_lock.EnterWriteScope())
+				_maximumActive = Math.Max(++_active, _maximumActive);
+			using var finished = Tools.Scope.ExecuteOnDispose(() => {
+				using (_lock.EnterWriteScope())
+					_active--;
+			});
 			var result = await base.ReadRangeAsync(searchTerm, pageLength, page, sortProperty, sortDirection);
 			if (Delay != null)
 				await Delay();
@@ -223,7 +244,7 @@ public class BlazorGridNotificationTests {
 	}
 
 	private sealed class OwnerContext : SynchronizationContext {
-		private readonly ConcurrentQueue<(SendOrPostCallback Callback, object State)> _pending = new();
+		private readonly SynchronizedQueue<(SendOrPostCallback Callback, object State)> _pending = new();
 		public bool IsDispatching { get; private set; }
 
 		public override void Post(SendOrPostCallback callback, object state) => _pending.Enqueue((callback, state));
@@ -236,7 +257,14 @@ public class BlazorGridNotificationTests {
 		public async Task UntilAsync(Func<bool> condition) {
 			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 			while (!condition()) {
-				while (_pending.TryDequeue(out var work)) {
+				while (true) {
+					// Take one callback and run it outside the scope
+					(SendOrPostCallback Callback, object State) work;
+					using (_pending.EnterWriteScope()) {
+						if (_pending.Count == 0)
+							break;
+						work = _pending.Dequeue();
+					}
 					var previous = Current;
 					try {
 						IsDispatching = true;

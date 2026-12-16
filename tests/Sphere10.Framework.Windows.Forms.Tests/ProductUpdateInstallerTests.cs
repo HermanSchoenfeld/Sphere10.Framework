@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -218,13 +217,13 @@ public class ProductUpdateInstallerTests {
 
 	/// <summary>An installer whose transfer and process start are supplied by the case instead of BITS and Windows.</summary>
 	private sealed class SubstitutedInstaller : ProductUpdateInstaller {
-		private readonly ConcurrentQueue<string> _errors;
+		private readonly SynchronizedQueue<string> _errors;
 
 		public SubstitutedInstaller(ReleaseServerProductUpdate update)
-			: this(update, new ConcurrentQueue<string>()) {
+			: this(update, new SynchronizedQueue<string>()) {
 		}
 
-		private SubstitutedInstaller(ReleaseServerProductUpdate update, ConcurrentQueue<string> errors)
+		private SubstitutedInstaller(ReleaseServerProductUpdate update, SynchronizedQueue<string> errors)
 			: base(update, new ProductInformation { ProductName = "Example Product", ProductVersion = ApplicationVersion.Parse("1.0.0.0") }, new ActionLogger(_ => { }, _ => { }, _ => { }, errors.Enqueue)) {
 			_errors = errors;
 		}
@@ -235,7 +234,12 @@ public class ProductUpdateInstallerTests {
 
 		public Exception StartFailure { get; set; }
 
-		public string[] Errors => _errors.ToArray();
+		public string[] Errors {
+			get {
+				using (_errors.EnterReadScope())
+					return _errors.ToArray();
+			}
+		}
 
 		public string Url { get; private set; }
 

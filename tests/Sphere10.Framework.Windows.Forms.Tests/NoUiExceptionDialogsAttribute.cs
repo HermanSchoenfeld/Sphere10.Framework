@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Threading;
 using NUnit.Framework;
 using NUnit.Framework.Interfaces;
@@ -26,7 +25,7 @@ namespace Sphere10.Framework.Windows.Forms.Tests;
 /// <see cref="GuardThisThread"/> first on that thread.</remarks>
 [AttributeUsage(AttributeTargets.Assembly)]
 public sealed class NoUiExceptionDialogsAttribute : Attribute, ITestAction {
-	private static readonly ConcurrentQueue<Exception> Unhandled = new();
+	private static readonly SynchronizedQueue<Exception> Unhandled = new();
 
 	/// <summary>Runs around every test.</summary>
 	public ActionTargets Targets => ActionTargets.Test;
@@ -46,7 +45,12 @@ public sealed class NoUiExceptionDialogsAttribute : Attribute, ITestAction {
 
 	/// <summary>Fails the test with the first exception a UI thread raised during it.</summary>
 	public void AfterTest(ITest test) {
-		if (Unhandled.TryDequeue(out var error))
+		// The first exception is taken under the queue's scope and reported after it
+		Exception error = null;
+		using (Unhandled.EnterWriteScope())
+			if (Unhandled.Count > 0)
+				error = Unhandled.Dequeue();
+		if (error != null)
 			Assert.Fail($"A UI thread raised an unhandled exception during the test, which Windows Forms would have shown in a dialog: {error}");
 	}
 

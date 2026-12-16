@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -808,7 +807,7 @@ public class ApplicationLifecycleTests {
 	private sealed class RecordingLogger : LoggerBase {
 		public RecordingLogger() => Options = LogOptions.VerboseProfile;
 
-		public ConcurrentQueue<string> Messages { get; } = new();
+		public SynchronizedQueue<string> Messages { get; } = new();
 
 		protected override void Log(LogLevel logLevel, string message) => Messages.Enqueue(message);
 	}

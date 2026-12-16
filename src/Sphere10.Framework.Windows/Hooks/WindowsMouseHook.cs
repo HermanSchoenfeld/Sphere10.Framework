@@ -21,6 +21,7 @@ public sealed class WindowsMouseHook : BaseMouseHook, IComponent {
 	private IntPtr _hMouseHook;
 	private WinAPI.USER32.HookProc _mouseHookProcedure;
 	private readonly SerialThreadPool _mouseActivityQueue = new(error => SystemLog.Exception(error));
+	// Guarded by the base's lock, as the hook's lifecycle is.
 	private long _activityGeneration;
 
 	static WindowsMouseHook() => DefaultMovingStoppedInterval = TimeSpan.FromMilliseconds(100);
@@ -68,7 +69,7 @@ public sealed class WindowsMouseHook : BaseMouseHook, IComponent {
 	}
 
 	public override void UninstallHook() {
-		Interlocked.Increment(ref _activityGeneration);
+		AdvanceActivityGeneration();
 		if (Status == DeviceHookStatus.Uninstalled && !Disposing) {
 			throw new SoftwareException("Mouse hook has not installed. Current Status is '{0}'", Status);
 		}
@@ -83,12 +84,12 @@ public sealed class WindowsMouseHook : BaseMouseHook, IComponent {
 	}
 
 	public override void StartHook() {
-		Interlocked.Increment(ref _activityGeneration);
+		AdvanceActivityGeneration();
 		base.StartHook();
 	}
 
 	public override void StopHook() {
-		Interlocked.Increment(ref _activityGeneration);
+		AdvanceActivityGeneration();
 		base.StopHook();
 	}
 
@@ -175,9 +176,10 @@ public sealed class WindowsMouseHook : BaseMouseHook, IComponent {
 					intercept = ShouldIntercept?.Invoke(buttonClicked, buttonState) ?? false;
 
 					// Independent workers can turn forward motion into an apparent reversal; preserve native arrival order.
-					var generation = Interlocked.Read(ref _activityGeneration);
+					// Each event reads the generation once here and once where it is processed, each under a brief read scope.
+					var generation = ActivityGeneration;
 					void ProcessActivity() {
-						if (Status == DeviceHookStatus.Active && !Disposing && generation == Interlocked.Read(ref _activityGeneration))
+						if (Status == DeviceHookStatus.Active && !Disposing && generation == ActivityGeneration)
 							base.ProcessMouseActivity(mouseHookStruct.pt.x, mouseHookStruct.pt.y, buttonClicked, buttonState, clickType, wheelDelta, arrivalTimestamp);
 					}
 					if (ProcessAsyncronously)
@@ -202,6 +204,20 @@ public sealed class WindowsMouseHook : BaseMouseHook, IComponent {
 	}
 
 	public ISite Site { get; set; }
+
+	// The generation of the hook's activity. An event processed under another generation than it arrived in is dropped.
+	private long ActivityGeneration {
+		get {
+			using (_syncObject.EnterReadScope())
+				return _activityGeneration;
+		}
+	}
+
+	// Retires the events already queued, so that a stopped, restarted or uninstalled hook does not process them.
+	private void AdvanceActivityGeneration() {
+		using (_syncObject.EnterWriteScope())
+			_activityGeneration++;
+	}
 
 }
 

@@ -34,11 +34,13 @@ public sealed class KeyedHierarchyDataSource<T> : HierarchicalDataSourceBase<T, 
 	private readonly Func<T, object> _key;
 	private readonly Func<T, object> _parentKey;
 	private readonly Func<object, T> _createParent;
-	private readonly object _expansionLock = new();
+	// The expansion lock guards the toggled keys and the default.
+	private readonly SynchronizedObject _expansionLock = new();
 	// The node keys whose expansion differs from the default; ExpandAll and CollapseAll set the default and clear them.
 	private readonly HashSet<object> _toggled = new();
 	private bool _expandedByDefault = true;
-	private volatile Tree _tree;
+	// The last tree or outline read, replaced whole by the next. A captured tree is never changed.
+	private readonly Synchronized<Tree> _tree = new(null);
 
 	/// <param name="createParent">Optional. Makes a row for a parent key that names no row, such as a process for the handles it holds or a
 	/// folder for the tasks in it. The made row is keyed by the parent key it was made for, whatever <paramref name="key"/> would say of it, and its
@@ -59,17 +61,24 @@ public sealed class KeyedHierarchyDataSource<T> : HierarchicalDataSourceBase<T, 
 
 	bool IHierarchyOutline.IsOutline => Presentation == HierarchyPresentation.Outline;
 
-	public override object GetNodeKey(T node) => KeyOf(_tree, node);
+	public override object GetNodeKey(T node) => KeyOf(_tree.Value, node);
 
-	public override object GetChildQueryKey(T node) => new ChildQueryKey(_tree, KeyOf(_tree, node));
+	public override object GetChildQueryKey(T node) {
+		// One captured tree names both the query and the node's key in it
+		var tree = _tree.Value;
+		return new ChildQueryKey(tree, KeyOf(tree, node));
+	}
 
 	// Only a tree drills into child views; an outline lists the children itself and a flat list has none.
-	public override bool HasChildren(T node) => Presentation == HierarchyPresentation.Tree && _tree?.GetChildren(KeyOf(_tree, node)).Length > 0;
+	public override bool HasChildren(T node) => Presentation == HierarchyPresentation.Tree && _tree.Value is { } tree && tree.GetChildren(KeyOf(tree, node)).Length > 0;
 
 	public override T GetEntity(T node) => node;
 
-	public override IHierarchicalDataSource<T> GetChildren(T node)
-		=> new ChildView(this, _tree, Presentation == HierarchyPresentation.Tree ? _tree?.GetChildren(KeyOf(_tree, node)) ?? Array.Empty<T>() : Array.Empty<T>());
+	public override IHierarchicalDataSource<T> GetChildren(T node) {
+		// The view keeps the captured tree its children come from
+		var tree = _tree.Value;
+		return new ChildView(this, tree, Presentation == HierarchyPresentation.Tree ? tree?.GetChildren(KeyOf(tree, node)) ?? Array.Empty<T>() : Array.Empty<T>());
+	}
 
 	public override Task<IHierarchicalDataSource<T>> GetChildrenAsync(T node, CancellationToken cancellationToken = default) {
 		cancellationToken.ThrowIfCancellationRequested();
@@ -93,25 +102,25 @@ public sealed class KeyedHierarchyDataSource<T> : HierarchicalDataSourceBase<T, 
 	}
 
 	/// <summary>Whether the row was made for a parent that is not in the source, rather than read from it.</summary>
-	public bool IsCreatedParent(T node) => _tree?.IsCreated(node) == true;
+	public bool IsCreatedParent(T node) => _tree.Value?.IsCreated(node) == true;
 
 	/// <summary>How many levels lie above the row in the last tree or outline read: zero for a root, and for a row that read did not hold.</summary>
-	public int GetDepth(T node) => _tree?.GetDepth(KeyOf(_tree, node)) ?? 0;
+	public int GetDepth(T node) => _tree.Value is { } tree ? tree.GetDepth(KeyOf(tree, node)) : 0;
 
 	/// <summary>The row followed by every row beneath it in the last tree or outline read, in tree order, whether or not an outline shows them.</summary>
-	public T[] GetSubtree(T node) => _tree?.GetSubtree(node, row => KeyOf(_tree, row)) ?? new[] { node };
+	public T[] GetSubtree(T node) => _tree.Value is { } tree ? tree.GetSubtree(node, row => KeyOf(tree, row)) : new[] { node };
 
 	/// <summary>Whether an outline shows the rows beneath the row.</summary>
 	public bool IsExpanded(T node) {
-		var key = KeyOf(_tree, node);
-		lock (_expansionLock)
+		var key = KeyOf(_tree.Value, node);
+		using (_expansionLock.EnterReadScope())
 			return _expandedByDefault != _toggled.Contains(key);
 	}
 
 	/// <summary>Shows or hides the rows beneath the row in an outline, from the next read.</summary>
 	public void SetExpanded(T node, bool expanded) {
-		var key = KeyOf(_tree, node);
-		lock (_expansionLock)
+		var key = KeyOf(_tree.Value, node);
+		using (_expansionLock.EnterWriteScope())
 			if (expanded == _expandedByDefault)
 				_toggled.Remove(key);
 			else
@@ -120,7 +129,7 @@ public sealed class KeyedHierarchyDataSource<T> : HierarchicalDataSourceBase<T, 
 
 	/// <summary>Shows every row of an outline from the next read, including rows not yet read.</summary>
 	public void ExpandAll() {
-		lock (_expansionLock) {
+		using (_expansionLock.EnterWriteScope()) {
 			_expandedByDefault = true;
 			_toggled.Clear();
 		}
@@ -128,7 +137,7 @@ public sealed class KeyedHierarchyDataSource<T> : HierarchicalDataSourceBase<T, 
 
 	/// <summary>Shows only an outline's top-level rows from the next read, including rows not yet read.</summary>
 	public void CollapseAll() {
-		lock (_expansionLock) {
+		using (_expansionLock.EnterWriteScope()) {
 			_expandedByDefault = false;
 			_toggled.Clear();
 		}
@@ -136,7 +145,7 @@ public sealed class KeyedHierarchyDataSource<T> : HierarchicalDataSourceBase<T, 
 
 	int IHierarchyOutline.GetOutlineDepth(object row) => row is T node ? GetDepth(node) : 0;
 
-	bool IHierarchyOutline.HasOutlineChildren(object row) => row is T node && _tree?.GetChildren(KeyOf(_tree, node)).Length > 0;
+	bool IHierarchyOutline.HasOutlineChildren(object row) => row is T node && _tree.Value is { } tree && tree.GetChildren(KeyOf(tree, node)).Length > 0;
 
 	bool IHierarchyOutline.IsOutlineExpanded(object row) => row is T node && IsExpanded(node);
 
@@ -150,7 +159,7 @@ public sealed class KeyedHierarchyDataSource<T> : HierarchicalDataSourceBase<T, 
 
 	private DataSourceItems<T> ReadTree(IEnumerable<T> all, IEnumerable<T> matching, int pageLength, int page) {
 		var tree = new Tree(all.ToArray(), matching?.ToArray(), _key, _parentKey, _createParent);
-		_tree = tree;
+		_tree.Value = tree;
 		if (Presentation != HierarchyPresentation.Outline)
 			return Page(tree.Roots, pageLength, page);
 		// A search shows its matches and the rows above them, whatever was collapsed.
@@ -158,7 +167,7 @@ public sealed class KeyedHierarchyDataSource<T> : HierarchicalDataSourceBase<T, 
 		bool Expanded(object key) {
 			if (searching)
 				return true;
-			lock (_expansionLock)
+			using (_expansionLock.EnterReadScope())
 				return _expandedByDefault != _toggled.Contains(key);
 		}
 		return Page(tree.GetOutline(row => KeyOf(tree, row), Expanded), pageLength, page);

@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Threading.Tasks;
 using NUnit.Framework;
 
@@ -19,7 +18,7 @@ public class HasherScopeTests {
 	[Test]
 	public void ConstructionRequiresBothPoolAndHasher([Values] bool missingPool) {
 		using var hasher = new ConcatBytes();
-		var pool = new ConcurrentStack<IHashFunction>();
+		var pool = new Hashers.HasherPool(() => new ConcatBytes());
 		Assert.That(() => new Hashers.HasherScope(missingPool ? null : pool, missingPool ? hasher : null),
 			Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo(missingPool ? "pool" : "hasher"));
 	}
@@ -27,13 +26,14 @@ public class HasherScopeTests {
 	[Test]
 	public void OwnedScopeReturnsItsHasher() {
 		using var hasher = new ConcatBytes();
-		var pool = new ConcurrentStack<IHashFunction>();
+		var pool = new Hashers.HasherPool(() => new ConcatBytes());
 		var scope = new Hashers.HasherScope(pool, hasher);
 		scope.Dispose();
-		Assert.That(pool.Count, Is.EqualTo(1));
-		Assert.That(pool.TryPop(out var returned), Is.True);
-		Assert.That(returned, Is.SameAs(hasher));
-		Assert.That(pool.TryPop(out _), Is.False);
+		Assert.That(pool.Borrow(), Is.SameAs(hasher));
+
+		// The pool held the returned hasher once, so the next borrow is a new one
+		using var made = pool.Borrow();
+		Assert.That(made, Is.Not.SameAs(hasher));
 	}
 
 	[Test]

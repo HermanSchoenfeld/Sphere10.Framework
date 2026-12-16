@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Threading;
 
 namespace Sphere10.Framework.Communications.RPC;
 
@@ -28,7 +27,7 @@ public class TcpSecurityPolicies {
 	public static int MaxClientConnectionPerSecondOccurencesBeforeTotalBan = 3;
 
 	//Handle global MaxConnectionCount
-	private static int _connectionCount = 0;
+	private static readonly Synchronized<int> _connectionCount = new(0);
 
 
 	public enum MaxConnecitonPolicy {
@@ -39,18 +38,17 @@ public class TcpSecurityPolicies {
 
 	//TODO: use ent/delegates on TcpClients
 	static public void ValidateConnectionCount(MaxConnecitonPolicy policyAction) {
-		int count = 0;
-		if (policyAction == MaxConnecitonPolicy.ConnectionOpen)
-			count = Interlocked.Increment(ref _connectionCount);
-		else
-			count = Interlocked.Decrement(ref _connectionCount);
-
-		if (count > MaxSimultanousConnecitons) {
-			// A rejected connection is never opened, so it must not hold a slot
-			if (policyAction == MaxConnecitonPolicy.ConnectionOpen)
-				Interlocked.Decrement(ref _connectionCount);
-			throw new TooManyConnectionsException($"Maximum of {MaxSimultanousConnecitons} peer reached");
+		// Count the connection in or out. A rejected connection is never opened, so it must not hold a slot.
+		int count;
+		using (_connectionCount.EnterWriteScope()) {
+			count = _connectionCount.Value += policyAction == MaxConnecitonPolicy.ConnectionOpen ? 1 : -1;
+			if (count > MaxSimultanousConnecitons && policyAction == MaxConnecitonPolicy.ConnectionOpen)
+				_connectionCount.Value--;
 		}
+
+		// A count over the limit is refused
+		if (count > MaxSimultanousConnecitons)
+			throw new TooManyConnectionsException($"Maximum of {MaxSimultanousConnecitons} peer reached");
 	}
 
 

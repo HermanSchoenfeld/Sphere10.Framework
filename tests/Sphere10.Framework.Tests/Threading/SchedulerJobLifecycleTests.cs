@@ -28,9 +28,10 @@ public class SchedulerJobLifecycleTests {
 		using var scheduler = new Scheduler(SchedulerPolicy.DontThrow);
 		using var started = new ManualResetEventSlim();
 		using var release = new ManualResetEventSlim();
-		var runs = 0;
+		var runs = new Synchronized<int>(0);
 		var job = JobBuilder.For(() => {
-			Interlocked.Increment(ref runs);
+			using (runs.EnterWriteScope())
+				runs.Value++;
 			started.Set();
 			release.Wait(Deadline);
 		}).Repeat.OnInterval(Interval).Build();
@@ -40,15 +41,18 @@ public class SchedulerJobLifecycleTests {
 		scheduler.RemoveJob(job);
 		release.Set();
 		await Task.Delay(Interval * 6);
-		Assert.That(runs, Is.EqualTo(1), "A job removed during its run must not run again.");
+		Assert.That(runs.Value, Is.EqualTo(1), "A job removed during its run must not run again.");
 		Assert.That(scheduler.GetJobs(), Is.Empty);
 	}
 
 	[Test]
 	public async Task RemovingAPausedJobDiscardsItsPausedSchedules() {
 		using var scheduler = new Scheduler(SchedulerPolicy.DontThrow);
-		var runs = 0;
-		var job = JobBuilder.For(() => Interlocked.Increment(ref runs)).Repeat.OnInterval(Interval).Build();
+		var runs = new Synchronized<int>(0);
+		var job = JobBuilder.For(() => {
+			using (runs.EnterWriteScope())
+				runs.Value++;
+		}).Repeat.OnInterval(Interval).Build();
 		scheduler.AddJob(job);
 		scheduler.Start();
 		scheduler.PauseJob(job);
@@ -56,7 +60,7 @@ public class SchedulerJobLifecycleTests {
 		Assert.That(scheduler.GetJobs(), Is.Empty, "Removing a paused job must discard its paused schedules.");
 		scheduler.ResumeJob(job);
 		await Task.Delay(Interval * 4);
-		Assert.That(runs, Is.Zero, "Resuming a removed job must restore nothing.");
+		Assert.That(runs.Value, Is.Zero, "Resuming a removed job must restore nothing.");
 		Assert.That(scheduler.GetJobs(), Is.Empty);
 	}
 
@@ -65,9 +69,10 @@ public class SchedulerJobLifecycleTests {
 		using var scheduler = new Scheduler(SchedulerPolicy.DontThrow);
 		using var started = new ManualResetEventSlim();
 		using var release = new ManualResetEventSlim();
-		var runs = 0;
+		var runs = new Synchronized<int>(0);
 		var job = JobBuilder.For(() => {
-			Interlocked.Increment(ref runs);
+			using (runs.EnterWriteScope())
+				runs.Value++;
 			started.Set();
 			release.Wait(Deadline);
 		}).Repeat.OnInterval(Interval).Build();
@@ -77,12 +82,12 @@ public class SchedulerJobLifecycleTests {
 		scheduler.PauseJob(job);
 		release.Set();
 		await Task.Delay(Interval * 6);
-		Assert.That(runs, Is.EqualTo(1), "A job paused during its run must wait for Resume.");
+		Assert.That(runs.Value, Is.EqualTo(1), "A job paused during its run must wait for Resume.");
 		Assert.That(scheduler.GetJobs(), Is.EqualTo(new[] { job }), "A paused job remains registered.");
 		scheduler.ResumeJob(job);
 		var deadline = DateTime.UtcNow + Deadline;
-		while (Volatile.Read(ref runs) < 2 && DateTime.UtcNow < deadline)
+		while (runs.Value < 2 && DateTime.UtcNow < deadline)
 			await Task.Delay(Interval);
-		Assert.That(runs, Is.GreaterThanOrEqualTo(2), "A resumed job runs again.");
+		Assert.That(runs.Value, Is.GreaterThanOrEqualTo(2), "A resumed job runs again.");
 	}
 }

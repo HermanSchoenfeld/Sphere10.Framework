@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.IO;
@@ -20,12 +19,13 @@ namespace Sphere10.Framework.Utils.WinFormsTester;
 
 /// <summary>Demonstrates reusable scheduler policies with screen-owned jobs, subscriptions and log delivery.</summary>
 public partial class ScheduleTestScreen : ApplicationScreen {
-	private readonly ConcurrentQueue<string> _pending = new();
+	// Job callbacks queue text on workers. The queue's scope also guards whether text is still accepted.
+	private readonly SynchronizedQueue<string> _pending = new();
 	private readonly Timer _refreshTimer;
 	private readonly ILogger _logger;
 	private Scheduler _asynchronousScheduler;
 	private Scheduler _synchronousScheduler;
-	private volatile bool _acceptLogs = true;
+	private bool _acceptLogs = true;
 
 	/// <summary>Creates an inactive example without touching the process-global schedulers.</summary>
 	public ScheduleTestScreen() {
@@ -48,7 +48,8 @@ public partial class ScheduleTestScreen : ApplicationScreen {
 
 	// Jobs only use the detached queue logger, so disposal never leaves a worker invoking a destroyed HWND.
 	protected override void OnDestroyScreen() {
-		_acceptLogs = false;
+		using (_pending.EnterWriteScope())
+			_acceptLogs = false;
 		_refreshTimer.Stop();
 		_refreshTimer.Tick -= RefreshLog;
 		_refreshTimer.Dispose();
@@ -174,14 +175,17 @@ public partial class ScheduleTestScreen : ApplicationScreen {
 
 	// Callbacks may arrive on worker threads and never access native controls.
 	private void QueueLog(string text) {
-		if (_acceptLogs && _pending.Count < 2000)
-			_pending.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {text}");
+		var line = $"{DateTime.Now:HH:mm:ss.fff} {text}";
+		using (_pending.EnterWriteScope())
+			if (_acceptLogs && _pending.Count < 2000)
+				_pending.Enqueue(line);
 	}
 
 	private void RefreshLog(object sender, EventArgs e) {
 		var output = new StringBuilder();
-		while (_pending.TryDequeue(out var line))
-			output.AppendLine(line);
+		using (_pending.EnterWriteScope())
+			while (_pending.Count > 0)
+				output.AppendLine(_pending.Dequeue());
 		if (output.Length == 0)
 			return;
 		textBox1.AppendText(output.ToString());

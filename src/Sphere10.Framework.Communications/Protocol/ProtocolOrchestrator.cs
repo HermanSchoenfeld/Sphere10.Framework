@@ -21,7 +21,7 @@ public class ProtocolOrchestrator {
 	private readonly SynchronizedDictionary<int, object> _unfulfilledRequests; // TODO add expiration 
 	private ProtocolOrchestratorState _state;
 	private int _activeMode;
-	private volatile int _messageID;
+	private readonly Synchronized<int> _messageID;
 	private HandshakeState _handshakeState;
 	private object _handshakeSync, _handshakeAck, _handshakeVerack;
 	private readonly TaskCompletionSource<bool> _handshakeFinishedTrigger;
@@ -43,8 +43,8 @@ public class ProtocolOrchestrator {
 		Channel = channel;
 		Protocol = protocol;
 		ActiveMode = 0;
-		_messageID = 0;
-		_state = ProtocolOrchestratorState.NotStarted;
+		_messageID = new Synchronized<int>(0);
+		_state =ProtocolOrchestratorState.NotStarted;
 		_handshakeState = HandshakeState.NotStarted;
 		_handshakeSync = _handshakeAck = _handshakeVerack = null;
 		_handshakeFinishedTrigger = new TaskCompletionSource<bool>();
@@ -78,7 +78,7 @@ public class ProtocolOrchestrator {
 			Guard.Ensure(Protocol is not null, "Protocol not set");
 			Guard.ArgumentInRange(value, 0, Protocol.Modes.Length, nameof(value), "Protocol has no such mode");
 			_activeMode = value;
-			//_messageID = 0;  // do not reset message id on mode-change
+			//_messageID.Value = 0;  // do not reset message id on mode-change
 			EnvelopeSerializer = new ProtocolMessageEnvelopeSerializer(Protocol.Factory.GetSerializer<object>());
 		}
 	}
@@ -156,9 +156,12 @@ public class ProtocolOrchestrator {
 
 	public void SendMessage(ProtocolDispatchType dispatchType, object message) {
 		CheckState(ProtocolOrchestratorState.Started, ProtocolOrchestratorState.Handshaking);
+		int requestID;
+		using (_messageID.EnterWriteScope())
+			requestID = ++_messageID.Value;
 		var envelope = new ProtocolMessageEnvelope {
 			DispatchType = dispatchType,
-			RequestID = Interlocked.Increment(ref _messageID),
+			RequestID = requestID,
 			Message = message
 		};
 		SendMessage(envelope);

@@ -7,7 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
+using System.Linq;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -168,7 +168,7 @@ public class ProductUpdatePresenterTests {
 		await scenario.UserInterface.Reported.Task.WaitAsync(Deadline);
 		Assert.That(scenario.UserInterface.Reported.Task.Result, Is.EqualTo("Update Not Installed: The notice could not be shown."));
 		Assert.That(scenario.Errors, Has.Count.EqualTo(1));
-		Assert.That(scenario.Errors.ToArray()[0], Does.Contain("The notice could not be shown."));
+		Assert.That(scenario.Errors.First(), Does.Contain("The notice could not be shown."));
 		Assert.That(scenario.Events, Does.Not.Contain("exit"));
 		Assert.That(await scenario.CheckAsync("2.0.0.0"), Is.EqualTo(1), "The user can try the same update again after the next check.");
 	}
@@ -182,7 +182,7 @@ public class ProductUpdatePresenterTests {
 
 		public Scenario() {
 			Events = new List<string>();
-			Errors = new ConcurrentQueue<string>();
+			Errors = new SynchronizedQueue<string>();
 			Service = new SubstitutedService();
 			UserInterface = new SubstitutedUserInterface(Events);
 			Updater = new ReleaseServerProductUpdater(Service);
@@ -195,7 +195,7 @@ public class ProductUpdatePresenterTests {
 
 		public List<string> Events { get; }
 
-		public ConcurrentQueue<string> Errors { get; }
+		public SynchronizedQueue<string> Errors { get; }
 
 		public SubstitutedService Service { get; }
 

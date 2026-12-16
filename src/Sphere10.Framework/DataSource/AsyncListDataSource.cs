@@ -30,15 +30,14 @@ public class AsyncListDataSource<TItem> : AsyncBatchDataSourceBase<TItem>, ILoad
 	public event EventHandlerEx<object> Loading;
 	public event EventHandlerEx<object> Loaded;
 
-	private readonly SemaphoreSlim _loadGate = new(1, 1);
-	private IExtendedList<TItem> _list;
-	private volatile bool _loaded;
+	// The load gate admits one fetch at a time across its awaits. The list is null until it is loaded, and a read takes only its own short scope.
+	private readonly AsyncSynchronizedGate _loadGate = new();
+	private readonly Synchronized<IExtendedList<TItem>> _list = new(null);
 
 	/// <summary>Serves the supplied list; nothing is fetched.</summary>
 	public AsyncListDataSource(IExtendedList<TItem> list) {
 		Guard.ArgumentNotNull(list, nameof(list));
-		_list = list;
-		_loaded = true;
+		_list.Value = list;
 	}
 
 	/// <summary>Serves a list copied from the rows; nothing is fetched.</summary>
@@ -54,7 +53,7 @@ public class AsyncListDataSource<TItem> : AsyncBatchDataSourceBase<TItem>, ILoad
 
 	public SortDirection DefaultSortDirection { get; set; } = SortDirection.Ascending;
 
-	public bool RequiresLoad => !_loaded;
+	public bool RequiresLoad => _list.Value == null;
 
 	public override Task<long> CountAsync => ReadCountAsync();
 
@@ -67,7 +66,7 @@ public class AsyncListDataSource<TItem> : AsyncBatchDataSourceBase<TItem>, ILoad
 		get {
 			if (RequiresLoad)
 				Load();
-			return _list;
+			return _list.Value;
 		}
 	}
 
@@ -85,18 +84,14 @@ public class AsyncListDataSource<TItem> : AsyncBatchDataSourceBase<TItem>, ILoad
 			return;
 
 		// Concurrent callers wait for the first caller's fetch rather than fetch twice
-		await _loadGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-		try {
+		using (await _loadGate.EnterScopeAsync(cancellationToken).ConfigureAwait(false)) {
 			if (!RequiresLoad)
 				return;
 			NotifyLoading();
 			// Acquisition runs on a worker even when the fetch has a synchronous prefix
 			var rows = await Task.Run(() => FetchAsync(cancellationToken), cancellationToken).ConfigureAwait(false);
 			Guard.Ensure(rows != null, "A fetch must return its complete list.");
-			_list = ToList(rows);
-			_loaded = true;
-		} finally {
-			_loadGate.Release();
+			_list.Value = ToList(rows);
 		}
 		NotifyLoaded();
 	}
@@ -180,7 +175,7 @@ public class AsyncListDataSource<TItem> : AsyncBatchDataSourceBase<TItem>, ILoad
 	protected async Task<IExtendedList<TItem>> GetListAsync() {
 		if (RequiresLoad)
 			await LoadAsync().ConfigureAwait(false);
-		return _list;
+		return _list.Value;
 	}
 
 	/// <summary>Copies rows into a growable list; an array-wrapped list would be fixed at the array's capacity.</summary>

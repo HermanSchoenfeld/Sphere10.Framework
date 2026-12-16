@@ -64,32 +64,43 @@ public class ListDataSourceTests {
 
 	[Test]
 	public async Task ConcurrentLoadsShareOneFetch() {
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var entered = Signal();
 		var finish = new TaskCompletionSource<IEnumerable<Row>>(TaskCreationOptions.RunContinuationsAsynchronously);
 		using var release = Tools.Scope.ExecuteOnDispose(() => finish.TrySetResult(Array.Empty<Row>()));
-		var source = new ActionAsyncListDataSource<Row>(_ => { Interlocked.Increment(ref calls); entered.TrySetResult(); return finish.Task; });
+		var source = new ActionAsyncListDataSource<Row>(_ => {
+			using (calls.EnterWriteScope())
+				calls.Value++;
+			entered.TrySetResult();
+			return finish.Task;
+		});
 		var first = source.LoadAsync();
 		await entered.Task.WaitAsync(Deadline);
 		var joined = Enumerable.Range(0, 5).Select(_ => source.CountAsync).ToArray();
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 		Assert.That(joined, Is.All.Matches<Task>(task => !task.IsCompleted));
 		finish.SetResult(new[] { new Row(1, "Shared") });
 		await first.WaitAsync(Deadline);
 		Assert.That(await Task.WhenAll(joined), Is.All.EqualTo(1));
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 	}
 
 	[Test]
 	public async Task AFailedFetchLeavesTheSourceUnloadedSoTheNextReadRetries() {
-		var calls = 0;
-		var source = new ActionAsyncListDataSource<Row>(_ => Interlocked.Increment(ref calls) == 1
-			? Task.FromException<IEnumerable<Row>>(new InvalidOperationException("First fetch failed"))
-			: Task.FromResult<IEnumerable<Row>>(new[] { new Row(1, "Retry") }));
+		var calls = new Synchronized<int>(0);
+		var source = new ActionAsyncListDataSource<Row>(_ => {
+			// The first fetch fails
+			int call;
+			using (calls.EnterWriteScope())
+				call = ++calls.Value;
+			return call == 1
+				? Task.FromException<IEnumerable<Row>>(new InvalidOperationException("First fetch failed"))
+				: Task.FromResult<IEnumerable<Row>>(new[] { new Row(1, "Retry") });
+		});
 		await Assert.ThatAsync(() => source.LoadAsync(), Throws.TypeOf<InvalidOperationException>());
 		Assert.That(source.RequiresLoad, Is.True);
 		Assert.That((await source.ReadRangeAsync(null, 1, 0, null, SortDirection.None)).Items.Single().Name, Is.EqualTo("Retry"));
-		Assert.That(calls, Is.EqualTo(2));
+		Assert.That(calls.Value, Is.EqualTo(2));
 	}
 
 	[Test]

@@ -28,7 +28,7 @@ public class ApplicationScreenHost<TBlock, TScreen> : ApplicationScreenHostBase<
 	private readonly Dictionary<TScreen, ScreenState> _screens = new(ReferenceEqualityComparer.Instance);
 	private readonly Dictionary<object, Dictionary<object, TScreen>> _singleInstances = new(ReferenceEqualityComparer.Instance);
 	private readonly List<TScreen> _openOrder = new();
-	private readonly SemaphoreSlim _transitions = new(1, 1);
+	private readonly AsyncSynchronizedGate _transitions = new();
 	private readonly CancellationTokenSource _lifetime = new();
 	private readonly CancellationToken _lifetimeToken;
 	private TBlock _selectedBlock;
@@ -103,14 +103,15 @@ public class ApplicationScreenHost<TBlock, TScreen> : ApplicationScreenHostBase<
 		set {
 			EnsureUsable();
 			Guard.Argument(value is ScreenMode.SingleView or ScreenMode.MultiView, nameof(value), "Unknown screen mode.");
-			Guard.Ensure(_transitions.Wait(0), "A screen transition is in progress. Use TrySetScreenModeAsync to await it.");
-			using var transition = Tools.Scope.ExecuteOnDispose(() => _transitions.Release());
-			if (_screenMode == value)
-				return;
-			Guard.Ensure(value != ScreenMode.SingleView || !OpenScreens.Any(screen => !ReferenceEquals(screen, _activeScreen) && !IsPermanent(screen)),
-				"Changing to single view requires closing screens. Await TrySetScreenModeAsync so their deactivation guards can run.");
-			_screenMode = value;
-			OnChanged();
+			Guard.Ensure(_transitions.TryEnterScope(out var admission), "A screen transition is in progress. Use TrySetScreenModeAsync to await it.");
+			using (admission) {
+				if (_screenMode == value)
+					return;
+				Guard.Ensure(value != ScreenMode.SingleView || !OpenScreens.Any(screen => !ReferenceEquals(screen, _activeScreen) && !IsPermanent(screen)),
+					"Changing to single view requires closing screens. Await TrySetScreenModeAsync so their deactivation guards can run.");
+				_screenMode = value;
+				OnChanged();
+			}
 		}
 	}
 
@@ -695,8 +696,7 @@ public class ApplicationScreenHost<TBlock, TScreen> : ApplicationScreenHostBase<
 	protected async Task<TResult> RunTransitionAsync<TResult>(Func<CancellationToken, Task<TResult>> action, CancellationToken cancellationToken) {
 		EnsureUsable();
 		using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetimeToken);
-		await _transitions.WaitAsync(cancellation.Token);
-		using var transition = Tools.Scope.ExecuteOnDispose(() => _transitions.Release());
+		using var transition = await _transitions.EnterScopeAsync(cancellation.Token);
 		EnsureUsable();
 		using var notifications = DeferNotifications();
 		return await action(cancellation.Token);

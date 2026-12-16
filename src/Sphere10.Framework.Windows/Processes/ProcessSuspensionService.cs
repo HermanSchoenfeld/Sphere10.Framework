@@ -21,15 +21,15 @@ namespace Sphere10.Framework.Windows;
 public sealed class ProcessSuspensionService : AsyncDisposable {
 	private readonly AsyncSynchronizedGate _gate = new();
 	private readonly Dictionary<ProcessIdentity, OwnedSuspension> _owned = new();
-	private volatile WindowsProcessSuspension[] _published = Array.Empty<WindowsProcessSuspension>();
+	private readonly Synchronized<WindowsProcessSuspension[]> _published = new(Array.Empty<WindowsProcessSuspension>());
 	private bool _stopping;
 
 	public event EventHandler Changed;
 
 	/// <summary>Detached current ownership, without native queries or historical records.</summary>
-	public WindowsProcessSuspension[] OwnedSuspensions => _published.Select(state => state with { Threads = state.Threads.ToArray() }).ToArray();
+	public WindowsProcessSuspension[] OwnedSuspensions => _published.Value.Select(state => state with { Threads = state.Threads.ToArray() }).ToArray();
 
-	public bool Owns(ProcessIdentity identity) => _published.Any(state => state.Identity == identity);
+	public bool Owns(ProcessIdentity identity) => _published.Value.Any(state => state.Identity == identity);
 
 	public async Task<WindowsProcessSuspension> SuspendAsync(ProcessIdentity identity, CancellationToken cancellationToken = default) {
 		using var admission = await _gate.EnterScopeAsync(cancellationToken).ConfigureAwait(false);
@@ -142,7 +142,7 @@ public sealed class ProcessSuspensionService : AsyncDisposable {
 	private void Publish() {
 		foreach (var empty in _owned.Where(pair => pair.Value.Threads.Count == 0).Select(pair => pair.Key).ToArray())
 			_owned.Remove(empty);
-		_published = _owned.Values.Select(Snapshot).ToArray();
+		_published.Value = _owned.Values.Select(Snapshot).ToArray();
 		Changed?.Invoke(this, EventArgs.Empty);
 	}
 

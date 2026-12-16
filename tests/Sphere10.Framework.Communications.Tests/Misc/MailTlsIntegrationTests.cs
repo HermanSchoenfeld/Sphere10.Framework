@@ -121,11 +121,12 @@ public class MailTlsIntegrationTests {
 		using var certificate = new X509Certificate2(generatedCertificate.Export(X509ContentType.Pfx));
 #endif
 		RemoteCertificateValidationCallback validationPolicy = null;
-		var validationCalls = 0;
+		var validationCalls = new Synchronized<int>(0);
 		if (trustTestCertificate) {
 			// Trust only this temporary certificate in the test process. Do not modify OS certificate stores or accept arbitrary certificates.
 			validationPolicy = (sender, presentedCertificate, chain, errors) => {
-				Interlocked.Increment(ref validationCalls);
+				using (validationCalls.EnterWriteScope())
+					validationCalls.Value++;
 				return presentedCertificate != null && (errors & ~SslPolicyErrors.RemoteCertificateChainErrors) == SslPolicyErrors.None
 					&& presentedCertificate.GetCertHashString() == certificate.GetCertHashString();
 			};
@@ -176,7 +177,7 @@ public class MailTlsIntegrationTests {
 			}
 		}
 		if (trustTestCertificate)
-			Assert.That(validationCalls, Is.GreaterThan(0), "The configured certificate policy must run during the real TLS handshake.");
+			Assert.That(validationCalls.Value, Is.GreaterThan(0), "The configured certificate policy must run during the real TLS handshake.");
 #pragma warning disable SYSLIB0014
 		Assert.That(ServicePointManager.ServerCertificateValidationCallback, Is.SameAs(validationPolicy), "Mail helpers must not install a certificate bypass.");
 #pragma warning restore SYSLIB0014

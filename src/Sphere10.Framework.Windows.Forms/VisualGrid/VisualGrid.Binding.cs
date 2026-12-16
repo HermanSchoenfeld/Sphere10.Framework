@@ -59,6 +59,7 @@ public partial class VisualGrid {
 
 	private int _sourceAssignmentVersion;
 
+	// Guarded by the source notification scope, since the source's change handler advances it on the source's thread.
 	private int _dataPublicationVersion;
 
 	#endregion
@@ -81,7 +82,7 @@ public partial class VisualGrid {
 		get => _crudCapabilities;
 		set {
 			_crudCapabilities = value & ~DataSourceCapabilities.CanNotify;
-			if (_observedSource != null)
+			if (ObservedSource != null)
 				_crudCapabilities |= DataSourceCapabilities.CanNotify;
 			UpdateCellInteraction();
 			OrganizeLayout();
@@ -112,6 +113,13 @@ public partial class VisualGrid {
 	internal Func<object, object> ResolvePublishedEntity { get; set; }
 
 	private bool IsSourceBindingPending => _dataSourceController is { IsBound: false };
+
+	private int DataPublicationVersion {
+		get {
+			using (_sourceNotificationScope.EnterReadScope())
+				return _dataPublicationVersion;
+		}
+	}
 
 	#endregion
 
@@ -331,7 +339,10 @@ public partial class VisualGrid {
 	}
 
 	/// <summary>Invalidates accepted row content after the owner publishes a new source snapshot.</summary>
-	internal void NotifyDataSourceChanged() => Interlocked.Increment(ref _dataPublicationVersion);
+	internal void NotifyDataSourceChanged() {
+		using (_sourceNotificationScope.EnterWriteScope())
+			_dataPublicationVersion++;
+	}
 
 	protected void NotifyDataBindingComplete() {
 		OnDataBindingComplete();
@@ -469,10 +480,12 @@ public partial class VisualGrid {
 		if (IsSourceBindingPending || DeferInactiveSourceRefresh())
 			return false;
 		if (_sourceNotificationEdits > 0 || IsPreferenceCellEditing()) {
-			Interlocked.Exchange(ref _pendingSourceNotification, 1);
+			using (_sourceNotificationScope.EnterWriteScope())
+				_pendingSourceNotification = true;
 			return false;
 		}
-		Interlocked.Exchange(ref _pendingSourceNotification, 0);
+		using (_sourceNotificationScope.EnterWriteScope())
+			_pendingSourceNotification = false;
 		var query = BindingQuery.Capture(this);
 		if (query.PageSize == 0)
 			return false;
@@ -488,7 +501,8 @@ public partial class VisualGrid {
 		if (page == null || IsDisposed || Disposing || IsSourceBindingPending || DeferInactiveSourceRefresh())
 			return false;
 		if (_sourceNotificationEdits > 0 || IsPreferenceCellEditing()) {
-			Interlocked.Exchange(ref _pendingSourceNotification, 1);
+			using (_sourceNotificationScope.EnterWriteScope())
+				_pendingSourceNotification = true;
 			return false;
 		}
 		// Stop a superseded resource query; retrying its prepared source under a new identity would publish old evidence.
@@ -708,7 +722,7 @@ public partial class VisualGrid {
 				DataSource = grid._dataSource,
 				PublicationIdentity = publicationIdentity,
 				Publication = publicationIdentity?.Invoke(),
-				DataPublicationVersion = grid._dataPublicationVersion,
+				DataPublicationVersion = grid.DataPublicationVersion,
 				Columns = grid._columnsBindings,
 				SearchText = grid._searchText,
 				PageSize = grid._pageSize,
@@ -725,7 +739,7 @@ public partial class VisualGrid {
 
 		/// <summary>Checks whether the grid still describes exactly this captured, readable query.</summary>
 		public bool IsCurrent(VisualGrid grid)
-			=> DataSource == grid._dataSource && DataPublicationVersion == grid._dataPublicationVersion
+			=> DataSource == grid._dataSource && DataPublicationVersion == grid.DataPublicationVersion
 				&& Columns == grid._columnsBindings && SearchText == grid._searchText && PageSize == grid._pageSize
 				&& PageNumber == grid._pageNumber && SortColumnName == grid._sortColumnName && SortDirection == grid._sortDirection && PrepareInBackground == grid.PrepareReadOnlyCellsInBackground
 				&& ReferenceLookup == grid.UseEntityReferenceForLookup && StyleProvider == grid.RowStyleProvider && DetailConfiguration == grid.DetailConfiguration

@@ -17,7 +17,7 @@ public class EnumerableKeyDictionary<K, V> : IDictionary<IEnumerable<K>, V> {
 	#region Fields
 
 	private readonly TreeHeader _tree;
-	private volatile uint _surrogateKey;
+	private uint _surrogateKey;
 	private bool _hasValue;
 	private IDictionary<K, EnumerableKeyDictionary<K, V>> _childNodes;
 
@@ -241,8 +241,7 @@ public class EnumerableKeyDictionary<K, V> : IDictionary<IEnumerable<K>, V> {
 		public readonly IEqualityComparer<K> KeyComparer;
 		public readonly IDictionary<uint, V> ValueMap;
 		public readonly IDictionary<uint, IEnumerable<K>> KeyMap;
-		private volatile uint _identitySeed;
-		private readonly object _threadLock;
+		private uint _identitySeed;
 
 
 		public TreeHeader(EnumerableKeyDictionary<K, V> rootNode, IEqualityComparer<K> keyComparer) {
@@ -250,15 +249,11 @@ public class EnumerableKeyDictionary<K, V> : IDictionary<IEnumerable<K>, V> {
 			KeyComparer = keyComparer ?? EqualityComparer<K>.Default;
 			ValueMap = new Dictionary<uint, V>();
 			KeyMap = new Dictionary<uint, IEnumerable<K>>();
-			_threadLock = new object();
 			_identitySeed = 0;
 		}
 
-		public uint NextSurrogateID() {
-			lock (_threadLock) {
-				return _identitySeed++;
-			}
-		}
+		// The dictionary is not synchronized, so a surrogate is taken in the same unsynchronized mutation that adds its node.
+		public uint NextSurrogateID() => _identitySeed++;
 	}
 
 	#endregion

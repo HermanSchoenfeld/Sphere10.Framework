@@ -11,13 +11,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using System.Threading;
 
 namespace Sphere10.Framework;
 
 /// <summary>Stores its data as a read-only array which an owner replaces wholesale; reads search, sort and page that array.</summary>
 public class ArrayDataSource<TItem> : SyncBatchDataSourceBase<TItem> {
-	private TItem[] _data;
+	// The array is never changed once published, so a reader may use it after the value's scope.
+	private readonly Synchronized<TItem[]> _data;
 
 	public ArrayDataSource()
 		: this(Array.Empty<TItem>()) {
@@ -25,7 +25,7 @@ public class ArrayDataSource<TItem> : SyncBatchDataSourceBase<TItem> {
 
 	public ArrayDataSource(TItem[] data) {
 		Guard.ArgumentNotNull(data, nameof(data));
-		_data = Tools.Array.Clone(data);
+		_data = new Synchronized<TItem[]>(Tools.Array.Clone(data));
 	}
 
 	public string DefaultSortProperty { get; set; }
@@ -35,14 +35,14 @@ public class ArrayDataSource<TItem> : SyncBatchDataSourceBase<TItem> {
 	/// <summary>Copies the current data. Row objects retain their existing ownership unless <see cref="CopyItemForRead"/> says otherwise.</summary>
 	public virtual TItem[] Data {
 		get {
-			var rows = Tools.Array.Clone(Volatile.Read(ref _data));
+			var rows = Tools.Array.Clone(_data.Value);
 			for (var index = 0; index < rows.Length; index++)
 				rows[index] = CopyItemForRead(rows[index]);
 			return rows;
 		}
 	}
 
-	public override long Count => Volatile.Read(ref _data).LongLength;
+	public override long Count => _data.Value.LongLength;
 
 	public override DataSourceCapabilities Capabilities => DataSourceCapabilities.ReadOnly | DataSourceCapabilities.CanNotify;
 
@@ -54,7 +54,7 @@ public class ArrayDataSource<TItem> : SyncBatchDataSourceBase<TItem> {
 
 	public override DataSourceItems<TItem> ReadRange(string searchTerm, int pageLength, int page, string sortProperty, SortDirection sortDirection) {
 		Debug.AssertNotMainThread();
-		var result = Tools.DataSources.Query(Volatile.Read(ref _data), searchTerm, pageLength, page, sortProperty, sortDirection, FormatValue, DefaultSortProperty, DefaultSortDirection);
+		var result = Tools.DataSources.Query(_data.Value, searchTerm, pageLength, page, sortProperty, sortDirection, FormatValue, DefaultSortProperty, DefaultSortDirection);
 		return new DataSourceItems<TItem> { Items = result.Items.Select(CopyItemForRead).ToArray(), Page = result.Page, TotalCount = result.TotalCount };
 	}
 
@@ -73,7 +73,7 @@ public class ArrayDataSource<TItem> : SyncBatchDataSourceBase<TItem> {
 	/// <summary>Replaces the data without notifying, for an owner which notifies as part of its own operation.</summary>
 	protected void PublishData(TItem[] data) {
 		Guard.ArgumentNotNull(data, nameof(data));
-		Volatile.Write(ref _data, Tools.Array.Clone(data));
+		_data.Value = Tools.Array.Clone(data);
 	}
 
 	/// <summary>Formats a property value for searching and sorting.</summary>

@@ -31,14 +31,20 @@ public class HexEditorDocument : SyncDisposable {
 
 	public const long DefaultMaxInMemoryRewriteBytes = 64L * 1024 * 1024;
 	private const int RewriteChunkSize = 64 * 1024;
-	private readonly object _lock = new object();
+	// A mutual-exclusion scope, as the save needs: it takes the lock one step at a time, and a reader waiting meanwhile gets in between
+	// the steps, which a reader/writer lock does not promise when one writer takes it again and again.
+	private readonly CriticalObject _lock = new();
+	// Disposal blocks until no save is writing. Its condition reads the saving flag under the lock, and the end of a save pulses it.
+	private readonly ProducerConsumerLock _saveEnded = new();
 	private readonly Stream _stream;
 	private readonly bool _ownsStream;
 	private readonly List<Piece> _pieces;
 	private readonly MemoryStream _added;
 	private long _originalLength;
-	private bool _readOnly;
-	private volatile bool _saving;
+	// The flags have their own scopes, not the document's lock, so they can be read and set while a save holds that lock inside a stream
+	// write. A save begins and ends under the document's scope.
+	private readonly Synchronized<bool> _readOnly = new(false);
+	private readonly Synchronized<bool> _saving = new(false);
 	private Stream _commitStaging;
 	private long _commitStart;
 
@@ -58,7 +64,7 @@ public class HexEditorDocument : SyncDisposable {
 		_ownsStream = ownsStream;
 		_pieces = new List<Piece>();
 		_added = new MemoryStream();
-		_readOnly = !stream.CanWrite;
+		_readOnly.Value = !stream.CanWrite;
 		_originalLength = stream.Length;
 		Length = _originalLength;
 		MaxInMemoryRewriteBytes = DefaultMaxInMemoryRewriteBytes;
@@ -87,20 +93,20 @@ public class HexEditorDocument : SyncDisposable {
 
 	/// <summary>Whether edits are rejected. A document over a non-writable stream is always read-only, and every document is while it saves.</summary>
 	public bool IsReadOnly {
-		get => _readOnly || _saving;
+		get => _readOnly.Value || _saving.Value;
 		set {
 			Guard.Ensure(value || _stream.CanWrite, "The underlying stream does not support writing.");
-			_readOnly = value;
+			_readOnly.Value = value;
 		}
 	}
 
 	/// <summary>Whether a save is writing the pending edits to the stream. Edits are refused meanwhile; reads go on and see the pending content.</summary>
-	public bool IsSaving => _saving;
+	public bool IsSaving => _saving.Value;
 
 	/// <summary>Whether there are pending edits not yet written to the stream.</summary>
 	public bool HasChanges {
 		get {
-			lock (_lock)
+			using (_lock.EnterAccessScope())
 				return !IsPristine;
 		}
 	}
@@ -108,7 +114,7 @@ public class HexEditorDocument : SyncDisposable {
 	/// <summary>Whether a pending edit changed the length, so saving rewrites the stream tail instead of patching in place.</summary>
 	public bool HasLengthChanged {
 		get {
-			lock (_lock)
+			using (_lock.EnterAccessScope())
 				return Length != _originalLength;
 		}
 	}
@@ -116,7 +122,7 @@ public class HexEditorDocument : SyncDisposable {
 	/// <summary>The number of bytes whose pending value does not come from the stream (overwritten or inserted).</summary>
 	public long ModifiedByteCount {
 		get {
-			lock (_lock) {
+			using (_lock.EnterAccessScope()) {
 				var count = 0L;
 				foreach (var piece in _pieces)
 					if (piece.IsAdded)
@@ -148,7 +154,7 @@ public class HexEditorDocument : SyncDisposable {
 
 	/// <summary>Whether the byte at an offset has a pending value that does not come from the stream.</summary>
 	public bool IsModified(long offset) {
-		lock (_lock) {
+		using (_lock.EnterAccessScope()) {
 			if (offset < 0 || offset >= Length)
 				return false;
 			var index = Locate(offset, out _);
@@ -161,7 +167,7 @@ public class HexEditorDocument : SyncDisposable {
 		EnsureEditable();
 		Guard.ArgumentInRange(offset, 0, Length - 1, nameof(offset));
 		bool changed;
-		lock (_lock) {
+		using (_lock.EnterAccessScope()) {
 			var index = Locate(offset, out var pieceStart);
 			var piece = _pieces[index];
 			var relative = offset - pieceStart;
@@ -192,7 +198,7 @@ public class HexEditorDocument : SyncDisposable {
 		Guard.Ensure(CanResize || bytes.Length <= Length - offset, "The byte buffer has a fixed length.");
 		if (bytes.IsEmpty)
 			return;
-		lock (_lock) {
+		using (_lock.EnterAccessScope()) {
 			var overwritten = Math.Min(bytes.Length, Length - offset);
 			// The replaced bytes keep their stream identity only when they all come from one stream piece.
 			var shadow = -1L;
@@ -215,7 +221,7 @@ public class HexEditorDocument : SyncDisposable {
 		if (bytes.IsEmpty)
 			return;
 		Guard.Ensure(CanResize, "The byte buffer has a fixed length.");
-		lock (_lock) {
+		using (_lock.EnterAccessScope()) {
 			Replace(offset, 0, Piece.Added(Append(bytes), bytes.Length, -1));
 			Length += bytes.Length;
 		}
@@ -230,7 +236,7 @@ public class HexEditorDocument : SyncDisposable {
 		if (count == 0)
 			return;
 		Guard.Ensure(CanResize, "The byte buffer has a fixed length.");
-		lock (_lock) {
+		using (_lock.EnterAccessScope()) {
 			Replace(offset, count, null);
 			Length -= count;
 		}
@@ -260,9 +266,11 @@ public class HexEditorDocument : SyncDisposable {
 	/// <summary>Discards every pending edit.</summary>
 	public void Revert() {
 		EnsureNotDisposed();
-		Guard.Ensure(!_saving, "The document is being saved.");
+		// A save that is writing is refused at once, and one that began meanwhile is refused under the scope
+		Guard.Ensure(!_saving.Value, "The document is being saved.");
 		bool reverted;
-		lock (_lock) {
+		using (_lock.EnterAccessScope()) {
+			Guard.Ensure(!_saving.Value, "The document is being saved.");
 			reverted = !IsPristine;
 			Length = _originalLength;
 			ResetPieces();
@@ -271,15 +279,25 @@ public class HexEditorDocument : SyncDisposable {
 			NotifyChanged();
 	}
 
-	// A save that is writing is waited for, because closing its stream midway would leave part of the edits in the file.
+	// A save that is writing is waited for, because closing its stream midway would leave part of the edits in the file. A save that begins
+	// while the wait ends is waited for in turn.
 	protected override void DisposeInternal() {
-		lock (_lock) {
-			while (_saving)
-				Monitor.Wait(_lock);
-			Cache.Clear();
-			_added.Dispose();
-			if (_ownsStream)
-				_stream.Dispose();
+		while (true) {
+			// Block until no save is writing
+			using (_saveEnded.ConsumerBlockUntil(() => !IsSaving)) {
+			}
+
+			// Release the owned content unless another save began meanwhile
+			using (_lock.EnterAccessScope()) {
+				if (_saving.Value)
+					continue;
+				Cache.Clear();
+				_added.Dispose();
+				if (_ownsStream)
+					_stream.Dispose();
+			}
+			_saveEnded.Dispose();
+			return;
 		}
 	}
 
@@ -304,7 +322,7 @@ public class HexEditorDocument : SyncDisposable {
 	private int ReadCore(long offset, Span<byte> buffer, bool useCache) {
 		EnsureNotDisposed();
 		Guard.ArgumentNotNegative(offset, nameof(offset));
-		lock (_lock) {
+		using (_lock.EnterAccessScope()) {
 			if (offset >= Length || buffer.IsEmpty)
 				return 0;
 			if (buffer.Length > Length - offset)
@@ -441,13 +459,13 @@ public class HexEditorDocument : SyncDisposable {
 
 	// Admits one save: from here edits are refused, so the pieces stay as they are until the save ends.
 	private bool BeginSave() {
-		EnsureNotDisposed();
-		lock (_lock) {
-			Guard.Ensure(!_readOnly, "The document is read-only.");
-			Guard.Ensure(!_saving, "The document is already being saved.");
+		using (_lock.EnterAccessScope()) {
+			EnsureNotDisposed();
+			Guard.Ensure(!_readOnly.Value, "The document is read-only.");
+			Guard.Ensure(!_saving.Value, "The document is already being saved.");
 			if (IsPristine)
 				return false;
-			_saving = true;
+			_saving.Value = true;
 			return true;
 		}
 	}
@@ -457,18 +475,19 @@ public class HexEditorDocument : SyncDisposable {
 		try {
 			cancellationToken.ThrowIfCancellationRequested();
 			bool inPlace;
-			lock (_lock)
+			using (_lock.EnterAccessScope())
 				inPlace = Length == _originalLength && IsIdentityMapping(out _);
 			if (inPlace)
 				SaveInPlace();
 			else
 				SaveRewriting(cancellationToken);
 		} finally {
-			lock (_lock) {
-				_saving = false;
+			// The save has ended, so a disposal that waits for it may go on
+			using (_lock.EnterAccessScope()) {
+				_saving.Value = false;
 				_commitStaging = null;
-				Monitor.PulseAll(_lock);
 			}
+			_saveEnded.Pulse();
 		}
 	}
 
@@ -497,14 +516,14 @@ public class HexEditorDocument : SyncDisposable {
 			}
 			for (var written = 0L; written < run.Length; written += RewriteChunkSize) {
 				var count = (int)Math.Min(RewriteChunkSize, run.Length - written);
-				lock (_lock) {
+				using (_lock.EnterAccessScope()) {
 					_stream.Position = runStart + written;
 					_stream.Write(run.GetBuffer(), (int)written, count);
 					Cache.Invalidate(runStart + written, count);
 				}
 			}
 		}
-		lock (_lock)
+		using (_lock.EnterAccessScope())
 			CompleteSave();
 	}
 
@@ -535,7 +554,7 @@ public class HexEditorDocument : SyncDisposable {
 		cancellationToken.ThrowIfCancellationRequested();
 		try {
 			// From here reads of the tail come from the staged copy until the stream holds it.
-			lock (_lock) {
+			using (_lock.EnterAccessScope()) {
 				if (Length != _originalLength)
 					_stream.SetLength(Length);
 				_commitStart = first;
@@ -543,19 +562,19 @@ public class HexEditorDocument : SyncDisposable {
 			}
 			for (var copied = 0L; copied < tailLength; copied += chunk.Length) {
 				var count = (int)Math.Min(chunk.Length, tailLength - copied);
-				lock (_lock) {
+				using (_lock.EnterAccessScope()) {
 					staging.Position = copied;
 					staging.ReadExactly(chunk, 0, count);
 					_stream.Position = first + copied;
 					_stream.Write(chunk, 0, count);
 				}
 			}
-			lock (_lock) {
+			using (_lock.EnterAccessScope()) {
 				Cache.Clear();
 				CompleteSave();
 			}
 		} finally {
-			lock (_lock)
+			using (_lock.EnterAccessScope())
 				_commitStaging = null;
 		}
 	}
@@ -578,8 +597,8 @@ public class HexEditorDocument : SyncDisposable {
 
 	private void EnsureEditable() {
 		EnsureNotDisposed();
-		Guard.Ensure(!_readOnly, "The document is read-only.");
-		Guard.Ensure(!_saving, "The document is being saved.");
+		Guard.Ensure(!_readOnly.Value, "The document is read-only.");
+		Guard.Ensure(!_saving.Value, "The document is being saved.");
 	}
 
 	private void EnsureNotDisposed() => ObjectDisposedException.ThrowIf(!_added.CanRead, this);

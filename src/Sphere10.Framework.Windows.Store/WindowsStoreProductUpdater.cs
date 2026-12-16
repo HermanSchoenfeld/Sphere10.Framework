@@ -139,13 +139,14 @@ public class WindowsStoreProductUpdater : ProductUpdaterBase {
 	/// </summary>
 	private sealed class InstallProgress : IProgress<StorePackageUpdateStatus> {
 		private readonly WindowsStoreProductUpdater _updater;
-		private readonly Dictionary<string, StorePackageUpdateStatus> _packages = new(StringComparer.OrdinalIgnoreCase);
+		private readonly SynchronizedDictionary<string, StorePackageUpdateStatus> _packages = new(StringComparer.OrdinalIgnoreCase);
 
 		public InstallProgress(WindowsStoreProductUpdater updater) => _updater = updater;
 
 		public void Report(StorePackageUpdateStatus status) {
+			// The Store may report from several threads, so a status and the sum it changes are taken under one scope
 			ProductUpdateProgress progress;
-			lock (_packages) {
+			using (_packages.EnterWriteScope()) {
 				_packages[status.PackageFamilyName ?? string.Empty] = status;
 				var states = _packages.Values.Select(package => package.PackageUpdateState).ToArray();
 				var stage = states.Contains(StorePackageUpdateState.Deploying) || states.All(state => state == StorePackageUpdateState.Completed)

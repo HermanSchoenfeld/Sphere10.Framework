@@ -38,8 +38,9 @@ public class CalendarViewDataSource : IVisualCalendarDataSource {
 		Color.SteelBlue, Color.SeaGreen, Color.DarkOrange, Color.MediumPurple, Color.IndianRed, Color.Teal, Color.Goldenrod, Color.SlateGray
 	};
 	private readonly ICalendar<string, Color, string>[] _calendars;
-	private readonly Dictionary<ICalendar<string, Color, string>, CalendarEvent<string, Color, string>[]> _events = new();
-	private readonly object _layoutLock = new();
+	// Each calendar's events are replaced as a whole array, so a reader copies the arrays and works on them outside the scope.
+	private readonly SynchronizedDictionary<ICalendar<string, Color, string>, CalendarEvent<string, Color, string>[]> _events = new();
+	private readonly SynchronizedObject _layoutLock = new();
 	private TimeSpan _slotDuration = TimeSpan.FromHours(1);
 	private DateTime _periodStart = DateTime.Today;
 	private DateTime _periodEnd = DateTime.Today.AddDays(1);
@@ -62,7 +63,7 @@ public class CalendarViewDataSource : IVisualCalendarDataSource {
 		get => _slotDuration;
 		set {
 			Guard.Argument(value > TimeSpan.Zero && value <= TimeSpan.FromDays(1), nameof(value), "A row lasts between a moment and a day.");
-			lock (_layoutLock) {
+			using (_layoutLock.EnterWriteScope()) {
 				_slotDuration = value;
 				Invalidate();
 			}
@@ -72,7 +73,7 @@ public class CalendarViewDataSource : IVisualCalendarDataSource {
 	/// <summary>The first moment of the period shown.</summary>
 	public DateTime PeriodStart {
 		get {
-			lock (_layoutLock)
+			using (_layoutLock.EnterReadScope())
 				return _periodStart;
 		}
 	}
@@ -80,7 +81,7 @@ public class CalendarViewDataSource : IVisualCalendarDataSource {
 	/// <summary>The moment the period shown ends, which is not part of it.</summary>
 	public DateTime PeriodEnd {
 		get {
-			lock (_layoutLock)
+			using (_layoutLock.EnterReadScope())
 				return _periodEnd;
 		}
 	}
@@ -90,7 +91,7 @@ public class CalendarViewDataSource : IVisualCalendarDataSource {
 		var loaded = new Dictionary<ICalendar<string, Color, string>, CalendarEvent<string, Color, string>[]>();
 		foreach (var calendar in _calendars)
 			loaded[calendar] = await calendar.ReadEventsAsync(cancellationToken).ConfigureAwait(false) ?? Array.Empty<CalendarEvent<string, Color, string>>();
-		lock (_events) {
+		using (_events.EnterWriteScope()) {
 			foreach (var pair in loaded)
 				_events[pair.Key] = pair.Value;
 			Invalidate();
@@ -104,7 +105,7 @@ public class CalendarViewDataSource : IVisualCalendarDataSource {
 
 	/// <summary>Sets the period shown, from the day of <paramref name="startTime"/> through the day of <paramref name="endTime"/>.</summary>
 	public void SetTimeRange(DateTime startTime, DateTime endTime) {
-		lock (_layoutLock) {
+		using (_layoutLock.EnterWriteScope()) {
 			_periodStart = startTime.Date;
 			_periodEnd = (endTime > startTime ? endTime.Date : startTime.Date).AddDays(1);
 			Invalidate();
@@ -149,19 +150,19 @@ public class CalendarViewDataSource : IVisualCalendarDataSource {
 
 	/// <summary>Drops the computed layout after the events, period or mode changed.</summary>
 	protected void Invalidate() {
-		lock (_layoutLock) {
+		using (_layoutLock.EnterWriteScope()) {
 			_layoutVersion++;
 			_layout = null;
 		}
 	}
 
-	// The layout of the period, computed outside the lock so that a period change on the UI thread never waits for it. A layout computed
+	// The layout of the period, computed outside the scope so that a period change on the UI thread never waits for it. A layout computed
 	// while the period or the events changed is returned to its reader, whose request is stale, but not kept.
 	private Layout EnsureLayout() {
 		int version;
 		DateTime periodStart, periodEnd;
 		TimeSpan slotDuration;
-		lock (_layoutLock) {
+		using (_layoutLock.EnterReadScope()) {
 			if (_layout != null)
 				return _layout;
 			(version, periodStart, periodEnd, slotDuration) = (_layoutVersion, _periodStart, _periodEnd, _slotDuration);
@@ -178,18 +179,21 @@ public class CalendarViewDataSource : IVisualCalendarDataSource {
 				: own.SelectMany(item => days.SelectMany(day => CreateTimeBlocks(item, day, slotDuration))));
 		}
 		var layout = new Layout(columns.ToArray(), appointments);
-		lock (_layoutLock) {
+		using (_layoutLock.EnterWriteScope()) {
 			if (version == _layoutVersion)
 				_layout = layout;
 		}
 		return layout;
 	}
 
+	// The events are copied under the scope; filtering and occurrences, which call overrides and the events, run outside it.
 	private CalendarViewItem[] ReadItems(DateTime periodStart, DateTime periodEnd) {
-		lock (_events)
-			return _calendars.SelectMany(calendar => _events[calendar].Where(item => item?.Recurrence != null && Includes(calendar, item))
-				.SelectMany(item => item.GetOccurrences(periodStart, periodEnd).Where(occurrence => occurrence.Start < periodEnd)
-					.Select(occurrence => new CalendarViewItem(calendar, occurrence)))).ToArray();
+		(ICalendar<string, Color, string> Calendar, CalendarEvent<string, Color, string>[] Events)[] loaded;
+		using (_events.EnterReadScope())
+			loaded = _calendars.Select(calendar => (calendar, _events[calendar])).ToArray();
+		return loaded.SelectMany(pair => pair.Events.Where(item => item?.Recurrence != null && Includes(pair.Calendar, item))
+			.SelectMany(item => item.GetOccurrences(periodStart, periodEnd).Where(occurrence => occurrence.Start < periodEnd)
+				.Select(occurrence => new CalendarViewItem(pair.Calendar, occurrence)))).ToArray();
 	}
 
 	// One block for the part of an occurrence that falls on a day, drawn on whole rows.

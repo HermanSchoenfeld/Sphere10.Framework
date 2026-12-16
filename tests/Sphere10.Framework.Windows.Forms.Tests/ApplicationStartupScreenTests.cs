@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
@@ -382,11 +381,12 @@ public class ApplicationStartupScreenTests {
 	}
 
 	private sealed class TrackingSettingsProvider : DirectoryFileSettingsProvider {
-		public readonly ConcurrentQueue<int> Threads = new();
-		public int Saves;
+		public readonly SynchronizedQueue<int> Threads = new();
+		private readonly Synchronized<int> _saves = new(0);
 		public bool FailSave;
 		public Action BeforeSave;
 		public TrackingSettingsProvider(string directory) : base(directory) { }
+		public int Saves => _saves.Value;
 		public override bool ContainsSetting(Type settingsObjectType, object id = null) { Threads.Enqueue(Environment.CurrentManagedThreadId); return base.ContainsSetting(settingsObjectType, id); }
 		public override SettingsObject NewSetting(Type settingsObjectType, object id = null) { Threads.Enqueue(Environment.CurrentManagedThreadId); return base.NewSetting(settingsObjectType, id); }
 		public override SettingsObject LoadSetting(Type settingsObjectType, object id = null) { Threads.Enqueue(Environment.CurrentManagedThreadId); return base.LoadSetting(settingsObjectType, id); }
@@ -395,7 +395,8 @@ public class ApplicationStartupScreenTests {
 			BeforeSave?.Invoke();
 			if (FailSave)
 				throw new IOException("Owned startup preference write failure.");
-			Interlocked.Increment(ref Saves);
+			using (_saves.EnterWriteScope())
+				_saves.Value++;
 			base.SaveInternal(settings);
 		}
 	}

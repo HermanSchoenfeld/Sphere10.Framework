@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,12 +26,13 @@ public class DisposableAsyncAdapterTests {
 		using var entered = new ManualResetEventSlim();
 		using var release = new ManualResetEventSlim();
 		using var returned = new ManualResetEventSlim();
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var owner = CreateSyncOwner(kind, () => {
 			entered.Set();
 			if (!release.Wait(TimeSpan.FromSeconds(10)))
 				throw new TimeoutException("Cleanup was not released.");
-			Interlocked.Increment(ref calls);
+			using (calls.EnterWriteScope())
+				calls.Value++;
 		});
 		var operation = ValueTask.CompletedTask;
 		Exception invocationError = null;
@@ -51,13 +51,13 @@ public class DisposableAsyncAdapterTests {
 			Assert.That(returned.Wait(TimeSpan.FromSeconds(5)), Is.True, "DisposeAsync must return while synchronous cleanup is still blocked.");
 			Assert.That(invocationError, Is.Null);
 			Assert.That(operation.IsCompleted, Is.False);
-			Assert.That(calls, Is.Zero);
+			Assert.That(calls.Value, Is.Zero);
 		} finally {
 			release.Set();
 			Assert.That(caller.Join(TimeSpan.FromSeconds(5)), Is.True);
 			await operation.AsTask().WaitAsync(TimeSpan.FromSeconds(5));
 		}
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 	}
 
 	[TestCase("disposable")]
@@ -73,7 +73,7 @@ public class DisposableAsyncAdapterTests {
 
 	[Test]
 	public async Task BagPrefersAsyncDisposalAndAwaitsEachChildInOriginalOrder() {
-		var events = new ConcurrentQueue<string>();
+		var events = new SynchronizedQueue<string>();
 		var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var first = new AsyncChild(async () => {
@@ -92,12 +92,12 @@ public class DisposableAsyncAdapterTests {
 		try {
 			await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 			Assert.That(operation.IsCompleted, Is.False);
-			Assert.That(events.ToArray(), Is.EqualTo(new[] { "first started" }));
+			Assert.That(events, Is.EqualTo(new[] { "first started" }));
 		} finally {
 			release.TrySetResult();
 			await operation.AsTask().WaitAsync(TimeSpan.FromSeconds(5));
 		}
-		Assert.That(events.ToArray(), Is.EqualTo(new[] { "first started", "first completed", "second", "third" }));
+		Assert.That(events, Is.EqualTo(new[] { "first started", "first completed", "second", "third" }));
 		Assert.That(first.SyncCalls, Is.Zero);
 		Assert.That(first.AsyncCalls, Is.EqualTo(1));
 		Assert.That(third.SyncCalls, Is.Zero);
@@ -213,9 +213,10 @@ public class DisposableAsyncAdapterTests {
 
 	[Test]
 	public async Task NestedSynchronizedRepositoriesPreserveSharedLockDisposal([Values] bool shareInstance, [Values] bool fail) {
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var leaf = new AsyncRepository(() => {
-			Interlocked.Increment(ref calls);
+			using (calls.EnterWriteScope())
+				calls.Value++;
 			return fail ? ValueTask.FromException(new IOException("Nested cleanup failed.")) : ValueTask.CompletedTask;
 		});
 		var shared = new SynchronizedObject();
@@ -231,7 +232,7 @@ public class DisposableAsyncAdapterTests {
 		else
 			await operation.WaitAsync(TimeSpan.FromSeconds(5));
 
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 		Assert.That(shared.ThreadLock.TryEnterWriteLock(0), Is.True);
 		shared.ThreadLock.ExitWriteLock();
 	}

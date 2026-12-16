@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -19,7 +18,7 @@ namespace Sphere10.Framework.Application.Tests.Lifecycle;
 public class ApplicationTaskRunnerTests {
 	[Test]
 	public void InitializersRunSequentialPriorityOrderBeforeTheParallelPhase() {
-		var calls = new ConcurrentQueue<string>();
+		var calls = new SynchronizedQueue<string>();
 		var tasks = new IApplicationInitializer[] {
 			new RecordingInitializer(() => calls.Enqueue("parallel early"), -100, true),
 			new RecordingInitializer(() => calls.Enqueue("late"), 20),
@@ -204,9 +203,9 @@ public class ApplicationTaskRunnerTests {
 	private sealed class RecordingLogger : LoggerBase, ILogger {
 		public RecordingLogger() => Options = LogOptions.VerboseProfile;
 
-		public ConcurrentQueue<string> Messages { get; } = new();
+		public SynchronizedQueue<string> Messages { get; } = new();
 
-		public ConcurrentQueue<Exception> Errors { get; } = new();
+		public SynchronizedQueue<Exception> Errors { get; } = new();
 
 		// LoggerBase.Exception formats exception details, so retain original exceptions through the logger contract in this fixture.
 		void ILogger.Exception(Exception exception, string message) => Errors.Enqueue(exception);

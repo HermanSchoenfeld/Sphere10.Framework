@@ -20,8 +20,8 @@ namespace Sphere10.Framework;
 [SupportedOSPlatform("windows")]
 public static class GraphicsExtensions {
 	// Auxillary Fields & Methods
-	// GDI+ objects are not thread-safe, so every use of the shared measurement bitmap holds this lock.
-	private static readonly object _measurementLock = new object();
+	// GDI+ objects are not thread-safe, so every use of the shared measurement bitmap holds this write scope.
+	private static readonly SynchronizedObject _measurementLock = new();
 	private static readonly Bitmap _measurementBitmap = new Bitmap(1, 1);
 
 	/// <summary>Fills a fractional rounded rectangle within its inclusive pixel boundary.</summary>
@@ -128,7 +128,7 @@ public static class GraphicsExtensions {
 	public static int GetSizedStringHeight(string text, Font textFont) {
 		int height;
 
-		lock (_measurementLock)
+		using (_measurementLock.EnterWriteScope())
 		using (var measurementGraphics = Graphics.FromImage(_measurementBitmap))
 			height = (int)measurementGraphics.MeasureString(text, textFont).Height + 5;
 
@@ -136,7 +136,7 @@ public static class GraphicsExtensions {
 	}
 
 	public static SizeF GetEllipsisStringMeasure(int width, string text, Font textFont) {
-		lock (_measurementLock)
+		using (_measurementLock.EnterWriteScope())
 		using (var measurementGraphics = Graphics.FromImage(_measurementBitmap)) {
 			text = EllipsisWord(width, text, textFont);
 			var result = measurementGraphics.MeasureString(text, textFont);
@@ -149,7 +149,7 @@ public static class GraphicsExtensions {
 		var resultBuilder = new StringBuilder();
 		var lineBuilder = new StringBuilder();
 
-		lock (_measurementLock)
+		using (_measurementLock.EnterWriteScope())
 		using (var measurementGraphics = Graphics.FromImage(_measurementBitmap)) {
 			if (measurementGraphics.MeasureString(text, textFont).Width < width)
 				return text;
@@ -180,7 +180,7 @@ public static class GraphicsExtensions {
 		var formattedText = "";
 
 		// Fit words to each measured line, splitting oversized words when needed.
-		lock (_measurementLock)
+		using (_measurementLock.EnterWriteScope())
 		using (var measurementGraphics = Graphics.FromImage(_measurementBitmap)) {
 			var words = text.Split(' ');
 			foreach (var word in words) {

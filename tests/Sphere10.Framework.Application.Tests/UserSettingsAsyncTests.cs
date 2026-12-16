@@ -274,12 +274,15 @@ public class UserSettingsAsyncTests {
 		second.Seed(new Preferences { ID = "shared", Name = "Second user" });
 		var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var entered = 0;
+		var entered = new Synchronized<int>(0);
 
 		// Keep both ambient scopes open until the parent flow has inspected its own fallback.
 		async Task<Preferences> ReadAsync(ControlledProvider provider) {
 			using var scope = UserSettings.UseProvider(provider);
-			if (Interlocked.Increment(ref entered) == 2)
+			bool isLast;
+			using (entered.EnterWriteScope())
+				isLast = ++entered.Value == 2;
+			if (isLast)
 				ready.TrySetResult();
 			await release.Task.WaitAsync(TimeSpan.FromSeconds(5));
 			Assert.That(UserSettings.Provider, Is.SameAs(provider));

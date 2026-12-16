@@ -14,17 +14,19 @@ namespace Sphere10.Framework.Consensus.Tests.ReferenceChain;
 /// A block of account operations for the reference account-model chain.
 /// </summary>
 public class AccountBlock : BlockchainBlock<AccountState, int, long, int> {
-	private static int _nextId;
+	private static readonly Synchronized<int> NextId = new(0);
 	private readonly int _id;
 
 	public AccountBlock(IEnumerable<IBlockchainOperation<AccountState, int>> operations)
 		: base(operations) {
-		_id = System.Threading.Interlocked.Increment(ref _nextId);
+		using (NextId.EnterWriteScope())
+			_id = ++NextId.Value;
 	}
 
 	public AccountBlock(params IBlockchainOperation<AccountState, int>[] operations)
 		: base(operations) {
-		_id = System.Threading.Interlocked.Increment(ref _nextId);
+		using (NextId.EnterWriteScope())
+			_id = ++NextId.Value;
 	}
 
 	public override int ID => _id;

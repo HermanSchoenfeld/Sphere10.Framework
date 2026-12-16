@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,7 +24,7 @@ public class BitsInteropTests {
 		var directory = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "BitsInterop-" + Guid.NewGuid().ToString("N"))).FullName;
 		using var cleanup = Tools.Scope.DeleteDirOnDispose(directory);
 		using var manager = new BitsManager();
-		var failures = new ConcurrentQueue<string>();
+		var failures = new SynchronizedQueue<string>();
 		manager.OnInterfaceError += (_, error) => failures.Enqueue(error.Description);
 		manager.EnumJobs(JobOwner.CurrentUser);
 		using var job = manager.CreateJob("Sphere10 BITS test " + Guid.NewGuid().ToString("N"), JobType.Download);

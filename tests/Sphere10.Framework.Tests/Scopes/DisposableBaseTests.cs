@@ -215,31 +215,46 @@ public class DisposableBaseTests {
 	}
 
 	private sealed class RecordingSynchronizationContext : SynchronizationContext {
-		private int _posts;
+		private readonly Synchronized<int> _posts = new(0);
 
-		public int Posts => Volatile.Read(ref _posts);
+		public int Posts => _posts.Value;
 
 		public override void Post(SendOrPostCallback callback, object item) {
-			Interlocked.Increment(ref _posts);
+			using (_posts.EnterWriteScope())
+				_posts.Value++;
 			ThreadPool.QueueUserWorkItem(static work => work.Callback(work.Item), (Callback: callback, Item: item), false);
 		}
 	}
 
-	private sealed class FinalizationSource : IValueTaskSource {
+	private sealed class FinalizationSource : SynchronizedObject, IValueTaskSource {
 		private ManualResetValueTaskSourceCore<bool> _source = new() { RunContinuationsAsynchronously = true };
-		private int _continuationRegistered;
-		private int _completed;
+		private bool _continuationRegistered;
+		private bool _completed;
 		private int _resultsConsumed;
 
-		public bool ContinuationRegistered => Volatile.Read(ref _continuationRegistered) != 0;
+		public bool ContinuationRegistered {
+			get {
+				using (EnterReadScope())
+					return _continuationRegistered;
+			}
+		}
 
-		public int ResultsConsumed => Volatile.Read(ref _resultsConsumed);
+		public int ResultsConsumed {
+			get {
+				using (EnterReadScope())
+					return _resultsConsumed;
+			}
+		}
 
 		public ValueTask Operation => new(this, _source.Version);
 
 		public void Complete(Exception error) {
-			if (Interlocked.Exchange(ref _completed, 1) != 0)
-				return;
+			// Only the first completion counts
+			using (EnterWriteScope()) {
+				if (_completed)
+					return;
+				_completed = true;
+			}
 			if (error is null)
 				_source.SetResult(true);
 			else
@@ -250,11 +265,13 @@ public class DisposableBaseTests {
 
 		public void OnCompleted(Action<object> continuation, object item, short token, ValueTaskSourceOnCompletedFlags flags) {
 			_source.OnCompleted(continuation, item, token, flags);
-			Volatile.Write(ref _continuationRegistered, 1);
+			using (EnterWriteScope())
+				_continuationRegistered = true;
 		}
 
 		public void GetResult(short token) {
-			Interlocked.Increment(ref _resultsConsumed);
+			using (EnterWriteScope())
+				_resultsConsumed++;
 			_source.GetResult(token);
 		}
 	}

@@ -51,7 +51,7 @@ await this same throttle, because it would await its own completion.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`AsyncSynchronizedGate`](AsyncSynchronizedGate.cs) | class | FIFO exclusive admission for asynchronous work, whose `EnterScopeAsync` result releases the gate when disposed. |
+| [`AsyncSynchronizedGate`](AsyncSynchronizedGate.cs) | class | FIFO exclusive admission for asynchronous work, whose `EnterScopeAsync` result releases the gate when disposed. `TryEnterScope` takes a free gate without waiting and refuses an occupied one without queueing. |
 | [`Critical<T>`](Critical.cs) | class | Holds one value whose getter and setter each run inside the object's monitor. |
 | [`CriticalObject`](CriticalObject.cs) | class | `ICriticalObject` over a `Monitor` lock, optionally shared with a parent, with open and close hooks. |
 | [`DelayedAction`](DelayedAction.cs) | class | Runs an action on the thread pool once `Ping()` has not been called for a given duration. |

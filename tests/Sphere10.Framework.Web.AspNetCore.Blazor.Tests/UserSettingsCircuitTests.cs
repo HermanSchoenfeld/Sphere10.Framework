@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,7 +29,7 @@ public class UserSettingsCircuitTests {
 	[Test]
 	public async Task CircuitActivitiesUseTheirOwnBrowserProviderThroughTheSharedFacade() {
 		UserSettings.TryGetProvider(out var previous);
-		var records = new ConcurrentDictionary<string, string>();
+		var records = new SynchronizedDictionary<string, string>();
 		await using var services = CreateServices(records);
 		await using var firstScope = services.CreateAsyncScope();
 		await using var secondScope = services.CreateAsyncScope();
@@ -96,7 +95,7 @@ public class UserSettingsCircuitTests {
 	[Test]
 	public async Task EarlyProviderReadAndCircuitLifecyclePreserveTheCurrentCallBinding() {
 		UserSettings.TryGetProvider(out var previous);
-		var records = new ConcurrentDictionary<string, string>();
+		var records = new SynchronizedDictionary<string, string>();
 		await using var services = CreateServices(records);
 		await using var circuitScope = services.CreateAsyncScope();
 		var scoped = circuitScope.ServiceProvider;
@@ -124,7 +123,7 @@ public class UserSettingsCircuitTests {
 	[Test]
 	public async Task DirectApplicationLifecycleAndDisposalRetainTheirFacadeProvider() {
 		UserSettings.TryGetProvider(out var previous);
-		await using var services = CreateServices(new ConcurrentDictionary<string, string>());
+		await using var services = CreateServices(new SynchronizedDictionary<string, string>());
 		var circuitScope = services.CreateAsyncScope();
 		var scoped = circuitScope.ServiceProvider;
 		var application = scoped.GetRequiredService<SharedUI.IApplication>();
@@ -147,7 +146,7 @@ public class UserSettingsCircuitTests {
 	[TestCase(true)]
 	public async Task NeverInitializedApplicationRetainsItsProviderDuringScopeDisposal(bool configureApplication) {
 		UserSettings.TryGetProvider(out var previous);
-		var records = new ConcurrentDictionary<string, string>();
+		var records = new SynchronizedDictionary<string, string>();
 		await using var services = CreateServices(records, configureApplication);
 		var circuitScope = services.CreateAsyncScope();
 		var application = circuitScope.ServiceProvider.GetRequiredService<SharedUI.IApplication>();
@@ -164,7 +163,7 @@ public class UserSettingsCircuitTests {
 	/// <summary>A rejected browser callback restores the caller's existing provider even when another circuit is bound outside it.</summary>
 	[Test]
 	public async Task FailedActivityRestoresItsOuterBinding() {
-		var records = new ConcurrentDictionary<string, string>();
+		var records = new SynchronizedDictionary<string, string>();
 		await using var services = CreateServices(records);
 		await using var firstScope = services.CreateAsyncScope();
 		await using var secondScope = services.CreateAsyncScope();
@@ -184,7 +183,7 @@ public class UserSettingsCircuitTests {
 	}
 
 	// Use the actual browser backend with per-circuit JavaScript modules and ordinary application lifecycle tasks.
-	private static ServiceProvider CreateServices(ConcurrentDictionary<string, string> records, bool configureApplication = false) {
+	private static ServiceProvider CreateServices(SynchronizedDictionary<string, string> records, bool configureApplication = false) {
 		var services = new ServiceCollection();
 		services.AddSingleton(records);
 		services.AddScoped<IJSRuntime, BrowserRuntime>();
@@ -240,7 +239,7 @@ public class UserSettingsCircuitTests {
 	}
 
 	// Implement browser storage only; the real BlazorSettingsProvider owns serialization, identity and user checks.
-	private sealed class BrowserRuntime(ConcurrentDictionary<string, string> records) : IJSRuntime, IJSObjectReference {
+	private sealed class BrowserRuntime(SynchronizedDictionary<string, string> records) : IJSRuntime, IJSObjectReference {
 		private readonly string _profile = Guid.NewGuid().ToString("N");
 
 		/// <inheritdoc />
@@ -265,11 +264,13 @@ public class UserSettingsCircuitTests {
 					records[(string)arguments[0]] = (string)arguments[1];
 					break;
 				case "Delete":
-					records.TryRemove((string)arguments[0], out _);
+					records.Remove((string)arguments[0]);
 					break;
 				case "Clear":
-					foreach (var key in records.Keys.Where(key => key.StartsWith((string)arguments[0], StringComparison.Ordinal)))
-						records.TryRemove(key, out _);
+					// The matching keys are copied and removed under one write scope
+					using (records.EnterWriteScope())
+						foreach (var key in records.Keys.Where(key => key.StartsWith((string)arguments[0], StringComparison.Ordinal)).ToArray())
+							records.Remove(key);
 					break;
 			}
 			return ValueTask.FromResult(value == null ? default : (TValue)value);

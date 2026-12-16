@@ -8,7 +8,6 @@
 
 using System;
 using System.Drawing;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Sphere10.Framework.Application.UI;
@@ -24,7 +23,8 @@ public partial class ScreenHostingTestScreen : ApplicationScreen {
 	private const int _logicalInstructionsMaximumWidth = 900;
 	private const int _logicalInstructionHeadingWidth = 130;
 	private const int _logicalInstructionRowSpacing = 8;
-	private static int _nextInstance;
+	// Numbers instances across every screen of this type.
+	private static readonly Synchronized<int> _nextInstance = new(0);
 	private readonly int _instance;
 	private int _clicks;
 	private int _views;
@@ -36,7 +36,8 @@ public partial class ScreenHostingTestScreen : ApplicationScreen {
 
 	/// <summary>Retains each registration's construction-time title and instance policy.</summary>
 	protected ScreenHostingTestScreen(string ScreenName, ScreenActivationMode Mode) {
-		_instance = Interlocked.Increment(ref _nextInstance);
+		using (_nextInstance.EnterWriteScope())
+			_instance = ++_nextInstance.Value;
 		InitializeComponent();
 		Disposables.Add(_heading.Font);
 		Disposables.Add(_instructionHeading1.Font);

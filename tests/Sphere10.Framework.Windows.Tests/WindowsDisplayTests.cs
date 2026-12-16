@@ -85,20 +85,21 @@ public class WindowsDisplayTests {
 	public async Task PagingAndFilteringReuseOneWorkerCaptureUntilExplicitReload() {
 		var caller = Environment.CurrentManagedThreadId;
 		var captureThread = caller;
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		await using var source = new ActionRefreshableDataSource<WindowsDisplayInfo>(() => new ActionAsyncListDataSource<WindowsDisplayInfo>(_ => {
 			captureThread = Environment.CurrentManagedThreadId;
-			Interlocked.Increment(ref calls);
+			using (calls.EnterWriteScope())
+				calls.Value++;
 			return Task.FromResult<IEnumerable<WindowsDisplayInfo>>(new[] { new WindowsDisplayInfo { Name = "Panel A" }, new WindowsDisplayInfo { Name = "Panel B" }, new WindowsDisplayInfo { Name = "Other" } });
 		}));
 		var first = await source.ReadRangeAsync("Panel", 1, 0, nameof(WindowsDisplayInfo.Name), SortDirection.Ascending);
 		var second = await source.ReadRangeAsync("Panel", 1, 1, nameof(WindowsDisplayInfo.Name), SortDirection.Ascending);
 		Assert.That(first.TotalCount, Is.EqualTo(2));
 		Assert.That(second.Items.Single().Name, Is.EqualTo("Panel B"));
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 		Assert.That(captureThread, Is.Not.EqualTo(caller));
 		await source.RefreshAsync();
-		Assert.That(calls, Is.EqualTo(2));
+		Assert.That(calls.Value, Is.EqualTo(2));
 	}
 
 	[Test, Category("Integration")]

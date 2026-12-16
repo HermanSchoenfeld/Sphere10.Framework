@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 
 namespace Sphere10.Framework;
 
@@ -22,7 +21,8 @@ namespace Sphere10.Framework;
 /// </remarks>
 internal class ConstantSizeStreamPage<TItem> : StreamPageBase<TItem> {
 	private readonly long _item0Offset;
-	private volatile int _version;
+	// Detects a change during enumeration. A page is not synchronized, like the list that owns it.
+	private int _version;
 
 	public ConstantSizeStreamPage(StreamPagedList<TItem> parent) : base(parent) {
 		Guard.Argument(parent.Serializer.IsConstantSize, nameof(parent), $"Parent list's serializer is not fixed size. {nameof(ConstantSizeStreamPage<TItem>)} only supports fixed sized items.");
@@ -109,7 +109,7 @@ internal class ConstantSizeStreamPage<TItem> : StreamPageBase<TItem> {
 		}
 
 		newItemsSize = items.Length * ItemSize;
-		Interlocked.Increment(ref _version);
+		_version++;
 
 		return items.Length;
 	}
@@ -131,14 +131,14 @@ internal class ConstantSizeStreamPage<TItem> : StreamPageBase<TItem> {
 
 		newItemsSize = itemsSize;
 		oldItemsSize = itemsSize;
-		Interlocked.Increment(ref _version);
+		_version++;
 	}
 
 	protected override void EraseFromEndInternal(long count, out long oldItemsSize) {
 		var erasedBytes = ItemSize * count;
 		Stream.SetLength(Stream.Length - erasedBytes);
 		oldItemsSize = erasedBytes;
-		Interlocked.Increment(ref _version);
+		_version++;
 	}
 
 	private void SeekToItem(long itemIndex, long byteOffset) {

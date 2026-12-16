@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
@@ -44,10 +43,10 @@ public class VisualGridNativeInputRouteTests {
 		var grid = crud.Controls.Find("_grid", true).OfType<Grid>().Single();
 		var ancestry = NativeAncestry(grid);
 		Assert.That(ancestry.All(item => WinAPI.USER32.IsWindowVisible(item.Handle)), Is.True);
-		var transitions = new ConcurrentQueue<string>();
-		var samples = 0;
-		var invisibleSamples = 0;
-		var redrawSamples = 0;
+		var transitions = new SynchronizedQueue<string>();
+		var samples = new Synchronized<int>(0);
+		var invisibleSamples = new Synchronized<int>(0);
+		var redrawSamples = new Synchronized<int>(0);
 		var hiddenTime = TimeSpan.Zero;
 		var longestHidden = TimeSpan.Zero;
 		var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -64,14 +63,18 @@ public class VisualGridNativeInputRouteTests {
 					var visible = WinAPI.USER32.IsWindowVisible(item.Handle);
 					var redraw = WinAPI.USER32.GetProp(item.Handle, "SysSetRedraw");
 					if (redraw != IntPtr.Zero)
-						Interlocked.Increment(ref redrawSamples);
+						using (redrawSamples.EnterWriteScope())
+							redrawSamples.Value++;
 					if (visible && (style & 0x10000000L) != 0)
 						continue;
-					Interlocked.Increment(ref invisibleSamples);
+					using (invisibleSamples.EnterWriteScope())
+						invisibleSamples.Value++;
 					state += $"{item.Name}: visible={visible}, style=0x{style:X}, SysSetRedraw={redraw}; ";
 				}
-				if (state != previous && transitions.Count < 30)
-					transitions.Enqueue($"{Stopwatch.GetTimestamp()}: " + (state.Length == 0 ? "Visible" : state));
+				if (state != previous)
+					using (transitions.EnterWriteScope())
+						if (transitions.Count < 30)
+							transitions.Enqueue($"{Stopwatch.GetTimestamp()}: " + (state.Length == 0 ? "Visible" : state));
 				if (state.Length > 0 && hiddenSince == 0)
 					hiddenSince = Stopwatch.GetTimestamp();
 				else if (state.Length == 0 && hiddenSince != 0) {
@@ -82,7 +85,8 @@ public class VisualGridNativeInputRouteTests {
 					hiddenSince = 0;
 				}
 				previous = state;
-				Interlocked.Increment(ref samples);
+				using (samples.EnterWriteScope())
+					samples.Value++;
 				Thread.SpinWait(128);
 			}
 		});
@@ -96,10 +100,10 @@ public class VisualGridNativeInputRouteTests {
 			stop.Cancel();
 			await observing;
 		}
-		TestContext.Out.WriteLine($"Background samples={samples}, invisible samples={invisibleSamples}, redraw-disabled samples={redrawSamples}, measure rows={measureRows}, total hidden={hiddenTime.TotalMilliseconds:F1}ms, longest hidden slice={longestHidden.TotalMilliseconds:F1}ms.");
+		TestContext.Out.WriteLine($"Background samples={samples.Value}, invisible samples={invisibleSamples.Value}, redraw-disabled samples={redrawSamples.Value}, measure rows={measureRows}, total hidden={hiddenTime.TotalMilliseconds:F1}ms, longest hidden slice={longestHidden.TotalMilliseconds:F1}ms.");
 		TestContext.Out.WriteLine(string.Join(Environment.NewLine, transitions));
-		Assert.That(samples, Is.GreaterThan(0));
-		Assert.That(invisibleSamples, Is.Zero,
+		Assert.That(samples.Value, Is.GreaterThan(0));
+		Assert.That(invisibleSamples.Value, Is.Zero,
 			"A live refresh must keep its native input window visible even during synchronous publication and measurement slices; hardware hit testing runs independently of the UI dispatcher.");
 	});
 

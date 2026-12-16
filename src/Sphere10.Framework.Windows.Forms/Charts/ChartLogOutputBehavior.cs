@@ -10,7 +10,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Sphere10.Framework.Windows.Forms.DataVisualization;
@@ -28,13 +27,14 @@ public sealed class ChartLogOutputBehavior : IDisposable, IAsyncDisposable {
 	private readonly ToolStripMenuItem _logOutputCommand;
 	private readonly List<(Control Control, ContextMenuStrip Previous)> _surfaces = new();
 	private readonly Dictionary<ContextMenuStrip, ToolStripMenuItem> _extendedMenus = new();
+	// Read from any thread. The disposal drain records its failure from a worker.
+	private readonly Synchronized<Exception> _lastError = new(null);
+	private readonly Synchronized<long> _droppedSamples = new(0);
 	private Dictionary<(string Series, string Identity), string> _published = new();
 	private LogOutputSelectorControl _ownedSelector;
 	private LogOutputSelectorControl _outputSelector;
 	private Task _retiredOutput = Task.CompletedTask;
 	private Task _completion = Task.CompletedTask;
-	private Exception _lastError;
-	private long _droppedSamples;
 	private bool _captureQueued;
 	private bool _configuring;
 	private bool _disposed;
@@ -116,9 +116,9 @@ public sealed class ChartLogOutputBehavior : IDisposable, IAsyncDisposable {
 	public int RetainedSampleCount => _published.Count;
 
 	/// <summary>Number of observations rejected while the bounded output queue was full.</summary>
-	public long DroppedSamples => Interlocked.Read(ref _droppedSamples);
+	public long DroppedSamples => _droppedSamples.Value;
 
-	public Exception LastError => Volatile.Read(ref _lastError) ?? _outputSelector?.LastError;
+	public Exception LastError => _lastError.Value ?? _outputSelector?.LastError;
 
 	/// <summary>Completes after disposal drains accepted writes and releases the owned selector. Await before ending the owning UI loop.</summary>
 	public Task Completion => _completion;
@@ -168,7 +168,8 @@ public sealed class ChartLogOutputBehavior : IDisposable, IAsyncDisposable {
 			// One log entry per captured moment, however many series the sample spans.
 			if (!_outputSelector.EnqueueInfo(FormatSample(title, sample.Key.CapturedAtUtc ?? publicationTime, sample.ToArray()), includesTimestamp: true)) {
 				if (_outputSelector.IsLogging)
-					Interlocked.Increment(ref _droppedSamples);
+					using (_droppedSamples.EnterWriteScope())
+						_droppedSamples.Value++;
 				// Retry the entire related sample together while it remains in the retained snapshot.
 				foreach (var measurement in measurements)
 					if (_published.TryGetValue(measurement.Key, out var previous))
@@ -379,7 +380,7 @@ public sealed class ChartLogOutputBehavior : IDisposable, IAsyncDisposable {
 			await Task.WhenAll(_retiredOutput, disposeOwned, flushBorrowed).ConfigureAwait(false);
 		}).ConfigureAwait(false);
 		if (error != null)
-			Volatile.Write(ref _lastError, error);
+			_lastError.Value = error;
 	}
 
 	private void LoggingStateChanged() {

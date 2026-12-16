@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -29,7 +28,7 @@ public class DataAccessScopeDisposalTests {
 		using var entered = new ManualResetEventSlim();
 		using var release = new ManualResetEventSlim();
 		using var returned = new ManualResetEventSlim();
-		var events = new ConcurrentQueue<string>();
+		var events = new SynchronizedQueue<string>();
 		var session = Proxy<ISession>((method, _) => {
 			switch (method.Name) {
 				case nameof(ISession.FlushAsync):
@@ -82,7 +81,7 @@ public class DataAccessScopeDisposalTests {
 
 	[Test]
 	public async Task FailedFlushStillClosesAndDisposesAndRetainsErrorsInOrder() {
-		var events = new ConcurrentQueue<string>();
+		var events = new SynchronizedQueue<string>();
 		var session = Proxy<ISession>((method, _) => {
 			switch (method.Name) {
 				case nameof(ISession.FlushAsync):

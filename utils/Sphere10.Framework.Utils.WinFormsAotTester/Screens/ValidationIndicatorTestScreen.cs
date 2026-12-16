@@ -14,7 +14,8 @@ namespace Sphere10.Framework.Utils.WinFormsTester;
 
 /// <summary>Demonstrates manual states and completed asynchronous validation without worker-thread UI access.</summary>
 public partial class ValidationIndicatorTestScreen : ApplicationScreen {
-	private string _validationInput = string.Empty;
+	// Written on the UI thread and read by the validation worker.
+	private readonly Synchronized<string> _validationInput = new(string.Empty);
 
 	/// <summary>Creates both validation paths without starting a validation request.</summary>
 	public ValidationIndicatorTestScreen() {
@@ -36,13 +37,13 @@ public partial class ValidationIndicatorTestScreen : ApplicationScreen {
 
 	// Capture text on its native owner before the control invokes PerformValidation on a worker.
 	private void TextBox_TextChanged(object sender, EventArgs args) {
-		Volatile.Write(ref _validationInput, _textBox.Text);
+		_validationInput.Value = _textBox.Text;
 		_validationIndicator2.RunValidation();
 	}
 
 	// The callback reads only the immutable snapshot and writes the supplied result object.
 	private void ValidationIndicator2_PerformValidation(ValidationIndicator control, ValidationIndicatorEvent args) {
-		var input = Volatile.Read(ref _validationInput);
+		var input = _validationInput.Value;
 		Thread.Sleep(250);
 		args.ValidationResult = string.Equals(input, "Herman", StringComparison.Ordinal);
 		args.ValidationMessage = args.ValidationResult == true ? "The input matches Herman." : "Enter Herman to satisfy this demonstration rule.";

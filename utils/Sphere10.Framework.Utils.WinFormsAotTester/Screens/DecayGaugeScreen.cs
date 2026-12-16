@@ -9,7 +9,6 @@
 using System;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
-using System.Threading;
 using System.Windows.Forms;
 using Sphere10.Framework.Application;
 using Sphere10.Framework.Windows;
@@ -21,6 +20,8 @@ namespace Sphere10.Framework.Utils.WinFormsTester;
 public partial class DecayGaugeScreen : ApplicationScreen {
 	private IMouseHook _mouseHook;
 	private IKeyboardHook _keyboardHook;
+	// Hook callbacks count input on the hook's thread and the UI timer takes the counts, both under this scope.
+	private readonly SynchronizedObject _inputScope = new();
 	private int _pendingMouseEvents;
 	private int _pendingKeyboardEvents;
 	private bool _initialized;
@@ -81,8 +82,11 @@ public partial class DecayGaugeScreen : ApplicationScreen {
 
 	// Only the native UI timer reads or mutates the gauge model.
 	private void Timer_Tick(object sender, EventArgs args) {
-		var mouseEvents = Interlocked.Exchange(ref _pendingMouseEvents, 0);
-		var keyboardEvents = Interlocked.Exchange(ref _pendingKeyboardEvents, 0);
+		int mouseEvents, keyboardEvents;
+		using (_inputScope.EnterWriteScope()) {
+			(mouseEvents, keyboardEvents) = (_pendingMouseEvents, _pendingKeyboardEvents);
+			(_pendingMouseEvents, _pendingKeyboardEvents) = (0, 0);
+		}
 		if (mouseEvents > 0)
 			DecayGauge.RegisterEvent(mouseEvents * _mouseEventStrength.GetValueDouble());
 		if (keyboardEvents > 0)
@@ -164,15 +168,21 @@ public partial class DecayGaugeScreen : ApplicationScreen {
 				keyboard.Dispose();
 			}
 		}
-		Interlocked.Exchange(ref _pendingMouseEvents, 0);
-		Interlocked.Exchange(ref _pendingKeyboardEvents, 0);
+		using (_inputScope.EnterWriteScope())
+			(_pendingMouseEvents, _pendingKeyboardEvents) = (0, 0);
 	}
 
-	// Hook callbacks use a bounded, nonblocking handoff to the native timer.
-	private void MouseActivity(object sender, MouseEvent e) => Interlocked.Increment(ref _pendingMouseEvents);
+	// Hook callbacks hand their counts to the native timer under a short scope.
+	private void MouseActivity(object sender, MouseEvent e) {
+		using (_inputScope.EnterWriteScope())
+			_pendingMouseEvents++;
+	}
 
 	// Keyboard activity follows the same owner-thread handoff.
-	private void KeyboardActivity(object sender, KeyEvent e) => Interlocked.Increment(ref _pendingKeyboardEvents);
+	private void KeyboardActivity(object sender, KeyEvent e) {
+		using (_inputScope.EnterWriteScope())
+			_pendingKeyboardEvents++;
+	}
 
 	// Preferences never persist permission to observe desktop input.
 	private void ApplySettings() {

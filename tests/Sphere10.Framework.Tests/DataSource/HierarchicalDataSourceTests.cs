@@ -63,9 +63,10 @@ public class HierarchicalDataSourceTests {
 
 	[Test]
 	public async Task FuturePayloadsRemainUnresolvedForTopologyAndResolveOnlyTheNaturalPage() {
-		var loads = new int[4];
+		var loads = new SynchronizedList<int>(new List<int>(new int[4]));
 		var nodes = Enumerable.Range(0, 4).Select(index => new GraphNode<IFuture<Row>>(new LazyLoad<Row>(() => {
-			Interlocked.Increment(ref loads[index]);
+			using (loads.EnterWriteScope())
+				loads[index]++;
 			return new Row(index, $"Row {index}");
 		}))).ToArray();
 		nodes[0].Connections = new[] { nodes[3] };

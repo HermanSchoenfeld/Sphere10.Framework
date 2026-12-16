@@ -38,9 +38,10 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 	private readonly VisualGridColumn<LiveSample> _liveImageColumn;
 	private readonly Image[] _liveImages;
 	private Task _liveWork = Task.CompletedTask;
-	private long _liveGeneration;
-	private int _sampleThreadId;
-	private int _disappearingSampleId;
+	// Live captures run on workers: they advance the generation, record their thread and read the identity chosen to disappear.
+	private readonly Synchronized<long> _liveGeneration = new(0);
+	private readonly Synchronized<int> _sampleThreadId = new(0);
+	private readonly Synchronized<int> _disappearingSampleId = new(0);
 	private bool _loaded;
 	private bool _liveDisposed;
 	private bool _liveInitialized;
@@ -247,8 +248,8 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 		await _liveWork;
 		if (IsDisposed || _liveGrid.SelectedEntity is not LiveSample selected)
 			return false;
-		_disappearingSampleId = disappear ? selected.Id : 0;
-		using var restore = Tools.Scope.ExecuteOnDispose(() => _disappearingSampleId = 0);
+		_disappearingSampleId.Value = disappear ? selected.Id : 0;
+		using var restore = Tools.Scope.ExecuteOnDispose(() => _disappearingSampleId.Value = 0);
 		var refreshed = await _liveGrid.RefreshSelectedEntityAsync();
 		if (!IsDisposed)
 			UpdateLiveStatus();
@@ -465,17 +466,22 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 	private async Task<LiveSample[]> CollectLiveSamplesAsync(CancellationToken cancellationToken) {
 		// The source invokes capture on its worker; simulated latency leaves the dispatcher free for input and resize.
 		await Task.Delay(150, cancellationToken).ConfigureAwait(false);
-		Volatile.Write(ref _sampleThreadId, Environment.CurrentManagedThreadId);
-		var generation = Interlocked.Increment(ref _liveGeneration);
+		_sampleThreadId.Value = Environment.CurrentManagedThreadId;
+		var generation = NextLiveGeneration();
 		var captured = DateTime.UtcNow;
 		return Enumerable.Range(1, 500).Select(id => CreateLiveSample(id, generation, captured)).ToArray();
 	}
 
 	// Re-read one synthetic identity, including the deliberate missing-row demonstration.
 	private LiveSample RefreshLiveSample(LiveSample sample) {
-		Volatile.Write(ref _sampleThreadId, Environment.CurrentManagedThreadId);
-		return sample.Id == Volatile.Read(ref _disappearingSampleId) ? null
-			: CreateLiveSample(sample.Id, Interlocked.Increment(ref _liveGeneration), DateTime.UtcNow);
+		_sampleThreadId.Value = Environment.CurrentManagedThreadId;
+		return sample.Id == _disappearingSampleId.Value ? null : CreateLiveSample(sample.Id, NextLiveGeneration(), DateTime.UtcNow);
+	}
+
+	// Advances the capture generation that workers share.
+	private long NextLiveGeneration() {
+		using (_liveGeneration.EnterWriteScope())
+			return ++_liveGeneration.Value;
 	}
 
 	// Construct a deterministic row from one capture generation.
@@ -520,7 +526,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 
 	// Describe the published generation and keep row actions aligned with actual selection.
 	private void UpdateLiveStatus() {
-		_liveStatus.Text = $"Synthetic Capture {Volatile.Read(ref _liveGeneration):N0} • {_liveSource.Count:N0} Rows • Capture Thread {Volatile.Read(ref _sampleThreadId)} • UI Thread {Environment.CurrentManagedThreadId}"
+		_liveStatus.Text = $"Synthetic Capture {_liveGeneration.Value:N0} • {_liveSource.Count:N0} Rows • Capture Thread {_sampleThreadId.Value} • UI Thread {Environment.CurrentManagedThreadId}"
 			+ "\r\nSelect a row, keep clicking or resize during live updates. Search, sorting and the footer operate on the published snapshot. Disappearing rows return in the next full capture.";
 		_refreshSelectedLiveButton.Enabled = _removeSelectedLiveButton.Enabled = _inspectSelectedLiveButton.Enabled = _liveGrid.SelectedEntity != null;
 	}

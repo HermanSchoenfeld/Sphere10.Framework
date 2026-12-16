@@ -11,32 +11,37 @@ using System;
 namespace Sphere10.Framework;
 
 public class DelayedAction {
-	private readonly object _threadLock;
+	private readonly SynchronizedObject _threadLock;
 	private readonly Action _action;
 	private readonly TimeSpan _waitDuration;
 	private DateTime _lastPing;
 	private WaitState _waitState;
 
 	public DelayedAction(Action action, TimeSpan durationToWaitTillExecution) {
-		_threadLock = new object();
+		_threadLock = new SynchronizedObject();
 		_action = action;
 		_waitDuration = durationToWaitTillExecution;
 		_waitState = WaitState.Idle;
 	}
 
 	public void Ping() {
-		lock (_threadLock) {
+		// The first ping of a quiet period starts the wait, and later ones move its end
+		var startsWait = false;
+		using (_threadLock.EnterWriteScope()) {
 			_lastPing = DateTime.Now;
 			if (_waitState == WaitState.Idle) {
 				_waitState = WaitState.Waiting;
-				Tools.Threads.QueueAction(ExecuteAction);
+				startsWait = true;
 			}
 		}
+		if (startsWait)
+			Tools.Threads.QueueAction(ExecuteAction);
 	}
 
 	private void ExecuteAction() {
-		TimeSpan durationToSleep = TimeSpan.Zero;
-		lock (_threadLock) {
+		// Sleep for what is left of the quiet period since the last ping
+		var durationToSleep = TimeSpan.Zero;
+		using (_threadLock.EnterReadScope()) {
 			if (_lastPing.TimeElapsed() < _waitDuration) {
 				durationToSleep = _waitDuration.Subtract(DateTime.Now.Subtract(_lastPing));
 				if (durationToSleep.TotalMilliseconds < 0)
@@ -44,11 +49,13 @@ public class DelayedAction {
 			}
 		}
 
+		// Run the action once the period has passed without a ping, or look again after sleeping
 		if (durationToSleep == TimeSpan.Zero) {
 			try {
 				_action();
 			} finally {
-				_waitState = WaitState.Idle;
+				using (_threadLock.EnterWriteScope())
+					_waitState = WaitState.Idle;
 			}
 		} else {
 			System.Threading.Thread.Sleep(durationToSleep);
@@ -62,4 +69,3 @@ public class DelayedAction {
 		Waiting,
 	}
 }
-

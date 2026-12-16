@@ -20,10 +20,11 @@ public class SynchronizedFutureTests {
 
 	[Test]
 	public void ConcurrentFirstRequestsRunTheLoaderOnce() {
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		using var start = new ManualResetEventSlim(false);
 		var future = Tools.Values.Future.SynchronizedLazyLoad(() => {
-			Interlocked.Increment(ref calls);
+			using (calls.EnterWriteScope())
+				calls.Value++;
 			Thread.Sleep(50);
 			return new object();
 		});
@@ -33,7 +34,7 @@ public class SynchronizedFutureTests {
 		})).ToArray();
 		start.Set();
 		Task.WaitAll(readers);
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 		Assert.That(readers.Select(reader => reader.Result).Distinct().Count(), Is.EqualTo(1));
 		Assert.That(future.Loaded, Is.True);
 	}

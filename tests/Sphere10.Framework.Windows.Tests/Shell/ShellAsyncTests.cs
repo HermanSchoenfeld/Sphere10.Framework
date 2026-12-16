@@ -122,11 +122,16 @@ public class ShellAsyncTests {
 	#region Inner Types
 
 	private sealed class OwnedSheet {
-		private static int _nextWindowMarker;
+		private static readonly Synchronized<int> NextWindowMarker = new(0);
 		private readonly bool _visible;
-		private readonly IntPtr _windowMarker = new(Interlocked.Increment(ref _nextWindowMarker));
+		private readonly IntPtr _windowMarker;
 
-		public OwnedSheet(bool visible) => _visible = visible;
+		public OwnedSheet(bool visible) {
+			// Each sheet has a marker of its own
+			_visible = visible;
+			using (NextWindowMarker.EnterWriteScope())
+				_windowMarker = new IntPtr(++NextWindowMarker.Value);
+		}
 
 		public Thread Worker { get; private set; }
 		public uint NativeThreadId { get; private set; }

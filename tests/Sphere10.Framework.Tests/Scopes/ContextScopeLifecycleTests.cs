@@ -394,17 +394,21 @@ public class ContextScopeLifecycleTests {
 		var dataID = Guid.NewGuid().ToString();
 		var previous = new object();
 		var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var arrivals = 0;
-		var nestedEnds = 0;
+		var arrivals = new Synchronized<int>(0);
+		var nestedEnds = new Synchronized<int>(0);
 		var rootEnds = 0;
 		CallContext.LogicalSetData(dataID, previous);
 		try {
 			using (IContextScope root = new ActionContextScope(() => rootEnds++, ContextScopePolicy.MustBeRoot, contextID)) {
 				async Task Child(object value) {
 					Assert.That(CallContext.LogicalGetData(contextID), Is.SameAs(root.RootScope));
-					await using (IContextScope nested = new ActionContextScope(() => { }, () => Interlocked.Increment(ref nestedEnds), ContextScopePolicy.MustBeNested, contextID)) {
+					await using (IContextScope nested = new ActionContextScope(() => { }, () => { using (nestedEnds.EnterWriteScope()) nestedEnds.Value++; }, ContextScopePolicy.MustBeNested, contextID)) {
 						CallContext.LogicalSetData(dataID, value);
-						if (Interlocked.Increment(ref arrivals) == 2) ready.SetResult();
+						bool isLast;
+						using (arrivals.EnterWriteScope())
+							isLast = ++arrivals.Value == 2;
+						if (isLast)
+							ready.SetResult();
 						await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
 						Assert.That(nested.RootScope, Is.SameAs(root.RootScope));
 						Assert.That(CallContext.LogicalGetData(dataID), Is.SameAs(value));
@@ -412,7 +416,7 @@ public class ContextScopeLifecycleTests {
 					Assert.That(CallContext.LogicalGetData(contextID), Is.SameAs(root.RootScope));
 				}
 				await Task.WhenAll(Task.Run(() => Child(new object())), Task.Run(() => Child(new object())));
-				Assert.That(nestedEnds, Is.EqualTo(2));
+				Assert.That(nestedEnds.Value, Is.EqualTo(2));
 				Assert.That(rootEnds, Is.Zero);
 				Assert.That(CallContext.LogicalGetData(dataID), Is.SameAs(previous));
 				Assert.That(CallContext.LogicalGetData(contextID), Is.SameAs(root.RootScope));
@@ -429,14 +433,18 @@ public class ContextScopeLifecycleTests {
 		var contextID = Guid.NewGuid().ToString();
 		var previous = new object();
 		var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var arrivals = 0;
+		var arrivals = new Synchronized<int>(0);
 		CallContext.LogicalSetData(contextID, previous);
 		try {
 			async Task<IContextScope> Child() {
 				IContextScope state;
 				await using (IContextScope root = new TaskContextScope(async () => await Task.Yield(), ContextScopePolicy.MustBeRoot, contextID)) {
 					state = root.RootScope;
-					if (Interlocked.Increment(ref arrivals) == 2) ready.SetResult();
+					bool isLast;
+					using (arrivals.EnterWriteScope())
+						isLast = ++arrivals.Value == 2;
+					if (isLast)
+						ready.SetResult();
 					await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
 					Assert.That(CallContext.LogicalGetData(contextID), Is.SameAs(state));
 				}

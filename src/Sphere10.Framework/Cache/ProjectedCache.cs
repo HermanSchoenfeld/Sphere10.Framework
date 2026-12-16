@@ -46,11 +46,12 @@ public class ProjectedCache<TKey, TValue, TProjectedKey, TProjectedValue> : ICac
 	private readonly ConditionalWeakTable<CachedItem<TValue>, ProjectedCachedItem<TValue, TProjectedValue>>.CreateValueCallback _entryViewFactory;
 	private readonly Dictionary<(int Event, Delegate Handler), (Delegate Normalized, int Count)> _handlerProjections;
 	private readonly bool[] _forwardersAttached = new bool[4];
-	private volatile EventHandlerEx<TProjectedKey> _itemFetching;
-	private volatile EventHandlerEx<TProjectedKey, TProjectedValue> _itemFetched;
-	private volatile EventHandlerEx<TProjectedKey, CachedItem<TProjectedValue>> _itemRemoving;
-	private volatile EventHandlerEx<TProjectedKey, CachedItem<TProjectedValue>> _itemRemoved;
-	private volatile bool _disposed;
+	// The source's scopes guard the handlers and the disposal flag below. Forwarders copy a handler under a read scope and invoke it after.
+	private EventHandlerEx<TProjectedKey> _itemFetching;
+	private EventHandlerEx<TProjectedKey, TProjectedValue> _itemFetched;
+	private EventHandlerEx<TProjectedKey, CachedItem<TProjectedValue>> _itemRemoving;
+	private EventHandlerEx<TProjectedKey, CachedItem<TProjectedValue>> _itemRemoved;
+	private bool _disposed;
 
 	public ProjectedCache(
 		ICache<TKey, TValue> source,
@@ -292,24 +293,35 @@ public class ProjectedCache<TKey, TValue, TProjectedKey, TProjectedValue> : ICac
 	}
 
 	private void OnItemFetching(TKey key) {
-		if (!_disposed)
-			_itemFetching?.Invoke(_keyProjection(key));
+		EventHandlerEx<TProjectedKey> handler;
+		using (_source.EnterReadScope())
+			handler = _disposed ? null : _itemFetching;
+		handler?.Invoke(_keyProjection(key));
 	}
 
 	private void OnItemFetched(TKey key, TValue value) {
-		if (!_disposed)
-			_itemFetched?.Invoke(_keyProjection(key), _valueProjection(value));
+		EventHandlerEx<TProjectedKey, TProjectedValue> handler;
+		using (_source.EnterReadScope())
+			handler = _disposed ? null : _itemFetched;
+		handler?.Invoke(_keyProjection(key), _valueProjection(value));
 	}
 
 	private void OnItemRemoving(TKey key, CachedItem<TValue> item) {
-		if (!_disposed)
-			_itemRemoving?.Invoke(_keyProjection(key), ProjectEntry(item));
+		EventHandlerEx<TProjectedKey, CachedItem<TProjectedValue>> handler;
+		using (_source.EnterReadScope())
+			handler = _disposed ? null : _itemRemoving;
+		handler?.Invoke(_keyProjection(key), ProjectEntry(item));
 	}
 
 	private void OnItemRemoved(TKey key, CachedItem<TValue> item) {
-		if (!_disposed)
-			_itemRemoved?.Invoke(_keyProjection(key), ProjectEntry(item));
+		EventHandlerEx<TProjectedKey, CachedItem<TProjectedValue>> handler;
+		using (_source.EnterReadScope())
+			handler = _disposed ? null : _itemRemoved;
+		handler?.Invoke(_keyProjection(key), ProjectEntry(item));
 	}
 
-	private void CheckNotDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+	private void CheckNotDisposed() {
+		using (_source.EnterReadScope())
+			ObjectDisposedException.ThrowIf(_disposed, this);
+	}
 }

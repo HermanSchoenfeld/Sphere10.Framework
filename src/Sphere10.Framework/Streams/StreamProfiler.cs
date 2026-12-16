@@ -14,7 +14,7 @@ using System.Runtime.InteropServices;
 namespace Sphere10.Framework;
 
 public class StreamProfiler : StreamDecorator {
-	private volatile bool _peeking;
+	private bool _peeking;
 	private readonly Stack<List<byte>> _captureScopes;
 	private readonly bool _allowNestedListeningScopes;
 

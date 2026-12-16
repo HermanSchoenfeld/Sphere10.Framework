@@ -134,10 +134,16 @@ public sealed class GlobalHotKey : WinFormsSyncDisposableBase, IGlobalHotKey {
 		_releaseScheduler ??= new Scheduler<BaseJob>();
 		var version = ++_pressVersion;
 		var shortcut = _registeredShortcut;
-		var posted = 0;
+		// The scheduler's thread posts the release once
+		var posted = new Synchronized<bool>(false);
 		_releaseJob = JobBuilder.For(() => {
-			if (IsShortcutDown(shortcut) || Interlocked.Exchange(ref posted, 1) != 0)
+			if (IsShortcutDown(shortcut))
 				return;
+			using (posted.EnterWriteScope()) {
+				if (posted.Value)
+					return;
+				posted.Value = true;
+			}
 			_context.Post(_ => {
 				if (!_disposed && _held && version == _pressVersion)
 					EndPress();

@@ -97,12 +97,13 @@ public class ProductUpdateRegistrationTests {
 	#region Inner Types
 
 	private sealed class CountingService : IProductUpdateService {
-		private int _calls;
+		private readonly Synchronized<int> _calls = new(0);
 
-		public int Calls => Volatile.Read(ref _calls);
+		public int Calls => _calls.Value;
 
 		public Task<ProductUpdateCheckResult> CheckForUpdateAsync(CancellationToken cancellationToken = default) {
-			Interlocked.Increment(ref _calls);
+			using (_calls.EnterWriteScope())
+				_calls.Value++;
 			return Task.FromResult(ProductUpdateCheckResult.NoUpdate);
 		}
 	}

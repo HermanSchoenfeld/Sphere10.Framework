@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -41,9 +40,10 @@ public class WaveSoundPlayerTests {
 	[Test]
 	public void EvictsTheLeastRecentlyUsedKeyAtTheEntryLimit() {
 		using var player = new RecordingWaveSoundPlayer(cacheCapacity: 2);
-		var loads = new ConcurrentDictionary<string, int>();
+		var loads = new SynchronizedDictionary<string, int>();
 		void Play(string key) => player.Play(key, () => {
-			loads.AddOrUpdate(key, 1, (_, count) => count + 1);
+			using (loads.EnterWriteScope())
+				loads[key] = loads.TryGetValue(key, out var count) ? count + 1 : 1;
 			return new MemoryStream(CreateWave());
 		});
 		Play("a");
@@ -61,9 +61,10 @@ public class WaveSoundPlayerTests {
 	public void RetainedByteBudgetCanEvictBeforeTheEntryLimit() {
 		var wave = CreateWave(dataLength: 20);
 		using var player = new RecordingWaveSoundPlayer(maximumCachedBytes: 2 * wave.Length, maximumWaveBytes: wave.Length);
-		var loads = new ConcurrentDictionary<string, int>();
+		var loads = new SynchronizedDictionary<string, int>();
 		void Play(string key) => player.Play(key, () => {
-			loads.AddOrUpdate(key, 1, (_, count) => count + 1);
+			using (loads.EnterWriteScope())
+				loads[key] = loads.TryGetValue(key, out var count) ? count + 1 : 1;
 			return new MemoryStream(wave);
 		});
 		Play("a");
@@ -218,6 +219,7 @@ public class WaveSoundPlayerTests {
 		private readonly bool _blockPlayback;
 		private readonly Task _waitForManagedReturn;
 		private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly SynchronizedObject _lock = new();
 		private int _active;
 		private int _maximumConcurrency;
 		private int _stopCalls;
@@ -229,28 +231,36 @@ public class WaveSoundPlayerTests {
 			_waitForManagedReturn = waitForManagedReturn;
 		}
 
-		public ConcurrentQueue<byte[]> Played { get; } = new();
+		public SynchronizedQueue<byte[]> Played { get; } = new();
 
 		public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		public bool FailNextPlayback { get; set; }
 
-		public int StopCalls => Volatile.Read(ref _stopCalls);
+		public int StopCalls {
+			get {
+				using (_lock.EnterReadScope())
+					return _stopCalls;
+			}
+		}
 
-		public int MaximumConcurrency => Volatile.Read(ref _maximumConcurrency);
+		public int MaximumConcurrency {
+			get {
+				using (_lock.EnterReadScope())
+					return _maximumConcurrency;
+			}
+		}
 
 		public void AllowPlayback() => _release.TrySetResult();
 
 		protected override void PlayWave(byte[] waveData) {
-			var active = Interlocked.Increment(ref _active);
-			using var finished = Tools.Scope.ExecuteOnDispose(() => Interlocked.Decrement(ref _active));
-			var maximum = Volatile.Read(ref _maximumConcurrency);
-			while (active > maximum) {
-				var observed = Interlocked.CompareExchange(ref _maximumConcurrency, active, maximum);
-				if (observed == maximum)
-					break;
-				maximum = observed;
-			}
+			// The playbacks in progress are counted, and the most at once is kept
+			using (_lock.EnterWriteScope())
+				_maximumConcurrency = Math.Max(++_active, _maximumConcurrency);
+			using var finished = Tools.Scope.ExecuteOnDispose(() => {
+				using (_lock.EnterWriteScope())
+					_active--;
+			});
 			Played.Enqueue(waveData);
 			Started.TrySetResult();
 			if (FailNextPlayback) {
@@ -262,7 +272,8 @@ public class WaveSoundPlayerTests {
 		}
 
 		protected override void StopWave() {
-			Interlocked.Increment(ref _stopCalls);
+			using (_lock.EnterWriteScope())
+				_stopCalls++;
 			AllowPlayback();
 			_waitForManagedReturn?.WaitAsync(Timeout).GetAwaiter().GetResult();
 		}

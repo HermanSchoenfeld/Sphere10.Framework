@@ -183,21 +183,15 @@ namespace Sphere10.Framework.iOS {
 	 
 	 public class Settings : UserDefaultObject {
 		private static Settings _instance = null;
-		private static volatile object _threadLock = new object();
+		private static readonly SynchronizedObject _threadLock = new SynchronizedObject();
 
 		private Settings () : base("ServerDetails")	{
 		}
 
-		public static Settings Instance { 
+		public static Settings Instance {
 			get {
-				if (_instance == null) {
-					lock(_threadLock) {
-						if (_instance == null) {
-							_instance = new Settings();
-						}
-					}
-				}
-				return _instance;
+				using (_threadLock.EnterWriteScope())
+					return _instance ??= new Settings();
 			}
 		}
 

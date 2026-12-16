@@ -17,7 +17,6 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using System.Threading;
 using System.Xml;
 
 namespace Sphere10.Framework.Data;
@@ -64,7 +63,7 @@ public class ObjectTextFormatter {
 
 	private static readonly string[] ItemValueColumns = { "Item", "Value" };
 
-	private static ObjectTextFormatter _current;
+	private static readonly Synchronized<ObjectTextFormatter> _current = new(null);
 
 	/// <summary>Creates a formatter that reads members through the supplied serializer options.</summary>
 	/// <param name="options">The options whose resolver describes the types to write. Without one, reflection describes them.</param>
@@ -82,7 +81,7 @@ public class ObjectTextFormatter {
 
 	/// <summary>The formatter the static methods write with: the one entered by <see cref="EnterCurrentScope"/>, otherwise <see cref="Default"/>.</summary>
 	/// <remarks>A started Framework enters the <see cref="ObjectTextFormatter"/> service its product registered, and leaves it when it ends.</remarks>
-	public static ObjectTextFormatter Current => Volatile.Read(ref _current) ?? Default;
+	public static ObjectTextFormatter Current => _current.Value ?? Default;
 
 	/// <summary>The serializer options that describe each type's members and write the JSON form.</summary>
 	public JsonSerializerOptions Options { get; }
@@ -92,8 +91,16 @@ public class ObjectTextFormatter {
 	public static IDisposable EnterCurrentScope(ObjectTextFormatter formatter) {
 		// The replaced formatter returns only while this one is still current.
 		Guard.ArgumentNotNull(formatter, nameof(formatter));
-		var replaced = Interlocked.Exchange(ref _current, formatter);
-		return Tools.Scope.ExecuteOnDispose(() => Interlocked.CompareExchange(ref _current, replaced, formatter));
+		ObjectTextFormatter replaced;
+		using (_current.EnterWriteScope()) {
+			replaced = _current.Value;
+			_current.Value = formatter;
+		}
+		return Tools.Scope.ExecuteOnDispose(() => {
+			using (_current.EnterWriteScope())
+				if (ReferenceEquals(_current.Value, formatter))
+					_current.Value = replaced;
+		});
 	}
 
 	/// <summary>Writes the value in a format with <see cref="Current"/>.</summary>

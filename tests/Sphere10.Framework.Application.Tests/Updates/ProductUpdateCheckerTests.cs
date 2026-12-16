@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -95,21 +94,30 @@ public class ProductUpdateCheckerTests {
 	[Test]
 	public async Task AFailedScheduledCheckIsLoggedAndTheNextCheckStillRuns() {
 		var failure = new InvalidOperationException("The release server is unreachable.");
-		var calls = 0;
-		var service = new ScriptedService(_ => Interlocked.Increment(ref calls) == 1 ? Task.FromException<ProductUpdateCheckResult>(failure) : Task.FromResult(Update("2.0.0.0")));
-		var errors = new ConcurrentQueue<string>();
+		var calls = new Synchronized<int>(0);
+		var service = new ScriptedService(_ => {
+			// The first check fails
+			int call;
+			using (calls.EnterWriteScope())
+				call = ++calls.Value;
+			return call == 1 ? Task.FromException<ProductUpdateCheckResult>(failure) : Task.FromResult(Update("2.0.0.0"));
+		});
+		var errors = new SynchronizedQueue<string>();
 		await using var checker = new TestChecker(service, logger: new ActionLogger(_ => { }, _ => { }, _ => { }, errors.Enqueue));
-		var announcements = 0;
-		checker.UpdateAvailable += _ => Interlocked.Increment(ref announcements);
+		var announcements = new Synchronized<int>(0);
+		checker.UpdateAvailable += _ => {
+			using (announcements.EnterWriteScope())
+				announcements.Value++;
+		};
 		checker.Start();
 		var job = checker.JobScheduler.Jobs.Single();
 		await Task.Run(job.Execute).WaitAsync(Deadline);
 		Assert.That(errors, Has.Count.EqualTo(1), "The failure is logged, not thrown into the scheduler.");
 		Assert.That(errors.Single(), Does.Contain(failure.Message));
-		Assert.That(announcements, Is.Zero);
+		Assert.That(announcements.Value, Is.Zero);
 		await Task.Run(job.Execute).WaitAsync(Deadline);
 		Assert.That(errors, Has.Count.EqualTo(1));
-		Assert.That(announcements, Is.EqualTo(1));
+		Assert.That(announcements.Value, Is.EqualTo(1));
 	}
 
 	[Test]
@@ -122,8 +130,11 @@ public class ProductUpdateCheckerTests {
 			return Update("2.0.0.0");
 		});
 		await using var checker = new TestChecker(service);
-		var announcements = 0;
-		checker.UpdateAvailable += _ => Interlocked.Increment(ref announcements);
+		var announcements = new Synchronized<int>(0);
+		checker.UpdateAvailable += _ => {
+			using (announcements.EnterWriteScope())
+				announcements.Value++;
+		};
 		var first = checker.CheckAsync();
 		await entered.Task.WaitAsync(Deadline);
 		var second = checker.CheckAsync();
@@ -136,7 +147,7 @@ public class ProductUpdateCheckerTests {
 		var results = await Task.WhenAll(first, second).WaitAsync(Deadline);
 		Assert.That(results[0], Is.SameAs(results[1]));
 		Assert.That(service.Calls, Is.EqualTo(1));
-		Assert.That(announcements, Is.EqualTo(1));
+		Assert.That(announcements.Value, Is.EqualTo(1));
 	}
 
 	[Test]
@@ -152,8 +163,11 @@ public class ProductUpdateCheckerTests {
 			return Update("2.0.0.0");
 		});
 		var checker = new TestChecker(service);
-		var announcements = 0;
-		checker.UpdateAvailable += _ => Interlocked.Increment(ref announcements);
+		var announcements = new Synchronized<int>(0);
+		checker.UpdateAvailable += _ => {
+			using (announcements.EnterWriteScope())
+				announcements.Value++;
+		};
 		checker.Start();
 		var check = checker.CheckAsync();
 		await entered.Task.WaitAsync(Deadline);
@@ -165,7 +179,7 @@ public class ProductUpdateCheckerTests {
 		release.SetResult();
 		await stop.WaitAsync(Deadline);
 		await Assert.ThatAsync(async () => await check, Throws.InstanceOf<OperationCanceledException>());
-		Assert.That(announcements, Is.Zero, "An answer that arrives during shutdown is not announced.");
+		Assert.That(announcements.Value, Is.Zero, "An answer that arrives during shutdown is not announced.");
 		Assert.That(checker.JobScheduler.IsDisposed, Is.True);
 		Assert.That(checker.StopAsync(), Is.SameAs(stop));
 	}
@@ -173,7 +187,7 @@ public class ProductUpdateCheckerTests {
 	[Test]
 	public async Task AStoppedCheckerRefusesChecksAndIgnoresAScheduledRunTakenBeforeItStopped() {
 		var service = new ScriptedService(_ => Task.FromResult(Update("2.0.0.0")));
-		var errors = new ConcurrentQueue<string>();
+		var errors = new SynchronizedQueue<string>();
 		var checker = new TestChecker(service, logger: new ActionLogger(_ => { }, _ => { }, _ => { }, errors.Enqueue));
 		checker.Start();
 		var job = checker.JobScheduler.Jobs.Single();
@@ -191,15 +205,19 @@ public class ProductUpdateCheckerTests {
 		var service = new ScriptedService(_ => Task.FromResult(Update("2.0.0.0")));
 		await using var checker = new TestChecker(service);
 		var failure = new InvalidOperationException("The notice could not be shown.");
-		var announcements = 0;
+		var announcements = new Synchronized<int>(0);
 		checker.UpdateAvailable += _ => {
-			if (Interlocked.Increment(ref announcements) == 1)
+			// The first announcement fails
+			int announcement;
+			using (announcements.EnterWriteScope())
+				announcement = ++announcements.Value;
+			if (announcement == 1)
 				throw failure;
 		};
 		await Assert.ThatAsync(async () => await checker.CheckAsync(), Throws.Exception.SameAs(failure));
 		await checker.CheckAsync().WaitAsync(Deadline);
 		await checker.CheckAsync().WaitAsync(Deadline);
-		Assert.That(announcements, Is.EqualTo(2), "The version counts as announced once a handler has accepted it.");
+		Assert.That(announcements.Value, Is.EqualTo(2), "The version counts as announced once a handler has accepted it.");
 	}
 
 	[Test]
@@ -288,14 +306,15 @@ public class ProductUpdateCheckerTests {
 	/// <summary>Answers each check from a supplied function and counts the calls.</summary>
 	private sealed class ScriptedService : IProductUpdateService {
 		private readonly Func<CancellationToken, Task<ProductUpdateCheckResult>> _answer;
-		private int _calls;
+		private readonly Synchronized<int> _calls = new(0);
 
 		public ScriptedService(Func<CancellationToken, Task<ProductUpdateCheckResult>> answer) => _answer = answer;
 
-		public int Calls => Volatile.Read(ref _calls);
+		public int Calls => _calls.Value;
 
 		public Task<ProductUpdateCheckResult> CheckForUpdateAsync(CancellationToken cancellationToken = default) {
-			Interlocked.Increment(ref _calls);
+			using (_calls.EnterWriteScope())
+				_calls.Value++;
 			return _answer(cancellationToken);
 		}
 	}
@@ -305,7 +324,7 @@ public class ProductUpdateCheckerTests {
 	/// <see cref="ManualScheduler"/> and run only when a case says so.
 	/// </summary>
 	private sealed class TestChecker : ProductUpdateChecker {
-		private int _hookCalls;
+		private readonly Synchronized<int> _hookCalls = new(0);
 
 		public TestChecker(IProductUpdateService service, ProductUpdateCheckOptions options = null, ILogger logger = null)
 			: base(new ReleaseServerProductUpdater(service), options, logger) {
@@ -313,11 +332,14 @@ public class ProductUpdateCheckerTests {
 
 		public ManualScheduler JobScheduler { get; } = new();
 
-		public int HookCalls => Volatile.Read(ref _hookCalls);
+		public int HookCalls => _hookCalls.Value;
 
 		protected override Scheduler<BaseJob> CreateScheduler() => JobScheduler;
 
-		protected override void OnUpdateAvailable(ProductUpdate update) => Interlocked.Increment(ref _hookCalls);
+		protected override void OnUpdateAvailable(ProductUpdate update) {
+			using (_hookCalls.EnterWriteScope())
+				_hookCalls.Value++;
+		}
 	}
 
 	/// <summary>Records the jobs its owner installs instead of running them on a timer.</summary>

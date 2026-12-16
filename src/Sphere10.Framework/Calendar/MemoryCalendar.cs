@@ -20,7 +20,7 @@ namespace Sphere10.Framework;
 /// <typeparam name="TDecoration">How a view may present an event, such as a color, as the calendar defines it.</typeparam>
 /// <typeparam name="TTag">The calendar's own record of an event, such as an appointment row or a scheduled task.</typeparam>
 public class MemoryCalendar<TLocation, TDecoration, TTag> : CalendarBase<TLocation, TDecoration, TTag> {
-	private readonly object _lock = new();
+	private readonly SynchronizedObject _lock = new();
 	private readonly List<CalendarEvent<TLocation, TDecoration, TTag>> _events = new();
 
 	public MemoryCalendar(string name, params CalendarEvent<TLocation, TDecoration, TTag>[] events)
@@ -30,13 +30,13 @@ public class MemoryCalendar<TLocation, TDecoration, TTag> : CalendarBase<TLocati
 	}
 
 	protected override Task<CalendarEvent<TLocation, TDecoration, TTag>[]> ReadEventsCoreAsync(CancellationToken cancellationToken) {
-		lock (_lock)
+		using (_lock.EnterReadScope())
 			return Task.FromResult(_events.ToArray());
 	}
 
 	protected override Task<CalendarEvent<TLocation, TDecoration, TTag>> AddCoreAsync(CalendarEvent<TLocation, TDecoration, TTag> calendarEvent, CancellationToken cancellationToken) {
 		var added = Identify(calendarEvent);
-		lock (_lock) {
+		using (_lock.EnterWriteScope()) {
 			Guard.Ensure(_events.All(existing => existing.Id != added.Id), $"The calendar '{Name}' already has an event with the identity '{added.Id}'.");
 			_events.Add(added);
 		}
@@ -45,13 +45,13 @@ public class MemoryCalendar<TLocation, TDecoration, TTag> : CalendarBase<TLocati
 
 	protected override Task<CalendarEvent<TLocation, TDecoration, TTag>> UpdateCoreAsync(CalendarEvent<TLocation, TDecoration, TTag> original, CalendarEvent<TLocation, TDecoration, TTag> changed, CancellationToken cancellationToken) {
 		var updated = changed with { Id = original.Id };
-		lock (_lock)
+		using (_lock.EnterWriteScope())
 			_events[Locate(original)] = updated;
 		return Task.FromResult(updated);
 	}
 
 	protected override Task RemoveCoreAsync(CalendarEvent<TLocation, TDecoration, TTag> calendarEvent, CancellationToken cancellationToken) {
-		lock (_lock)
+		using (_lock.EnterWriteScope())
 			_events.RemoveAt(Locate(calendarEvent));
 		return Task.CompletedTask;
 	}

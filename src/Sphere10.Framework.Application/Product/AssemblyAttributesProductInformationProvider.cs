@@ -15,6 +15,8 @@ namespace Sphere10.Framework.Application;
 public class AssemblyAttributesProductInformationProvider : IProductInformationProvider {
 	private readonly Assembly _assembly;
 
+	private readonly SynchronizedObject _lock = new();
+
 	private ProductInformation _productInformation;
 
 	/// <summary>Uses the application's entry assembly for product information.</summary>
@@ -31,12 +33,12 @@ public class AssemblyAttributesProductInformationProvider : IProductInformationP
 	/// <summary>The product information read once from this provider's assembly.</summary>
 	public ProductInformation ProductInformation {
 		get {
-			if (_productInformation != null)
-				return _productInformation;
-			lock (this) {
-				_productInformation ??= GetProductInformation();
-			}
-			return _productInformation;
+			// The first reader reads the attributes, and every later one shares what it read
+			using (_lock.EnterReadScope())
+				if (_productInformation != null)
+					return _productInformation;
+			using (_lock.EnterWriteScope())
+				return _productInformation ??= GetProductInformation();
 		}
 	}
 

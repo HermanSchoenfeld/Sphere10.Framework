@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -23,13 +22,11 @@ namespace Sphere10.Framework;
 /// </summary>
 public static class Hashers {
 	// TODO: refactor out the hasher stack and borrowing. It's not really needed and just complicates and slows things.
-	private static readonly Func<IHashFunction>[] Constructors;
-	private static readonly ConcurrentStack<IHashFunction>[] HasherStack;
+	private static readonly HasherPool[] Pools;
 	private static readonly int[] DigestByteSizes;
 
 	static Hashers() {
-		Constructors = new Func<IHashFunction>[byte.MaxValue];
-		HasherStack = new ConcurrentStack<IHashFunction>[byte.MaxValue];
+		Pools = new HasherPool[byte.MaxValue];
 		DigestByteSizes = new int[byte.MaxValue];
 		RegisterDefaultAlgorithms();
 	}
@@ -37,12 +34,12 @@ public static class Hashers {
 	// NOTE: attack vector if malicious plug-in library plugs in a man-in-the-middle sniffer to learn private details
 	// MUST ACTION!
 	public static void Register(CHF algorithm, Func<IHashFunction> constructor) {
+		// A hasher borrowed from the replaced pool is disposed when it comes back
 		var ix = (int)algorithm;
-		Constructors[ix] = constructor;
-		if (HasherStack[ix] != null)
-			HasherStack[ix].ForEach(x => x.Dispose());
-		HasherStack[ix] = new ConcurrentStack<IHashFunction>();
 		DigestByteSizes[ix] = constructor().DigestSize;
+		var replaced = Pools[ix];
+		Pools[ix] = new HasherPool(constructor);
+		replaced?.Retire();
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -74,16 +71,13 @@ public static class Hashers {
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static void Hash(CHF algorithm, ReadOnlySpan<byte> bytes, Span<byte> result) {
-		var hashers = HasherStack[(int)algorithm];
-		Guard.Ensure(hashers is not null, $"No implementation for {algorithm} found");
-		if (!hashers.TryPop(out var hasher)) {
-			hasher = Constructors[(int)algorithm].Invoke();
-		} else hasher.Reset();
+		var pool = GetPool(algorithm);
+		var hasher = pool.Borrow();
 
 		try {
 			hasher.Compute(bytes, result);
 		} finally {
-			hashers.Push(hasher);
+			pool.Return(hasher);
 		}
 	}
 
@@ -99,12 +93,8 @@ public static class Hashers {
 		Guard.ArgumentGT(blockSize, 0, nameof(blockSize));
 		var digestSizeBytes = DigestByteSizes[(int)algorithm];
 		Guard.Argument(digestSizeBytes > 0, nameof(algorithm), "Dynamically sized digest hash functions cannot hash a stream");
-		var hashers = HasherStack[(int)algorithm];
-		Guard.Ensure(hashers is not null, $"No implementation for {algorithm} found");
-		if (!hashers.TryPop(out var hasher))
-			hasher = Constructors[(int)algorithm].Invoke();
-		else
-			hasher.Reset();
+		var pool = GetPool(algorithm);
+		var hasher = pool.Borrow();
 
 		// Feed the hash function one block at a time.
 		var result = new byte[digestSizeBytes];
@@ -115,7 +105,7 @@ public static class Hashers {
 				hasher.Transform(block.AsSpan(0, read));
 			hasher.GetResult(result);
 		} finally {
-			hashers.Push(hasher);
+			pool.Return(hasher);
 		}
 		return result;
 	}
@@ -133,18 +123,15 @@ public static class Hashers {
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static void JoinHash(CHF algorithm, ReadOnlySpan<byte> left, ReadOnlySpan<byte> right, Span<byte> result) {
-		var hashers = HasherStack[(int)algorithm];
-		Guard.Ensure(hashers is not null, $"No implementation for {algorithm} found");
-		if (!hashers.TryPop(out var hasher)) {
-			hasher = Constructors[(int)algorithm].Invoke();
-		} else hasher.Reset();
+		var pool = GetPool(algorithm);
+		var hasher = pool.Borrow();
 
 		try {
 			hasher.Transform(left);
 			hasher.Transform(right);
 			hasher.GetResult(result);
 		} finally {
-			hashers.Push(hasher);
+			pool.Return(hasher);
 		}
 	}
 
@@ -158,18 +145,15 @@ public static class Hashers {
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static void JoinHash(CHF algorithm, Span<byte> result, params byte[][] inputs) {
-		var hashers = HasherStack[(int)algorithm];
-		Guard.Ensure(hashers is not null, $"No implementation for {algorithm} found");
-		if (!hashers.TryPop(out var hasher)) {
-			hasher = Constructors[(int)algorithm].Invoke();
-		} else hasher.Reset();
+		var pool = GetPool(algorithm);
+		var hasher = pool.Borrow();
 
 		try {
 			foreach (var input in inputs)
 				hasher.Transform(input);
 			hasher.GetResult(result);
 		} finally {
-			hashers.Push(hasher);
+			pool.Return(hasher);
 		}
 	}
 
@@ -191,11 +175,8 @@ public static class Hashers {
 			bytes.CopyTo(result);
 			return;
 		}
-		var hashers = HasherStack[(int)algorithm];
-		Guard.Ensure(hashers is not null, $"No implementation for {algorithm} found");
-		if (!hashers.TryPop(out var hasher)) {
-			hasher = Constructors[(int)algorithm].Invoke();
-		} else hasher.Reset();
+		var pool = GetPool(algorithm);
+		var hasher = pool.Borrow();
 
 		// Keep small chain digests on the stack, with a bounded fallback for registered algorithms.
 		Span<byte> previousDigest = expectedSize <= 256 ? stackalloc byte[expectedSize] : new byte[expectedSize];
@@ -207,7 +188,7 @@ public static class Hashers {
 				input = previousDigest;
 			}
 		} finally {
-			hashers.Push(hasher);
+			pool.Return(hasher);
 		}
 	}
 
@@ -219,11 +200,8 @@ public static class Hashers {
 		var expectedSize = DigestByteSizes[(int)algorithm];
 		Guard.Argument(result.Length >= expectedSize, nameof(result), $"Expected {expectedSize} bytes");
 
-		var hashers = HasherStack[(int)algorithm];
-		Guard.Ensure(hashers is not null, $"No implementation for {algorithm} found");
-		if (!hashers.TryPop(out var hasher)) {
-			hasher = Constructors[(int)algorithm].Invoke();
-		} else hasher.Reset();
+		var pool = GetPool(algorithm);
+		var hasher = pool.Borrow();
 		try {
 			var aggregatedValue = new byte[expectedSize];
 			Tools.Array.Fill<byte>(aggregatedValue, 0);
@@ -244,7 +222,7 @@ public static class Hashers {
 				hasher.GetResult(result);
 			}
 		} finally {
-			hashers.Push(hasher);
+			pool.Return(hasher);
 		}
 	}
 
@@ -255,13 +233,9 @@ public static class Hashers {
 	}
 
 	public static HasherScope EnterBorrowHasherScope(CHF algorithm, out IHashFunction hasher) {
-		var hashers = HasherStack[(int)algorithm];
-		Guard.Ensure(hashers is not null, $"No implementation for {algorithm} found");
-		if (!hashers.TryPop(out hasher)) {
-			hasher = Constructors[(int)algorithm].Invoke();
-		}
-		hasher.Reset();
-		return new HasherScope(hashers, hasher);
+		var pool = GetPool(algorithm);
+		hasher = pool.Borrow();
+		return new HasherScope(pool, hasher);
 	}
 
 	public static void RegisterDefaultAlgorithms() {
@@ -281,20 +255,27 @@ public static class Hashers {
 
 	}
 
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static HasherPool GetPool(CHF algorithm) {
+		var pool = Pools[(int)algorithm];
+		Guard.Ensure(pool is not null, $"No implementation for {algorithm} found");
+		return pool;
+	}
+
 	/// <summary>Returns a borrowed hasher to its pool when disposed.</summary>
 	/// <remarks>Keep one concrete using local. Copies must not independently return the same hasher.</remarks>
 	public readonly struct HasherScope : IScope {
-		private readonly ConcurrentStack<IHashFunction> _pool;
+		private readonly HasherPool _pool;
 		private readonly IHashFunction _hasher;
 
-		internal HasherScope(ConcurrentStack<IHashFunction> pool, IHashFunction hasher) {
+		internal HasherScope(HasherPool pool, IHashFunction hasher) {
 			Guard.ArgumentNotNull(pool, nameof(pool));
 			Guard.ArgumentNotNull(hasher, nameof(hasher));
 			_pool = pool;
 			_hasher = hasher;
 		}
 
-		public void Dispose() => _pool.Push(_hasher);
+		public void Dispose() => _pool.Return(_hasher);
 
 		/// <summary>Disposes at once in the calling thread, as <see cref="Dispose"/> does, and returns a completed task.</summary>
 		public ValueTask DisposeAsync() {
@@ -302,6 +283,67 @@ public static class Hashers {
 			return ValueTask.CompletedTask;
 		}
 	}
+
+	// The idle hashers of one algorithm, in one stripe per processor so that threads hashing at the same time seldom meet. A borrow or return
+	// takes the write scope of the calling thread's stripe for one stack operation.
+	internal sealed class HasherPool {
+		private readonly Func<IHashFunction> _constructor;
+		private readonly Stripe[] _stripes;
+
+		public HasherPool(Func<IHashFunction> constructor) {
+			_constructor = constructor;
+			_stripes = new Stripe[Math.Max(1, Environment.ProcessorCount)];
+			for (var i = 0; i < _stripes.Length; i++)
+				_stripes[i] = new Stripe();
+		}
+
+		private Stripe CurrentStripe {
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get => _stripes[(uint)Environment.CurrentManagedThreadId % (uint)_stripes.Length];
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public IHashFunction Borrow() {
+			// A new hasher is made outside the scope when none is idle. New hashers are reset too, since some (the Blake2Fast adapters)
+			// only become usable once initialized
+			var stripe = CurrentStripe;
+			IHashFunction hasher;
+			using (stripe.EnterWriteScope())
+				stripe.Idle.TryPop(out hasher);
+			hasher ??= _constructor();
+			hasher.Reset();
+			return hasher;
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Return(IHashFunction hasher) {
+			var stripe = CurrentStripe;
+			using (stripe.EnterWriteScope()) {
+				if (!stripe.Retired) {
+					stripe.Idle.Push(hasher);
+					return;
+				}
+			}
+			hasher.Dispose();
+		}
+
+		public void Retire() {
+			// The idle hashers are disposed outside the scopes, and those still borrowed are disposed as they come back
+			var idle = new List<IHashFunction>();
+			foreach (var stripe in _stripes) {
+				using (stripe.EnterWriteScope()) {
+					stripe.Retired = true;
+					idle.AddRange(stripe.Idle);
+					stripe.Idle.Clear();
+				}
+			}
+			foreach (var hasher in idle)
+				hasher.Dispose();
+		}
+
+		private sealed class Stripe : SynchronizedObject {
+			public readonly Stack<IHashFunction> Idle = new();
+			public bool Retired;
+		}
+	}
 }
-
-

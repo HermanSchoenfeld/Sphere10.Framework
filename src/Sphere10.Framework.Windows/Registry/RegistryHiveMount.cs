@@ -9,7 +9,6 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
 
@@ -26,12 +25,11 @@ namespace Sphere10.Framework.Windows;
 /// </remarks>
 public sealed class RegistryHiveMount : SyncDisposable {
 	private const int ErrorAccessDenied = 5;
-	private int _loaded;
+	private readonly Synchronized<bool> _loaded = new(true);
 
 	internal RegistryHiveMount(string name, string filePath) {
 		Name = name;
 		FilePath = filePath;
-		_loaded = 1;
 	}
 
 	/// <summary>The name of the sub-key of HKEY_USERS that holds the hive.</summary>
@@ -44,7 +42,7 @@ public sealed class RegistryHiveMount : SyncDisposable {
 	public RegistryAddress Address => new(RegistryHive.Users, RegistryView.Default, Name);
 
 	/// <summary>Whether this mount still holds the hive.</summary>
-	public bool IsLoaded => Volatile.Read(ref _loaded) != 0;
+	public bool IsLoaded => _loaded.Value;
 
 	/// <summary>Unloads the hive, writing its changes to the file and releasing it. Throws while a key of the hive is still open, leaving it loaded.</summary>
 	public void Unload() {
@@ -62,12 +60,12 @@ public sealed class RegistryHiveMount : SyncDisposable {
 			throw new Win32Exception(error, error == ErrorAccessDenied
 				? $"Windows cannot unload the registry hive '{Name}' while one of its keys is open, or without the backup and restore privileges."
 				: $"Windows could not unload the registry hive '{Name}': {new Win32Exception(error).Message}");
-		Volatile.Write(ref _loaded, 0);
+		_loaded.Value = false;
 	}
 
 	protected override void DisposeInternal() {
 		if (IsLoaded && UnloadCore() == 0)
-			Volatile.Write(ref _loaded, 0);
+			_loaded.Value = false;
 	}
 
 	internal static int LoadCore(string name, string filePath) {

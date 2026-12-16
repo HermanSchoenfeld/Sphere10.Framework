@@ -164,19 +164,23 @@ public partial class WAMSTestScreen : ApplicationScreen {
 		var nonMatching = publicValue.RawBytes.ToArray();
 		nonMatching[0] ^= 1;
 		var elapsed = Stopwatch.StartNew();
-		long count = 0;
 		var workers = Math.Max(1, Environment.ProcessorCount);
+		// Each worker counts into its own slot, and the join makes the slots visible to the sum.
+		var counts = new long[workers];
 		// Retain the original parallel throughput measurement, but join every worker within one bounded operation.
-		Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellationToken }, _ => {
+		Parallel.For(0, workers, new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellationToken }, worker => {
+			long operations = 0;
 			while (elapsed.Elapsed < TimeSpan.FromSeconds(seconds)) {
 				cancellationToken.ThrowIfCancellationRequested();
 				if (mode == 0)
 					wams.IsPublicKey(privateKey, nonMatching);
 				else
 					Guard.Ensure(wams.VerifyDigest(signed, messageDigest, publicValue), "Signature verification failed.");
-				Interlocked.Increment(ref count);
+				operations++;
 			}
+			counts[worker] = operations;
 		});
+		var count = counts.Sum();
 		return $"{count:N0} {(mode == 0 ? "non-matching key checks" : "signature verifications")} in {elapsed.Elapsed.TotalSeconds:F2} seconds." + Environment.NewLine
 			+ $"Rate: {count / elapsed.Elapsed.TotalSeconds:N1} operations/second across {workers} parallel worker(s).";
 	}

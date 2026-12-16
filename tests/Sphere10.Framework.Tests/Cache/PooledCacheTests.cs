@@ -109,24 +109,32 @@ public class PooledCacheTests {
 		var pool = new PooledCacheReaper(maxCapacity);
 
 		var caches = new ActionCache<int, int>[numCaches];
-		var maxSizeEver = 0L;
-		var maxItemCountEver = 0L;
-		var removes = 0;
+		var maxSizeEver = new Synchronized<long>(0);
+		var maxItemCountEver = new Synchronized<long>(0);
+		var removes = new Synchronized<int>(0);
 		for (var i = 0; i < numCaches; i++) {
 			caches[i] = new ActionCache<int, int>(x => x, sizeEstimator: x => x, maxCapacity: maxCapacity, reapStrategy: CacheReapPolicy.LeastUsed, reaper: pool);
-			caches[i].ItemRemoved += (key, cachedValue) => Interlocked.Increment(ref removes);
+			caches[i].ItemRemoved += (key, cachedValue) => {
+				using (removes.EnterWriteScope())
+					removes.Value++;
+			};
 			caches[i].ItemFetched += (key, cachedValue) => {
-				maxSizeEver = Math.Max(maxSizeEver, pool.CurrentSize);
-				maxItemCountEver = Math.Max(maxItemCountEver, pool.TotalItemCount);
+				// The pool is read before the scopes, so no cache lock is taken under them
+				var size = pool.CurrentSize;
+				var itemCount = pool.TotalItemCount;
+				using (maxSizeEver.EnterWriteScope())
+					maxSizeEver.Value = Math.Max(maxSizeEver.Value, size);
+				using (maxItemCountEver.EnterWriteScope())
+					maxItemCountEver.Value = Math.Max(maxItemCountEver.Value, itemCount);
 			};
 		}
 		try {
 			var tasks = caches.Select((cache, index) => Task.Run(() => CacheLoop(cache))).ToArray();
 			Task.WaitAll(tasks);
-			Assert.That(maxSizeEver, Is.LessThanOrEqualTo(maxCapacity));
+			Assert.That(maxSizeEver.Value, Is.LessThanOrEqualTo(maxCapacity));
 			Assert.That(pool.CurrentSize, Is.EqualTo(caches.Sum(cache => cache.CurrentSize)));
 			Assert.That(pool.TotalItemCount, Is.EqualTo(caches.Sum(cache => (long)cache.ItemCount)));
-			TestContext.WriteLine($"Max Size Reached: {maxSizeEver}, Total Removes: {removes}, Max Item Count Reached: {maxItemCountEver}");
+			TestContext.WriteLine($"Max Size Reached: {maxSizeEver.Value}, Total Removes: {removes.Value}, Max Item Count Reached: {maxItemCountEver.Value}");
 		} finally {
 			foreach (var cache in caches)
 				cache.Dispose();

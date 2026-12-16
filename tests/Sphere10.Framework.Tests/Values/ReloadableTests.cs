@@ -101,9 +101,9 @@ public class ReloadableTests {
 
 	/// <summary>A reloadable that counts its loads, returns the count as its value and records the values it was asked to release.</summary>
 	private sealed class CountingReloadable : ReloadableBase<int> {
-		private int _loads;
+		private readonly Synchronized<int> _loads = new(0);
 
-		public int Loads => _loads;
+		public int Loads => _loads.Value;
 
 		public TimeSpan LoadDelay { get; init; }
 
@@ -112,7 +112,8 @@ public class ReloadableTests {
 		protected override int Load() {
 			if (LoadDelay > TimeSpan.Zero)
 				Thread.Sleep(LoadDelay);
-			return Interlocked.Increment(ref _loads);
+			using (_loads.EnterWriteScope())
+				return ++_loads.Value;
 		}
 
 		protected override void Release(int value) => Released.Add(value);

@@ -8,7 +8,6 @@
 
 using System;
 using System.Buffers.Binary;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -36,9 +35,10 @@ public sealed class ThemeCatalog {
 	// A snapshot reads the override files of a theme the first time a session asks for the theme, and keeps them for its lifetime.
 	private readonly bool _isSnapshot;
 
-	private readonly ConcurrentDictionary<string, Lazy<IReadOnlyDictionary<string, byte[]>>> _frozenOverrides = new(StringComparer.Ordinal);
+	// The values are lazy, so a theme's files are read and a session is built outside the dictionary's scope, once each.
+	private readonly SynchronizedDictionary<string, Lazy<IReadOnlyDictionary<string, byte[]>>> _frozenOverrides = new(StringComparer.Ordinal);
 
-	private readonly ConcurrentDictionary<SessionKey, Lazy<ThemeSession>> _sessions = new();
+	private readonly SynchronizedDictionary<SessionKey, Lazy<ThemeSession>> _sessions = new();
 
 	// A snapshot of a catalog without override files, shared by its sessions. A snapshot catalog has none of its own.
 	private readonly Lazy<ThemeCatalog> _providedSnapshot;
@@ -109,7 +109,13 @@ public sealed class ThemeCatalog {
 				? _providedSnapshot.Value.CreateSession(selected, environment, mode, assetBaseUrl, hosting)
 				: BuildSession(selected, environment, mode, assetBaseUrl, hosting);
 		var key = new SessionKey(string.Join("\0", selected), environment, mode, assetBaseUrl ?? string.Empty, hosting);
-		return _sessions.GetOrAdd(key, _ => new Lazy<ThemeSession>(() => BuildSession(selected, environment, mode, assetBaseUrl, hosting))).Value;
+		if (!_sessions.TryGetValue(key, out var session))
+			using (_sessions.EnterWriteScope())
+				if (!_sessions.TryGetValue(key, out session))
+					_sessions.Add(key, session = new Lazy<ThemeSession>(() => BuildSession(selected, environment, mode, assetBaseUrl, hosting)));
+
+		// The first caller builds the session outside the scope, and the others wait for it
+		return session.Value;
 	}
 
 	private ThemeSession BuildSession(IReadOnlyList<string> selected, RenderEnvironment environment, RenderMode mode, string assetBaseUrl, ThemeHosting hosting) {
@@ -214,9 +220,16 @@ public sealed class ThemeCatalog {
 		// The chain supplies the theme, and the site's own files replace or add files of the same theme.
 		var result = (_themes.ReadTheme(name) ?? new Dictionary<string, byte[]>())
 			.ToDictionary(item => item.Key, item => new ThemeFile(item.Value), StringComparer.Ordinal);
-		var overrides = _isSnapshot
-			? _frozenOverrides.GetOrAdd(name, themeName => new Lazy<IReadOnlyDictionary<string, byte[]>>(() => ReadOverrides(themeName))).Value
-			: ReadOverrides(name);
+		IReadOnlyDictionary<string, byte[]> overrides;
+		if (_isSnapshot) {
+			// A snapshot reads the files of a theme once, outside the scope, and its other sessions wait for them
+			if (!_frozenOverrides.TryGetValue(name, out var frozen))
+				using (_frozenOverrides.EnterWriteScope())
+					if (!_frozenOverrides.TryGetValue(name, out frozen))
+						_frozenOverrides.Add(name, frozen = new Lazy<IReadOnlyDictionary<string, byte[]>>(() => ReadOverrides(name)));
+			overrides = frozen.Value;
+		} else
+			overrides = ReadOverrides(name);
 		foreach (var (relative, bytes) in overrides)
 			result[relative] = new ThemeFile(bytes);
 		return result;

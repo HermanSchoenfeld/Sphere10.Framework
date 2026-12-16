@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -83,7 +82,7 @@ public class BitsFileDownloadTests {
 			PollInterval = TimeSpan.FromMilliseconds(100),
 			NoProgressTimeout = TimeSpan.FromSeconds(3)
 		};
-		var states = new ConcurrentQueue<JobState>();
+		var states = new SynchronizedQueue<JobState>();
 		download.ProgressChanged += (_, state) => states.Enqueue(state);
 		await Assert.ThatAsync(async () => await download.DownloadAsync().WaitAsync(TimeSpan.FromSeconds(30)), Throws.InstanceOf<BitsDownloadException>().With.Message.Contains("no progress"));
 		Assert.That(states, Is.Not.Empty, "The waiting states are reported while nothing is transferred.");
@@ -100,7 +99,7 @@ public class BitsFileDownloadTests {
 		// The download creates the missing folder and replaces a file already at its destination.
 		var destination = Path.Combine(directory, "nested", "download.bin");
 		var download = new BitsFileDownload("Sphere10 BITS download test " + Guid.NewGuid().ToString("N"), fixture, destination) { PollInterval = TimeSpan.FromMilliseconds(100) };
-		var reported = new ConcurrentQueue<ulong>();
+		var reported = new SynchronizedQueue<ulong>();
 		download.ProgressChanged += (progress, _) => reported.Enqueue(progress.BytesTransferred);
 		await download.DownloadAsync().WaitAsync(TimeSpan.FromSeconds(30));
 		Assert.That(File.ReadAllText(destination), Is.EqualTo("Sphere10 Native COM transfer fixture\n"));

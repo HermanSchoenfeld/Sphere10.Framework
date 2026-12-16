@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
@@ -37,7 +36,8 @@ public sealed class WindowsMessageLoopThread : SyncDisposable {
 
 	// Window messages dispatched between two turns of posted work, so a steady supply of messages cannot hold posted work back.
 	private const int MessagesPerTurn = 256;
-	private readonly Queue<(SendOrPostCallback Callback, object State)> _work = new();
+	// The queue's own scope also guards whether the loop is stopping or has ended.
+	private readonly SynchronizedQueue<(SendOrPostCallback Callback, object State)> _work = new();
 	private readonly AutoResetEvent _wake = new(false);
 	private readonly Thread _thread;
 	private bool _stopping;
@@ -73,7 +73,7 @@ public sealed class WindowsMessageLoopThread : SyncDisposable {
 	}
 
 	protected override void DisposeInternal() {
-		lock (_work)
+		using (_work.EnterWriteScope())
 			_stopping = true;
 		_wake.Set();
 		// The loop's own work cannot wait for the loop: it ends once that work returns.
@@ -82,7 +82,7 @@ public sealed class WindowsMessageLoopThread : SyncDisposable {
 	}
 
 	private void Enqueue(SendOrPostCallback callback, object state) {
-		lock (_work) {
+		using (_work.EnterWriteScope()) {
 			ObjectDisposedException.ThrowIf(_ended, this);
 			_work.Enqueue((callback, state));
 		}
@@ -100,7 +100,7 @@ public sealed class WindowsMessageLoopThread : SyncDisposable {
 			while (true) {
 				ExecuteQueuedWork();
 				DispatchMessages();
-				lock (_work) {
+				using (_work.EnterWriteScope()) {
 					if (_work.Count > 0)
 						continue;
 					if (_stopping) {
@@ -113,7 +113,7 @@ public sealed class WindowsMessageLoopThread : SyncDisposable {
 					throw new Win32Exception(Marshal.GetLastPInvokeError(), "The message loop thread could not wait for work.");
 			}
 		} finally {
-			lock (_work)
+			using (_work.EnterWriteScope())
 				_ended = true;
 			Marshal.FreeHGlobal(handles);
 		}
@@ -121,13 +121,9 @@ public sealed class WindowsMessageLoopThread : SyncDisposable {
 
 	// Runs the work that was queued when the turn began; work it posts itself waits for the next turn, after the window messages.
 	private void ExecuteQueuedWork() {
-		int count;
-		lock (_work)
-			count = _work.Count;
-		for (; count > 0; count--) {
-			(SendOrPostCallback Callback, object State) item;
-			lock (_work)
-				item = _work.Dequeue();
+		// Each count and dequeue takes the queue's scope by itself, and the work runs outside it
+		for (var count = _work.Count; count > 0; count--) {
+			var item = _work.Dequeue();
 			try {
 				item.Callback(item.State);
 			} catch (Exception error) {
@@ -142,7 +138,7 @@ public sealed class WindowsMessageLoopThread : SyncDisposable {
 	private void DispatchMessages() {
 		for (var remaining = MessagesPerTurn; remaining > 0 && WinAPI.USER32.PeekMessageW(out var message, IntPtr.Zero, 0, 0, WinAPI.USER32.PM_REMOVE); remaining--) {
 			if (message.Message == WinAPI.USER32.WM_QUIT) {
-				lock (_work)
+				using (_work.EnterWriteScope())
 					_stopping = true;
 				continue;
 			}

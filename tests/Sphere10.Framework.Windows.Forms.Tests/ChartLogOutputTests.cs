@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -417,8 +416,8 @@ public class ChartLogOutputTests {
 			Options = LogOptions.InfoEnabled;
 		}
 
-		public ConcurrentQueue<string> Messages { get; } = new();
-		public ConcurrentQueue<int> Threads { get; } = new();
+		public SynchronizedQueue<string> Messages { get; } = new();
+		public SynchronizedQueue<int> Threads { get; } = new();
 
 		protected override void Log(LogLevel level, string message) {
 			_beforeWrite?.Invoke();

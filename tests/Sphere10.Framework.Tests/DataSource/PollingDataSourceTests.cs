@@ -57,19 +57,24 @@ public class PollingDataSourceTests {
 
 	[Test]
 	public async Task ConcurrentManualRequestsJoinOneRefresh() {
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var entered = Signal();
 		var finish = Capture();
 		using var release = Tools.Scope.ExecuteOnDispose(() => finish.TrySetResult(Array.Empty<Row>()));
-		await using var owner = Polling(_ => { Interlocked.Increment(ref calls); entered.TrySetResult(); return finish.Task; });
+		await using var owner = Polling(_ => {
+			using (calls.EnterWriteScope())
+				calls.Value++;
+			entered.TrySetResult();
+			return finish.Task;
+		});
 		var first = owner.RefreshAsync();
 		await entered.Task.WaitAsync(Deadline);
 		var joined = Enumerable.Range(0, 12).Select(_ => owner.RefreshAsync()).ToArray();
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 		Assert.That(joined, Is.All.Matches<Task>(task => !task.IsCompleted));
 		finish.SetResult(Array.Empty<Row>());
 		await Task.WhenAll(joined.Append(first)).WaitAsync(Deadline);
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 	}
 
 	[Test]
@@ -94,25 +99,30 @@ public class PollingDataSourceTests {
 	[Test]
 	public async Task EnablingSchedulesOneRepeatingJobWhichRefreshesEveryIntervalWithoutImmediateCollection() {
 		using var scheduler = StartedScheduler();
-		var calls = 0;
-		await using var owner = Polling(_ => { Interlocked.Increment(ref calls); return Rows(); }, scheduler);
+		var calls = new Synchronized<int>(0);
+		await using var owner = Polling(_ => {
+			using (calls.EnterWriteScope())
+				calls.Value++;
+			return Rows();
+		}, scheduler);
 		owner.RefreshInterval = Interval;
 		owner.Enabled = true;
-		Assert.That(calls, Is.Zero, "Enabling schedules the first refresh one interval later.");
+		Assert.That(calls.Value, Is.Zero, "Enabling schedules the first refresh one interval later.");
 		Assert.That(scheduler.GetJobs().Count(), Is.EqualTo(1));
-		await WaitUntilAsync(() => Volatile.Read(ref calls) >= 3);
+		await WaitUntilAsync(() => calls.Value >= 3);
 		Assert.That(scheduler.GetJobs().Count(), Is.EqualTo(1), "The repeating job stays registered between refreshes.");
 	}
 
 	[Test]
 	public async Task TheJobFiresTheRefreshWithoutBlockingAndOverlappingTicksJoinIt() {
 		using var scheduler = StartedScheduler();
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var entered = Signal();
 		var finish = Capture();
 		using var release = Tools.Scope.ExecuteOnDispose(() => finish.TrySetResult(Array.Empty<Row>()));
 		await using var owner = Polling(_ => {
-			Interlocked.Increment(ref calls);
+			using (calls.EnterWriteScope())
+				calls.Value++;
 			entered.TrySetResult();
 			return finish.Task;
 		}, scheduler);
@@ -120,9 +130,9 @@ public class PollingDataSourceTests {
 		owner.Enabled = true;
 		await entered.Task.WaitAsync(Deadline);
 		await Task.Delay(Interval * 5);
-		Assert.That(Volatile.Read(ref calls), Is.EqualTo(1), "Ticks during a slow fetch join it instead of fetching again.");
+		Assert.That(calls.Value, Is.EqualTo(1), "Ticks during a slow fetch join it instead of fetching again.");
 		finish.SetResult(Array.Empty<Row>());
-		await WaitUntilAsync(() => Volatile.Read(ref calls) >= 2);
+		await WaitUntilAsync(() => calls.Value >= 2);
 	}
 
 	[Test]
@@ -161,16 +171,21 @@ public class PollingDataSourceTests {
 	[Test]
 	public async Task FailureIsReportedOnceAndAutomaticRefreshContinues() {
 		using var scheduler = StartedScheduler();
-		var calls = 0;
-		var failures = new List<Exception>();
+		var calls = new Synchronized<int>(0);
+		var failures = new SynchronizedList<Exception>();
 		var error = new InvalidOperationException("Collection failed");
-		await using var owner = Polling(_ => Interlocked.Increment(ref calls) == 1 ? Task.FromException<IEnumerable<Row>>(error) : Rows(), scheduler);
-		owner.RefreshFailed += failure => { lock (failures) failures.Add(failure); };
+		await using var owner = Polling(_ => {
+			// The first collection fails
+			int call;
+			using (calls.EnterWriteScope())
+				call = ++calls.Value;
+			return call == 1 ? Task.FromException<IEnumerable<Row>>(error) : Rows();
+		}, scheduler);
+		owner.RefreshFailed += failures.Add;
 		owner.RefreshInterval = Interval;
 		owner.Enabled = true;
-		await WaitUntilAsync(() => Volatile.Read(ref calls) >= 3);
-		lock (failures)
-			Assert.That(failures, Is.EqualTo(new[] { error }));
+		await WaitUntilAsync(() => calls.Value >= 3);
+		Assert.That(failures, Is.EqualTo(new[] { error }));
 		Assert.That(scheduler.GetJobs().Count(), Is.EqualTo(1), "A failed refresh does not remove the automatic job.");
 	}
 
@@ -269,10 +284,14 @@ public class PollingDataSourceTests {
 	[Test]
 	public async Task DisablingFromARefreshNotificationRemovesTheFutureChain() {
 		using var scheduler = StartedScheduler();
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var finished = Signal();
 		await using var owner = Polling(_ => {
-			if (Interlocked.Increment(ref calls) == 2)
+			// The second refresh is the one the test waits for
+			int call;
+			using (calls.EnterWriteScope())
+				call = ++calls.Value;
+			if (call == 2)
 				finished.TrySetResult();
 			return Rows();
 		}, scheduler);
@@ -281,21 +300,25 @@ public class PollingDataSourceTests {
 		await finished.Task.WaitAsync(Deadline);
 		owner.Enabled = false;
 		await owner.StopAsync().WaitAsync(Deadline);
-		var observed = Volatile.Read(ref calls);
+		var observed = calls.Value;
 		await Task.Delay(Interval * 4);
-		Assert.That(Volatile.Read(ref calls), Is.EqualTo(observed), "Disabling must remove the future refresh chain.");
+		Assert.That(calls.Value, Is.EqualTo(observed), "Disabling must remove the future refresh chain.");
 		Assert.That(scheduler.GetJobs(), Is.Empty);
 	}
 
 	[Test]
 	public async Task ReadsThroughThePollingDecoratorLoadTheDecoratedSourceOnce() {
-		var calls = 0;
-		await using var owner = Polling(_ => { Interlocked.Increment(ref calls); return Task.FromResult<IEnumerable<Row>>(new[] { new Row(1, "Ready") }); });
+		var calls = new Synchronized<int>(0);
+		await using var owner = Polling(_ => {
+			using (calls.EnterWriteScope())
+				calls.Value++;
+			return Task.FromResult<IEnumerable<Row>>(new[] { new Row(1, "Ready") });
+		});
 		Assert.That(owner.RequiresLoad, Is.True);
 		Assert.That((await owner.ReadRangeAsync(null, 10, 0, null, SortDirection.None)).Items.Single().Name, Is.EqualTo("Ready"));
 		Assert.That(await owner.CountAsync, Is.EqualTo(1));
 		Assert.That(owner.RequiresLoad, Is.False);
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 	}
 
 	private static PollingDataSource<Row> Polling(Func<CancellationToken, Task<IEnumerable<Row>>> fetch, Scheduler scheduler = null)

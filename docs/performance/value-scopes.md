@@ -172,9 +172,10 @@ allocated scope and disposal callback while one mutable field retains the
 acquisition.
 
 Borrow/hash/return falls from 168 to 32 bytes per action. The remaining
-32-byte allocation is the `ConcurrentStack` node allocated when returning the
-hasher to its pool. This workload is **not** allocation-free; removing that
-node would require a separate pool implementation and measurement.
+32-byte allocation was the `ConcurrentStack` node allocated when returning the
+hasher to its pool. On 15 December 2026 the pool became a stack per processor
+stripe under that stripe's `SynchronizedObject` write scope, which pushes
+without a node; the allocation of the workload was not measured again then.
 
 Storage reductions include every scope reached by the real operation. They do
 not mean the object payload, serializer, B-tree, file-page cache or transaction

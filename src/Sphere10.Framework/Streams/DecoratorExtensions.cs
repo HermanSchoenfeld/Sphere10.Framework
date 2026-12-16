@@ -55,7 +55,7 @@ public static class StreamDecoratorExtensions {
 				throw new ArgumentException("Stream is already a concurrent stream with a different lock.", nameof(stream));
 			return concurrentStream;
 		}
-		return new ConcurrentStream(stream);
+		return new ConcurrentStream(stream, new CriticalObject(_lock));
 	}
 }
 

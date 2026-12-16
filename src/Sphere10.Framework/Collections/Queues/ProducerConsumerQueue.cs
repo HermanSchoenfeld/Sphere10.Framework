@@ -9,7 +9,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 
 namespace Sphere10.Framework;
 
@@ -18,10 +17,11 @@ namespace Sphere10.Framework;
 /// </summary>
 /// <typeparam name="T">Item type.</typeparam>
 /// <remarks>
+/// The state is guarded by the monitor of its <see cref="ProducerConsumerLock"/>. Puts and takes change it inside the lock's blocking scopes,
+/// and every other member reads or changes it under <see cref="Tools.Threads.EnterLockScope"/> on the same shared lock.
 /// See tests/Sphere10.Framework.Tests/Collections/Queue/ProducerConsumerQueueTest.cs for usage patterns.
 /// </remarks>
 public class ProducerConsumerQueue<T> : SyncDisposable {
-	private readonly object _threadLock;
 	private readonly Func<T, long> _sizeEstimator;
 	private readonly long _maxCapacity;
 	private readonly long _maxPutSize;
@@ -59,11 +59,10 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 		_currentLevel = 0;
 		_maxCapacity = maxCapacity;
 		_maxPutSize = maxPutSize;
-		_threadLock = new object();
 		_itemQueue = new Queue<Tuple<T, long>>();
 		_finishedConsuming = false;
 		_finishedProducing = false;
-		_sharedAccess = new ProducerConsumerLock(_threadLock);
+		_sharedAccess = new ProducerConsumerLock();
 	}
 
 	/// <summary>
@@ -71,7 +70,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// </summary>
 	public virtual bool HasFinishedProducing {
 		get {
-			lock (_threadLock)
+			using (EnterStateScope())
 				return _finishedProducing;
 		}
 	}
@@ -81,7 +80,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// </summary>
 	public virtual bool HasFinishedConsuming {
 		get {
-			lock (_threadLock)
+			using (EnterStateScope())
 				return _finishedConsuming;
 		}
 	}
@@ -91,7 +90,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// </summary>
 	public virtual bool IsConsumable {
 		get {
-			lock (_threadLock)
+			using (EnterStateScope())
 				// note: If production has finished but items remain unconsumed, then it's consumable
 				return !(_finishedProducing && _itemQueue.Count == 0);
 		}
@@ -102,7 +101,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// </summary>
 	public virtual int Count {
 		get {
-			lock (_threadLock)
+			using (EnterStateScope())
 				return _itemQueue.Count;
 		}
 	}
@@ -110,12 +109,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// <summary>
 	/// Gets the maximum total capacity for queued items.
 	/// </summary>
-	public virtual long MaxCapacity {
-		get {
-			lock (_threadLock)
-				return _maxCapacity;
-		}
-	}
+	public virtual long MaxCapacity => _maxCapacity;
 
 	/// <summary>
 	/// Gets the maximum batch size accepted by <see cref="PutMany"/>.
@@ -127,7 +121,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// </summary>
 	public virtual long CurrentSize {
 		get {
-			lock (_threadLock)
+			using (EnterStateScope())
 				return _currentLevel;
 		}
 	}
@@ -137,7 +131,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// </summary>
 	public virtual double AvailableCapacity {
 		get {
-			lock (_threadLock)
+			using (EnterStateScope())
 				return 1 - _currentLevel / (double)_maxCapacity;
 		}
 	}
@@ -155,17 +149,18 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	}
 
 	private void PutManyInternal(IEnumerable<Tuple<T, long>> items) {
-		Guard.Against(_finishedProducing, "ProducerConsumerQueue is closed for production");
+		using (EnterStateScope())
+			Guard.Against(_finishedProducing, "ProducerConsumerQueue is closed for production");
 		var itemsArr = items as Tuple<T, long>[] ?? items.ToArray();
 		if (itemsArr.Length == 0)
 			return;
 		var batchSize = itemsArr.Sum(i => i.Item2).ClipTo(0, long.MaxValue);
 		Guard.Against(batchSize > _maxCapacity, "ProducerConsumerQueue has insufficient capacity for your items");
-		using (_sharedAccess.ProducerBlockUntil(() => _maxCapacity - Volatile.Read(ref _currentLevel) >= batchSize || Volatile.Read(ref _finishedConsuming))) {
-			Guard.Against(_maxCapacity - Volatile.Read(ref _currentLevel) < batchSize && Volatile.Read(ref _finishedConsuming), "ProducerConsumerQueue stopped consuming whilst attempting to produce data into queue.");
+		using (_sharedAccess.ProducerBlockUntil(() => _maxCapacity - _currentLevel >= batchSize || _finishedConsuming)) {
+			Guard.Against(_maxCapacity - _currentLevel < batchSize && _finishedConsuming, "ProducerConsumerQueue stopped consuming whilst attempting to produce data into queue.");
 			foreach (var item in itemsArr)
 				_itemQueue.Enqueue(item);
-			Volatile.Write(ref _currentLevel, Volatile.Read(ref _currentLevel) + batchSize);
+			_currentLevel += batchSize;
 		}
 	}
 
@@ -185,18 +180,19 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// <param name="maxItems">The maximum number of items to take.</param>
 	public virtual T[] TakeMany(int maxItems) {
 		if (maxItems < 0) throw new ArgumentOutOfRangeException(nameof(maxItems));
-		if (_finishedConsuming) throw new InvalidOperationException("ProducerConsumerQueue is closed for consumption");
+		using (EnterStateScope())
+			if (_finishedConsuming) throw new InvalidOperationException("ProducerConsumerQueue is closed for consumption");
 
 		if (maxItems == 0)
 			return Array.Empty<T>();
 
-		using (_sharedAccess.ConsumerBlockUntil(() => Interlocked.Read(ref _currentLevel) > 0 || Volatile.Read(ref _finishedProducing))) {
+		using (_sharedAccess.ConsumerBlockUntil(() => _currentLevel > 0 || _finishedProducing)) {
 			var takeAmount = _itemQueue.Count.ClipTo(0, maxItems);
 			var takeResults = new T[takeAmount];
 			for (var i = 0; i < takeAmount; i++) {
 				var item = _itemQueue.Dequeue();
 				takeResults[i] = item.Item1;
-				Volatile.Write(ref _currentLevel, Interlocked.Read(ref _currentLevel) - item.Item2);
+				_currentLevel -= item.Item2;
 			}
 			return takeResults;
 		}
@@ -208,12 +204,13 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// <param name="maxSize">The maximum total size to take.</param>
 	public virtual T[] TakeBySize(int maxSize) {
 		if (maxSize < 0) throw new ArgumentOutOfRangeException(nameof(maxSize));
-		if (_finishedConsuming) throw new InvalidOperationException("ProducerConsumerQueue is closed for consumption");
+		using (EnterStateScope())
+			if (_finishedConsuming) throw new InvalidOperationException("ProducerConsumerQueue is closed for consumption");
 
 		if (maxSize == 0)
 			return Array.Empty<T>();
 
-		using (_sharedAccess.ConsumerBlockUntil(() => Interlocked.Read(ref _currentLevel) > 0 || Volatile.Read(ref _finishedProducing))) {
+		using (_sharedAccess.ConsumerBlockUntil(() => _currentLevel > 0 || _finishedProducing)) {
 			var takeList = new List<T>();
 			var takenAmount = 0L;
 			while (takenAmount < maxSize) {
@@ -229,7 +226,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 				var nextItem = _itemQueue.Dequeue();
 				takeList.Add(nextItem.Item1);
 				takenAmount += nextItem.Item2;
-				Volatile.Write(ref _currentLevel, Volatile.Read(ref _currentLevel) - nextItem.Item2);
+				_currentLevel -= nextItem.Item2;
 			}
 			return takeList.ToArray();
 		}
@@ -240,9 +237,10 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// Takes all currently queued items.
 	/// </summary>
 	public virtual T[] TakeAll() {
-		Guard.Against(_finishedConsuming, "ProducerConsumerQueue is closed for consumption");
+		using (EnterStateScope())
+			Guard.Against(_finishedConsuming, "ProducerConsumerQueue is closed for consumption");
 
-		using (_sharedAccess.ConsumerBlockUntil(() => Volatile.Read(ref _currentLevel) > 0 || Volatile.Read(ref _finishedProducing))) {
+		using (_sharedAccess.ConsumerBlockUntil(() => _currentLevel > 0 || _finishedProducing)) {
 			var takeList = new List<T>();
 			var takenAmount = 0L;
 			while (_itemQueue.Count > 0) {
@@ -250,7 +248,7 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 				var nextItem = _itemQueue.Dequeue();
 				takeList.Add(nextItem.Item1);
 				takenAmount += nextItem.Item2;
-				Volatile.Write(ref _currentLevel, Volatile.Read(ref _currentLevel) - nextItem.Item2);
+				_currentLevel -= nextItem.Item2;
 			}
 			return takeList.ToArray();
 		}
@@ -260,8 +258,9 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// Signals that producers are finished.
 	/// </summary>
 	public virtual void FinishedProducing() {
-		//lock (_threadLock)
-		_finishedProducing = true;
+		// Waiting consumers re-evaluate their condition once pulsed
+		using (EnterStateScope())
+			_finishedProducing = true;
 		_sharedAccess.Pulse();
 	}
 
@@ -269,19 +268,22 @@ public class ProducerConsumerQueue<T> : SyncDisposable {
 	/// Signals that consumers are finished.
 	/// </summary>
 	public virtual void FinishedConsuming() {
-		//lock(_threadLock) 
-		_finishedConsuming = true;
-
+		// Waiting producers re-evaluate their condition once pulsed
+		using (EnterStateScope())
+			_finishedConsuming = true;
 		_sharedAccess.Pulse();
 	}
 
 	private static long UnitSizeEstimator(T item) => 1;
 
+	// Enters the monitor that the blocking scopes and their conditions use, for state read or changed outside them.
+	private MonitorScope EnterStateScope() => Tools.Threads.EnterLockScope(_sharedAccess.SharedLock);
+
 	/// <summary>
 	/// Releases managed resources and marks the queue as finished.
 	/// </summary>
 	protected override void DisposeInternal() {
-		lock (_threadLock) {
+		using (EnterStateScope()) {
 			_sharedAccess.Dispose();
 			// NOTE: when debugging SemaphoreSlim bug, disable below 2 lines to prevent threads doing stuff after this is disposed by unit test
 			_finishedConsuming = true;

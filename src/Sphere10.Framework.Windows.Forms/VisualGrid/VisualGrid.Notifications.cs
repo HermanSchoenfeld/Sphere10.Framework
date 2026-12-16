@@ -8,7 +8,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -19,28 +18,50 @@ namespace Sphere10.Framework.Windows.Forms;
 public partial class VisualGrid {
 	private readonly Throttle _sourceNotificationThrottle = new(TimeSpan.Zero);
 	private readonly List<Control> _sourcePresentationAncestors = new();
+	// The source raises changes on its own thread, so the observed source, whether presentation is active, whether a change waits
+	// and the data publication version are guarded by this scope. It is never held while the source, the UI or the throttle is called.
+	private readonly SynchronizedObject _sourceNotificationScope = new();
 	private IDataSource<object> _observedSource;
 	private EventHandlerEx _sourceChanged;
 	private ApplicationScreen _sourcePresentationScreen;
 	private IApplicationScreenHost _sourcePresentationHost;
-	private volatile bool _sourcePresentationActive;
-	private int _pendingSourceNotification;
+	private bool _sourcePresentationActive;
+	private bool _pendingSourceNotification;
 	private int _sourceNotificationEdits;
 	private bool _sourceNotificationRefreshing;
 
-	private bool CanPresentSourceNotification
-		=> _sourcePresentationActive && !IsDisposed && !Disposing && IsHandleCreated && State == VisualState.Normal
-			&& _crudCapabilities.HasFlag(DataSourceCapabilities.CanRead) && _sourceNotificationEdits == 0 && !IsPreferenceCellEditing();
+	private IDataSource<object> ObservedSource {
+		get {
+			using (_sourceNotificationScope.EnterReadScope())
+				return _observedSource;
+		}
+	}
+
+	private bool CanPresentSourceNotification {
+		get {
+			using (_sourceNotificationScope.EnterReadScope())
+				if (!_sourcePresentationActive)
+					return false;
+			return !IsDisposed && !Disposing && IsHandleCreated && State == VisualState.Normal
+				&& _crudCapabilities.HasFlag(DataSourceCapabilities.CanRead) && _sourceNotificationEdits == 0 && !IsPreferenceCellEditing();
+		}
+	}
 
 	private void ObserveDataSourceNotifications(IDataSource<object> source, DataSourceCapabilities available) {
 		if (!available.HasFlag(DataSourceCapabilities.CanNotify))
 			return;
-		_observedSource = source;
+		using (_sourceNotificationScope.EnterWriteScope())
+			_observedSource = source;
 		_sourceChanged = () => {
-			if (!ReferenceEquals(source, Volatile.Read(ref _observedSource)) || !source.Capabilities.HasFlag(DataSourceCapabilities.CanNotify))
+			// The change is recorded under the scope and queued outside it
+			if (!source.Capabilities.HasFlag(DataSourceCapabilities.CanNotify))
 				return;
-			NotifyDataSourceChanged();
-			Interlocked.Exchange(ref _pendingSourceNotification, 1);
+			using (_sourceNotificationScope.EnterWriteScope()) {
+				if (!ReferenceEquals(source, _observedSource))
+					return;
+				NotifyDataSourceChanged();
+				_pendingSourceNotification = true;
+			}
 			QueueDataSourceNotification();
 		};
 		source.Changed += _sourceChanged;
@@ -51,10 +72,13 @@ public partial class VisualGrid {
 	}
 
 	private void ReleaseDataSourceNotifications() {
-		var source = _observedSource;
-		_observedSource = null;
-		_sourcePresentationActive = false;
-		Interlocked.Exchange(ref _pendingSourceNotification, 0);
+		IDataSource<object> source;
+		using (_sourceNotificationScope.EnterWriteScope()) {
+			source = _observedSource;
+			_observedSource = null;
+			_sourcePresentationActive = false;
+			_pendingSourceNotification = false;
+		}
 		if (source != null)
 			source.Changed -= _sourceChanged;
 		_sourceChanged = null;
@@ -80,7 +104,7 @@ public partial class VisualGrid {
 	private void SourcePresentationDisposed(object sender, EventArgs args) => ReleaseDataSourceNotifications();
 
 	private void TrackSourcePresentation() {
-		if (_observedSource == null)
+		if (ObservedSource == null)
 			return;
 		foreach (var ancestor in _sourcePresentationAncestors)
 			ancestor.ParentChanged -= SourcePresentationReady;
@@ -111,9 +135,11 @@ public partial class VisualGrid {
 	}
 
 	private void UpdateSourcePresentation() {
-		_sourcePresentationActive = _observedSource != null && Visible
-			&& (_sourcePresentationHost == null || ReferenceEquals(_sourcePresentationHost.ActiveScreen, _sourcePresentationScreen));
-		if (_sourcePresentationActive)
+		var presented = Visible && (_sourcePresentationHost == null || ReferenceEquals(_sourcePresentationHost.ActiveScreen, _sourcePresentationScreen));
+		bool active;
+		using (_sourceNotificationScope.EnterWriteScope())
+			active = _sourcePresentationActive = _observedSource != null && presented;
+		if (active)
 			QueueDataSourceNotification();
 	}
 
@@ -127,16 +153,25 @@ public partial class VisualGrid {
 
 	// An explicit refresh may join a quiet read; only notification-only work defers while inactive.
 	private bool DeferInactiveSourceRefresh() {
-		if (!_sourceNotificationOnlyRefresh || _observedSource == null || _sourcePresentationActive)
+		if (!_sourceNotificationOnlyRefresh)
 			return false;
-		Interlocked.Exchange(ref _pendingSourceNotification, 1);
-		return true;
+		using (_sourceNotificationScope.EnterWriteScope()) {
+			if (_observedSource == null || _sourcePresentationActive)
+				return false;
+			_pendingSourceNotification = true;
+			return true;
+		}
 	}
 
 	private void QueueDataSourceNotification() {
-		var source = Volatile.Read(ref _observedSource);
-		if (source == null || !_sourcePresentationActive || Volatile.Read(ref _pendingSourceNotification) == 0
-			|| IsDisposed || Disposing || !IsHandleCreated)
+		// Runs on the UI or the source's thread
+		IDataSource<object> source;
+		using (_sourceNotificationScope.EnterReadScope()) {
+			if (_observedSource == null || !_sourcePresentationActive || !_pendingSourceNotification)
+				return;
+			source = _observedSource;
+		}
+		if (IsDisposed || Disposing || !IsHandleCreated)
 			return;
 		// The callback captures its failures; source events do not each retain a waiter for a continuously active drain.
 		_ = _sourceNotificationThrottle.ExecuteAsync(() => PresentSourceNotificationAsync(source));
@@ -144,10 +179,15 @@ public partial class VisualGrid {
 
 	private async Task PresentSourceNotificationAsync(IDataSource<object> source) {
 		var dispatchError = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => this.InvokeAsyncEx(async _ => {
-			if (!ReferenceEquals(source, _observedSource) || !CanPresentSourceNotification || Interlocked.Exchange(ref _pendingSourceNotification, 0) == 0)
+			if (!CanPresentSourceNotification)
 				return;
+			using (_sourceNotificationScope.EnterWriteScope()) {
+				if (!ReferenceEquals(source, _observedSource) || !_pendingSourceNotification)
+					return;
+				_pendingSourceNotification = false;
+			}
 			var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => RequestGridRefresh(true));
-			if (error is OperationCanceledException && (IsDisposed || Disposing || !ReferenceEquals(source, _observedSource)))
+			if (error is OperationCanceledException && (IsDisposed || Disposing || !ReferenceEquals(source, ObservedSource)))
 				return;
 			if (error != null)
 				ReportSourcePresentationFailure(error, ResolveSettingsLogger());

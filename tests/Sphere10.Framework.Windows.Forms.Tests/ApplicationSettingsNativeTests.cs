@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
@@ -470,7 +469,7 @@ public class ApplicationSettingsNativeTests {
 					offered = columns;
 					if (!accept)
 						return null;
-					var edited = CopyColumns(columns).Reverse().ToArray();
+					var edited = CopyColumns(columns).AsEnumerable().Reverse().ToArray();
 					edited.Single(column => column.Key == "record").Hidden = true;
 					return edited;
 				}
@@ -1085,18 +1084,18 @@ public class ApplicationSettingsNativeTests {
 	private sealed class MemoryStore : SyncSettingsProviderBase {
 		private readonly record struct SettingKey(Type Type, object Id);
 
-		private readonly ConcurrentDictionary<SettingKey, string> _records = new();
-		private int _writes;
+		private readonly SynchronizedDictionary<SettingKey, string> _records = new();
+		private readonly Synchronized<int> _writes = new(0);
 
 		public bool FailSave { get; set; }
 
-		public int Writes => _writes;
+		public int Writes => _writes.Value;
 
 		// Test persistence through the same type and identity used by the actual setting.
 		public override bool ContainsSetting(Type settingsObjectType, object id = null) => _records.ContainsKey(new SettingKey(settingsObjectType, id));
 
 		// Remove the fixture's real stored value.
-		public override void DeleteSetting(SettingsObject settings) => _records.TryRemove(new SettingKey(settings.GetType(), settings.ID), out _);
+		public override void DeleteSetting(SettingsObject settings) => _records.Remove(new SettingKey(settings.GetType(), settings.ID));
 
 		// Clear the fixture storage without introducing an application-specific registry.
 		public override void ClearSettings() => _records.Clear();
@@ -1114,7 +1113,8 @@ public class ApplicationSettingsNativeTests {
 			using var writer = new StringWriter();
 			new SettingsObjectJsonSerializer().Serialize(writer, settings);
 			_records[new SettingKey(settings.GetType(), settings.ID)] = writer.ToString();
-			Interlocked.Increment(ref _writes);
+			using (_writes.EnterWriteScope())
+				_writes.Value++;
 		}
 	}
 

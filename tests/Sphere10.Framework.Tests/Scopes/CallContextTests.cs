@@ -23,14 +23,18 @@ public class CallContextTests {
 		var markers = Enumerable.Range(0, 8).Select(_ => new object()).ToArray();
 		var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var writers = 0;
+		var writers = new Synchronized<int>(0);
 		using var clear = Tools.Scope.ExecuteOnDispose<string>(static name => CallContext.LogicalSetData(name, null), key);
 		Assert.That(CallContext.LogicalGetData(key), Is.Null);
 		var tasks = markers.Select(marker => Task.Run(async () => {
 			await start.Task;
 			CallContext.LogicalSetData(key, marker);
 			using var clearChild = Tools.Scope.ExecuteOnDispose<string>(static name => CallContext.LogicalSetData(name, null), key);
-			if (Interlocked.Increment(ref writers) == markers.Length) written.SetResult();
+			bool isLast;
+			using (writers.EnterWriteScope())
+				isLast = ++writers.Value == markers.Length;
+			if (isLast)
+				written.SetResult();
 			await written.Task.WaitAsync(TimeSpan.FromSeconds(10));
 			Assert.That(CallContext.LogicalGetData(key), Is.SameAs(marker));
 			Assert.That(await Task.Run(() => CallContext.LogicalGetData(key)), Is.SameAs(marker), "The published slot must carry this branch's value into its own descendants.");

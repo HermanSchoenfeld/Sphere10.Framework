@@ -118,7 +118,7 @@ The `Dialogs` components render through `Dialogs.ModalHost`, which the [Modal](.
 | [`ApplicationMenus`](MainFrame/ApplicationMenus.razor) | class | Renders a block's menus and marks the active menu item. |
 | [`Footer`](MainFrame/Footer.razor) | class | Footer element rendered only when it has child content. |
 | [`MainLayout`](MainFrame/MainLayout.razor) | class | Minimal layout with a header, the page body and a `Dialogs.ModalHost` that it passes to `Modal.ModalService`. |
-| [`SearchInput`](MainFrame/SearchInput.razor.cs) | class | Search box that calls a provider returning matching strings, with a minimum interval between searches. |
+| [`SearchInput`](MainFrame/SearchInput.razor.cs) | class | Search box that calls a provider returning matching strings through a `Throttle`: the first term at once, then the latest term at most once per `SearchFreqLimitMs`. |
 | [`Sidebar`](MainFrame/Sidebar.razor) | class | Sidebar with a brand link, block menu and the selected block's menus. |
 | [`SidebarBrand`](MainFrame/SidebarBrand.razor) | class | Sidebar title link to the home URL with optional child content. |
 | [`TopMenu`](MainFrame/TopMenu.razor) | class | Renders a block's menus through `ApplicationMenus`. |

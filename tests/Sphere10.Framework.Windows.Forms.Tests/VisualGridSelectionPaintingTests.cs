@@ -50,11 +50,12 @@ public class VisualGridSelectionPaintingTests {
 			var selection = native.Selection;
 			using var stop = new CancellationTokenSource();
 			var samples = new List<uint>();
-			var sampleCount = 0;
+			var sampleCount = new Synchronized<int>(0);
 			var sampling = Task.Run(async () => {
 				while (!stop.IsCancellationRequested) {
 					samples.Add(ReadPixel(selectedPoint));
-					Interlocked.Increment(ref sampleCount);
+					using (sampleCount.EnterWriteScope())
+						sampleCount.Value++;
 					await Task.Delay(2);
 				}
 			});
@@ -63,9 +64,9 @@ public class VisualGridSelectionPaintingTests {
 					rows = rows.Select(row => new Row(row.Id, row.Name + " Updated")).ToArray();
 					await controller.RefreshAsync();
 					var timeout = Stopwatch.StartNew();
-					while (Volatile.Read(ref sampleCount) < (sample + 1) * 3 && timeout.ElapsedMilliseconds < 1000)
+					while (sampleCount.Value < (sample + 1) * 3 && timeout.ElapsedMilliseconds < 1000)
 						await Task.Delay(5);
-					Assert.That(Volatile.Read(ref sampleCount), Is.GreaterThanOrEqualTo((sample + 1) * 3), "Each published sample must receive actual desktop paint observations.");
+					Assert.That(sampleCount.Value, Is.GreaterThanOrEqualTo((sample + 1) * 3), "Each published sample must receive actual desktop paint observations.");
 				}
 			} finally {
 				stop.Cancel();

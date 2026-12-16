@@ -118,12 +118,12 @@ public partial class VisualGrid {
 				return false;
 		}
 		var source = _dataSource;
-		var publicationVersion = _dataPublicationVersion;
+		var publicationVersion = DataPublicationVersion;
 		var publicationIdentity = PublicationIdentity;
 		var publication = publicationIdentity?.Invoke();
 		var query = (_searchText, _sortColumnName, _sortDirection, _pageSize, _pageNumber);
 		bool QuerySuperseded()
-			=> IsDisposed || Disposing || IsSourceBindingPending || source != _dataSource || publicationVersion != _dataPublicationVersion || !IsSourcePublicationCurrent(publicationIdentity, publication);
+			=> IsDisposed || Disposing || IsSourceBindingPending || source != _dataSource || publicationVersion != DataPublicationVersion || !IsSourcePublicationCurrent(publicationIdentity, publication);
 		bool PageSuperseded(int pageNumber)
 			=> QuerySuperseded() || _pageNumber != pageNumber
 				|| (query._searchText, query._sortColumnName, query._sortDirection, query._pageSize) != (_searchText, _sortColumnName, _sortDirection, _pageSize);
@@ -325,7 +325,7 @@ public partial class VisualGrid {
 			capacity = Math.Min(capacity, _pageSize);
 		if (sizing != null) {
 			// A probe's temporary vertical scrollbar must not reset its own fitting boundary.
-			var query = (_dataSource, _dataPublicationVersion, _columnsBindings, _searchText, _pageNumber, _sortColumnName, _sortDirection,
+			var query = (_dataSource, DataPublicationVersion, _columnsBindings, _searchText, _pageNumber, _sortColumnName, _sortDirection,
 				_grid.ClientSize, Enumerable.Range(0, _grid.ColumnsCount).Sum(column => _grid.Columns[column].Width), headerHeight, GetRowHeightGeometry());
 			if (!Equals(sizing.Query, query)) {
 				sizing.Query = query;

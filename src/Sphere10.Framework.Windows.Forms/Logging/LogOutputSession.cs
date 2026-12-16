@@ -9,7 +9,6 @@
 using System;
 using System.IO;
 using System.Runtime.ExceptionServices;
-using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 
@@ -17,6 +16,8 @@ namespace Sphere10.Framework.Windows.Forms;
 
 // Each activation has a distinct logger. Its scope joins writes before disposing owned resources;
 // a worker that captured this logger immediately before Stop subsequently sees a closed, harmless output.
+// The sink scope guards the sink and the owned resource, the queue scope guards the queue's state, and whether
+// the session still accepts messages is a value of its own that both close.
 internal sealed class LogOutputSession : LoggerBase, IDisposable {
 	public event EventHandlerEx<Exception> LoggingFailed;
 
@@ -25,13 +26,13 @@ internal sealed class LogOutputSession : LoggerBase, IDisposable {
 	private readonly bool _timestampEnabled;
 	private readonly SynchronizedObject _sinkScope = new();
 	private readonly SynchronizedObject _queueScope = new();
+	private readonly Synchronized<bool> _accepting = new(true);
 	private readonly Channel<QueuedMessage> _messages = Channel.CreateBounded<QueuedMessage>(512);
 	private Task _queueWorker;
 	private Task _lastQueuedWrite = Task.CompletedTask;
 	private Task _disposeTask;
 	private Exception _queueFailure;
 	private int _queuedCharacters;
-	private volatile bool _accepting = true;
 
 	private LogOutputSession(ILogger sink, IDisposable ownedResource, LogOutputConfiguration configuration) {
 		_sink = sink;
@@ -40,7 +41,12 @@ internal sealed class LogOutputSession : LoggerBase, IDisposable {
 		Options = configuration.Options;
 	}
 
-	public bool IsLogging => _accepting && Volatile.Read(ref _sink) != null;
+	public bool IsLogging {
+		get {
+			using (_sinkScope.EnterReadScope())
+				return _accepting.Value && _sink != null;
+		}
+	}
 
 	public static LogOutputSession Create(LogOutputConfiguration configuration, ILogger logger) {
 		IDisposable resource = null;
@@ -89,7 +95,7 @@ internal sealed class LogOutputSession : LoggerBase, IDisposable {
 		if (message == null)
 			return false;
 		using (_queueScope.EnterWriteScope()) {
-			if (!_accepting || message.Length > 1024 * 1024 - _queuedCharacters)
+			if (!_accepting.Value || message.Length > 1024 * 1024 - _queuedCharacters)
 				return false;
 			var queued = new QueuedMessage(message, includesTimestamp);
 			if (!_messages.Writer.TryWrite(queued))
@@ -119,7 +125,7 @@ internal sealed class LogOutputSession : LoggerBase, IDisposable {
 		using (_queueScope.EnterWriteScope()) {
 			if (_disposeTask != null)
 				return _disposeTask;
-			_accepting = false;
+			_accepting.Value = false;
 			_messages.Writer.Complete();
 			var worker = _queueWorker ?? Task.CompletedTask;
 			return _disposeTask = Task.Run(async () => {
@@ -127,8 +133,7 @@ internal sealed class LogOutputSession : LoggerBase, IDisposable {
 				using (_sinkScope.EnterWriteScope()) {
 					CloseSink();
 				}
-				if (_queueFailure != null)
-					ExceptionDispatchInfo.Capture(_queueFailure).Throw();
+				ThrowQueueFailure();
 			});
 		}
 	}
@@ -148,8 +153,16 @@ internal sealed class LogOutputSession : LoggerBase, IDisposable {
 
 	private async Task AwaitWritesAsync(Task completion) {
 		await completion.ConfigureAwait(false);
-		if (_queueFailure != null)
-			ExceptionDispatchInfo.Capture(_queueFailure).Throw();
+		ThrowQueueFailure();
+	}
+
+	// Rethrows the first failure of a queued write, which the queue worker records under the queue scope.
+	private void ThrowQueueFailure() {
+		Exception failure;
+		using (_queueScope.EnterReadScope())
+			failure = _queueFailure;
+		if (failure != null)
+			ExceptionDispatchInfo.Capture(failure).Throw();
 	}
 
 	private void Write(LogLevel level, Func<LogOptions, string> formatMessage, bool queued = false, bool includesTimestamp = false) {
@@ -166,7 +179,7 @@ internal sealed class LogOutputSession : LoggerBase, IDisposable {
 				LogLevel.Error => options.HasFlag(LogOptions.ErrorEnabled),
 				_ => false
 			};
-			if (!queued && !_accepting || _sink == null || !enabled)
+			if (!queued && !_accepting.Value || _sink == null || !enabled)
 				return;
 			if (_ownedResource == null) {
 				borrowedSink = _sink;
@@ -198,8 +211,9 @@ internal sealed class LogOutputSession : LoggerBase, IDisposable {
 		sink.Log(level, message);
 	}
 
+	// Runs under the sink scope.
 	private void CloseSink() {
-		_accepting = false;
+		_accepting.Value = false;
 		if (_sink == null)
 			return;
 		_sink = null;

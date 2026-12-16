@@ -22,12 +22,13 @@ public class RefreshableDataSourceTests {
 
 	[Test]
 	public async Task ConcurrentInitialQueriesAwaitOneFetchThenPageTheAcceptedData() {
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var entered = Signal();
 		var captured = Capture();
 		using var release = Tools.Scope.ExecuteOnDispose(() => captured.TrySetResult(Array.Empty<Row>()));
 		await using var source = Refreshable(_ => {
-			Interlocked.Increment(ref calls);
+			using (calls.EnterWriteScope())
+				calls.Value++;
 			entered.TrySetResult();
 			return captured.Task;
 		});
@@ -47,15 +48,21 @@ public class RefreshableDataSourceTests {
 		var last = await contract.ReadRangeAsync("Match", 1, int.MaxValue, nameof(Row.Id), SortDirection.Descending);
 		Assert.That(last.Items.Single().Id, Is.EqualTo(1));
 		Assert.That(last.Page, Is.EqualTo(1));
-		Assert.That(calls, Is.EqualTo(1), "Page navigation and filtered counts must not fetch again.");
+		Assert.That(calls.Value, Is.EqualTo(1), "Page navigation and filtered counts must not fetch again.");
 		Assert.That(source.RequiresLoad, Is.False);
 	}
 
 	[Test]
 	public async Task ConstructionFetchesNothingAndEachRefreshServesAFreshLoadedSource() {
-		var calls = 0;
-		await using var source = Refreshable(_ => Task.FromResult<IEnumerable<Row>>(new[] { new Row(Interlocked.Increment(ref calls), "Fetched") }));
-		Assert.That(calls, Is.Zero);
+		var calls = new Synchronized<int>(0);
+		await using var source = Refreshable(_ => {
+			// Each fetch's row is numbered by the fetch
+			int call;
+			using (calls.EnterWriteScope())
+				call = ++calls.Value;
+			return Task.FromResult<IEnumerable<Row>>(new[] { new Row(call, "Fetched") });
+		});
+		Assert.That(calls.Value, Is.Zero);
 		Assert.That(source.RequiresLoad, Is.True);
 		var initial = source.Current;
 		await source.RefreshAsync();
@@ -63,7 +70,7 @@ public class RefreshableDataSourceTests {
 		Assert.That((await source.ReadRangeAsync(null, 1, 0, null, SortDirection.None)).Items.Single().Id, Is.EqualTo(1));
 		await source.RefreshAsync();
 		Assert.That((await source.ReadRangeAsync(null, 1, 0, null, SortDirection.None)).Items.Single().Id, Is.EqualTo(2));
-		Assert.That(calls, Is.EqualTo(2));
+		Assert.That(calls.Value, Is.EqualTo(2));
 	}
 
 	[Test]
@@ -95,12 +102,16 @@ public class RefreshableDataSourceTests {
 
 	[Test]
 	public async Task ConcurrentRefreshesCoalesceTheirFetch() {
-		var calls = 0;
+		var calls = new Synchronized<int>(0);
 		var firstEntered = Signal();
 		var firstCapture = Capture();
 		using var release = Tools.Scope.ExecuteOnDispose(() => firstCapture.TrySetResult(Array.Empty<Row>()));
 		await using var source = new HookedSource(_ => {
-			if (Interlocked.Increment(ref calls) == 1) {
+			// The first fetch waits for the test
+			int call;
+			using (calls.EnterWriteScope())
+				call = ++calls.Value;
+			if (call == 1) {
 				firstEntered.SetResult();
 				return firstCapture.Task;
 			}
@@ -109,14 +120,14 @@ public class RefreshableDataSourceTests {
 		var first = source.RefreshAsync();
 		await firstEntered.Task.WaitAsync(Deadline);
 		var second = source.RefreshAsync();
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 		Assert.That(second.IsCompleted, Is.False);
 		firstCapture.SetResult(new[] { new Row(1, "First") });
 		await Task.WhenAll(first, second);
-		Assert.That(calls, Is.EqualTo(1));
+		Assert.That(calls.Value, Is.EqualTo(1));
 		Assert.That(source.Rows.Single().Id, Is.EqualTo(1));
 		await source.RefreshAsync();
-		Assert.That(calls, Is.EqualTo(2));
+		Assert.That(calls.Value, Is.EqualTo(2));
 		Assert.That(source.Rows.Single().Id, Is.EqualTo(2));
 	}
 
@@ -140,14 +151,20 @@ public class RefreshableDataSourceTests {
 
 	[Test]
 	public async Task ARejectedSourceIsDiscardedAndFetchedAgain() {
-		var calls = 0;
-		await using var source = new HookedSource(_ => Task.FromResult<IEnumerable<Row>>(new[] { new Row(Interlocked.Increment(ref calls), "Fetched") })) {
+		var calls = new Synchronized<int>(0);
+		await using var source = new HookedSource(_ => {
+			// Each fetch's row is numbered by the fetch
+			int call;
+			using (calls.EnterWriteScope())
+				call = ++calls.Value;
+			return Task.FromResult<IEnumerable<Row>>(new[] { new Row(call, "Fetched") });
+		}) {
 			Accept = rows => rows.Single().Id >= 3
 		};
 		var notifications = 0;
 		source.Changed += () => notifications++;
 		await source.RefreshAsync();
-		Assert.That(calls, Is.EqualTo(3), "A rejected source is discarded and the fetch repeats.");
+		Assert.That(calls.Value, Is.EqualTo(3), "A rejected source is discarded and the fetch repeats.");
 		Assert.That(source.Rows.Single().Id, Is.EqualTo(3));
 		Assert.That(notifications, Is.EqualTo(1), "Rejected sources do not notify.");
 	}

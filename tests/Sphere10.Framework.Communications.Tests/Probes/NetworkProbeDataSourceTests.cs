@@ -23,8 +23,11 @@ public class NetworkProbeDataSourceTests {
 	public async Task EachRefreshRunsOneStepAndServesEveryResultSoFar() {
 		// A probe of three steps on a scheduler that never ticks, so the test runs each step itself
 		await using var probe = new ScriptedProbe(new ManualScheduler(), new[] { "a" }, new[] { "b", "c" }, Array.Empty<string>());
-		var changes = 0;
-		probe.Changed += () => Interlocked.Increment(ref changes);
+		var changes = new Synchronized<int>(0);
+		probe.Changed += () => {
+			using (changes.EnterWriteScope())
+				changes.Value++;
+		};
 		Assert.That(probe.Capabilities.HasFlag(DataSourceCapabilities.CanNotify), Is.True);
 
 		// Reading a dormant probe runs nothing
@@ -48,7 +51,7 @@ public class NetworkProbeDataSourceTests {
 		Assert.That(probe.HasEnded, Is.True);
 		Assert.That(probe.Enabled, Is.False, "A probe that has ended asks for no more steps.");
 		Assert.That((await probe.ReadRangeAsync(null, 10, 0, null, SortDirection.None)).Items, Is.EqualTo(new[] { "a", "b", "c" }));
-		Assert.That(changes, Is.EqualTo(3), "Each step publishes once.");
+		Assert.That(changes.Value, Is.EqualTo(3), "Each step publishes once.");
 
 		// A refresh after the end runs no step and keeps the results
 		await probe.RefreshAsync();
@@ -120,21 +123,23 @@ public class NetworkProbeDataSourceTests {
 	private sealed class ScriptedProbe : NetworkProbeDataSourceBase<string> {
 		private readonly string[][] _steps;
 		private readonly TaskCompletionSource _stepStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
-		private int _stepsRun;
+		private readonly Synchronized<int> _stepsRun = new(0);
 
 		public ScriptedProbe(Scheduler scheduler, params string[][] steps)
 			: base(scheduler) => _steps = steps;
 
 		public int BlockedStep { get; init; }
 
-		public int StepsRun => Volatile.Read(ref _stepsRun);
+		public int StepsRun => _stepsRun.Value;
 
 		public Task StepStarted => _stepStarted.Task;
 
 		protected override bool HasMoreSteps => StepsRun < _steps.Length;
 
 		protected override async Task<string[]> RunStepAsync(CancellationToken cancellationToken) {
-			var step = Interlocked.Increment(ref _stepsRun);
+			int step;
+			using (_stepsRun.EnterWriteScope())
+				step = ++_stepsRun.Value;
 			if (step == BlockedStep) {
 				_stepStarted.TrySetResult();
 				await Task.Delay(Timeout.Infinite, cancellationToken);

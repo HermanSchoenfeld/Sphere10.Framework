@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Linq;
 using System.Reflection;
 using Newtonsoft.Json;
@@ -35,7 +34,7 @@ namespace Sphere10.Framework.Communications;
 /// </remarks>
 public class JsonSubTypeConverter : JsonConverter {
 
-	private static readonly ConcurrentDictionary<Type, SubTypeMap> _subTypeMaps = new();
+	private static readonly SynchronizedDictionary<Type, SubTypeMap> _subTypeMaps = new();
 
 	private readonly string _discriminatorMember;
 
@@ -55,7 +54,7 @@ public class JsonSubTypeConverter : JsonConverter {
 	/// <summary>Whether the type declares subtypes for this converter.</summary>
 	/// <param name="objectType">The type asked about.</param>
 	public override bool CanConvert(Type objectType)
-		=> !_subTypeMaps.GetOrAdd(objectType, CreateSubTypeMap).IsEmpty;
+		=> !GetSubTypeMap(objectType).IsEmpty;
 
 	/// <summary>Not supported, because writing is left to the serializer.</summary>
 	/// <param name="writer">Not used.</param>
@@ -82,7 +81,7 @@ public class JsonSubTypeConverter : JsonConverter {
 		var subType = objectType;
 		var discriminatorMember = _discriminatorMember;
 		while (true) {
-			var map = _subTypeMaps.GetOrAdd(subType, CreateSubTypeMap);
+			var map = GetSubTypeMap(subType);
 			var discriminator = discriminatorMember == null ? null : json.GetValue(discriminatorMember, StringComparison.OrdinalIgnoreCase);
 			var selected = map.Find(discriminator, serializer) ?? map.Fallback;
 			if (selected == null || selected == subType)
@@ -113,10 +112,26 @@ public class JsonSubTypeConverter : JsonConverter {
 		return value;
 	}
 
-	/// <summary>Reads the subtypes a type declares. Inherited declarations are left out, so that a subtype is not resolved to itself.</summary>
+	/// <summary>
+	/// Gives the subtypes a type declares, read once per type. Inherited declarations are left out, so that a subtype is not resolved to itself.
+	/// </summary>
 	/// <param name="type">The base type.</param>
-	private static SubTypeMap CreateSubTypeMap(Type type)
-		=> new(type.GetCustomAttributes<JsonSubTypeAttribute>(false).ToArray(), type.GetCustomAttribute<JsonFallbackSubTypeAttribute>(false)?.SubType);
+	private static SubTypeMap GetSubTypeMap(Type type) {
+		// A type read before is found under the read scope
+		using (_subTypeMaps.EnterReadScope())
+			if (_subTypeMaps.TryGetValue(type, out var found))
+				return found;
+
+		// The first reader of a type reads its attributes
+		using (_subTypeMaps.EnterWriteScope()) {
+			if (!_subTypeMaps.TryGetValue(type, out var found))
+				_subTypeMaps.Add(
+					type,
+					found = new SubTypeMap(type.GetCustomAttributes<JsonSubTypeAttribute>(false).ToArray(), type.GetCustomAttribute<JsonFallbackSubTypeAttribute>(false)?.SubType)
+				);
+			return found;
+		}
+	}
 
 	#region Inner Types
 

@@ -16,26 +16,26 @@ namespace Sphere10.Framework.Application;
 public class LoadingIndicator : ILoadingIndicator {
 	public event EventHandlerEx Changed;
 
-	private readonly object _lock = new();
+	private readonly SynchronizedObject _lock = new();
 	private readonly List<Activity> _activities = new();
 
 	public bool IsActive {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return _activities.Count > 0;
 		}
 	}
 
 	public string Message {
 		get {
-			lock (_lock)
+			using (_lock.EnterReadScope())
 				return _activities.LastOrDefault()?.Message;
 		}
 	}
 
 	public IScope Show(string message) {
 		var activity = new Activity(message ?? string.Empty);
-		lock (_lock)
+		using (_lock.EnterWriteScope())
 			_activities.Add(activity);
 		OnChanged();
 		return Tools.Scope.ExecuteOnDispose(() => Hide(activity));
@@ -45,7 +45,7 @@ public class LoadingIndicator : ILoadingIndicator {
 
 	// A scope disposed again finds its activity gone and changes nothing.
 	private void Hide(Activity activity) {
-		lock (_lock)
+		using (_lock.EnterWriteScope())
 			if (!_activities.Remove(activity))
 				return;
 		OnChanged();

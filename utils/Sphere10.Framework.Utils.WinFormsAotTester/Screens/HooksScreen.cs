@@ -7,10 +7,9 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
-using System.Threading;
 using Sphere10.Framework.Windows;
 using Sphere10.Framework.Windows.Forms;
 
@@ -21,21 +20,14 @@ public partial class HooksScreen : ApplicationScreen {
 	private readonly WindowsKeyboardHook _keyHook;
 	private readonly WindowsMouseHook _mouseHook;
 	private readonly System.Windows.Forms.Timer _refreshTimer;
-	private readonly ConcurrentQueue<string> _pendingText = new();
-	private volatile bool _acceptHookEvents;
+	// Hook callbacks run on the hook's thread, so whether they are accepted, their counts and their pending text are guarded by this scope.
+	private readonly SynchronizedObject _activityScope = new();
+	private readonly Queue<string> _pendingText = new();
+	private bool _acceptHookEvents;
+	private ActivityCounts _counts;
 	private bool _loaded;
 	private bool _monitorRequested;
 	private bool _hooksDisposed;
-	private long _keyActivity;
-	private long _keyDown;
-	private long _keyUp;
-	private long _mouseActivity;
-	private long _mouseMotion;
-	private long _mouseMotionStart;
-	private long _mouseMotionStop;
-	private long _mouseClickDown;
-	private long _mouseClickUp;
-	private long _mouseWheel;
 
 	/// <summary>Creates the demonstration without installing global input hooks.</summary>
 	public HooksScreen() {
@@ -79,8 +71,19 @@ public partial class HooksScreen : ApplicationScreen {
 		base.OnDestroyScreen();
 	}
 
+	private bool AcceptHookEvents {
+		get {
+			using (_activityScope.EnterReadScope())
+				return _acceptHookEvents;
+		}
+		set {
+			using (_activityScope.EnterWriteScope())
+				_acceptHookEvents = value;
+		}
+	}
+
 	private void StartHooks() {
-		if (_acceptHookEvents || !_monitorRequested || !_loaded || _hooksDisposed || Disposing || IsDisposed || !IsHandleCreated || DesignMode)
+		if (AcceptHookEvents || !_monitorRequested || !_loaded || _hooksDisposed || Disposing || IsDisposed || !IsHandleCreated || DesignMode)
 			return;
 
 		var started = false;
@@ -90,13 +93,13 @@ public partial class HooksScreen : ApplicationScreen {
 		});
 		_keyHook.StartHook();
 		_mouseHook.StartHook();
-		_acceptHookEvents = true;
+		AcceptHookEvents = true;
 		_refreshTimer.Start();
 		started = true;
 	}
 
 	private void StopHooks() {
-		_acceptHookEvents = false;
+		AcceptHookEvents = false;
 		_refreshTimer?.Stop();
 		using var stopMouse = Tools.Scope.ExecuteOnDispose(() => StopHook(_mouseHook));
 		StopHook(_keyHook);
@@ -115,7 +118,10 @@ public partial class HooksScreen : ApplicationScreen {
 			return;
 
 		_hooksDisposed = true;
-		_acceptHookEvents = false;
+		using (_activityScope.EnterWriteScope()) {
+			_acceptHookEvents = false;
+			_pendingText.Clear();
+		}
 		_refreshTimer.Stop();
 		_refreshTimer.Tick -= RefreshTimer_Tick;
 		_refreshTimer.Dispose();
@@ -128,103 +134,119 @@ public partial class HooksScreen : ApplicationScreen {
 		_mouseHook.MotionStop -= _mouseHook_MotionStop;
 		_mouseHook.Click -= _mouseHook_Click;
 		_mouseHook.Scroll -= _mouseHook_Scroll;
-		_pendingText.Clear();
 		using var disposeMouse = Tools.Scope.ExecuteOnDispose(_mouseHook.Dispose);
 		_keyHook.Dispose();
 	}
 
 	private void _mouseHook_Scroll(object sender, MouseWheelEvent hookEvent) {
-		if (!_acceptHookEvents)
-			return;
+		using (_activityScope.EnterWriteScope()) {
+			if (!_acceptHookEvents)
+				return;
 
-		Interlocked.Increment(ref _mouseWheel);
-		QueueText($"Wheel Delta = {hookEvent.Delta}{Environment.NewLine}");
+			_counts.MouseWheel++;
+			QueueText($"Wheel Delta = {hookEvent.Delta}{Environment.NewLine}");
+		}
 	}
 
 	private void _mouseHook_Click(object sender, MouseClickEvent hookEvent) {
-		if (!_acceptHookEvents)
-			return;
+		using (_activityScope.EnterWriteScope()) {
+			if (!_acceptHookEvents)
+				return;
 
-		switch (hookEvent.ButtonState) {
-			case MouseButtonState.Down:
-				Interlocked.Increment(ref _mouseClickDown);
-				break;
-			case MouseButtonState.Up:
-				Interlocked.Increment(ref _mouseClickUp);
-				break;
+			switch (hookEvent.ButtonState) {
+				case MouseButtonState.Down:
+					_counts.MouseClickDown++;
+					break;
+				case MouseButtonState.Up:
+					_counts.MouseClickUp++;
+					break;
+			}
+			QueueText($"Clicked {hookEvent.Buttons} {hookEvent.ButtonState} ({hookEvent.ClickType}){Environment.NewLine}");
 		}
-		QueueText($"Clicked {hookEvent.Buttons} {hookEvent.ButtonState} ({hookEvent.ClickType}){Environment.NewLine}");
 	}
 
 	private void _mouseHook_Activity(object sender, MouseEvent hookEvent) {
-		if (_acceptHookEvents)
-			Interlocked.Increment(ref _mouseActivity);
+		using (_activityScope.EnterWriteScope())
+			if (_acceptHookEvents)
+				_counts.MouseActivity++;
 	}
 
 	private void _mouseHook_MotionStop(object sender, MouseMoveEvent hookEvent) {
-		if (_acceptHookEvents)
-			Interlocked.Increment(ref _mouseMotionStop);
+		using (_activityScope.EnterWriteScope())
+			if (_acceptHookEvents)
+				_counts.MouseMotionStop++;
 	}
 
 	private void _mouseHook_MotionStart(object sender, MouseMoveEvent hookEvent) {
-		if (_acceptHookEvents)
-			Interlocked.Increment(ref _mouseMotionStart);
+		using (_activityScope.EnterWriteScope())
+			if (_acceptHookEvents)
+				_counts.MouseMotionStart++;
 	}
 
 	private void _mouseHook_Motion(object sender, MouseMoveEvent hookEvent) {
-		if (_acceptHookEvents)
-			Interlocked.Increment(ref _mouseMotion);
+		using (_activityScope.EnterWriteScope())
+			if (_acceptHookEvents)
+				_counts.MouseMotion++;
 	}
 
 	private void _keyHook_KeyUp(object sender, KeyEvent hookEvent) {
-		if (!_acceptHookEvents)
-			return;
+		using (_activityScope.EnterWriteScope()) {
+			if (!_acceptHookEvents)
+				return;
 
-		Interlocked.Increment(ref _keyUp);
-		QueueText($"Key Up = {hookEvent.Key}{Environment.NewLine}");
+			_counts.KeyUp++;
+			QueueText($"Key Up = {hookEvent.Key}{Environment.NewLine}");
+		}
 	}
 
 	private void _keyHook_KeyDown(object sender, KeyEvent hookEvent) {
-		if (!_acceptHookEvents)
-			return;
+		using (_activityScope.EnterWriteScope()) {
+			if (!_acceptHookEvents)
+				return;
 
-		Interlocked.Increment(ref _keyDown);
-		QueueText($"Key Down = {hookEvent.Key}{Environment.NewLine}");
+			_counts.KeyDown++;
+			QueueText($"Key Down = {hookEvent.Key}{Environment.NewLine}");
+		}
 	}
 
 	private void _keyHook_KeyActivity(object sender, KeyEvent hookEvent) {
-		if (_acceptHookEvents)
-			Interlocked.Increment(ref _keyActivity);
+		using (_activityScope.EnterWriteScope())
+			if (_acceptHookEvents)
+				_counts.KeyActivity++;
 	}
 
 	private void RefreshTimer_Tick(object sender, EventArgs hookEvent) {
-		if (!_acceptHookEvents || Disposing || IsDisposed || !IsHandleCreated)
+		if (!AcceptHookEvents || Disposing || IsDisposed || !IsHandleCreated)
 			return;
 
 		RefreshUI();
 	}
 
 	private void RefreshUI() {
-		// Hook callbacks only collect data; the UI timer owns all control updates.
+		// Hook callbacks only collect data; the UI timer takes it under the scope and owns all control updates.
 		var output = new StringBuilder();
-		while (_pendingText.TryDequeue(out var line))
-			output.Append(line);
+		ActivityCounts counts;
+		using (_activityScope.EnterWriteScope()) {
+			while (_pendingText.TryDequeue(out var line))
+				output.Append(line);
+			counts = _counts;
+		}
 		if (output.Length > 0) {
 			textBox1.AppendText(output.ToString());
 			if (textBox1.TextLength > 16000)
 				textBox1.Text = textBox1.Text[^12000..];
 		}
 
-		_keyActivityEventsLabel.Text = Interlocked.Read(ref _keyActivity).ToString();
-		_keyDownEventsLabel.Text = Interlocked.Read(ref _keyDown).ToString();
-		_keyUpEventsLabel.Text = Interlocked.Read(ref _keyUp).ToString();
-		_mouseActivityEventsLabel.Text = Interlocked.Read(ref _mouseActivity).ToString();
-		_mouseMoveEventsLabel.Text = Interlocked.Read(ref _mouseMotion).ToString();
-		_mouseStartEventsLabel.Text = Interlocked.Read(ref _mouseMotionStart).ToString();
-		_mouseStopEventsLabel.Text = Interlocked.Read(ref _mouseMotionStop).ToString();
-		_clickDownEventsLabel.Text = Interlocked.Read(ref _mouseClickDown).ToString();
-		_clickUpEventLabel.Text = Interlocked.Read(ref _mouseClickUp).ToString();
-		_wheelEvents.Text = Interlocked.Read(ref _mouseWheel).ToString();
+		_keyActivityEventsLabel.Text = counts.KeyActivity.ToString();
+		_keyDownEventsLabel.Text = counts.KeyDown.ToString();
+		_keyUpEventsLabel.Text = counts.KeyUp.ToString();
+		_mouseActivityEventsLabel.Text = counts.MouseActivity.ToString();
+		_mouseMoveEventsLabel.Text = counts.MouseMotion.ToString();
+		_mouseStartEventsLabel.Text = counts.MouseMotionStart.ToString();
+		_mouseStopEventsLabel.Text = counts.MouseMotionStop.ToString();
+		_clickDownEventsLabel.Text = counts.MouseClickDown.ToString();
+		_clickUpEventLabel.Text = counts.MouseClickUp.ToString();
+		_wheelEvents.Text = counts.MouseWheel.ToString();
 	}
 
 	// The user starts observation deliberately; construction and screen activation stay resource-free.
@@ -247,24 +269,35 @@ public partial class HooksScreen : ApplicationScreen {
 	}
 
 	private void ClearClicked(object sender, EventArgs e) {
-		_pendingText.Clear();
+		using (_activityScope.EnterWriteScope()) {
+			_pendingText.Clear();
+			_counts = default;
+		}
 		textBox1.Clear();
-		Interlocked.Exchange(ref _keyActivity, 0);
-		Interlocked.Exchange(ref _keyDown, 0);
-		Interlocked.Exchange(ref _keyUp, 0);
-		Interlocked.Exchange(ref _mouseActivity, 0);
-		Interlocked.Exchange(ref _mouseMotion, 0);
-		Interlocked.Exchange(ref _mouseMotionStart, 0);
-		Interlocked.Exchange(ref _mouseMotionStop, 0);
-		Interlocked.Exchange(ref _mouseClickDown, 0);
-		Interlocked.Exchange(ref _mouseClickUp, 0);
-		Interlocked.Exchange(ref _mouseWheel, 0);
 		RefreshUI();
 	}
 
-	// Bound callback backlog even when the UI is temporarily busy.
+	// Bound callback backlog even when the UI is temporarily busy. Runs under the activity scope.
 	private void QueueText(string text) {
 		if (_pendingText.Count < 2000)
 			_pendingText.Enqueue(text);
 	}
+
+	#region Inner Types
+
+	/// <summary>The number of each hook event observed since the last clear.</summary>
+	private struct ActivityCounts {
+		public long KeyActivity;
+		public long KeyDown;
+		public long KeyUp;
+		public long MouseActivity;
+		public long MouseMotion;
+		public long MouseMotionStart;
+		public long MouseMotionStop;
+		public long MouseClickDown;
+		public long MouseClickUp;
+		public long MouseWheel;
+	}
+
+	#endregion
 }

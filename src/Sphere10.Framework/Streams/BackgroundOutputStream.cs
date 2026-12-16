@@ -14,6 +14,7 @@ using System.Threading;
 namespace Sphere10.Framework;
 
 public class BackgroundOutputStream : Stream {
+	private readonly SynchronizedObject _lock = new();
 	private readonly Queue<byte[]> _writeQueue = new Queue<byte[]>();
 	private readonly EventWaitHandle _idleEvent = new EventWaitHandle(true, EventResetMode.ManualReset);
 	private bool _writing;
@@ -28,16 +29,24 @@ public class BackgroundOutputStream : Stream {
 		_underlyingFlushAction = underlyingFlushAction;
 	}
 
+	/// <summary>The failure of the background writer, which every later call throws, or null.</summary>
+	private Exception LastException {
+		get {
+			using (_lock.EnterReadScope())
+				return _lastException;
+		}
+	}
+
 	public override void Flush() {
-		if (null != _lastException)
-			throw _lastException;
+		if (LastException is { } failure)
+			throw failure;
 
 		if (!_idleEvent.WaitOne(1000 * 3600 * 4)) // 4 hours
-			throw _lastException
+			throw LastException
 			      ?? new IOException("BackgroundOutputStream timed out.");
 
-		if (null != _lastException)
-			throw _lastException;
+		if (LastException is { } lateFailure)
+			throw lateFailure;
 	}
 
 	protected override void Dispose(bool disposing) {
@@ -51,8 +60,8 @@ public class BackgroundOutputStream : Stream {
 	}
 
 	public override void Write(byte[] buffer, int offset, int count) {
-		if (null != _lastException)
-			throw _lastException;
+		if (LastException is { } failure)
+			throw failure;
 
 		if (count < 0)
 			throw new ArgumentOutOfRangeException("count", count, "Count is negative.");
@@ -62,21 +71,26 @@ public class BackgroundOutputStream : Stream {
 		byte[] localBuffer = new byte[count];
 		System.Array.Copy(buffer, offset, localBuffer, 0, count);
 
-		lock (this) {
+		// The queue, the writing flag and the idle event change together, so a flush never sees an idle stream with writes queued
+		var startsWriter = false;
+		using (_lock.EnterWriteScope()) {
 			_idleEvent.Reset();
 			_writeQueue.Enqueue(localBuffer);
 			if (!_writing) {
 				_writing = true;
-				ThreadPool.QueueUserWorkItem(BackgroundWrite);
+				startsWriter = true;
 			}
 		}
+		if (startsWriter)
+			ThreadPool.QueueUserWorkItem(BackgroundWrite);
 	}
 
 	private void BackgroundWrite(object nothing) {
 		try {
 			while (true) {
+				// Take the next buffer, or become idle when there is none
 				byte[] localBuffer;
-				lock (this) {
+				using (_lock.EnterWriteScope()) {
 					if (_writeQueue.Count < 1) {
 						_writing = false;
 						_idleEvent.Set();
@@ -84,11 +98,14 @@ public class BackgroundOutputStream : Stream {
 					}
 					localBuffer = _writeQueue.Dequeue();
 				}
+
+				// Write it outside the scope, so that callers can queue more meanwhile
 				_underlyingStream.Write(localBuffer, 0, localBuffer.Length);
 				_underlyingFlushAction.Invoke();
 			}
 		} catch (Exception ee) {
-			_lastException = ee;
+			using (_lock.EnterWriteScope())
+				_lastException = ee;
 		}
 	}
 

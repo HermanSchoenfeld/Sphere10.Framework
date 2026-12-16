@@ -15,15 +15,15 @@ namespace Sphere10.Framework;
 /// Base implementation of <see cref="ILogger"/> that filters messages using <see cref="Options"/>.
 /// </summary>
 public abstract class LoggerBase : ILogger {
-	private volatile LogOptions _options = Tools.Runtime.IsDebugBuild ? LogOptions.VerboseProfile : LogOptions.StandardProfile;
+	private readonly Synchronized<LogOptions> _options = new(Tools.Runtime.IsDebugBuild ? LogOptions.VerboseProfile : LogOptions.StandardProfile);
 
 	/// <summary>
-	/// Gets or sets the flags that control which messages are emitted.
+	/// Gets or sets the flags that control which messages are emitted. Any thread may change them while others log.
 	/// Defaults to <see cref="LogOptions.VerboseProfile"/> in debug builds and <see cref="LogOptions.StandardProfile"/> otherwise.
 	/// </summary>
 	public LogOptions Options {
-		get => _options;
-		set => _options = value;
+		get => _options.Value;
+		set => _options.Value = value;
 	}
 
 	/// <summary>

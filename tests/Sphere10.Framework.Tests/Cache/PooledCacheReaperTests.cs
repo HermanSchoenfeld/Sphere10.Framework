@@ -313,10 +313,11 @@ public class PooledCacheReaperTests {
 	public void ConcurrentMembers_EnforceCombinedCapacityAfterEveryFetch() {
 		var pool = new PooledCacheReaper(80);
 		var caches = Enumerable.Range(0, 4).Select(index => new ActionCache<int, int>(key => 1, value => value, CacheReapPolicy.ASAP, maxCapacity: 80, reaper: pool)).ToArray();
-		var fetches = 0;
+		var fetches = new Synchronized<int>(0);
 		foreach (var cache in caches)
 			cache.ItemFetched += (key, value) => {
-				Interlocked.Increment(ref fetches);
+				using (fetches.EnterWriteScope())
+					fetches.Value++;
 				Assert.That(pool.CurrentSize, Is.LessThanOrEqualTo(80));
 			};
 		try {
@@ -324,7 +325,7 @@ public class PooledCacheReaperTests {
 				for (var key = 0; key < 300; key++)
 					Assert.That(caches[index].Get(key).Value, Is.EqualTo(1));
 			});
-			Assert.That(fetches, Is.EqualTo(1200));
+			Assert.That(fetches.Value, Is.EqualTo(1200));
 			Assert.That(pool.CurrentSize, Is.LessThanOrEqualTo(80));
 			Assert.That(pool.CurrentSize, Is.EqualTo(caches.Sum(cache => cache.CurrentSize)));
 			Assert.That(pool.TotalItemCount, Is.EqualTo(caches.Sum(cache => (long)cache.ItemCount)));

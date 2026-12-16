@@ -78,9 +78,15 @@ public class VisualGridLiveDemoTests {
 		using var release = new ManualResetEventSlim();
 		using var releaseOnFailure = Tools.Scope.ExecuteOnDispose(release.Set);
 		var column = (VisualGridColumn<VisualGridTestScreen.LiveSample>)grid.GridBindings.First();
-		var held = 0;
+		var held = new Synchronized<bool>(false);
 		column.PropertyValue = row => {
-			if (Interlocked.Exchange(ref held, 1) == 0) {
+			// Only the first evaluation is held
+			bool isFirst;
+			using (held.EnterWriteScope()) {
+				isFirst = !held.Value;
+				held.Value = true;
+			}
+			if (isFirst) {
 				entered.TrySetResult();
 				release.Wait();
 				Assert.That(row.Icon.Width, Is.GreaterThan(0), "The source owner's images must remain alive until borrowed cell preparation ends.");

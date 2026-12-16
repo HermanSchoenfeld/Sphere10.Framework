@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -47,7 +46,7 @@ public class WindowsMessageLoopThreadTests {
 	public void AWindowEventHookInstalledInPostedWorkReceivesEventsOnTheLoopThread() {
 		// Out-of-context window events arrive only while the installing thread dispatches messages
 		using var loop = Tools.Windows.Windowing.CreateMessageLoopThread("Loop test");
-		var events = new ConcurrentQueue<(WindowsWindowEvent Change, int Thread)>();
+		var events = new SynchronizedQueue<(WindowsWindowEvent Change, int Thread)>();
 		WindowsWindowEventHook hook = null;
 		using var installed = new ManualResetEventSlim();
 		loop.Post(() => {
@@ -80,7 +79,7 @@ public class WindowsMessageLoopThreadTests {
 	[Test]
 	public void AFrameClockGivenTheLoopsContextRaisesItsFramesOnTheLoopThread() {
 		using var loop = Tools.Windows.Windowing.CreateMessageLoopThread("Loop test");
-		var threads = new ConcurrentQueue<int>();
+		var threads = new SynchronizedQueue<int>();
 		DisplayFrameClock clock = null;
 		loop.Post(() => {
 			clock = new DisplayFrameClock(loop.Context);
@@ -100,7 +99,7 @@ public class WindowsMessageLoopThreadTests {
 	[Test]
 	public void WorkThatThrowsIsReportedOnTheLoopThreadAndTheLoopCarriesOn() {
 		using var loop = Tools.Windows.Windowing.CreateMessageLoopThread("Loop test");
-		var reported = new ConcurrentQueue<(Exception Error, int Thread)>();
+		var reported = new SynchronizedQueue<(Exception Error, int Thread)>();
 		loop.UnhandledException += error => reported.Enqueue((error, Environment.CurrentManagedThreadId));
 		using var finished = new ManualResetEventSlim();
 		loop.Post(() => throw new InvalidOperationException("Work failure."));

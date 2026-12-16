@@ -467,18 +467,19 @@ public class VisualGridDropDownSizingTests {
 
 	private sealed class SizingDataSource : ListDataSource<Employee> {
 		private readonly Employee[] _records;
-		private int _readCount;
+		private readonly Synchronized<int> _readCount = new(0);
 
 		public SizingDataSource(Employee[] Records)
 			: base(new ExtendedList<Employee>(Records)) => _records = Records;
 
 		public bool DelayFirstRead { get; set; }
-		public int ReadCount => Volatile.Read(ref _readCount);
+		public int ReadCount => _readCount.Value;
 		public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		public TaskCompletionSource ReadAllowed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
 		public override DataSourceItems<Employee> ReadRange(string SearchTerm, int PageLength, int Page, string SortProperty, SortDirection SortDirection) {
-			Interlocked.Increment(ref _readCount);
+			using (_readCount.EnterWriteScope())
+				_readCount.Value++;
 			var Filtered = _records.Where(Employee => string.IsNullOrEmpty(SearchTerm) || Employee.Name.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase)).ToArray();
 			var EffectivePage = Math.Min(Page, Math.Max(0, (Filtered.Length - 1) / PageLength));
 			return new DataSourceItems<Employee> { Items = Filtered.Skip(EffectivePage * PageLength).Take(PageLength), Page = EffectivePage, TotalCount = Filtered.Length };

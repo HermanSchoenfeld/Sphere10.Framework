@@ -17,7 +17,7 @@ namespace Sphere10.Framework;
 /// </summary>
 public class MulticastTextWriter : TextWriter {
 
-	private readonly IList<TextWriter> _textWriters;
+	private readonly SynchronizedList<TextWriter> _textWriters;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="T:System.MarshalByRefObject"/> class.
@@ -48,10 +48,10 @@ public class MulticastTextWriter : TextWriter {
 	/// <summary>
 	/// Initializes a new instance of the <see cref="MulticastTextWriter"/> class.
 	/// </summary>
-	/// <param name="textWriters">The text writers.</param>
+	/// <param name="textWriters">The text writers. A list is used as it is, and an array is copied, because a synchronized list cannot wrap one.</param>
 	/// <remarks></remarks>
 	public MulticastTextWriter(IList<TextWriter> textWriters) {
-		this._textWriters = textWriters;
+		_textWriters = new SynchronizedList<TextWriter>(textWriters is TextWriter[] array ? new List<TextWriter>(array) : textWriters);
 	}
 
 	/// <summary>
@@ -59,10 +59,8 @@ public class MulticastTextWriter : TextWriter {
 	/// </summary>
 	/// <param name="textWriter">The text writer.</param>
 	/// <remarks></remarks>
-	public void Add(TextWriter textWriter) {
-		lock (_textWriters)
-			_textWriters.Add(textWriter);
-	}
+	public void Add(TextWriter textWriter)
+		=> _textWriters.Add(textWriter);
 
 	/// <summary>
 	/// Removes the specified text writer.
@@ -70,10 +68,8 @@ public class MulticastTextWriter : TextWriter {
 	/// <param name="textWriter">The text writer.</param>
 	/// <returns></returns>
 	/// <remarks></remarks>
-	public bool Remove(TextWriter textWriter) {
-		lock (_textWriters)
-			return _textWriters.Remove(textWriter);
-	}
+	public bool Remove(TextWriter textWriter)
+		=> _textWriters.Remove(textWriter);
 
 	/// <summary>
 	/// Writes a subarray of characters to the text stream.
@@ -93,7 +89,8 @@ public class MulticastTextWriter : TextWriter {
 	/// <exception cref="T:System.IO.IOException">An I/O error occurs. </exception>
 	/// <remarks></remarks>
 	public override void Write(char[] buffer, int index, int count) {
-		lock (_textWriters)
+		// The writers are written under the list's write scope, so a writer that is not thread safe has one caller at a time
+		using (_textWriters.EnterWriteScope())
 			foreach (var textWriter in _textWriters)
 				textWriter.Write(buffer, index, count);
 	}

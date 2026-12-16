@@ -7,8 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -20,11 +20,11 @@ namespace Sphere10.Framework.Application.Tests.Lifecycle;
 public class ApplicationAsyncTaskRunnerTests {
 	[Test]
 	public async Task SequentialPriorityTasksFinishBeforeBothParallelTasksStartAndTheRunnerAwaitsEveryTask() {
-		var calls = new ConcurrentQueue<string>();
+		var calls = new SynchronizedQueue<string>();
 		var sequentialGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var parallelGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var bothParallelStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var parallelStarted = 0;
+		var parallelStarted = new Synchronized<int>(0);
 		var tasks = new IApplicationInitializer[] {
 			new AsyncInitializer(async _ => { calls.Enqueue("later"); await Task.Yield(); }, 20),
 			new AsyncInitializer(async _ => { calls.Enqueue("earlier"); await sequentialGate.Task; }, 10),
@@ -36,15 +36,19 @@ public class ApplicationAsyncTaskRunnerTests {
 		Assert.That(runner.IsCompleted, Is.False);
 		sequentialGate.SetResult();
 		await bothParallelStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-		Assert.That(calls.ToArray()[1], Is.EqualTo("later"));
+		using (calls.EnterReadScope())
+			Assert.That(calls.ElementAt(1), Is.EqualTo("later"));
 		Assert.That(runner.IsCompleted, Is.False);
 		parallelGate.SetResult();
 		await runner.WaitAsync(TimeSpan.FromSeconds(5));
-		Assert.That(parallelStarted, Is.EqualTo(2));
+		Assert.That(parallelStarted.Value, Is.EqualTo(2));
 
 		async Task Parallel(CancellationToken cancellationToken) {
 			calls.Enqueue("parallel");
-			if (Interlocked.Increment(ref parallelStarted) == 2)
+			bool isLast;
+			using (parallelStarted.EnterWriteScope())
+				isLast = ++parallelStarted.Value == 2;
+			if (isLast)
 				bothParallelStarted.TrySetResult();
 			await parallelGate.Task.WaitAsync(cancellationToken);
 		}
@@ -54,19 +58,24 @@ public class ApplicationAsyncTaskRunnerTests {
 	public async Task ParallelFailuresAreReportedTogetherAfterBothTasksComplete() {
 		var first = new InvalidOperationException("first");
 		var second = new InvalidOperationException("second");
-		var completed = 0;
+		var completed = new Synchronized<int>(0);
 		Exception error = null;
 		try {
 			await Tools.Application.ExecuteInitializersAsync(new IApplicationInitializer[] {
-				new AsyncInitializer(async _ => { await Task.Yield(); Interlocked.Increment(ref completed); throw first; }, parallelizable: true),
-				new AsyncInitializer(async _ => { await Task.Yield(); Interlocked.Increment(ref completed); throw second; }, parallelizable: true)
+				new AsyncInitializer(async _ => { await Task.Yield(); Complete(); throw first; }, parallelizable: true),
+				new AsyncInitializer(async _ => { await Task.Yield(); Complete(); throw second; }, parallelizable: true)
 			});
 		} catch (Exception failure) {
 			error = failure;
 		}
 		Assert.That(error, Is.TypeOf<AggregateException>());
 		Assert.That(((AggregateException)error).Flatten().InnerExceptions, Is.EquivalentTo(new[] { first, second }));
-		Assert.That(completed, Is.EqualTo(2));
+		Assert.That(completed.Value, Is.EqualTo(2));
+
+		void Complete() {
+			using (completed.EnterWriteScope())
+				completed.Value++;
+		}
 	}
 
 	[Test]

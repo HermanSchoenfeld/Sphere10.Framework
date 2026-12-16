@@ -513,14 +513,15 @@ public class SettingsProviderDirectionTests {
 
 	// Keep incorrectly captured continuations runnable, making context capture an assertion failure rather than a deadlock.
 	private sealed class RecordingSynchronizationContext : SynchronizationContext {
-		private int _posts;
+		private readonly Synchronized<int> _posts = new(0);
 
 		// Counts continuations sent to the caller context.
-		public int Posts => Volatile.Read(ref _posts);
+		public int Posts => _posts.Value;
 
 		// Count captured continuations and dispatch them without blocking the test.
 		public override void Post(SendOrPostCallback callback, object state) {
-			Interlocked.Increment(ref _posts);
+			using (_posts.EnterWriteScope())
+				_posts.Value++;
 			ThreadPool.QueueUserWorkItem(_ => callback(state));
 		}
 	}

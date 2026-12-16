@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -28,8 +27,8 @@ public class AsyncTransactionalScopeBridgeTests {
 		var context = new QueuedSynchronizationContext();
 		var contextID = Guid.NewGuid().ToString();
 		var previous = new object();
-		var calls = new ConcurrentQueue<(CallbackKind Kind, object Ambient, SynchronizationContext Context)>();
-		var notifications = new ConcurrentQueue<string>();
+		var calls = new SynchronizedQueue<(CallbackKind Kind, object Ambient, SynchronizationContext Context)>();
+		var notifications = new SynchronizedQueue<string>();
 		ObservedAsyncTransactionalScope scope = null;
 		Exception failure = null;
 		var restored = false;
@@ -77,7 +76,9 @@ public class AsyncTransactionalScopeBridgeTests {
 		Assert.That(context.Posts, Is.Zero);
 		Assert.That(restored, Is.True);
 		Assert.That(scope.Transaction, Is.Null);
-		var observedCalls = calls.ToArray();
+		(CallbackKind Kind, object Ambient, SynchronizationContext Context)[] observedCalls;
+		using (calls.EnterReadScope())
+			observedCalls = calls.ToArray();
 		Assert.That(observedCalls.Select(call => call.Kind), Is.EqualTo(rollback
 			? new[] { CallbackKind.Begin, CallbackKind.RollingBack, CallbackKind.Rollback, CallbackKind.RolledBack, CallbackKind.Close, CallbackKind.TransactionEnd, CallbackKind.ContextEnd }
 			: new[] { CallbackKind.Begin, CallbackKind.Committing, CallbackKind.Commit, CallbackKind.Committed, CallbackKind.Close, CallbackKind.TransactionEnd, CallbackKind.ContextEnd }));
@@ -195,19 +196,32 @@ public class AsyncTransactionalScopeBridgeTests {
 	}
 
 	private sealed class QueuedSynchronizationContext : SynchronizationContext {
-		private readonly ConcurrentQueue<(SendOrPostCallback Callback, object Item)> _callbacks = new();
+		private readonly SynchronizedQueue<(SendOrPostCallback Callback, object Item)> _callbacks = new();
 		private int _posts;
 
-		public int Posts => Volatile.Read(ref _posts);
+		public int Posts {
+			get {
+				using (_callbacks.EnterReadScope())
+					return _posts;
+			}
+		}
 
 		public override void Post(SendOrPostCallback callback, object item) {
-			Interlocked.Increment(ref _posts);
-			_callbacks.Enqueue((callback, item));
+			// The count and the queue share the queue's scope
+			using (_callbacks.EnterWriteScope()) {
+				_posts++;
+				_callbacks.Enqueue((callback, item));
+			}
 		}
 
 		public bool PumpOnce() {
-			if (!_callbacks.TryDequeue(out var work))
-				return false;
+			// Take one callback and run it outside the scope
+			(SendOrPostCallback Callback, object Item) work;
+			using (_callbacks.EnterWriteScope()) {
+				if (_callbacks.Count == 0)
+					return false;
+				work = _callbacks.Dequeue();
+			}
 			var previousContext = Current;
 			try {
 				SetSynchronizationContext(this);

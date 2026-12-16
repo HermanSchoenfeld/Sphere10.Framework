@@ -368,17 +368,17 @@ public class CoreScopesTests {
 
 	private sealed class FinalizationSource : IValueTaskSource {
 		private ManualResetValueTaskSourceCore<bool> _source = new() { RunContinuationsAsynchronously = true };
-		private int _continuationRegistered;
+		private readonly Synchronized<bool> _continuationRegistered = new(false);
 
 		public int ResultsConsumed { get; private set; }
-		public bool ContinuationRegistered => Volatile.Read(ref _continuationRegistered) != 0;
+		public bool ContinuationRegistered => _continuationRegistered.Value;
 		public ValueTask Operation => new(this, _source.Version);
 		public void Complete() => _source.SetResult(true);
 		public ValueTaskSourceStatus GetStatus(short token) => _source.GetStatus(token);
 
 		public void OnCompleted(Action<object> continuation, object item, short token, ValueTaskSourceOnCompletedFlags flags) {
 			_source.OnCompleted(continuation, item, token, flags);
-			Volatile.Write(ref _continuationRegistered, 1);
+			_continuationRegistered.Value = true;
 		}
 
 		public void GetResult(short token) {
@@ -388,12 +388,13 @@ public class CoreScopesTests {
 	}
 
 	private sealed class RecordingSynchronizationContext : SynchronizationContext {
-		private int _posts;
+		private readonly Synchronized<int> _posts = new(0);
 
-		public int Posts => Volatile.Read(ref _posts);
+		public int Posts => _posts.Value;
 
 		public override void Post(SendOrPostCallback callback, object item) {
-			Interlocked.Increment(ref _posts);
+			using (_posts.EnterWriteScope())
+				_posts.Value++;
 			ThreadPool.QueueUserWorkItem(static work => work.Callback(work.Item), (Callback: callback, Item: item), false);
 		}
 	}

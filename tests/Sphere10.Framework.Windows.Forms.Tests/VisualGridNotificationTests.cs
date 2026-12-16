@@ -291,9 +291,9 @@ public class VisualGridNotificationTests {
 	}
 
 	private sealed class Source : ArrayDataSource<Row> {
-		private int _reads;
-		private int _holdNext;
-		public int Reads => Volatile.Read(ref _reads);
+		private readonly Synchronized<int> _reads = new(0);
+		private readonly Synchronized<bool> _holdNext = new(false);
+		public int Reads => _reads.Value;
 		public int Subscribers { get; private set; }
 		public bool Notifies { get; set; } = true;
 		public TaskCompletionSource Entered { get; private set; }
@@ -306,13 +306,20 @@ public class VisualGridNotificationTests {
 		public void HoldNextRead() {
 			Entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			Release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-			Interlocked.Exchange(ref _holdNext, 1);
+			_holdNext.Value = true;
 		}
 
 		public override async Task<DataSourceItems<Row>> ReadRangeAsync(string searchTerm, int pageLength, int page, string sortProperty, SortDirection sortDirection) {
-			Interlocked.Increment(ref _reads);
+			using (_reads.EnterWriteScope())
+				_reads.Value++;
 			var read = await base.ReadRangeAsync(searchTerm, pageLength, page, sortProperty, sortDirection);
-			if (Interlocked.Exchange(ref _holdNext, 0) != 0) {
+			// Only the armed evaluation is held
+			bool isArmed;
+			using (_holdNext.EnterWriteScope()) {
+				isArmed = _holdNext.Value;
+				_holdNext.Value = false;
+			}
+			if (isArmed) {
 				Entered.TrySetResult();
 				await Release.Task;
 			}

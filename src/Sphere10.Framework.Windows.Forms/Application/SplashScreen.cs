@@ -21,7 +21,8 @@ namespace Sphere10.Framework.Windows.Forms;
 public partial class SplashScreen : Form {
 	private SplashLogger _logger;
 	private SharedUI.IApplication _application;
-	private int _applicationDisplayVersion;
+	// Application events may arrive on any thread, and each detach or title change makes earlier progress stale.
+	private readonly Synchronized<int> _applicationDisplayVersion = new(0);
 	private bool _progressOverImage;
 
 	public SplashScreen() {
@@ -145,7 +146,8 @@ public partial class SplashScreen : Form {
 	}
 
 	public void DetachFromApplication() {
-		Interlocked.Increment(ref _applicationDisplayVersion);
+		using (_applicationDisplayVersion.EnterWriteScope())
+			_applicationDisplayVersion.Value++;
 		if (_application == null)
 			return;
 		_application.Initializing -= OnApplicationInitializing;
@@ -182,17 +184,19 @@ public partial class SplashScreen : Form {
 		=> UpdateDisplay(() => {
 			_titleLabel.Text = FormatProgressText(title);
 			_subTitleLabel.Text = FormatProgressText(message);
-		}, Volatile.Read(ref _applicationDisplayVersion));
+		}, _applicationDisplayVersion.Value);
 
 	private void UpdateApplicationTitle(string title) {
-		var version = Interlocked.Increment(ref _applicationDisplayVersion);
+		int version;
+		using (_applicationDisplayVersion.EnterWriteScope())
+			version = ++_applicationDisplayVersion.Value;
 		UpdateDisplay(() => _titleLabel.Text = FormatProgressText(title), version);
 	}
 
 	private string FormatProgressText(string text) => ProgressTextFormatter?.Invoke(text) ?? text ?? string.Empty;
 
 	private void UpdateDisplay(Action update, int? applicationVersion = null) {
-		if (IsDisposed || Disposing || applicationVersion.HasValue && applicationVersion.Value != Volatile.Read(ref _applicationDisplayVersion))
+		if (IsDisposed || Disposing || applicationVersion.HasValue && applicationVersion.Value != _applicationDisplayVersion.Value)
 			return;
 		if (InvokeRequired) {
 			Tools.Exceptions.ExecuteIgnoringException(() => this.BeginInvokeEx(() => UpdateDisplay(update, applicationVersion)));

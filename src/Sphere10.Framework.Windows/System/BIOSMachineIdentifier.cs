@@ -25,15 +25,12 @@ namespace Sphere10.Framework.Windows;
 /// </remarks>
 public sealed class BIOSMachineIdentifier : IMachineIdentifierGenerator {
 	private const string ComponentName = "SystemUuid";
-	private readonly object _lock = new();
-	private string _identifier;
+
+	// The firmware UUID does not change while the process runs, so WMI is read once per instance. A read that throws is tried again.
+	private readonly SynchronizedLazyLoad<string> _identifier = new(static () => ComputeIdentifier(Tools.Windows.Computer.GetSystemProducts()));
 
 	/// <inheritdoc />
-	public string Generate() {
-		// The firmware UUID does not change while the process runs, so WMI is read once per instance.
-		lock (_lock)
-			return _identifier ??= ComputeIdentifier(Tools.Windows.Computer.GetSystemProducts());
-	}
+	public string Generate() => _identifier.Value;
 
 	/// <summary>Hashes the system products' UUIDs into the identifier.</summary>
 	/// <exception cref="InvalidOperationException">No product reports a meaningful UUID.</exception>

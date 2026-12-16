@@ -23,10 +23,8 @@ using System.Threading.Tasks;
 namespace Sphere10.Framework.Windows.Forms;
 
 public class CHMHelpProvider : IHelpServices {
-	private static readonly object SyncObject;
+	private readonly SynchronizedObject _lock = new();
 	private string _chmFile;
-
-	static CHMHelpProvider() => SyncObject = new object();
 
 	public CHMHelpProvider(IUserInterfaceServices userInterfaceServices, IProductInformationProvider productInformationProvider) {
 
@@ -43,28 +41,29 @@ public class CHMHelpProvider : IHelpServices {
 
 	public string CHMFile {
 		get {
-			if (_chmFile == null) {
-				lock (SyncObject) {
-					if (_chmFile == null) {
-						var chmQuery = ProductInformationProvider.ProductInformation.HelpResources.Where(hr => hr.Item1 == HelpType.CHM);
-						if (!chmQuery.Any()) {
-							throw new SoftwareException("No default CHM help file is defined");
-						}
-						CHMFile = chmQuery.First().Item2;
-					}
-				}
+			// The product's help file is resolved on first use. Two first readers may both resolve it, and they resolve the same file.
+			using (_lock.EnterReadScope())
+				if (_chmFile != null)
+					return _chmFile;
+			var chmQuery = ProductInformationProvider.ProductInformation.HelpResources.Where(hr => hr.Item1 == HelpType.CHM);
+			if (!chmQuery.Any()) {
+				throw new SoftwareException("No default CHM help file is defined");
 			}
-			return _chmFile;
+			CHMFile = chmQuery.First().Item2;
+			using (_lock.EnterReadScope())
+				return _chmFile;
 		}
 		private set {
-			if (value == null) {
-				_chmFile = null;
-			} else {
-				_chmFile = StringFormatter.FormatEx(value);
-				if (!File.Exists(_chmFile)) {
-					throw new SoftwareException("File does not exist '{0}'", _chmFile);
+			// The file is formatted and checked before it is published
+			string file = null;
+			if (value != null) {
+				file = StringFormatter.FormatEx(value);
+				if (!File.Exists(file)) {
+					throw new SoftwareException("File does not exist '{0}'", file);
 				}
 			}
+			using (_lock.EnterWriteScope())
+				_chmFile = file;
 		}
 	}
 

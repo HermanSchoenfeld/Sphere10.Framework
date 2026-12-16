@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -88,7 +87,7 @@ public class DebugExtensionsTests {
 	[Test]
 	public async Task AsyncCaptureQueryAndRefreshKeepTheirWorkOffTheCapturedMainThread() {
 		var mainThread = Debug.MainThread;
-		var workers = new ConcurrentQueue<Thread>();
+		var workers = new SynchronizedQueue<Thread>();
 		var source = new ActionAsyncListDataSource<Row>(_ => {
 			workers.Enqueue(Thread.CurrentThread);
 			Debug.AssertNotMainThread();
@@ -106,9 +105,9 @@ public class DebugExtensionsTests {
 	}
 
 	private sealed class ThreadRecordingRows : ListDataSource<Row> {
-		private readonly ConcurrentQueue<Thread> _workers;
+		private readonly SynchronizedQueue<Thread> _workers;
 
-		public ThreadRecordingRows(IEnumerable<Row> rows, ConcurrentQueue<Thread> workers)
+		public ThreadRecordingRows(IEnumerable<Row> rows, SynchronizedQueue<Thread> workers)
 			: base(rows) {
 			_workers = workers;
 		}

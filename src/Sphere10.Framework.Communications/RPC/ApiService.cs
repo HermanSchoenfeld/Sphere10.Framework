@@ -8,8 +8,8 @@
 
 using System;
 using System.Reflection;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 
 namespace Sphere10.Framework.Communications.RPC;
@@ -18,7 +18,7 @@ namespace Sphere10.Framework.Communications.RPC;
 //Can be used as a singleton, a property or an object service
 public class ApiService {
 	//All suported apis by this service. Client handlers read it concurrently while services are registered and removed.
-	protected ConcurrentDictionary<string, ApiMethodDescriptor> ApiBindings = new ConcurrentDictionary<string, ApiMethodDescriptor>();
+	protected SynchronizedDictionary<string, ApiMethodDescriptor> ApiBindings = new SynchronizedDictionary<string, ApiMethodDescriptor>();
 
 	//Add an entire api using RpcAPI* meta properties in the given object. Note: It does not take the ownership of the instance
 	public void AddApi(object instance) {
@@ -69,8 +69,12 @@ public class ApiService {
 					delegatArgType.Add(method.ReturnType);
 					apiMethodDescr.CallPoint = Delegate.CreateDelegate(System.Linq.Expressions.Expression.GetDelegateType(delegatArgType.ToArray()), instance, method);
 
-					if (!ApiBindings.TryAdd(rpcMethodName, apiMethodDescr))
-						throw new Exception($"RPC method '{rpcMethodName}' is allready registered");
+					//a concurrent registration may have taken the name since the check above
+					using (ApiBindings.EnterWriteScope()) {
+						if (ApiBindings.ContainsKey(rpcMethodName))
+							throw new Exception($"RPC method '{rpcMethodName}' is allready registered");
+						ApiBindings.Add(rpcMethodName, apiMethodDescr);
+					}
 				}
 			}
 		}
@@ -80,20 +84,13 @@ public class ApiService {
 		if (instance is ApiServiceProxy)
 			instance = (instance as ApiServiceProxy).proxy;
 
-		bool empty = false;
-		int count = 0;
-		while (!empty) {
-			empty = true;
-			foreach (var binding in ApiBindings) {
-				if (Object.ReferenceEquals(binding.Value.CallPoint.Target, instance)) {
-					ApiBindings.TryRemove(binding.Key, out _);
-					empty = false;
-					count++;
-					continue;
-				}
-			}
+		//the bindings of the instance are found and removed under one scope
+		using (ApiBindings.EnterWriteScope()) {
+			var keys = ApiBindings.Where(binding => Object.ReferenceEquals(binding.Value.CallPoint.Target, instance)).Select(binding => binding.Key).ToArray();
+			foreach (var key in keys)
+				ApiBindings.Remove(key);
+			return keys.Length > 0;
 		}
-		return count > 0;
 	}
 
 	public bool IsApi(object instance) {

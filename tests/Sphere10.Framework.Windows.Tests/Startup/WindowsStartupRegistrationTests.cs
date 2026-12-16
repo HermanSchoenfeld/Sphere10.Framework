@@ -21,9 +21,10 @@ namespace Sphere10.Framework.Windows.Tests;
 public class WindowsStartupRegistrationTests {
 	[Test]
 	public async Task PublishedSourcePagesAndFiltersWithoutReadingNativeProvidersAgain() {
-		var captures = 0;
+		var captures = new Synchronized<int>(0);
 		var source = new ActionAsyncListDataSource<WindowsStartupRegistration>(_ => {
-			Interlocked.Increment(ref captures);
+			using (captures.EnterWriteScope())
+				captures.Value++;
 			return Task.FromResult<IEnumerable<WindowsStartupRegistration>>(Enumerable.Range(0, 17).Select(index => new WindowsStartupRegistration { Identity = index.ToString(), Name = "Task " + index, Location = "Boot" }).ToArray());
 		});
 		var first = await source.ReadRangeAsync("Boot", 3, 0, nameof(WindowsStartupRegistration.Name), SortDirection.Descending);
@@ -31,7 +32,7 @@ public class WindowsStartupRegistrationTests {
 		Assert.That(first.TotalCount, Is.EqualTo(17));
 		Assert.That(second.Items.Count(), Is.EqualTo(3));
 		Assert.That(second.Items.Select(row => row.Identity).Intersect(first.Items.Select(row => row.Identity)), Is.Empty);
-		Assert.That(captures, Is.EqualTo(1));
+		Assert.That(captures.Value, Is.EqualTo(1));
 		Assert.That(source.Capabilities.HasFlag(DataSourceCapabilities.CanPage), Is.True);
 	}
 

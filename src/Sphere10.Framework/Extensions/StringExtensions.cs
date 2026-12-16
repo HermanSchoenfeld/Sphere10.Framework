@@ -14,7 +14,6 @@ using System.Text;
 using System.IO;
 using System.Diagnostics;
 using System.Globalization;
-using System.Threading;
 
 namespace Sphere10.Framework;
 
@@ -107,7 +106,7 @@ public static class StringExtensions {
 		var index = 0;
 
 		while ((index = @string.IndexOfAny(delims, start)) != -1) {
-			index = Interlocked.Exchange(ref start, index + 1);
+			(index, start) = (start, index + 1);
 
 			if (start - index - 1 > 0 || !options.HasFlag(StringSplitOptions.RemoveEmptyEntries))
 				yield return @string.Substring(index, start - index - 1);

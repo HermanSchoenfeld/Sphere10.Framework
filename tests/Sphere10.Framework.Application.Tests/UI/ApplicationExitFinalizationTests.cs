@@ -242,12 +242,13 @@ public class ApplicationExitFinalizationTests {
 	}
 
 	private sealed class RecordingSynchronizationContext : SynchronizationContext {
-		private int _posts;
+		private readonly Synchronized<int> _posts = new(0);
 
-		public int Posts => Volatile.Read(ref _posts);
+		public int Posts => _posts.Value;
 
 		public override void Post(SendOrPostCallback callback, object state) {
-			Interlocked.Increment(ref _posts);
+			using (_posts.EnterWriteScope())
+				_posts.Value++;
 			base.Post(callback, state);
 		}
 	}

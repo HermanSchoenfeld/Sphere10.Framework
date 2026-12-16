@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -32,7 +31,7 @@ namespace Sphere10.Framework;
 public abstract class CalendarAdapterBase<TLocation, TDecoration, TTag, TInnerLocation, TInnerDecoration, TInnerTag> : ICalendar<TLocation, TDecoration, TTag> {
 	public event EventHandlerEx Changed { add => InternalCalendar.Changed += value; remove => InternalCalendar.Changed -= value; }
 
-	private readonly Dictionary<string, CalendarEvent<TInnerLocation, TInnerDecoration, TInnerTag>> _innerEvents = new();
+	private readonly SynchronizedDictionary<string, CalendarEvent<TInnerLocation, TInnerDecoration, TInnerTag>> _innerEvents = new();
 
 	protected CalendarAdapterBase(ICalendar<TInnerLocation, TInnerDecoration, TInnerTag> internalCalendar) {
 		Guard.ArgumentNotNull(internalCalendar, nameof(internalCalendar));
@@ -48,7 +47,7 @@ public abstract class CalendarAdapterBase<TLocation, TDecoration, TTag, TInnerLo
 
 	public async Task<CalendarEvent<TLocation, TDecoration, TTag>[]> ReadEventsAsync(CancellationToken cancellationToken = default) {
 		var events = await InternalCalendar.ReadEventsAsync(cancellationToken).ConfigureAwait(false) ?? Array.Empty<CalendarEvent<TInnerLocation, TInnerDecoration, TInnerTag>>();
-		lock (_innerEvents) {
+		using (_innerEvents.EnterWriteScope()) {
 			_innerEvents.Clear();
 			foreach (var innerEvent in events.Where(innerEvent => innerEvent?.Id != null))
 				_innerEvents[innerEvent.Id] = innerEvent;
@@ -76,17 +75,15 @@ public abstract class CalendarAdapterBase<TLocation, TDecoration, TTag, TInnerLo
 		Guard.ArgumentNotNull(calendarEvent, nameof(calendarEvent));
 		var innerEvent = GetInnerEvent(calendarEvent);
 		await InternalCalendar.RemoveAsync(innerEvent, cancellationToken).ConfigureAwait(false);
-		lock (_innerEvents)
-			_innerEvents.Remove(innerEvent.Id);
+		_innerEvents.Remove(innerEvent.Id);
 	}
 
 	/// <summary>The inner event behind an event this adapter returned.</summary>
 	public CalendarEvent<TInnerLocation, TInnerDecoration, TInnerTag> GetInnerEvent(CalendarEvent<TLocation, TDecoration, TTag> calendarEvent) {
 		Guard.ArgumentNotNull(calendarEvent, nameof(calendarEvent));
 		CalendarEvent<TInnerLocation, TInnerDecoration, TInnerTag> innerEvent = null;
-		lock (_innerEvents)
-			Guard.Ensure(calendarEvent.Id != null && _innerEvents.TryGetValue(calendarEvent.Id, out innerEvent),
-				$"The event '{calendarEvent.Title}' was not read through the calendar '{Name}'.");
+		Guard.Ensure(calendarEvent.Id != null && _innerEvents.TryGetValue(calendarEvent.Id, out innerEvent),
+			$"The event '{calendarEvent.Title}' was not read through the calendar '{Name}'.");
 		return innerEvent;
 	}
 
@@ -101,7 +98,6 @@ public abstract class CalendarAdapterBase<TLocation, TDecoration, TTag, TInnerLo
 	private void Remember(CalendarEvent<TInnerLocation, TInnerDecoration, TInnerTag> innerEvent) {
 		if (innerEvent?.Id == null)
 			return;
-		lock (_innerEvents)
-			_innerEvents[innerEvent.Id] = innerEvent;
+		_innerEvents[innerEvent.Id] = innerEvent;
 	}
 }

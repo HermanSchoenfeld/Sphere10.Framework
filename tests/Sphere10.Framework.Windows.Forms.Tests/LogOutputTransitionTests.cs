@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -148,7 +147,7 @@ public class LogOutputTransitionTests {
 		var stopFailure = await Tools.Exceptions.ExecuteCapturingExceptionAsync(control.StopLoggingAsync);
 		Assert.That(stopFailure, Is.Null.Or.SameAs(failure));
 
-		var messages = new ConcurrentQueue<string>();
+		var messages = new SynchronizedQueue<string>();
 		control.ApplicationLogger = new CallbackLogger(messages.Enqueue);
 		control.StartLogging(ApplicationConfiguration());
 		Assert.That(control.LastError, Is.Null, "A successfully accepted activation clears the ended output's failure.");
@@ -229,7 +228,7 @@ public class LogOutputTransitionTests {
 		public BlockingLogger() => Options = LogOptions.InfoEnabled;
 
 		public Task Entered => _entered.Task;
-		public ConcurrentQueue<string> Messages { get; } = new();
+		public SynchronizedQueue<string> Messages { get; } = new();
 		public bool Disposed { get; private set; }
 
 		public void Release() => _released.TrySetResult();

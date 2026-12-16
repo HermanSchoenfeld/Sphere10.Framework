@@ -31,9 +31,10 @@ public class BitsFileDownload : JobEx {
 	public event EventHandlerEx<JobProgress, JobState> ProgressChanged;
 
 	private readonly TaskCompletionSource _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+	private readonly SynchronizedObject _lock = new();
 	private readonly string _name;
-	private int _started;
-	private int _finished;
+	private bool _started;
+	private bool _finished;
 	private ulong _reportedBytesTransferred = ulong.MaxValue;
 	private ulong _reportedBytesTotal = ulong.MaxValue;
 	private JobState? _reportedState;
@@ -81,7 +82,11 @@ public class BitsFileDownload : JobEx {
 			return Task.FromCanceled(cancellationToken);
 		Guard.Ensure(PollInterval > TimeSpan.Zero, "The poll interval must be positive.");
 		Guard.Ensure(NoProgressTimeout > TimeSpan.Zero || NoProgressTimeout == Timeout.InfiniteTimeSpan, "The no-progress timeout must be positive or infinite.");
-		Guard.Ensure(Interlocked.Exchange(ref _started, 1) == 0, "A BITS file download runs once.");
+		using (_lock.EnterWriteScope()) {
+			Guard.Ensure(!_started, "A BITS file download runs once.");
+			_started = true;
+		}
+
 		// Every BITS call stays on worker threads, away from a caller's single-threaded apartment.
 		return Task.Run(() => TransferAsync(cancellationToken));
 	}
@@ -94,7 +99,7 @@ public class BitsFileDownload : JobEx {
 	}
 
 	public override void OnCompleted() {
-		if (Interlocked.Exchange(ref _finished, 1) != 0)
+		if (!TryFinish())
 			return;
 		// Complete releases the transferred file to its destination name. The wrapper reports its failures elsewhere, so the file decides.
 		UnderlyingJob.Complete();
@@ -105,7 +110,7 @@ public class BitsFileDownload : JobEx {
 	}
 
 	public override void OnError(string error) {
-		if (Interlocked.Exchange(ref _finished, 1) != 0)
+		if (!TryFinish())
 			return;
 		base.OnError(error);
 		_completion.TrySetException(new BitsDownloadException(error));
@@ -171,7 +176,7 @@ public class BitsFileDownload : JobEx {
 			case JobState.Cancelled:
 			case JobState.Acknowledged:
 				// Only another owner ends the job this way, for example a newer download started under the same name.
-				if (Interlocked.Exchange(ref _finished, 1) == 0)
+				if (TryFinish())
 					_completion.TrySetException(new BitsDownloadException($"The download of '{Url}' was ended outside this download."));
 				return;
 		}
@@ -185,10 +190,20 @@ public class BitsFileDownload : JobEx {
 	}
 
 	private void Abandon() {
-		if (Interlocked.Exchange(ref _finished, 1) != 0)
+		if (!TryFinish())
 			return;
 		// The job may already be gone; nothing further can be released.
 		Tools.Exceptions.ExecuteIgnoringException(() => UnderlyingJob?.Cancel());
 		_completion.TrySetCanceled();
+	}
+
+	// Claims the end of the download. Only the first of completion, failure, an outside end and abandonment acts on it.
+	private bool TryFinish() {
+		using (_lock.EnterWriteScope()) {
+			if (_finished)
+				return false;
+			_finished = true;
+			return true;
+		}
 	}
 }

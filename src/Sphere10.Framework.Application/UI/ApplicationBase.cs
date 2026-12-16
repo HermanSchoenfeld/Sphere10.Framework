@@ -319,7 +319,7 @@ public abstract class ApplicationBase : Disposable, IApplication {
 
 	protected void EnsureCanDisposeSynchronously() {
 		using var access = _lifecycle.EnterAccessScope();
-		Guard.Ensure(Volatile.Read(ref _cancellingExitLifetimeThread) != Environment.CurrentManagedThreadId,
+		Guard.Ensure(_cancellingExitLifetimeThread != Environment.CurrentManagedThreadId,
 			"Application cancellation cannot dispose its own pending cleanup.");
 		Guard.Ensure(_disposal == null || _disposal.Task.IsCompleted || !ReferenceEquals(_runningDisposal.Value, _disposal),
 			"Application disposal cannot join its own pending cleanup.");
@@ -348,7 +348,7 @@ public abstract class ApplicationBase : Disposable, IApplication {
 	protected Task DisposeCore(Func<Task> finalize) {
 		TaskCompletionSource completion;
 		using (_lifecycle.EnterAccessScope()) {
-			Guard.Ensure(Volatile.Read(ref _cancellingExitLifetimeThread) != Environment.CurrentManagedThreadId,
+			Guard.Ensure(_cancellingExitLifetimeThread != Environment.CurrentManagedThreadId,
 				"Application cancellation cannot dispose its own pending cleanup.");
 			Guard.Ensure(_disposal == null || _disposal.Task.IsCompleted || !ReferenceEquals(_runningDisposal.Value, _disposal),
 				"Application disposal cannot join its own pending cleanup.");
@@ -525,11 +525,15 @@ public abstract class ApplicationBase : Disposable, IApplication {
 			Progress = null;
 			Tools.Exceptions.ExecuteCapturingException(_exitLifetime.Dispose, errors);
 		})) {
-			// Registered cancellation callbacks restore their earlier execution context, so identify reentry by the thread invoking them.
-			using (Tools.Scope.ExecuteOnDispose(() => Volatile.Write(ref _cancellingExitLifetimeThread, 0))) {
-				Volatile.Write(ref _cancellingExitLifetimeThread, Environment.CurrentManagedThreadId);
+			// Registered cancellation callbacks restore their earlier execution context, so identify reentry by the thread invoking them. The
+			// callbacks run outside the lifecycle scope.
+			using (_lifecycle.EnterAccessScope())
+				_cancellingExitLifetimeThread = Environment.CurrentManagedThreadId;
+			using (Tools.Scope.ExecuteOnDispose(() => {
+				using (_lifecycle.EnterAccessScope())
+					_cancellingExitLifetimeThread = 0;
+			}))
 				Tools.Exceptions.ExecuteCapturingException(_exitLifetime.Cancel, errors);
-			}
 			try {
 				await finalize();
 			} catch (Exception error) {
@@ -630,11 +634,12 @@ public abstract class ApplicationBase : Disposable, IApplication {
 	private enum ExitState { Running, Exiting, Exited }
 
 	private sealed class ExitRequest : IDisposable {
-		private volatile bool _force;
+		// A forced exit can supersede the request from another thread while its exit runs
+		private readonly Synchronized<bool> _force;
 
 		public ExitRequest(bool force, CancellationToken cancellationToken, CancellationToken lifetimeToken, Func<CancellationToken, Task<bool>> confirm,
 			Func<CancellationToken, Task<bool>> permit, Func<bool, CancellationToken, Task<bool>> complete) {
-			Force = force;
+			_force = new Synchronized<bool>(force);
 			Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetimeToken);
 			Preparation = CancellationTokenSource.CreateLinkedTokenSource(Cancellation.Token);
 			Confirm = confirm;
@@ -643,8 +648,8 @@ public abstract class ApplicationBase : Disposable, IApplication {
 		}
 
 		public bool Force {
-			get => _force;
-			set => _force = value;
+			get => _force.Value;
+			set => _force.Value = value;
 		}
 
 		public bool IsCompleting { get; set; }

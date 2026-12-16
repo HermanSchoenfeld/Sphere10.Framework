@@ -14,7 +14,7 @@ namespace Sphere10.Framework.Data;
 
 public class FirebirdSQLBuilder : SQLBuilderBase {
 	private const string DefaultStatementTerminator = "^";
-	private volatile int _transactionBlockCount;
+	private int _transactionBlockCount;
 	private readonly IDictionary<string, Type> _variableDeclarations;
 
 

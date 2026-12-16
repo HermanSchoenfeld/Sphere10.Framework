@@ -96,16 +96,17 @@ public class PortScanAndWhoisDataSourceTests {
 	/// <summary>A WHOIS lookup whose servers answer from a table instead of the network.</summary>
 	private sealed class ScriptedWhois : WhoisDataSource {
 		private readonly Dictionary<string, string> _answers;
-		private int _asked;
+		private readonly Synchronized<int> _asked = new(0);
 
 		public ScriptedWhois(string query, string firstServer, int maximumServers, Dictionary<string, string> answers)
 			: base(query, firstServer, TimeSpan.FromSeconds(5), maximumServers) => _answers = answers;
 
-		public int Asked => Volatile.Read(ref _asked);
+		public int Asked => _asked.Value;
 
 		protected override Task<NetworkWhoisResult> AskServerAsync(string server, CancellationToken cancellationToken) {
 			// Every server asked is counted, so a test sees that none is asked twice.
-			Interlocked.Increment(ref _asked);
+			using (_asked.EnterWriteScope())
+				_asked.Value++;
 			return Task.FromResult(new NetworkWhoisResult(server, Query, _answers[server], false));
 		}
 	}

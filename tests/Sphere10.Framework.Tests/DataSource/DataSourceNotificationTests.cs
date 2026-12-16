@@ -27,20 +27,21 @@ public class DataSourceNotificationTests {
 		using var release = Tools.Scope.ExecuteOnDispose(() => finish.TrySetResult(new[] { new Row(2, "Accepted") }));
 		await using var source = new PublishingSource(_ => { entered.TrySetResult(); return finish.Task; });
 		source.PublishRows(new Row(1, "Previous"));
-		var notifications = 0;
+		var notifications = new Synchronized<int>(0);
 		source.Changed += () => {
 			Assert.That(source.Rows.Single().Id, Is.EqualTo(2));
-			Interlocked.Increment(ref notifications);
+			using (notifications.EnterWriteScope())
+				notifications.Value++;
 		};
 		var refresh = source.RefreshAsync();
 		await entered.Task.WaitAsync(Deadline);
 		var page = await source.ReadRangeAsync("Previous", 1, 0, nameof(Row.Id), SortDirection.Ascending).WaitAsync(Deadline);
 		Assert.That(page.Items.Single().Id, Is.EqualTo(1));
-		Assert.That(notifications, Is.Zero);
+		Assert.That(notifications.Value, Is.Zero);
 		finish.TrySetResult(new[] { new Row(2, "Accepted") });
 		await refresh.WaitAsync(Deadline);
 		Assert.That(source.Rows.Single().Id, Is.EqualTo(2));
-		Assert.That(notifications, Is.EqualTo(1));
+		Assert.That(notifications.Value, Is.EqualTo(1));
 		Assert.That(source.Capabilities.HasFlag(DataSourceCapabilities.CanNotify), Is.True);
 	}
 

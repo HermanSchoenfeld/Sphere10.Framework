@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -80,7 +79,7 @@ public class ProductUpdaterBaseTests {
 
 	[Test]
 	public async Task AFailedInstallationIsLoggedAndRethrownAndACancelledOneIsNotLogged() {
-		var errors = new ConcurrentQueue<string>();
+		var errors = new SynchronizedQueue<string>();
 		var failure = new InvalidOperationException("The installer could not be started.");
 		var updater = new ScriptedUpdater(new ActionLogger(_ => { }, _ => { }, _ => { }, errors.Enqueue)) { Installation = Task.FromException<ProductUpdateInstallResult>(failure) };
 		var update = new ProductUpdate { Version = ApplicationVersion.Parse("2.0.0.0") };
