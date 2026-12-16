@@ -50,7 +50,9 @@ public class TransactionalList<T> : ExtendedListDecorator<T, IStreamMappedList<T
 			fileDescriptor.Endianness,
 			accessMode.HasFlag(FileAccessMode.AutoLoad)
 		) {
+		// The file closes with the list, and a file opened for reading refuses every change
 		InternalCollection.ObjectStream.Streams.OwnsStream = true;
+		((StreamMappedList<T>)InternalCollection).ReadOnly = accessMode.IsReadOnly();
 	}
 
 	public TransactionalList(

@@ -44,6 +44,9 @@ public class StreamMappedList<TItem> : SingularListBase<TItem>, IStreamMappedLis
 
 	public override long Count => ObjectStream.Count;
 
+	/// <summary>Whether the list refuses every change, as one over a file opened for reading does.</summary>
+	public override bool IsReadOnly => ReadOnly;
+
 	public ObjectStream<TItem> ObjectStream { get; }
 
 	public IItemSerializer<TItem> ItemSerializer => ObjectStream.ItemSerializer;
@@ -53,6 +56,9 @@ public class StreamMappedList<TItem> : SingularListBase<TItem>, IStreamMappedLis
 	public bool OwnsContainer { get; set; }
 
 	public virtual bool RequiresLoad => ObjectStream.RequiresLoad;
+
+	/// <summary>Set by the owner of the list when its storage was opened for reading. Every change is then refused.</summary>
+	internal bool ReadOnly { get; set; }
 
 	public virtual void Load() => ObjectStream.Load();
 
@@ -84,20 +90,24 @@ public class StreamMappedList<TItem> : SingularListBase<TItem>, IStreamMappedLis
 	public override bool Contains(TItem item) => IndexOf(item) != -1;
 
 	public override void Add(TItem item) {
+		CheckWritable();
 		using var _ = EnterAddScope(item);
 	}
 
 	public override void Insert(long index, TItem item) {
+		CheckWritable();
 		CheckIndex(index, true);
 		using var _ = EnterInsertScope(index, item);
 	}
 
 	public override void Update(long index, TItem item) {
+		CheckWritable();
 		CheckIndex(index, false);
 		using var _ = EnterUpdateScope(index, item);
 	}
 
 	public override bool Remove(TItem item) {
+		CheckWritable();
 		var index = IndexOf(item);
 		if (index >= 0) {
 			UpdateVersion();
@@ -108,12 +118,14 @@ public class StreamMappedList<TItem> : SingularListBase<TItem>, IStreamMappedLis
 	}
 
 	public override void RemoveAt(long index) {
+		CheckWritable();
 		CheckIndex(index, false);
 		UpdateVersion();
 		ObjectStream.RemoveItem(index);
 	}
 
 	public override void Clear() {
+		CheckWritable();
 		UpdateVersion();
 		ObjectStream.Clear();
 	}
@@ -151,6 +163,12 @@ public class StreamMappedList<TItem> : SingularListBase<TItem>, IStreamMappedLis
 		// Index checking deferred to Streams
 		UpdateVersion();
 		return ObjectStream.SaveItemAndReturnStream(index, item, ObjectStreamOperationType.Update);
+	}
+
+	/// <summary>Refuses a change to a list that is read-only.</summary>
+	private void CheckWritable() {
+		if (ReadOnly)
+			throw new NotSupportedException("The list is read-only");
 	}
 	
 }

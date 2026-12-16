@@ -6,6 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -45,6 +46,7 @@ public class StreamMappedHashSet<TItem> : SetBase<TItem>, IStreamMappedHashSet<T
 	public Task LoadAsync(CancellationToken cancellationToken = default) => Task.Run(Load, cancellationToken);
 
 	public override bool Add(TItem item) {
+		CheckWritable();
 		Guard.ArgumentNotNull(item, nameof(item));
 		using (ObjectStream.EnterAccessScope()) {
 			var itemHash = _hasher.Hash(item);
@@ -61,6 +63,7 @@ public class StreamMappedHashSet<TItem> : SetBase<TItem>, IStreamMappedHashSet<T
 	}
 
 	public override bool Remove(TItem item) {
+		CheckWritable();
 		Guard.ArgumentNotNull(item, nameof(item));
 		using (ObjectStream.EnterAccessScope()) {
 			var itemHash = _hasher.Hash(item);
@@ -81,5 +84,11 @@ public class StreamMappedHashSet<TItem> : SetBase<TItem>, IStreamMappedHashSet<T
 		=> InternalDictionary.Values.GetEnumerator();
 
 	public void Dispose() => InternalDictionary.Dispose();
+
+	// An item that is already there, or is not there to remove, never reaches the check of the dictionary
+	private void CheckWritable() {
+		if (IsReadOnly)
+			throw new NotSupportedException("The hash set is read-only");
+	}
 }
 

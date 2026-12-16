@@ -58,9 +58,13 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 		}
 	}
 
-	public override bool IsReadOnly => false;
+	/// <summary>Gets whether every member that changes the dictionary throws a <see cref="NotSupportedException"/>.</summary>
+	public override bool IsReadOnly => ReadOnly;
 
 	public bool OwnsContainer { get; set; }
+
+	/// <summary>Gets or sets whether the dictionary refuses changes. The factory sets it when the dictionary is opened as read-only.</summary>
+	internal bool ReadOnly { get; set; }
 
 	public void Load() => ObjectStream.Load();
 
@@ -126,6 +130,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	public override void Add(TKey key, TValue value) {
+		CheckWritable();
 		Guard.ArgumentNotNull(key, nameof(key));
 		CheckLoaded();
 		using (ObjectStream.EnterAccessScope()) {
@@ -137,6 +142,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	public override void Update(TKey key, TValue value) {
+		CheckWritable();
 		using (ObjectStream.EnterAccessScope()) {
 			if (!TryFindKey(key, out var index))
 				throw new KeyNotFoundException($"The key '{key}' was not found");
@@ -146,6 +152,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	protected override void AddOrUpdate(TKey key, TValue value) {
+		CheckWritable();
 		Guard.ArgumentNotNull(key, nameof(key));
 		CheckLoaded();
 		using (ObjectStream.EnterAccessScope()) {
@@ -159,6 +166,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	public override bool Remove(TKey key) {
+		CheckWritable();
 		Guard.ArgumentNotNull(key, nameof(key));
 		CheckLoaded();
 		using (ObjectStream.EnterAccessScope()) {
@@ -179,6 +187,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	public override void Clear() {
+		CheckWritable();
 		// Load not required
 		using (ObjectStream.EnterAccessScope()) {
 			ObjectStream.Clear();
@@ -229,6 +238,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	public override void Add(KeyValuePair<TKey, TValue> item) {
+		CheckWritable();
 		Guard.ArgumentNotNull(item, nameof(item));
 		CheckLoaded();
 		using (ObjectStream.EnterAccessScope()) {
@@ -239,6 +249,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	public override bool Remove(KeyValuePair<TKey, TValue> item) {
+		CheckWritable();
 		Guard.ArgumentNotNull(item, nameof(item));
 		CheckLoaded();
 		using (ObjectStream.EnterAccessScope()) {
@@ -253,6 +264,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	public void RemoveAt(long index) {
+		CheckWritable();
 		CheckLoaded();
 		// We don't delete the instance, we mark is as unused. Use Shrink to intelligently remove unused records.
 		using (ObjectStream.EnterAccessScope()) {
@@ -278,6 +290,7 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	}
 
 	public void Shrink() {
+		CheckWritable();
 		// delete all unused records from _kvpStore
 		// deletes item right to left
 		// possible optimization: a connected neighbourhood of unused records can be deleted 
@@ -347,6 +360,11 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 		// Updating value only, records (and checksum) don't change  when updating
 		ObjectStream.SaveItem(index, item, ObjectStreamOperationType.Update);
 		UpdateVersion();
+	}
+
+	private void CheckWritable() {
+		if (IsReadOnly)
+			throw new NotSupportedException("The dictionary is read-only");
 	}
 
 	private void CheckLoaded() {

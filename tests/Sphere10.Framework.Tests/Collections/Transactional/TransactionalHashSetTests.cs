@@ -18,6 +18,36 @@ namespace Sphere10.Framework.Tests;
 public class TransactionalHashSetTests : SetTestsBase {
 	private const int DefaultClusterDataSize = 32;
 
+	/// <summary>Verifies that a disposed set has closed the file it opened, so that the file can be opened again with what was committed.</summary>
+	[Test]
+	public void DisposeClosesTheFile([Values] bool suppliedHasher) {
+		// Commit one item and leave another uncommitted
+		var folder = Tools.FileSystem.GetTempEmptyDirectory(true);
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectory(folder));
+		var path = Path.Combine(folder, "app.db");
+		using (var set = OpenSet()) {
+			set.Add("one");
+			set.Commit();
+			set.Add("two");
+		}
+
+		// Nothing else may hold the file for this to open
+		using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+		}
+
+		// The uncommitted item was rolled back
+		using var reopened = OpenSet();
+		Assert.That(reopened, Is.EquivalentTo(new[] { "one" }));
+
+		TransactionalHashSet<string> OpenSet() {
+			var descriptor = Sphere10FrameworkFileDescriptor.From(path, folder);
+			var serializer = ItemSerializer<string>.Default;
+			return suppliedHasher
+				? new TransactionalHashSet<string>(descriptor, serializer, new ItemDigestor<string>(CHF.SHA2_256, serializer))
+				: new TransactionalHashSet<string>(descriptor, serializer);
+		}
+	}
+
 	protected override IDisposable CreateSet<TValue>(IEqualityComparer<TValue> comparer, out ISet<TValue> set) {
 
 		var file = Tools.FileSystem.GenerateTempFilename();

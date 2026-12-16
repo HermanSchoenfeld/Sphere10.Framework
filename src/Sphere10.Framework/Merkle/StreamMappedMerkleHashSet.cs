@@ -107,7 +107,7 @@ public class StreamMappedMerkleHashSet<TItem> : StreamMappedMerkleHashSet<TItem,
 				recyclableIndexIndexName,
 				keyChecksumIndexName,
 				endianness,
-				autoLoad
+				autoLoad: autoLoad
 			),
 			comparer,
 			hasher

@@ -45,6 +45,7 @@ public class TransactionalHashSet<TItem> : StreamMappedHashSet<TItem>, ITransact
 		accessMode.IsReadOnly(),
 		accessMode.HasFlag(FileAccessMode.AutoLoad)
 	) {
+		InternalDictionary.ObjectStream.Streams.OwnsStream = true;
 	}
 
 	public TransactionalHashSet(
@@ -73,6 +74,7 @@ public class TransactionalHashSet<TItem> : StreamMappedHashSet<TItem>, ITransact
 		accessMode.IsReadOnly(),
 		accessMode.HasFlag(FileAccessMode.AutoLoad)
 	) {
+		InternalDictionary.ObjectStream.Streams.OwnsStream = true;
 	}
 
 	public TransactionalHashSet(

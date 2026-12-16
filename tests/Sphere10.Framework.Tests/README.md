@@ -266,6 +266,7 @@ Tests for stream-mapped collections. An internal serializer (`BrokenConstantLeng
 
 | Fixture | Purpose |
 |---|---|
+| [ReadOnlyStreamMappedDictionaryTests](Collections/StreamMapped/ReadOnlyStreamMappedDictionaryTests.cs) | Dictionaries and hash sets opened as read-only can be read and refuse every change, through the factory, the Merkle dictionary and a file opened for reading. |
 | [StreamMappedBufferTests](Collections/StreamMapped/StreamMappedBufferTests.cs) | `StreamMappedBuffer` insert, remove and integration. |
 | [StreamMappedDictionaryCLKTests](Collections/StreamMapped/StreamMappedDictionaryCLKTests.cs) | Runs the dictionary suite on a constant-length-key dictionary and checks its header. |
 | [StreamMappedDictionaryTests](Collections/StreamMapped/StreamMappedDictionaryTests.cs) | Runs the dictionary suite on a key-value-pair dictionary and checks keys with colliding checksums. |
@@ -283,7 +284,7 @@ Tests for Merkle-tracked stream-mapped collections.
 
 | Fixture | Purpose |
 |---|---|
-| [StreamMappedHashMerkleSetTests](Collections/StreamMappedMerkle/StreamMappedHashSetTests.cs) | Runs the set suite on `StreamMappedMerkleHashSet`. |
+| [StreamMappedHashMerkleSetTests](Collections/StreamMappedMerkle/StreamMappedHashSetTests.cs) | Runs the set suite on `StreamMappedMerkleHashSet` and checks that auto-load opens a stored set. |
 | [StreamMappedMerkleDictionaryCLKTests](Collections/StreamMappedMerkle/StreamMappedMerkleDictionaryCLKTests.cs) | Runs the Merkle dictionary suite with constant-length keys and checks static and dynamic key consistency. |
 | [StreamMappedMerkleDictionaryTests](Collections/StreamMappedMerkle/StreamMappedMerkleDictionaryTests.cs) | Runs the Merkle dictionary suite on the key-value-list implementation and checks its header. |
 | [StreamMappedMerkleDictionaryTestsBase](Collections/StreamMappedMerkle/StreamMappedMerkleDictionaryTestsBase.cs) | Abstract Merkle dictionary suite for null and empty values, membership, removal and roots. |
@@ -312,8 +313,8 @@ Tests for file transactions and transactional collections.
 | [TransactionalDictionaryTests](Collections/Transactional/TransactionalDictionaryTests.cs) | Runs the transactional dictionary suite on the key-value-list implementation. |
 | [TransactionalDictionaryTestsBase](Collections/Transactional/TransactionalDictionaryTestsBase.cs) | Abstract `TransactionalDictionary` suite for CRUD and committed, rolled-back and abandoned state. |
 | [TransactionalFileMappedBufferTests](Collections/Transactional/TransactionalFileMappedBufferTests.cs) | `TransactionalFileMappedBuffer` page edits and deletes, markers, commit, rollback, resume and events. |
-| [TransactionalHashSetTests](Collections/Transactional/TransactionalHashSetTests.cs) | Runs the set suite on `TransactionalHashSet`. |
-| [TransactionalListTests](Collections/Transactional/TransactionalListTests.cs) | `TransactionalList` commit, rollback and reload of earlier states. |
+| [TransactionalHashSetTests](Collections/Transactional/TransactionalHashSetTests.cs) | Runs the set suite on `TransactionalHashSet` and checks that disposal closes the file and discards what was not committed. |
+| [TransactionalListTests](Collections/Transactional/TransactionalListTests.cs) | `TransactionalList` commit, rollback and reload of earlier states, and the refusal of every change to a file opened for reading. |
 | [TransactionalMarkerMemoryTests](Collections/Transactional/TransactionalMarkerMemoryTests.cs) | `MarkerRepository` file identifiers, sparse page markers and recovery. |
 | [TransactionalPageBufferStorageTests](Collections/Transactional/TransactionalPageBufferStorageTests.cs) | Transactional page storage arrays, eviction, flush failures, reentrant loads and rollback. This fixture is non-parallel. |
 

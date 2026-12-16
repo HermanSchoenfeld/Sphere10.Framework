@@ -281,7 +281,7 @@ public static class StreamMappedFactory {
 				throw new ArgumentOutOfRangeException(nameof(implementation), implementation, null);
 		}
 		if (useCLK) {
-			return CreateDictionaryClk(
+			var dictionary = CreateDictionaryClk(
 				stream,
 				clusterSize,
 				keySerializer,
@@ -295,8 +295,10 @@ public static class StreamMappedFactory {
 				recylableIndexIndexName,
 				keyIndexName ?? Sphere10FrameworkDefaults.DefaultKeyStoreAttachmentName
 			);
+			dictionary.ReadOnly = readOnly;
+			return dictionary;
 		} else {
-			return CreateDictionaryKvp(
+			var dictionary = CreateDictionaryKvp(
 				stream,
 				clusterSize,
 				keySerializer,
@@ -311,6 +313,8 @@ public static class StreamMappedFactory {
 				recylableIndexIndexName,
 				keyIndexName ?? Sphere10FrameworkDefaults.DefaultKeyChecksumIndexName
 			);
+			dictionary.ReadOnly = readOnly;
+			return dictionary;
 		}
 
 	}
