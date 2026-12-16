@@ -41,7 +41,7 @@ internal static class ObjectTextCopyCommands {
 
 	/// <summary>Asks for a file, starting with <paramref name="format"/>, and writes the text for the chosen file type to it.</summary>
 	/// <returns>The format of the file written, or null when the user cancelled.</returns>
-	public static async Task<ObjectTextFormat?> SaveAsAsync(IWin32Window owner, string title, ObjectTextFormat format, Func<ObjectTextFormat, string> createText) {
+	public static async Task<ObjectTextFormat?> SaveAsAsync(IWin32Window owner, string title, ObjectTextFormat format, Func<ObjectTextFormat, Task<string>> createTextAsync) {
 		// The dialog offers every format and names the file after the title.
 		var formats = Enum.GetValues<ObjectTextFormat>();
 		using var picker = new SaveFileDialog {
@@ -58,7 +58,11 @@ internal static class ObjectTextCopyCommands {
 
 		// The chosen file type decides the format written.
 		var chosen = formats[picker.FilterIndex - 1];
-		await File.WriteAllTextAsync(picker.FileName, createText(chosen), new UTF8Encoding(true));
+		var path = picker.FileName;
+		var text = await createTextAsync(chosen);
+
+		// Creating the file can wait on a network share or a virus scanner, so it is written on a worker.
+		await Task.Run(() => File.WriteAllTextAsync(path, text, new UTF8Encoding(true)));
 		return chosen;
 	}
 }

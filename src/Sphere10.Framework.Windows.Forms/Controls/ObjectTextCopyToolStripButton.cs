@@ -9,6 +9,8 @@
 using System;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Sphere10.Framework.Data;
 
@@ -76,10 +78,30 @@ public class ObjectTextCopyToolStripButton : ToolStripSplitButton {
 		return request.Source == null ? null : (Formatter ?? ObjectTextFormatter.Current).Format(request.Source, format, request.Title);
 	}
 
-	/// <summary>Copies the object to the clipboard in <see cref="Format"/>, as the button does.</summary>
+	/// <summary>The text the button copies or saves for a format, or null when there is nothing to copy. <see cref="Copying"/> is raised on the
+	/// button's thread, where the owner reads its selection; the object is then written on a worker, so that a large one does not hold the UI
+	/// thread. The object the owner supplies must not depend on controls.</summary>
+	public async Task<string> CreateTextAsync(ObjectTextFormat format, CancellationToken cancellationToken = default) {
+		// The owner supplies the object for this format, falling back to the button's own source and title.
+		var request = new ObjectTextCopyingEventArgs(format, Source, Title);
+		OnCopying(request);
+		if (request.Source == null)
+			return null;
+		var formatter = Formatter ?? ObjectTextFormatter.Current;
+		return await Task.Run(() => formatter.Format(request.Source, format, request.Title), cancellationToken);
+	}
+
+	/// <summary>Copies the object to the clipboard in <see cref="Format"/>.</summary>
 	public void Copy() {
 		// The clipboard holds Unicode text, so every format pastes as written.
 		if (CreateText(Format) is { } text)
+			Clipboard.SetText(text, TextDataFormat.UnicodeText);
+	}
+
+	/// <summary>Copies the object to the clipboard in <see cref="Format"/>, as the button does: the text is written on a worker and placed on the
+	/// clipboard on the button's thread. Call it on that thread.</summary>
+	public async Task CopyAsync(CancellationToken cancellationToken = default) {
+		if (await CreateTextAsync(Format, cancellationToken) is { } text)
 			Clipboard.SetText(text, TextDataFormat.UnicodeText);
 	}
 
@@ -90,7 +112,7 @@ public class ObjectTextCopyToolStripButton : ToolStripSplitButton {
 	protected override async void OnButtonClick(EventArgs e) {
 		// Subscribers run first, then a failure to copy is shown rather than thrown into the message loop.
 		base.OnButtonClick(e);
-		Tools.Exceptions.ExecuteCapturingException<Exception>(Copy, out var error);
+		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => CopyAsync());
 		if (error != null)
 			await DialogEx.ShowAsync(Owner?.FindForm(), SystemIconType.Error, "Copy", error.ToUserMessage(), "OK");
 	}
@@ -125,7 +147,7 @@ public class ObjectTextCopyToolStripButton : ToolStripSplitButton {
 		// The file type chosen becomes the ticked format, and a failure to write is shown in a dialog.
 		var owner = Owner?.FindForm();
 		try {
-			if (await ObjectTextCopyCommands.SaveAsAsync(owner, CreateTitle(), Format, format => CreateText(format) ?? string.Empty) is { } saved)
+			if (await ObjectTextCopyCommands.SaveAsAsync(owner, CreateTitle(), Format, async format => await CreateTextAsync(format) ?? string.Empty) is { } saved)
 				Format = saved;
 		} catch (Exception error) {
 			await DialogEx.ShowAsync(owner, SystemIconType.Error, "Save As", error.ToUserMessage(), "OK");

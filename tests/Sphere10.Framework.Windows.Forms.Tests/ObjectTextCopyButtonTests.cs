@@ -11,6 +11,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using NUnit.Framework;
 using Sphere10.Framework.Data;
@@ -87,12 +88,57 @@ public class ObjectTextCopyButtonTests {
 		Assert.That(menu.IsDisposed, Is.True);
 	}
 
+	/// <summary>The asynchronous text is the synchronous one, written on a worker so that a large object does not hold the UI thread.</summary>
+	[Test]
+	public async Task CreateTextAsyncWritesTheSameTextOnAWorker() {
+		var formatter = new ThreadRecordingFormatter();
+		using var button = new ObjectTextCopyButton { Source = new Sample { MaxDaysUnverified = 3 }, Title = "Sample Record", Formatter = formatter };
+		var caller = Environment.CurrentManagedThreadId;
+		var text = await button.CreateTextAsync(ObjectTextFormat.Markdown);
+		Assert.That(formatter.Threads, Is.Not.Empty);
+		Assert.That(formatter.Threads.First(), Is.Not.EqualTo(caller), "The asynchronous text is written off the calling thread.");
+		Assert.That(text, Is.EqualTo(button.CreateText(ObjectTextFormat.Markdown)));
+		Assert.That(await new ObjectTextCopyButton().CreateTextAsync(ObjectTextFormat.Text), Is.Null, "Without a source there is nothing to write.");
+	}
+
+	/// <summary>The tool strip button raises Copying on the calling thread, where the owner reads its selection, and writes the object on a worker.</summary>
+	[Test]
+	public async Task ToolStripCreateTextAsyncAsksTheOwnerOnTheCallerAndWritesOnAWorker() {
+		var formatter = new ThreadRecordingFormatter();
+		using var button = new ObjectTextCopyToolStripButton { Title = "Button Title", Formatter = formatter };
+		var caller = Environment.CurrentManagedThreadId;
+		var copyingThread = 0;
+		button.Copying += (_, args) => {
+			copyingThread = Environment.CurrentManagedThreadId;
+			args.Source = new Sample { MaxDaysUnverified = 7 };
+			args.Title = "Owner Title";
+		};
+		var text = await button.CreateTextAsync(ObjectTextFormat.Markdown);
+		Assert.That(copyingThread, Is.EqualTo(caller));
+		Assert.That(formatter.Threads, Is.Not.Empty);
+		Assert.That(formatter.Threads.First(), Is.Not.EqualTo(caller));
+		Assert.That(text, Is.EqualTo(button.CreateText(ObjectTextFormat.Markdown)));
+		Assert.That(text, Does.StartWith("# Owner Title").And.Contain("| Max Days Unverified | 7 |"));
+	}
+
 	#region Inner Types
 
 	/// <summary>A record with a multi-word member.</summary>
 	public sealed class Sample {
 		/// <summary>A number whose caption is spaced.</summary>
 		public int MaxDaysUnverified { get; set; }
+	}
+
+	/// <summary>Records the threads that write values, in order.</summary>
+	private sealed class ThreadRecordingFormatter : ObjectTextFormatter {
+		private readonly System.Collections.Concurrent.ConcurrentQueue<int> _threads = new();
+
+		public int[] Threads => _threads.ToArray();
+
+		protected override string FormatScalar(object value) {
+			_threads.Enqueue(Environment.CurrentManagedThreadId);
+			return base.FormatScalar(value);
+		}
 	}
 
 	#endregion

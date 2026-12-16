@@ -9,6 +9,8 @@
 using System;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Sphere10.Framework.Data;
 
@@ -103,18 +105,34 @@ public class ObjectTextCopyButton : SplitButton {
 	/// <summary>The text the button copies or saves for a format.</summary>
 	public string CreateText(ObjectTextFormat format) => (Formatter ?? ObjectTextFormatter.Current).Format(Source, format, Title);
 
-	/// <summary>Copies <see cref="Source"/> to the clipboard in <see cref="Format"/>, as the main part does.</summary>
+	/// <summary>The text the button copies or saves for a format, written on a worker so that a large object does not hold the UI thread.</summary>
+	public Task<string> CreateTextAsync(ObjectTextFormat format, CancellationToken cancellationToken = default) {
+		// The source, title and formatter are read here, on the button's thread.
+		var source = Source;
+		var title = Title;
+		var formatter = Formatter ?? ObjectTextFormatter.Current;
+		return source == null ? Task.FromResult<string>(null) : Task.Run(() => formatter.Format(source, format, title), cancellationToken);
+	}
+
+	/// <summary>Copies <see cref="Source"/> to the clipboard in <see cref="Format"/>.</summary>
 	public void Copy() {
 		// The clipboard holds Unicode text, so every format pastes as written.
 		if (Source != null)
 			Clipboard.SetText(CreateText(Format), TextDataFormat.UnicodeText);
 	}
 
+	/// <summary>Copies <see cref="Source"/> to the clipboard in <see cref="Format"/>, as the main part does: the text is written on a worker and
+	/// placed on the clipboard on the button's thread. Call it on that thread.</summary>
+	public async Task CopyAsync(CancellationToken cancellationToken = default) {
+		if (await CreateTextAsync(Format, cancellationToken) is { } text)
+			Clipboard.SetText(text, TextDataFormat.UnicodeText);
+	}
+
 	/// <summary>Copies the source when the main part is clicked.</summary>
 	protected override async void OnClick(EventArgs e) {
 		// Subscribers run first, then a failure to copy is shown rather than thrown into the message loop.
 		base.OnClick(e);
-		Tools.Exceptions.ExecuteCapturingException<Exception>(Copy, out var error);
+		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => CopyAsync());
 		if (error != null && !IsDisposed)
 			await DialogEx.ShowAsync(FindForm(), SystemIconType.Error, "Copy", error.ToUserMessage(), "OK");
 	}
@@ -150,7 +168,7 @@ public class ObjectTextCopyButton : SplitButton {
 		// The dialog offers every format, starting with the ticked one; the file type chosen becomes the ticked format, and a failure to
 		// write is shown in a dialog.
 		try {
-			if (await ObjectTextCopyCommands.SaveAsAsync(FindForm(), Title, Format, CreateText) is { } saved)
+			if (await ObjectTextCopyCommands.SaveAsAsync(FindForm(), Title, Format, format => CreateTextAsync(format)) is { } saved)
 				Format = saved;
 		} catch (Exception error) {
 			if (!IsDisposed)
