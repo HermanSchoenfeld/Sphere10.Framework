@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Title>Incident</Title>
+  <Section title="Details">
+    <Fields>
+      <TextBox label="Name" display="Always" id="Name" multiline="false" placeholder="Name" />
+      <DropDownList label="Type" display="Always" id="Type">
+        <Option value="Injury/Illness">Injury/Illness</Option>
+        <Option value="Equipment Damage/Loss">Equipment Damage/Loss</Option>
+        <Option value="Environmental">Environmental</Option>
+        <Option value="Quality">Quality</Option>
+        <Option value="Business Interruption">Business Interruption</Option>
+        <Option value="Stakeholder/Community Complaint">Stakeholder/Community Complaint</Option>
+        <Option value="Security">Security</Option>
+        <Option value="Near Miss">Near Miss</Option>
+      </DropDownList>
+      <TextBox label="Description" display="Always" id="Description" multiline="true" placeholder="Description" />
+      <PhotoBox label="Photo" display="HiddenWhenEmpty" id="Photo" />
+      <VideoBox label="Video" display="HiddenWhenEmpty" id="Video" />
+    </Fields>
+  </Section>
+</Form>

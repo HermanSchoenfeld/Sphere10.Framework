@@ -30,6 +30,15 @@ public static class DataSources {
 	}
 
 	/// <summary>Reads every row of a source, loading it first when it requires a load.</summary>
+	public static T[] ReadAll<T>(IDataSource<T> source) {
+		Guard.ArgumentNotNull(source, nameof(source));
+		if (source is ILoadable { RequiresLoad: true } loadable)
+			loadable.Load();
+		var page = source.ReadRange(null, int.MaxValue, 0, null, SortDirection.None);
+		return page.Items as T[] ?? page.Items.ToArray();
+	}
+
+	/// <summary>Reads every row of a source, loading it first when it requires a load.</summary>
 	public static async Task<T[]> ReadAllAsync<T>(IDataSource<T> source, CancellationToken cancellationToken = default) {
 		Guard.ArgumentNotNull(source, nameof(source));
 		cancellationToken.ThrowIfCancellationRequested();

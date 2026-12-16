@@ -1,0 +1,38 @@
+{
+  "name": "services-enquiry",
+  "title": "Services Enquiry",
+  "dataSources": [ { "name": "Countries" } ],
+  "sections": [
+    {
+      "title": "About you",
+      "fields": [
+        { "type": "columns", "fields": [
+          { "type": "textBox", "id": "FirstName", "label": "First name", "required": true },
+          { "type": "textBox", "id": "LastName", "label": "Last name", "required": true } ] },
+        { "type": "columns", "fields": [
+          { "type": "phoneBox", "id": "Phone", "label": "Phone number", "required": true },
+          { "type": "emailBox", "id": "Email", "label": "Email", "required": true } ] },
+        { "type": "columns", "fields": [
+          { "type": "textBox", "id": "Company", "label": "Company" },
+          { "type": "urlBox", "id": "Website", "label": "Website URL" } ] },
+        { "type": "dropDownList", "id": "Country", "label": "Country", "required": true, "dataSource": "Countries" }
+      ]
+    },
+    {
+      "title": "Your project",
+      "fields": [
+        {
+          "type": "dropDownList", "id": "Budget", "label": "Estimated Budget", "required": true,
+          "options": [
+            { "value": "under-10k", "text": "Under $10,000" },
+            { "value": "10k-50k", "text": "$10,000 to $50,000" },
+            { "value": "over-50k", "text": "Over $50,000" }
+          ]
+        },
+        { "type": "textBox", "id": "Question", "label": "Your question", "multiline": true, "required": true },
+        { "type": "hiddenField", "id": "Page", "value": "{PageUrl}" }
+      ]
+    }
+  ],
+  "submit": { "text": "Submit", "message": "Thank you. We will be in touch." }
+}

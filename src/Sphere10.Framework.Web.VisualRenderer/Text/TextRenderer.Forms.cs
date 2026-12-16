@@ -1,0 +1,54 @@
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld <herman@sphere10.com>
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
+using System;
+using System.Linq;
+using Sphere10.Framework.Application;
+
+namespace Sphere10.Framework.Web.VisualRenderer;
+
+// The forms part: writes a FormBlock as text. A form to fill in is its title, its section headings and the labels of its fields, and a
+// form drawn as answers is each label with its answer, which is the "all answers" body of a notification.
+public partial class TextRenderer {
+
+	#region Forms
+
+	protected override string Render(FormBlock form)
+		=> Line(form.Title) + Line(form.Description) + RenderChildPageItems();
+
+	protected override string Render(FormSectionBlock section)
+		=> Line(section.Title) + Line(section.Description) + RenderChildPageItems();
+
+	protected override string Render(FormInputBlock input)
+		=> input.Kind == FormInputKind.Hidden ? string.Empty : RenderField(input, input.DisplayValue ?? input.Value);
+
+	protected override string Render(FormChoiceBlock choice) {
+		var chosen = choice.Kind == FormChoiceKind.Check ? FormValues.SplitList(choice.Value) : [choice.Value ?? string.Empty];
+		var texts = chosen.Where(value => value.Length > 0).Select(value => choice.Options.FirstOrDefault(option => option.Value == value)?.Text ?? value);
+		return RenderField(choice, texts.ToDelimittedString(", "));
+	}
+
+	protected override string Render(FormCheckBoxBlock checkBox) => RenderField(checkBox, checkBox.DisplayText);
+
+	protected override string Render(FormFileBlock file)
+		=> RenderField(file, file.Value.IsNullOrEmpty() ? null : file.FileName.IsNullOrWhiteSpace() ? "Attached file" : file.FileName);
+
+	/// <summary>Writes a field: its label alone in a form to fill in, and its label with its answer in a form drawn as answers.</summary>
+	/// <param name="field">The field.</param>
+	/// <param name="answer">The answer as it reads, or null for none.</param>
+	protected virtual string RenderField(FormFieldBlock field, string answer) {
+		var isView = RenderingContext.RenderingStack.OfType<FormBlock>().LastOrDefault()?.Mode == FormMode.View;
+		if (!isView)
+			return field.Label + (field.Required ? " *" : string.Empty) + Environment.NewLine;
+		return field.Label + ": " + (answer.IsNullOrEmpty() ? "Not answered" : answer.ReplaceLineEndings(Environment.NewLine + "  ")) + Environment.NewLine;
+	}
+
+	private static string Line(string text) => text.IsNullOrWhiteSpace() ? string.Empty : text + Environment.NewLine;
+
+	#endregion
+}

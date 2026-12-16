@@ -139,6 +139,9 @@ Every type in the following table derives from `VisualNode`, either directly or 
 | `BreadcrumbBlock` | `VisualNode` | `Items`: prepared ancestry links and current-page markers. |
 | `TableOfContentsBlock` | `VisualNode` | `Color`, `Entries`: navigation marker plus optional prepared text entries. |
 | `DatabaseBlock` | `VisualNode` | `Columns`, `Rows`: ordered typed records and values. `Title`, `Icon`, `Views` and `Sources` show them through [database views](database-views.md). |
+| `FormBlock` | `ContainerVisual` | `Name`, `Version`, `Hash`, `Mode`, `Action`, submit text and outcome messages, `Errors`: a form drawn to fill in, edit or read. Its children are `FormSectionBlock`s, columns and fields. See [forms](forms.md). |
+| `FormSectionBlock` | `ContainerVisual` | `Title`, `Description`: a titled group of fields in a form. |
+| `FormFieldBlock` | `VisualNode` | The abstract base of `FormInputBlock`, `FormChoiceBlock`, `FormCheckBoxBlock` and `FormFileBlock`: `Name`, `Label`, `Help`, `Placeholder`, `Required`, resolved messages, `Value`, `Rules` and the server's `Error`. See [forms](forms.md). |
 | `RawHtmlBlock` | `VisualNode` | `Html`, `Text`: explicit trusted HTML and separate plain-text representation. |
 | `UnsupportedBlock` | `VisualNode` | `Type` (default `"unsupported"`), `FallbackText`, `Diagnostic`: caller-prepared unsupported-content result. A reader sees the fallback text only; the diagnostic stays in the page, hidden, and Editable mode shows it. |
 
@@ -242,6 +245,8 @@ A video, a PDF and an embedded page are frames. Their box keeps the theme's `rat
 Alignment and span are classes of the figure: `ln-media-left`, `ln-media-center`, `ln-media-right`, `ln-media-page-width` and `ln-media-full-width`, beside `ln-media`. The figure of a frame with an authored width also has `ln-media-sized`.
 
 A Theme's modifier wins over the authored value it replaces: `image_width_*` over the width, `image_height_*` over the height and `image_align_*` over the alignment. A media without these members renders exactly as before they existed.
+
+The address of a linked `TextInline`, of a reference and of a `LinkValue` becomes a link only when following it navigates, which is a relative address, an anchor or one of the schemes that `Tools.Url.IsNavigable` accepts (http, https, ftp, file, mailto, tel, sms). Any other address, such as a `javascript:` one, leaves its text without a link. An empty address stays a link to the current document.
 
 The media `AltText` field is the plain text of a media for attributes. The default image template emits an empty `alt`, and the CMS image template writes `AltText` into it. The `title` of a video frame or a PDF frame is `AltText`, or the caption as plain text when `AltText` is empty. Image icons use their separate `Icon.AltText` field.
 

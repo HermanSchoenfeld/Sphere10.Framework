@@ -1,0 +1,17 @@
+{
+  "name": "membership",
+  "validationRules": [
+    { "name": "PersonName", "rules": [
+        { "type": "length", "min": 2, "max": 80 },
+        { "type": "pattern", "value": "^[A-Za-z '\\-]+$",
+          "message": "{Label} may contain letters, spaces, hyphens and apostrophes only" } ] },
+    { "name": "Postcode", "rules": [
+        { "type": "pattern", "value": "^\\d{4}$", "message": "{Label} must be four digits" } ] }
+  ],
+  "sections": [ { "title": "About you", "fields": [
+    { "type": "textBox", "id": "FirstName", "label": "First name", "required": true, "validation": "PersonName" },
+    { "type": "textBox", "id": "LastName", "label": "Last name", "required": true, "validation": "PersonName" },
+    { "type": "textBox", "id": "Postcode", "label": "Postcode", "validation": "Postcode" },
+    { "type": "textBox", "id": "Nickname", "label": "Nickname", "validation": "PersonName",
+      "rules": [ { "type": "length", "max": 20 } ] } ] } ]
+}

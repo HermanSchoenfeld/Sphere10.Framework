@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+	<DataSource name="Locations" />
+  <Title>People Carrier Destinations</Title>
+  <Section title="Details">
+    <Fields>
+    	<FieldRepeater id="PeopleCarriers" datasource="PeopleCarriers">
+    		<Fields>
+    			<DropDownList id="{Name}" label="{Name}"  datasource="Locations"><Option>None</Option></DropDownList>
+    		</Fields>
+    	</FieldRepeater>
+    </Fields>
+  </Section>
+</Form>

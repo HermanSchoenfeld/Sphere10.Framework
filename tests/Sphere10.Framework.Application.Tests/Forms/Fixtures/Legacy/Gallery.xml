@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Title>Gallery Form </Title>
+  <Description>This form is a gallery of all available widgets</Description>
+  <DataSource name="Sites" />
+  <Section title="Text Controls">
+    <Fields>
+      <TextBox label="TextBox" display="Always" id="FormTextBox1" multiline="false" placeholder="This is a textbox with placeholder" />
+      <TextBox label="TextBox" display="Always" id="FormTextBox2" value="This textbox has default value" multiline="false" placeholder="Placeholder should not be seen" />
+      <TextBox label="Multline TextBox" display="Always" id="FormTextBox3" multiline="true" placeholder="This is a larger textbox" />
+    </Fields>
+  </Section>
+  <Section title="Drop Downs">
+    <Fields>
+      <DropDownList label="Drop Down List (with fixed options)" display="Always" id="DropDownList1">
+        <Option>Select an option</Option>
+        <Option value="1">Hard-Coded Option 1</Option>
+        <Option value="2">Hard-Coded Option 1</Option>
+      </DropDownList>
+      <DropDownList label="Drop Down List (with dynamic options)" display="Always" id="DropDownList2" datasource="Sites" />
+      <DropDownList label="Drop Down List (fixed + dynamic)" display="Always" id="DropDownList3" datasource="Sites">
+        <Option>Select an option</Option>
+        <Option value="1">Hard-Coded Option 1</Option>
+        <Option value="1">Hard-Coded Option 1</Option>
+      </DropDownList>
+      <DropDownList label="Drop Down List (no options)" display="Always" id="DropDownList4" />
+    </Fields>
+  </Section>
+  <Section title="Checkboxes">
+    <Fields>
+      <CheckBox label="CheckBox" display="Always" id="CheckBox1" convention="YesNo" />
+      <CheckBox label="CheckBox (checked by default)" display="Always" id="CheckBox2" value="1" convention="YesNo" />
+      <CheckBox label="Activated/Deactivated" display="Always" id="ActivatedDeactivated" convention="ActivatedDeactivated" />
+      <CheckBox label="Enabled/Disabled" display="Always" id="EnabledDisabled" convention="EnabledDisabled" />
+      <CheckBox label="On/Off" display="Always" id="OnOff" convention="OnOff" />
+      <CheckBox label="One/Zero" display="Always" id="OneZero" convention="OneZero" />
+      <CheckBox label="Open/Closed" display="Always" id="OpenClosed" convention="OpenClosed" />
+      <CheckBox label="True/False" display="Always" id="TrueFalse" convention="TrueFalse" />
+      <CheckBox label="Yes/No" display="Always" id="YesNo" convention="YesNo" />
+    </Fields>
+  </Section>
+  <Section title="Date Controls">
+    <Fields>
+      <DateTimeBox label="Date Time (default)" display="Always" id="FormDateTimeBox1" format="yyyy-MM-dd HH:mm:ss.fff" />
+      <DateTimeBox label="Date Time" display="Always" id="FormDateTimeBox2" format="d MMM, yyyy h:mm tt gg" />
+      <DateBox label="Date (default)" display="Always" id="FormDateBox1" format="yyyy-MM-dd" />
+      <DateBox label="Date" display="Always" id="FormDateBox2" format="dddd h:mm tt" />
+      <TimeBox label="Time (default)" display="Always" id="FormTimeBox1" format="HH:mm:ss.fff" />
+      <TimeBox label="Time" display="Always" id="FormTimeBox2" format="h:mm tt" />
+    </Fields>
+  </Section>
+  <Section title="Audio/Visual Controls">
+    <Fields>
+      <PhotoBox label="Photo" display="Always" id="FormPhotoBox" />
+      <VideoBox label="Video" display="Always" id="FormVideoBox" />
+    </Fields>
+  </Section>
+  <Section title="Static Controls">
+    <Fields>
+      <Label>This is a label</Label>
+      <Image file="Form Type Image Incident" />
+      <HtmlBox text="SH2 Website" url="http://www.sh2.com.au" />
+    </Fields>
+  </Section>
+  <Section title="Nested Sections">
+    <Fields>
+      <Section title="Text Controls">
+        <Fields>
+          <TextBox label="TextBox" display="Always" id="NestedFormTextBox1" multiline="false" placeholder="This is a textbox with placeholder" />
+          <TextBox label="TextBox" display="Always" id="NestedFormTextBox2" value="This textbox has default value" multiline="false" placeholder="Placeholder should not be seen" />
+          <TextBox label="Multline TextBox" display="Always" id="NestedFormTextBox3" multiline="true" placeholder="This is a larger textbox" />
+        </Fields>
+      </Section>
+      <Section title="Drop Downs">
+        <Fields>
+          <DropDownList label="Drop Down List (with fixed options)" display="Always" id="NestedDropDownList1">
+            <Option>Select an option</Option>
+            <Option value="1">Hard-Coded Option 1</Option>
+            <Option value="2">Hard-Coded Option 1</Option>
+          </DropDownList>
+          <DropDownList label="Drop Down List (with dynamic options)" display="Always" id="NestedDropDownList2" datasource="Sites" />
+          <DropDownList label="Drop Down List (fixed + dynamic)" display="Always" id="NestedDropDownList3" datasource="Sites">
+            <Option>Select an option</Option>
+            <Option value="1">Hard-Coded Option 1</Option>
+            <Option value="1">Hard-Coded Option 1</Option>
+          </DropDownList>
+          <DropDownList label="Drop Down List (no options)" display="Always" id="NestedDropDownList4" />
+        </Fields>
+      </Section>
+      <Section title="Checkboxes">
+        <Fields>
+          <CheckBox label="CheckBox" display="Always" id="NestedCheckBox1" convention="YesNo" />
+          <CheckBox label="CheckBox (checked by default)" display="Always" id="NestedCheckBox2" value="1" convention="YesNo" />
+          <CheckBox label="Activated/Deactivated" display="Always" id="NestedActivatedDeactivated" convention="ActivatedDeactivated" />
+          <CheckBox label="Enabled/Disabled" display="Always" id="NestedEnabledDisabled" convention="EnabledDisabled" />
+          <CheckBox label="On/Off" display="Always" id="NestedOnOff" convention="OnOff" />
+          <CheckBox label="One/Zero" display="Always" id="NestedOneZero" convention="OneZero" />
+          <CheckBox label="Open/Closed" display="Always" id="NestedOpenClosed" convention="OpenClosed" />
+          <CheckBox label="True/False" display="Always" id="NestedTrueFalse" convention="TrueFalse" />
+          <CheckBox label="Yes/No" display="Always" id="NestedYesNo" convention="YesNo" />
+        </Fields>
+      </Section>
+      <Section title="Date Controls">
+        <Fields>
+          <DateTimeBox label="Date Time (default)" display="Always" id="NestedFormDateTimeBox1" format="yyyy-MM-dd HH:mm:ss.fff" />
+          <DateTimeBox label="Date Time" display="Always" id="NestedFormDateTimeBox2" format="d MMM, yyyy h:mm tt gg" />
+          <DateBox label="Date (default)" display="Always" id="NestedFormDateBox1" format="yyyy-MM-dd" />
+          <DateBox label="Date" display="Always" id="NestedFormDateBox2" format="dddd h:mm tt" />
+          <TimeBox label="Time (default)" display="Always" id="NestedFormTimeBox1" format="HH:mm:ss.fff" />
+          <TimeBox label="Time" display="Always" id="NestedFormTimeBox2" format="h:mm tt" />
+        </Fields>
+      </Section>
+      <Section title="Audio/Visual Controls">
+        <Fields>
+          <PhotoBox label="Photo" display="Always" id="NestedFormPhotoBox" />
+          <VideoBox label="Video" display="Always" id="NestedFormVideoBox" />
+        </Fields>
+      </Section>
+      <Section title="Static Controls">
+        <Fields>
+          <Label>This is a label</Label>
+          <Image file="Form Type Image Incident" />
+          <HtmlBox text="SH2 Website" url="http://www.sh2.com.au" />
+        </Fields>
+      </Section>
+    </Fields>
+  </Section>
+</Form>

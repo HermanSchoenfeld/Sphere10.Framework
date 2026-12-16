@@ -6,6 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System.Linq;
 using AngleSharp.Html.Parser;
 using NUnit.Framework;
 
@@ -24,6 +25,61 @@ public class PageHeaderRenderingTests {
 		Assert.That(link != null, Is.EqualTo(expectedLink));
 		if (expectedLink)
 			Assert.That(link.GetAttribute("href"), Is.EqualTo(url));
+	}
+
+	/// <summary>
+	/// Checks that text, a reference and a link value are links to an address that a browser only follows, and that an address a
+	/// browser would run instead is written as its text without a link.
+	/// </summary>
+	/// <param name="url">The address.</param>
+	/// <param name="expectedLink">Whether a link is expected.</param>
+	[TestCase("https://example.test/page?a=1&b=2", true)]
+	[TestCase("relative/page.html", true)]
+	[TestCase("/rooted/page", true)]
+	[TestCase("#section", true)]
+	[TestCase("mailto:ada@example.test", true)]
+	[TestCase("tel:+61730000000", true)]
+	[TestCase("javascript:alert(1)", false)]
+	[TestCase("JavaScript:alert(1)", false)]
+	[TestCase(" java\tscript:alert(1)", false)]
+	[TestCase("vbscript:run", false)]
+	[TestCase("data:text/html,<script>alert(1)</script>", false)]
+	public void ALinkIsWrittenOnlyForAnAddressThatNavigates(string url, bool expectedLink) {
+		// Styled text in a paragraph and in a heading, references inline and as a block, and a link value of a database row carry the address.
+		var database = new DatabaseBlock {
+			Columns = [new DatabaseColumn { Key = "title", Label = "title", Type = "title" }, new DatabaseColumn { Key = "link", Label = "link", Type = "text" }],
+			Rows = [
+				new DatabaseRow {
+					Key = "row", Title = "Row", Cells = [new TextValue { Text = [new TextInline { Text = "Row" }] }, new LinkValue { Url = url, Label = "Value text" }]
+				}
+			],
+			Views = [new DatabaseView { Layout = DatabaseViewLayout.Gallery }]
+		};
+		var document = new DocumentBlock {
+			Children = [
+				new ParagraphBlock {
+					Text = [
+						new TextInline { Text = "Link text", Url = url, Style = new TextStyle { Bold = true } },
+						new ReferenceInline { Reference = new Reference { Label = "Inline reference", Url = url } }
+					]
+				},
+				new HeadingBlock { Level = 2, Text = [new TextInline { Text = "Heading text", Url = url }] },
+				new ReferenceBlock { Reference = new Reference { Label = "Block reference", Url = url } },
+				database
+			]
+		};
+		var parsed = new HtmlParser().ParseDocument(new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html);
+		var links = parsed.QuerySelectorAll(".ln-page-children a").Where(link => link.GetAttribute("href") == url).Select(link => link.TextContent.Trim()).ToArray();
+
+		// Each of the five is a link to the address, or none is and nothing on the page leads to it. Its text is there either way.
+		Assert.That(links, expectedLink
+			? Is.EquivalentTo(new[] { "Link text", "Inline reference", "Heading text", "Block reference", "Value text" })
+			: Is.Empty);
+		if (!expectedLink)
+			Assert.That(parsed.QuerySelectorAll("[href], [src]").Select(element => element.GetAttribute("href") ?? element.GetAttribute("src")),
+				Has.None.Contains("script:").And.None.StartsWith("data:"));
+		Assert.That(parsed.QuerySelector(".ln-page-children strong, .ln-page-children b").TextContent, Is.EqualTo("Link text"));
+		Assert.That(parsed.Body.TextContent, Does.Contain("Inline reference").And.Contain("Heading text").And.Contain("Block reference").And.Contain("Value text"));
 	}
 
 	[Test]

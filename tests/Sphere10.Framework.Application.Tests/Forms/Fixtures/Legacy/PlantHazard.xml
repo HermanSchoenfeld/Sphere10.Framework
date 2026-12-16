@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Title>Hazard</Title>
+  <Section title="Details">
+    <Fields>
+      <TextBox label="Name" display="Always" id="Name" multiline="false" placeholder="Name" />
+      <DropDownList label="Type" display="Always" id="Type">
+        <Option value="Housekeeping">Injury/Illness</Option>
+        <Option value="Trip/Slip/Fall">Trip/Slip/Fall</Option>
+        <Option value="PPE">PPE</Option>
+        <Option value="Mobile Equipment">Mobile Equipment</Option>
+        <Option value="Stockpile">Stockpile</Option>
+        <Option value="ROM">ROM</Option>
+        <Option value="Environmental">Environmental</Option>
+      </DropDownList>
+      <TextBox label="Description" display="Always" id="Description" multiline="true" placeholder="Description" />
+      <PhotoBox label="Photo" display="HiddenWhenEmpty" id="Photo" />
+      <VideoBox label="Video" display="HiddenWhenEmpty" id="Video" />
+    </Fields>
+  </Section>
+</Form>

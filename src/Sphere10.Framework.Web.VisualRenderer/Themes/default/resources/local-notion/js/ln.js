@@ -207,6 +207,7 @@ function RefreshContentLibraries() {
         });
     }
     if (window.Sphere10Mermaid) window.Sphere10Mermaid.render(document);
+    if (window.Sphere10Forms) window.Sphere10Forms.attach(document);
     if (window.twttr && window.twttr.widgets && typeof window.twttr.widgets.load === "function") window.twttr.widgets.load(main);
 }
 

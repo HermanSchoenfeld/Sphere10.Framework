@@ -17,7 +17,7 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
 
-public class TextRenderer : RecursiveRendererBase<string> {
+public partial class TextRenderer : RecursiveRendererBase<string> {
 
 	protected override string RenderDocument(DocumentBlock document, RenderOptions options)
 		=> Render((VisualNode)document);

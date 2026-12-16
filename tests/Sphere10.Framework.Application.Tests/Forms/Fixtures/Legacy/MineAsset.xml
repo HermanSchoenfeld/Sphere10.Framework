@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Title>Details</Title>
+    <DataSource name="Operators" />
+  <DataSource name="Locations" />
+  <Section title="Details">
+    <Fields>
+      <TextBox label="Asset #" display="Always" id="AssetNo" multiline="false" placeholder="Asset Number" />
+      <DropDownList label="Operator" display="Always" id="Operator" datasource="Operators"><Option>Select Operator</Option></DropDownList>
+      <DropDownList label="Location" display="Always" id="Location" datasource="Locations"><Option>Select Location</Option></DropDownList>
+      <TextBox label="Comments" display="HiddenWhenEmpty" id="Comments" multiline="true" placeholder="Comments" />
+      <PhotoBox label="Photo" display="HiddenWhenEmpty" id="Photo" />
+      <VideoBox label="Video" display="HiddenWhenEmpty" id="Video" />
+      <AttachmentBox label="Attachment"  display="HiddenWhenEmpty" id="Attachment" />
+    </Fields>
+  </Section>
+</Form>

@@ -27,6 +27,7 @@ Every folder of `Sphere10.Framework.Application` is a domain with its own README
 | [Encryption](Encryption/README.md) | Attribute-driven encryption of string fields and properties with the application secret, used by encrypted settings. | [source](Encryption/) |
 | [Environment](Environment/README.md) | The running processes as a read-only, searchable and sortable data source. | [source](Environment/) |
 | [Extensions](Extensions/README.md) | Extension methods for service collections and service providers, processes, JSON HTTP responses and configuration connection strings. | [source](Extensions/) |
+| [Forms](Forms/README.md) | Forms declared in XML or JSON, with their model, pluggable data sources and stores, a binder that prepares a form for a renderer, declarative validation rules with their messages, and a processor that validates and stores a submission. | [source](Forms/) |
 | [Framework](Framework/README.md) | The module contract that lets a library register its services before the framework builds the service provider. | [source](Framework/) |
 | [IoC](IoC/README.md) | Registration and lookup of several implementations of one service type by name, on top of Microsoft.Extensions.DependencyInjection. | [source](IoC/) |
 | [Lifecycle](Lifecycle/README.md) | Startup and shutdown task contracts with synchronous and asynchronous bases, the `Tools.Application` task runners, progress reporting, automatic-start helpers and the application version type. | [source](Lifecycle/) |
@@ -896,6 +897,18 @@ else if (list.Add != null)
 	AddItem(list.Add.Item);
 else
 	RemoveItem(list.Remove.Item);
+```
+
+## 🧾 Forms
+
+A form is declared as data, in XML or in JSON, and the opt-in forms module reads, binds, validates and stores it without drawing anything. A host calls `UseFormServices()` on the builder and names its data sources, or `UseFormProcessor()` when it also registers the stores that accept submissions. The [forms guide](Forms/README.md) covers the vocabulary, data sources, repeaters, validation rules and their messages, submissions and stores.
+
+```csharp
+var definition = FormDefinition.Read(File.ReadAllText("enquiry.xml"));
+var form = await serviceProvider.GetRequiredService<FormBinder>().BindAsync(definition);
+
+var request = new FormSubmitRequest { FormName = "enquiry", Values = new FormValues { ["Email"] = "ada@example.com" } };
+var result = await serviceProvider.GetRequiredService<FormProcessor>().SubmitAsync(request);
 ```
 
 ## 🌐 Token Resolution

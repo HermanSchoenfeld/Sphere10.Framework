@@ -28,6 +28,16 @@ var signature = Signers.Sign(DSS.PQC_WAMS, privateKey, message, signerNonce: 0);
 var valid = Signers.Verify(DSS.PQC_WAMS, signature, message, publicKey);
 ```
 
+`ItemSealer<TItem>` is for state that a server hands to a stranger and takes back, such as a block in a web page. It serializes, compresses and encrypts the item with a strong random key, and adds an HMAC-SHA256. `TryOpen` and `TryOpenText` check the length and the checksum before they decrypt anything, so refusing a forged block costs microseconds where `Encrypted<TObject>` runs its slow password derivation. Give each kind of item its own purpose, because a block of one purpose never opens for another. An earlier key passed to the constructor still opens its blocks after a new key takes over. A block does not expire, so an item that should do so carries its own time.
+
+```csharp
+var key = new SealingKey(number: 1, secret); // 32 or more random bytes that stay on the server
+var sealer = new ItemSealer<string>(new StringSerializer(), purpose: "Shop.Basket.v1", maxBlockLength: 4096, key);
+var text = sealer.SealToText("3 apples");
+if (sealer.TryOpenText(text, out var basket))
+	Console.WriteLine(basket);
+```
+
 The types are in the `Sphere10.Framework` namespace, and `Tools.Crypto` is in the `Tools` namespace. The salt policy of `[EncryptedString]` members (`EncryptionSaltPolicy`) is in [Sphere10.Framework.Application](../../Sphere10.Framework.Application/Encryption/README.md). In `SecureBytes`, `Protected` currently reports `true` while an unprotected scope is open, so reading `Item` inside `EnterUnprotectedScope()` throws.
 
 ## Contents
@@ -72,6 +82,8 @@ The types are in the `Sphere10.Framework` namespace, and `Tools.Crypto` is in th
 | [`Encrypted<TObject>`](Encryption/Encrypted.cs) | class | Stores serialized ciphertext with separate salt, counter and authentication metadata. |
 | [`Encryptor`](Encryption/Encryptor.cs) | static class | DES and AES encryption of strings and streams, and preparation of a password-keyed `SymmetricAlgorithm`. |
 | [`IEncrypted<TObject>`](Encryption/Encrypted.cs) | interface | Encrypted object contract with `TryDecrypt` by secret. |
+| [`ItemSealer<TItem>`](Encryption/ItemSealer.cs) | class | Seals an item into a compressed, encrypted block with a keyed checksum, as bytes or base64 text, and refuses any other block before decrypting it. |
+| [`SealingKey`](Encryption/SealingKey.cs) | class | Numbered secret of at least 32 bytes that an `ItemSealer<TItem>` derives its encryption and checksum keys from. |
 
 ### Hashing
 

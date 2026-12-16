@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Title>Task</Title>
+  <DataSource name="SiteCrews" />
+  <Section title="Details">
+    <Fields>
+      <TextBox label="Name" display="Always" id="Name" multiline="false" placeholder="Name" />
+      <TextBox label="Description" display="Always" id="Description" multiline="true" placeholder="Description" />
+      <DropDownList label="Type" display="Always" id="Type">
+        <Option value="Production">Production</Option>
+        <Option value="Maintenance">Maintenance</Option>
+        <Option value="Safety">Safety</Option>
+        <Option value="Other">Other</Option>
+      </DropDownList>
+      <DropDownList label="Assigned To" display="Always" id="AssignedTo" datasource="SiteCrews" />
+      <PhotoBox label="Photo" display="HiddenWhenEmpty" id="Photo" />
+      <VideoBox label="Video" display="HiddenWhenEmpty" id="Video" />
+    </Fields>
+  </Section>
+</Form>

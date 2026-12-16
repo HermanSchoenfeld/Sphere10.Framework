@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+	<Title>Exgo</Title>
+	<DataSource name="Excavators" />
+	<DataSource name="DumpTrucks" />
+	<DataSource name="Operators" />
+	<DataSource name="Locations" />
+	<Section title="Details">
+		<Fields>
+			<DropDownList label="Excavator" display="Always" id="Excavator" datasource="Excavators"><Option>None</Option></DropDownList>
+	    	<DropDownList label="Operator" display="Always" id="ExcavatorOperator" datasource="Operators"><Option>None</Option></DropDownList>
+	    	<TextBox label="Shot/RL" display="Always" id="Shot/RL" multiline="false" placeholder="Shot/RL" />
+	    	<Section id="TruckAssignment1" title="Truck" description="{Truck1} - {Operator1} @ {Location1}" display="HiddenWhenEmpty">
+	    		<Fields>
+					<DropDownList label="Truck" display="Always" id="Truck1" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+					<DropDownList label="Operator" display="Always" id="Operator1" datasource="Operators"><Option>None</Option></DropDownList>
+					<DropDownList label="Location" display="Always" id="Location1" datasource="Locations"><Option>None</Option></DropDownList>
+				</Fields>
+	    	</Section>
+	    	<Section id="TruckAssignment2" title="Truck" description="{Truck2} - {Operator2} @ {Location2}" display="HiddenWhenEmpty">
+	    		<Fields>
+					<DropDownList label="Truck" display="Always" id="Truck2" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+					<DropDownList label="Operator" display="Always" id="Operator2" datasource="Operators"><Option>None</Option></DropDownList>
+					<DropDownList label="Location" display="Always" id="Location2" datasource="Locations"><Option>None</Option></DropDownList>
+				</Fields>
+	    	</Section>
+	    	<Section id="TruckAssignment3" title="Truck" description="{Truck3} - {Operator3} @ {Location3}" display="HiddenWhenEmpty">
+	    		<Fields>
+					<DropDownList label="Truck" display="Always" id="Truck3" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+					<DropDownList label="Operator" display="Always" id="Operator3" datasource="Operators"><Option>None</Option></DropDownList>
+					<DropDownList label="Location" display="Always" id="Location3" datasource="Locations"><Option>None</Option></DropDownList>
+				</Fields>
+	    	</Section>
+	    	<Section id="TruckAssignment4" title="Truck" description="{Truck4} - {Operator4} @ {Location4}" display="HiddenWhenEmpty">
+	    		<Fields>
+					<DropDownList label="Truck" display="Always" id="Truck4" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+					<DropDownList label="Operator" display="Always" id="Operator4" datasource="Operators"><Option>None</Option></DropDownList>
+					<DropDownList label="Location" display="Always" id="Location4" datasource="Locations"><Option>None</Option></DropDownList>
+				</Fields>
+	    	</Section>
+	    	<Section id="TruckAssignment5" title="Truck" description="{Truck5} - {Operator5} @ {Location5}" display="HiddenWhenEmpty">
+	    		<Fields>
+					<DropDownList label="Truck" display="Always" id="Truck5" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+					<DropDownList label="Operator" display="Always" id="Operator5" datasource="Operators"><Option>None</Option></DropDownList>
+					<DropDownList label="Location" display="Always" id="Location5" datasource="Locations"><Option>None</Option></DropDownList>
+				</Fields>
+	    	</Section>
+	    	<Section id="TruckAssignment6" title="Truck" description="{Truck6} - {Operator6} @ {Location6}" display="HiddenWhenEmpty">
+	    		<Fields>
+					<DropDownList label="Truck" display="Always" id="Truck6" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+					<DropDownList label="Operator" display="Always" id="Operator6" datasource="Operators"><Option>None</Option></DropDownList>
+					<DropDownList label="Location" display="Always" id="Location6" datasource="Locations"><Option>None</Option></DropDownList>
+				</Fields>
+	    	</Section>
+	    	<Section id="TruckAssignment7" title="Truck" description="{Truck7} - {Operator7} @ {Location7}" display="HiddenWhenEmpty">
+	    		<Fields>
+					<DropDownList label="Truck" display="Always" id="Truck7" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+					<DropDownList label="Operator" display="Always" id="Operator7" datasource="Operators"><Option>None</Option></DropDownList>
+					<DropDownList label="Location" display="Always" id="Location7" datasource="Locations"><Option>None</Option></DropDownList>
+				</Fields>
+	    	</Section>
+	    	<Section id="TruckAssignment8" title="Truck" description="{Truck8} - {Operator8} @ {Location8}" display="HiddenWhenEmpty">
+	    		<Fields>
+					<DropDownList label="Truck" display="Always" id="Truck8" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+					<DropDownList label="Operator" display="Always" id="Operator8" datasource="Operators"><Option>None</Option></DropDownList>
+					<DropDownList label="Location" display="Always" id="Location8" datasource="Locations"><Option>None</Option></DropDownList>
+				</Fields>
+	    	</Section>
+
+			<TextBox label="Comments" display="HiddenWhenEmpty" id="Comments" multiline="true" placeholder="Comments" />
+			<PhotoBox label="Photo" display="HiddenWhenEmpty" id="Photo" />
+			<VideoBox label="Video" display="HiddenWhenEmpty" id="Video" />
+			<AttachmentBox label="Attachment"  display="HiddenWhenEmpty" id="Attachment" />
+	    </Fields>
+	</Section>
+</Form>

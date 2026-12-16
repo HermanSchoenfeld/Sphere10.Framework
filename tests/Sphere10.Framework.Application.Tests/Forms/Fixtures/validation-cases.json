@@ -1,0 +1,494 @@
+[
+  {
+    "name": "A required field without a value is named by its label",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "FirstName", "label": "First name", "required": true } ] } ] },
+    "values": {},
+    "messages": { "FirstName": "First name is required" }
+  },
+  {
+    "name": "Spaces alone are no value",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "FirstName", "label": "First name", "required": true } ] } ] },
+    "values": { "FirstName": "   " },
+    "messages": { "FirstName": "First name is required" }
+  },
+  {
+    "name": "A required field with a value passes",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "FirstName", "label": "First name", "required": true } ] } ] },
+    "values": { "FirstName": "Ada" },
+    "messages": {}
+  },
+  {
+    "name": "A field's own required message replaces the default",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "FirstName", "label": "First name", "required": true, "requiredMessage": "Tell us what to call you, {Label} is missing" } ] } ] },
+    "values": {},
+    "messages": { "FirstName": "Tell us what to call you, First name is missing" }
+  },
+  {
+    "name": "A field without a label is named by its identifier",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "Reference", "required": true } ] } ] },
+    "values": {},
+    "messages": { "Reference": "Reference is required" }
+  },
+  {
+    "name": "A required check box must be ticked",
+    "form": { "sections": [ { "fields": [ { "type": "checkBox", "id": "Consent", "label": "Consent", "required": true } ] } ] },
+    "values": { "Consent": "0" },
+    "messages": { "Consent": "Consent is required" }
+  },
+  {
+    "name": "A ticked required check box passes",
+    "form": { "sections": [ { "fields": [ { "type": "checkBox", "id": "Consent", "label": "Consent", "required": true } ] } ] },
+    "values": { "Consent": "1" },
+    "messages": {}
+  },
+  {
+    "name": "A check box takes only its two values",
+    "form": { "sections": [ { "fields": [ { "type": "checkBox", "id": "Consent", "label": "Consent" } ] } ] },
+    "values": { "Consent": "yes" },
+    "messages": { "Consent": "Choose one of the options" }
+  },
+  {
+    "name": "An optional field without a value skips its rules",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "Postcode", "label": "Postcode",
+        "rules": [ { "type": "length", "min": 4 }, { "type": "pattern", "value": "\\d{4}", "message": "{Label} must be four digits" } ] } ] } ] },
+    "values": { "Postcode": "" },
+    "messages": {}
+  },
+  {
+    "name": "A text shorter than the least length",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "Question", "label": "Your question", "rules": [ { "type": "length", "min": 20 } ] } ] } ] },
+    "values": { "Question": "Too short" },
+    "messages": { "Question": "Your question must be at least 20 characters" }
+  },
+  {
+    "name": "A text of exactly the least length passes",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "Code", "label": "Code", "rules": [ { "type": "length", "min": 4 } ] } ] } ] },
+    "values": { "Code": "abcd" },
+    "messages": {}
+  },
+  {
+    "name": "A text longer than the greatest length",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "Code", "label": "Code", "rules": [ { "type": "length", "max": 5 } ] } ] } ] },
+    "values": { "Code": "abcdef" },
+    "messages": { "Code": "Code must be 5 characters or fewer" }
+  },
+  {
+    "name": "A text of exactly the greatest length passes",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "Code", "label": "Code", "rules": [ { "type": "length", "max": 5 } ] } ] } ] },
+    "values": { "Code": "abcde" },
+    "messages": {}
+  },
+  {
+    "name": "A text outside both lengths",
+    "form": { "sections": [ { "fields": [ { "type": "textBox", "id": "Code", "label": "Code", "rules": [ { "type": "length", "min": 2, "max": 5 } ] } ] } ] },
+    "values": { "Code": "a" },
+    "messages": { "Code": "Code must be between 2 and 5 characters" }
+  },
+  {
+    "name": "A line break counts as one character",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "Notes", "label": "Notes", "multiline": true, "rules": [ { "type": "length", "max": 5 } ] } ] } ] },
+    "values": { "Notes": "ab\r\ncd" },
+    "messages": {}
+  },
+  {
+    "name": "A pattern shows its own message",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "Postcode", "label": "Postcode", "rules": [ { "type": "pattern", "value": "\\d{4}", "message": "{Label} must be four digits" } ] } ] } ] },
+    "values": { "Postcode": "40a0" },
+    "messages": { "Postcode": "Postcode must be four digits" }
+  },
+  {
+    "name": "A pattern has to match the whole value",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "Postcode", "label": "Postcode", "rules": [ { "type": "pattern", "value": "\\d{4}", "message": "{Label} must be four digits" } ] } ] } ] },
+    "values": { "Postcode": "40000" },
+    "messages": { "Postcode": "Postcode must be four digits" }
+  },
+  {
+    "name": "A pattern written with its own anchors works alike",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "Postcode", "label": "Postcode", "rules": [ { "type": "pattern", "value": "^\\d{4}$", "message": "{Label} must be four digits" } ] } ] } ] },
+    "values": { "Postcode": "4000" },
+    "messages": {}
+  },
+  {
+    "name": "A pattern of alternatives is matched as a whole",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "State", "label": "State", "rules": [ { "type": "pattern", "value": "QLD|NSW", "message": "{Label} must be QLD or NSW" } ] } ] } ] },
+    "values": { "State": "QLDX" },
+    "messages": { "State": "State must be QLD or NSW" }
+  },
+  {
+    "name": "A name pattern takes a hyphen and an apostrophe",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "LastName", "label": "Last name",
+        "rules": [ { "type": "pattern", "value": "^[A-Za-z '\\-]+$", "message": "{Label} may contain letters, spaces, hyphens and apostrophes only" } ] } ] } ] },
+    "values": { "LastName": "O'Neil-Smith" },
+    "messages": {}
+  },
+  {
+    "name": "A name pattern refuses a digit",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "LastName", "label": "Last name",
+        "rules": [ { "type": "pattern", "value": "^[A-Za-z '\\-]+$", "message": "{Label} may contain letters, spaces, hyphens and apostrophes only" } ] } ] } ] },
+    "values": { "LastName": "Smith2" },
+    "messages": { "LastName": "Last name may contain letters, spaces, hyphens and apostrophes only" }
+  },
+  {
+    "name": "A number below its range",
+    "form": { "sections": [ { "fields": [ { "type": "numberBox", "id": "Seats", "label": "Seats", "rules": [ { "type": "range", "min": 1 } ] } ] } ] },
+    "values": { "Seats": "0" },
+    "messages": { "Seats": "Seats must be at least 1" }
+  },
+  {
+    "name": "A number above its range",
+    "form": { "sections": [ { "fields": [ { "type": "numberBox", "id": "Seats", "label": "Seats", "rules": [ { "type": "range", "max": 500 } ] } ] } ] },
+    "values": { "Seats": "500.5" },
+    "messages": { "Seats": "Seats must be no more than 500" }
+  },
+  {
+    "name": "A number outside both limits with the rule's own message",
+    "form": { "sections": [ { "fields": [
+      { "type": "numberBox", "id": "Seats", "label": "Seats", "rules": [ { "type": "range", "min": 1, "max": 500, "message": "Book from {Min} to {Max} seats" } ] } ] } ] },
+    "values": { "Seats": "-3" },
+    "messages": { "Seats": "Book from 1 to 500 seats" }
+  },
+  {
+    "name": "A number on its limits passes",
+    "form": { "sections": [ { "fields": [
+      { "type": "numberBox", "id": "Low", "label": "Low", "rules": [ { "type": "range", "min": 1, "max": 500 } ] },
+      { "type": "numberBox", "id": "High", "label": "High", "rules": [ { "type": "range", "min": 1, "max": 500 } ] } ] } ] },
+    "values": { "Low": "1", "High": "500" },
+    "messages": {}
+  },
+  {
+    "name": "Numbers compare as numbers and not as text",
+    "form": { "sections": [ { "fields": [ { "type": "numberBox", "id": "Seats", "label": "Seats", "rules": [ { "type": "range", "min": 9, "max": 500 } ] } ] } ] },
+    "values": { "Seats": "10" },
+    "messages": {}
+  },
+  {
+    "name": "Text in a number box is reported before its range",
+    "form": { "sections": [ { "fields": [ { "type": "numberBox", "id": "Seats", "label": "Seats", "rules": [ { "type": "range", "min": 1 } ] } ] } ] },
+    "values": { "Seats": "many" },
+    "messages": { "Seats": "Enter a valid number" }
+  },
+  {
+    "name": "A date before its range reads as a date",
+    "form": { "sections": [ { "fields": [ { "type": "dateBox", "id": "Start", "label": "Start", "rules": [ { "type": "range", "min": "2026-01-01" } ] } ] } ] },
+    "values": { "Start": "2025-12-31" },
+    "messages": { "Start": "Start must be at least 1 January 2026" }
+  },
+  {
+    "name": "A date inside its range passes",
+    "form": { "sections": [ { "fields": [
+      { "type": "dateBox", "id": "Start", "label": "Start", "rules": [ { "type": "range", "min": "2026-01-01", "max": "2026-12-31" } ] } ] } ] },
+    "values": { "Start": "2026-12-31" },
+    "messages": {}
+  },
+  {
+    "name": "A date after its range uses the field's format",
+    "form": { "sections": [ { "fields": [
+      { "type": "dateBox", "id": "Start", "label": "Start", "format": "d MMM yyyy", "rules": [ { "type": "range", "min": "2026-01-01", "max": "2026-12-31" } ] } ] } ] },
+    "values": { "Start": "2027-01-01" },
+    "messages": { "Start": "Start must be between 1 Jan 2026 and 31 Dec 2026" }
+  },
+  {
+    "name": "A time after its range",
+    "form": { "sections": [ { "fields": [ { "type": "timeBox", "id": "Call", "label": "Call time", "rules": [ { "type": "range", "min": "09:00", "max": "17:00" } ] } ] } ] },
+    "values": { "Call": "17:30" },
+    "messages": { "Call": "Call time must be between 9:00 AM and 5:00 PM" }
+  },
+  {
+    "name": "A date and time before its range",
+    "form": { "sections": [ { "fields": [
+      { "type": "dateTimeBox", "id": "Meeting", "label": "Meeting", "rules": [ { "type": "range", "min": "2026-12-13T09:00" } ] } ] } ] },
+    "values": { "Meeting": "2026-12-13T08:59" },
+    "messages": { "Meeting": "Meeting must be at least 13 December 2026 9:00 AM" }
+  },
+  {
+    "name": "Each kind of box reports a value it cannot read",
+    "form": { "sections": [ { "fields": [
+      { "type": "emailBox", "id": "Email", "label": "Email" },
+      { "type": "urlBox", "id": "Website", "label": "Website" },
+      { "type": "phoneBox", "id": "Phone", "label": "Phone" },
+      { "type": "numberBox", "id": "Seats", "label": "Seats" },
+      { "type": "dateBox", "id": "Date", "label": "Date" },
+      { "type": "timeBox", "id": "Time", "label": "Time" },
+      { "type": "dateTimeBox", "id": "Moment", "label": "Moment" } ] } ] },
+    "values": { "Email": "ada@", "Website": "sphere10", "Phone": "call me", "Seats": "1,5", "Date": "31/12/2026", "Time": "25:00", "Moment": "2026-12-13" },
+    "messages": {
+      "Email": "Enter a valid email address", "Website": "Enter a valid web address", "Phone": "Enter a valid phone number",
+      "Seats": "Enter a valid number", "Date": "Enter a valid date", "Time": "Enter a valid time", "Moment": "Enter a valid date and time" }
+  },
+  {
+    "name": "Each kind of box takes a value in its own format",
+    "form": { "sections": [ { "fields": [
+      { "type": "emailBox", "id": "Email", "label": "Email" },
+      { "type": "urlBox", "id": "Website", "label": "Website" },
+      { "type": "phoneBox", "id": "Phone", "label": "Phone" },
+      { "type": "numberBox", "id": "Seats", "label": "Seats" },
+      { "type": "dateBox", "id": "Date", "label": "Date" },
+      { "type": "timeBox", "id": "Time", "label": "Time" },
+      { "type": "dateTimeBox", "id": "Moment", "label": "Moment" } ] } ] },
+    "values": { "Email": "ada@example.test", "Website": "https://sphere10.com/contact", "Phone": "+61 (07) 3000-0000", "Seats": "-1.5", "Date": "2026-12-31", "Time": "23:59", "Moment": "2026-12-13T09:30" },
+    "messages": {}
+  },
+  {
+    "name": "A field's own invalid message replaces the default",
+    "form": { "sections": [ { "fields": [ { "type": "emailBox", "id": "Email", "label": "Email", "invalidMessage": "{Label} does not look like an address" } ] } ] },
+    "values": { "Email": "ada" },
+    "messages": { "Email": "Email does not look like an address" }
+  },
+  {
+    "name": "A choice has to be one of the options",
+    "form": { "sections": [ { "fields": [
+      { "type": "dropDownList", "id": "Budget", "label": "Budget", "options": [ { "value": "low", "text": "Low" }, { "value": "high", "text": "High" } ] },
+      { "type": "radioList", "id": "Contact", "label": "Contact", "options": [ { "value": "email", "text": "Email" } ] } ] } ] },
+    "values": { "Budget": "medium", "Contact": "email" },
+    "messages": { "Budget": "Choose one of the options" }
+  },
+  {
+    "name": "An option without a value is chosen by its text",
+    "form": { "sections": [ { "fields": [ { "type": "dropDownList", "id": "Operator", "label": "Operator", "options": [ { "text": "None" } ] } ] } ] },
+    "values": { "Operator": "None" },
+    "messages": {}
+  },
+  {
+    "name": "A choice may come from a list source of the form",
+    "form": {
+      "dataSources": [ { "name": "Sizes", "options": [ { "value": "s", "text": "Small" }, { "value": "l", "text": "Large" } ] } ],
+      "sections": [ { "fields": [
+        { "type": "radioList", "id": "Size", "label": "Size", "dataSource": "Sizes" },
+        { "type": "radioList", "id": "Other", "label": "Other size", "dataSource": "Sizes" } ] } ] },
+    "values": { "Size": "l", "Other": "m" },
+    "messages": { "Other": "Choose one of the options" }
+  },
+  {
+    "name": "Every chosen option of a check list has to exist",
+    "form": { "sections": [ { "fields": [
+      { "type": "checkList", "id": "Interests", "label": "Interests", "options": [ { "value": "web", "text": "Websites" }, { "value": "apps", "text": "Applications" } ] } ] } ] },
+    "values": { "Interests": "web\nprint" },
+    "messages": { "Interests": "Choose one of the options" }
+  },
+  {
+    "name": "A check list with too few choices",
+    "form": { "sections": [ { "fields": [
+      { "type": "checkList", "id": "Interests", "label": "Interests", "options": [ { "value": "web", "text": "Websites" }, { "value": "apps", "text": "Applications" } ],
+        "rules": [ { "type": "count", "min": 1 } ] } ] } ] },
+    "values": {},
+    "messages": { "Interests": "Interests: choose at least 1" }
+  },
+  {
+    "name": "A check list with too many choices",
+    "form": { "sections": [ { "fields": [
+      { "type": "checkList", "id": "Interests", "label": "Interests",
+        "options": [ { "value": "web", "text": "Websites" }, { "value": "apps", "text": "Applications" }, { "value": "print", "text": "Print" } ],
+        "rules": [ { "type": "count", "max": 2 } ] } ] } ] },
+    "values": { "Interests": "web\napps\nprint" },
+    "messages": { "Interests": "Interests: choose no more than 2" }
+  },
+  {
+    "name": "A check list outside both counts",
+    "form": { "sections": [ { "fields": [
+      { "type": "checkList", "id": "Interests", "label": "Interests",
+        "options": [ { "value": "web", "text": "Websites" }, { "value": "apps", "text": "Applications" }, { "value": "print", "text": "Print" } ],
+        "rules": [ { "type": "count", "min": 2, "max": 3 } ] } ] } ] },
+    "values": { "Interests": "web" },
+    "messages": { "Interests": "Interests: choose between 2 and 3" }
+  },
+  {
+    "name": "A check list within its counts passes",
+    "form": { "sections": [ { "fields": [
+      { "type": "checkList", "id": "Interests", "label": "Interests",
+        "options": [ { "value": "web", "text": "Websites" }, { "value": "apps", "text": "Applications" }, { "value": "print", "text": "Print" } ],
+        "rules": [ { "type": "count", "min": 2, "max": 3 } ] } ] } ] },
+    "values": { "Interests": "web\r\nprint" },
+    "messages": {}
+  },
+  {
+    "name": "A repeated value that differs names the other field",
+    "form": { "sections": [ { "fields": [
+      { "type": "emailBox", "id": "Email", "label": "Email" },
+      { "type": "emailBox", "id": "ConfirmEmail", "label": "Confirm email", "rules": [ { "type": "equalTo", "field": "Email" } ] } ] } ] },
+    "values": { "Email": "ada@example.test", "ConfirmEmail": "ada@example.tst" },
+    "messages": { "ConfirmEmail": "Confirm email must match Email" }
+  },
+  {
+    "name": "A repeated value left empty differs too",
+    "form": { "sections": [ { "fields": [
+      { "type": "emailBox", "id": "Email", "label": "Email" },
+      { "type": "emailBox", "id": "ConfirmEmail", "label": "Confirm email", "rules": [ { "type": "equalTo", "field": "Email", "message": "The two email addresses differ" } ] } ] } ] },
+    "values": { "Email": "ada@example.test" },
+    "messages": { "ConfirmEmail": "The two email addresses differ" }
+  },
+  {
+    "name": "A repeated value that is the same passes",
+    "form": { "sections": [ { "fields": [
+      { "type": "emailBox", "id": "Email", "label": "Email" },
+      { "type": "emailBox", "id": "ConfirmEmail", "label": "Confirm email", "rules": [ { "type": "equalTo", "field": "Email" } ] } ] } ] },
+    "values": { "Email": "ada@example.test", "ConfirmEmail": "ada@example.test" },
+    "messages": {}
+  },
+  {
+    "name": "Required is reported before any rule",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "Postcode", "label": "Postcode", "required": true,
+        "rules": [ { "type": "equalTo", "field": "Other" }, { "type": "pattern", "value": "\\d{4}", "message": "{Label} must be four digits" } ] },
+      { "type": "textBox", "id": "Other", "label": "Other" } ] } ] },
+    "values": { "Other": "4000" },
+    "messages": { "Postcode": "Postcode is required" }
+  },
+  {
+    "name": "A field shows the first of its rules that fails",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "Postcode", "label": "Postcode",
+        "rules": [ { "type": "length", "max": 10 }, { "type": "length", "min": 4 }, { "type": "pattern", "value": "\\d+", "message": "{Label} must be digits" } ] } ] } ] },
+    "values": { "Postcode": "ab" },
+    "messages": { "Postcode": "Postcode must be at least 4 characters" }
+  },
+  {
+    "name": "Shared rules apply in the order named and before the field's own",
+    "form": {
+      "validationRules": [
+        { "name": "Digits", "rules": [ { "type": "pattern", "value": "\\d+", "message": "{Label} must be digits" } ] },
+        { "name": "Short", "rules": [ { "type": "length", "max": 4 } ] } ],
+      "sections": [ { "fields": [
+        { "type": "textBox", "id": "A", "label": "First", "validation": "Short Digits", "rules": [ { "type": "length", "min": 2 } ] },
+        { "type": "textBox", "id": "B", "label": "Second", "validation": "Digits Short", "rules": [ { "type": "length", "min": 2 } ] },
+        { "type": "textBox", "id": "C", "label": "Third", "validation": "Digits Short", "rules": [ { "type": "length", "min": 2 } ] },
+        { "type": "textBox", "id": "D", "label": "Fourth", "validation": "Digits  Short", "rules": [ { "type": "length", "min": 2 } ] } ] } ] },
+    "values": { "A": "abcde", "B": "abcde", "C": "1", "D": "1234" },
+    "messages": { "A": "First must be 4 characters or fewer", "B": "Second must be digits", "C": "Third must be at least 2 characters" }
+  },
+  {
+    "name": "A photo box takes pictures only",
+    "form": { "sections": [ { "fields": [ { "type": "photoBox", "id": "Photo", "label": "Photo" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Photo", "fileName": "notes.pdf", "contentType": "application/pdf", "length": 1024 } ],
+    "messages": { "Photo": "Photo must be an image" }
+  },
+  {
+    "name": "A photo box takes any kind of picture",
+    "form": { "sections": [ { "fields": [ { "type": "photoBox", "id": "Photo", "label": "Photo", "required": true } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Photo", "fileName": "me.PNG", "contentType": "image/png", "length": 1024 } ],
+    "messages": {}
+  },
+  {
+    "name": "A required file field without an upload",
+    "form": { "sections": [ { "fields": [ { "type": "attachmentBox", "id": "Resume", "label": "Resume", "required": true } ] } ] },
+    "values": {},
+    "messages": { "Resume": "Resume is required" }
+  },
+  {
+    "name": "A file of a type that is not accepted, by extension and by media type",
+    "form": { "sections": [ { "fields": [ { "type": "attachmentBox", "id": "Resume", "label": "Resume", "accept": ".pdf, application/msword" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Resume", "fileName": "resume.txt", "contentType": "text/plain", "length": 10 } ],
+    "messages": { "Resume": "Resume must be a .pdf or application/msword file" }
+  },
+  {
+    "name": "A file accepted by its extension whatever its case",
+    "form": { "sections": [ { "fields": [ { "type": "attachmentBox", "id": "Resume", "label": "Resume", "accept": ".pdf, application/msword" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Resume", "fileName": "Resume.PDF", "contentType": "application/octet-stream", "length": 10 } ],
+    "messages": {}
+  },
+  {
+    "name": "A file accepted by its media type",
+    "form": { "sections": [ { "fields": [ { "type": "attachmentBox", "id": "Resume", "label": "Resume", "accept": ".pdf, application/msword" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Resume", "fileName": "resume.doc", "contentType": "application/msword", "length": 10 } ],
+    "messages": {}
+  },
+  {
+    "name": "A file larger than the limit reads the limit as a size",
+    "form": { "sections": [ { "fields": [ { "type": "attachmentBox", "id": "Resume", "label": "Resume", "maxSize": "2MB" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Resume", "fileName": "resume.pdf", "contentType": "application/pdf", "length": 2097153 } ],
+    "messages": { "Resume": "Resume must be no larger than 2 MB" }
+  },
+  {
+    "name": "A file of exactly the limit passes",
+    "form": { "sections": [ { "fields": [ { "type": "attachmentBox", "id": "Resume", "label": "Resume", "maxSize": "2MB" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Resume", "fileName": "resume.pdf", "contentType": "application/pdf", "length": 2097152 } ],
+    "messages": {}
+  },
+  {
+    "name": "A file limited by type and size names both",
+    "form": { "sections": [ { "fields": [ { "type": "videoBox", "id": "Clip", "label": "Clip", "maxSize": "500KB" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Clip", "fileName": "clip.mp4", "contentType": "video/mp4", "length": 512001 } ],
+    "messages": { "Clip": "Clip must be a video no larger than 500 KB" }
+  },
+  {
+    "name": "A file rule written in the field is checked as well",
+    "form": { "sections": [ { "fields": [
+      { "type": "attachmentBox", "id": "Resume", "label": "Resume", "accept": ".pdf",
+        "rules": [ { "type": "file", "maxSize": "1KB", "message": "{Label} is larger than {MaxSize}" } ] } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Resume", "fileName": "resume.pdf", "contentType": "application/pdf", "length": 1025 } ],
+    "messages": { "Resume": "Resume is larger than 1 KB" }
+  },
+  {
+    "name": "Fields inside columns, sections and repeated templates are all checked",
+    "form": {
+      "dataSources": [ { "name": "Shifts", "options": [ { "value": "am", "text": "Morning" }, { "value": "pm", "text": "Afternoon" } ] } ],
+      "sections": [ { "fields": [
+        { "type": "columns", "fields": [
+          { "type": "textBox", "id": "FirstName", "label": "First name", "required": true },
+          { "type": "column", "fields": [ { "type": "textBox", "id": "LastName", "label": "Last name", "required": true } ] } ] },
+        { "type": "section", "title": "More", "fields": [ { "type": "emailBox", "id": "Email", "label": "Email", "required": true } ] },
+        { "type": "fieldRepeater", "dataSource": "Shifts", "fields": [ { "type": "textBox", "id": "Crew-{Value}", "label": "{Text} crew", "required": true } ] } ] } ] },
+    "values": { "Crew-pm": "Blue" },
+    "messages": { "FirstName": "First name is required", "LastName": "Last name is required", "Email": "Email is required", "Crew-am": "Morning crew is required" }
+  },
+  {
+    "name": "A check list of exactly the greatest count passes",
+    "form": { "sections": [ { "fields": [
+      { "type": "checkList", "id": "Interests", "label": "Interested in",
+        "options": [ { "value": "web", "text": "Websites" }, { "value": "apps", "text": "Applications" }, { "value": "games", "text": "Games" } ],
+        "rules": [ { "type": "count", "min": 1, "max": 2 } ] } ] } ] },
+    "values": { "Interests": "web\napps" },
+    "messages": {}
+  },
+  {
+    "name": "A repeated value names the other field by its label",
+    "form": { "sections": [ { "fields": [
+      { "type": "emailBox", "id": "Email", "label": "Email address" },
+      { "type": "emailBox", "id": "Confirm", "label": "Confirmation", "rules": [ { "type": "equalTo", "field": "Email" } ] } ] } ] },
+    "values": { "Email": "ada@example.test", "Confirm": "eve@example.test" },
+    "messages": { "Confirm": "Confirmation must match Email address" }
+  },
+  {
+    "name": "A digit class takes the digits 0 to 9 only",
+    "form": { "sections": [ { "fields": [
+      { "type": "textBox", "id": "Code", "label": "Code", "rules": [ { "type": "pattern", "value": "\\d+", "message": "{Label} takes digits only" } ] } ] } ] },
+    "values": { "Code": "\u0661\u0662\u0663" },
+    "messages": { "Code": "Code takes digits only" }
+  },
+  {
+    "name": "A media type has to match up to its slash",
+    "form": { "sections": [ { "fields": [ { "type": "photoBox", "id": "Photo", "label": "Photo" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Photo", "fileName": "drawing.png", "contentType": "imagery/png", "length": 10 } ],
+    "messages": { "Photo": "Photo must be an image" }
+  },
+  {
+    "name": "A web address has to use http or https",
+    "form": { "sections": [ { "fields": [ { "type": "urlBox", "id": "Website", "label": "Website" } ] } ] },
+    "values": { "Website": "ftp://example.test/file" },
+    "messages": { "Website": "Enter a valid web address" }
+  },
+  {
+    "name": "A phone number is checked as a whole",
+    "form": { "sections": [ { "fields": [ { "type": "phoneBox", "id": "Phone", "label": "Phone" } ] } ] },
+    "values": { "Phone": "call 0400 000 000 now" },
+    "messages": { "Phone": "Enter a valid phone number" }
+  }
+]

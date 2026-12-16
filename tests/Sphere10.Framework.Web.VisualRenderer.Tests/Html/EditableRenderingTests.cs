@@ -320,6 +320,7 @@ public class EditableRenderingTests {
 				Columns = Enumerable.Range(1, count).Select(column => new ColumnBlock { Children = [CreateParagraph($"Column {column}")] }).ToArray()
 			}),
 			new HeadingBlock { Level = 4, Text = [new TextInline { Text = "Fourth" }] },
+			.. FormTestData.CreateVisualForms(),
 			new ColumnListBlock {
 				Columns = [new ColumnBlock { Width = 1, Children = [CreateParagraph("Narrow")] }, new ColumnBlock { Width = 2, Children = [CreateParagraph("Wide")] }]
 			},

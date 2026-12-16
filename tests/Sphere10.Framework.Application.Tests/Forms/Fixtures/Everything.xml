@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form name="everything" version="3">
+  <Title>Everything</Title>
+  <Description>Every control and every attribute of the vocabulary.</Description>
+  <Summary>{FullName} ({Email})</Summary>
+  <DataSource name="Sizes">
+    <Option value="s">Small</Option>
+    <Option value="l">Large</Option>
+  </DataSource>
+  <DataSource name="Countries" />
+  <DataSource name="States" provider="url" source="https://example.test/states?country={Country}" valueField="code" textField="name" resolve="load" />
+  <ValidationRules name="PersonName">
+    <Length min="2" max="80" />
+    <Pattern value="[A-Za-z '\-]+" message="{Label} may contain letters only" />
+  </ValidationRules>
+  <Section id="Details" title="Details" description="{FullName} of {Country}" display="hiddenWhenEmpty">
+    <Fields>
+      <Label id="Intro">Tell us about yourself.</Label>
+      <Image id="Logo" url="https://example.test/logo.png" alt="Logo" />
+      <Image file="banner.png" />
+      <HtmlBox text="Terms" url="https://example.test/terms" />
+      <Columns>
+        <TextBox id="FullName" label="Full name" required="true" placeholder="Jane Citizen" help="As on your passport" validation="PersonName" requiredMessage="Tell us your name" />
+        <EmailBox id="Email" label="Email" required="true" invalidMessage="That is not an email address" />
+      </Columns>
+      <Columns>
+        <Column width="2">
+          <TextBox id="Street" label="Street address" multiline="true" />
+          <PhoneBox id="Phone" label="Phone" />
+        </Column>
+        <Column width="1">
+          <UrlBox id="Website" label="Website" />
+          <NumberBox id="Seats" label="Seats" value="1">
+            <Rules>
+              <Range min="1" max="500" message="{Label} must be between {Min} and {Max}" />
+            </Rules>
+          </NumberBox>
+        </Column>
+      </Columns>
+      <HiddenField id="Page" value="{PageUrl}" />
+      <DateBox id="BirthDate" label="Date of birth" format="d MMM yyyy" display="hiddenWhenEmpty">
+        <Rules>
+          <Range min="1900-01-01" />
+        </Rules>
+      </DateBox>
+      <TimeBox id="CallTime" label="Best time to call" />
+      <DateTimeBox id="Meeting" label="Meeting" />
+      <CheckBox id="Consent" label="I agree" required="true" convention="trueFalse" />
+      <DropDownList id="Country" label="Country" datasource="Countries">
+        <Option>None</Option>
+      </DropDownList>
+      <DropDownList id="State" label="State" datasource="States" />
+      <RadioList id="Size" label="Size" datasource="Sizes" />
+      <CheckList id="Interests" label="Interested in">
+        <Option value="web">Websites</Option>
+        <Option value="apps">Applications</Option>
+        <Rules>
+          <Count min="1" max="2" />
+        </Rules>
+      </CheckList>
+      <EmailBox id="ConfirmEmail" label="Confirm email">
+        <Rules>
+          <EqualTo field="Email" message="The two email addresses differ" />
+          <Custom name="company-domain" argument="example.test" />
+        </Rules>
+      </EmailBox>
+      <PhotoBox id="Photo" label="Photo" maxSize="5MB" />
+      <VideoBox id="Clip" label="Clip" display="hidden" />
+      <AttachmentBox id="Resume" label="Resume" accept=".pdf,.docx">
+        <Rules>
+          <File maxSize="2MB" />
+        </Rules>
+      </AttachmentBox>
+      <FieldRepeater id="Shifts" datasource="Sizes">
+        <Fields>
+          <CheckBox id="Shift{@}" label="{Text}" />
+        </Fields>
+      </FieldRepeater>
+      <Section title="More">
+        <Fields>
+          <TextBox id="Notes" label="Notes">
+            <Rules>
+              <Length max="2000" />
+            </Rules>
+          </TextBox>
+        </Fields>
+      </Section>
+    </Fields>
+  </Section>
+  <Submit text="Send" message="Thank you." redirect="https://example.test/thanks" />
+</Form>

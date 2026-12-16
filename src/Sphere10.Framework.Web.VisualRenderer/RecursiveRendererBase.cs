@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
 
-public abstract class RecursiveRendererBase<TOutput> : IRenderer<TOutput> {
+public abstract partial class RecursiveRendererBase<TOutput> : IRenderer<TOutput> {
 
 	protected VisualRenderingContext RenderingContext { get; private set; } = null;
 
@@ -77,6 +77,9 @@ public abstract class RecursiveRendererBase<TOutput> : IRenderer<TOutput> {
 				BreadcrumbBlock item => Render(item),
 				TableOfContentsBlock item => Render(item),
 				DatabaseBlock item => Render(item),
+				FormBlock item => Render(item),
+				FormSectionBlock item => Render(item),
+				FormFieldBlock item => Render(item),
 
 				ListBlock items => items.Type == ListType.Numbered ? RenderNumberedList(items) : RenderBulletedList(items),
 				ListItemBlock item => RenderingContext.GetParentRenderingNode() is ListBlock { Type: ListType.Numbered }

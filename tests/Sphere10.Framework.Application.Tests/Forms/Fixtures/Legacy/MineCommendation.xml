@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Title>Commendation</Title>
+  <DataSource name="Persons" />
+  <Section title="Details">
+    <Fields>
+      <TextBox label="Title" display="Always" id="Title" multiline="false" placeholder="Enter a short title for comment" />
+      <TextBox label="Description" display="Always" id="Description" multiline="true" placeholder="Enter comment" />
+      <DropDownList label="Person 1" display="HiddenWhenEmpty" id="Person1" datasource="Persons"><Option>Select Person</Option></DropDownList>
+      <DropDownList label="Person 2" display="HiddenWhenEmpty" id="Person2" datasource="Persons"><Option>Select Person</Option></DropDownList>
+      <DropDownList label="Person 3" display="HiddenWhenEmpty" id="Person3" datasource="Persons"><Option>Select Person</Option></DropDownList>
+      <DropDownList label="Person 4" display="HiddenWhenEmpty" id="Person4" datasource="Persons"><Option>Select Person</Option></DropDownList>
+      <DropDownList label="Person 5" display="HiddenWhenEmpty" id="Person5" datasource="Persons"><Option>Select Person</Option></DropDownList>
+      <PhotoBox label="Photo" display="HiddenWhenEmpty" id="Photo" />
+      <VideoBox label="Video" display="HiddenWhenEmpty" id="Video" />
+      <AttachmentBox label="Attachment"  display="HiddenWhenEmpty" id="Attachment" />
+    </Fields>
+  </Section>
+</Form>

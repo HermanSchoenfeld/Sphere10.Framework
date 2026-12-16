@@ -336,6 +336,23 @@ var databaseHtml = renderer.RenderSnippet(database, options).Html;
 
 Calendars, timelines, charts and maps are drawn in the browser by FullCalendar, Frappe Gantt, Chart.js and Leaflet, which ship in the `default` theme and load only when a view that needs one is shown. Every view also has a readable form that needs no script. See [database views](../../docs/visual-renderer/database-views.md) for each layout, the card template and its tokens, the libraries and the map tile tokens.
 
+## Draw a form
+
+`FormVisualBuilder` binds a form declared with the [forms module](../Sphere10.Framework.Application/Forms/README.md) and builds a `FormBlock`. The page holds a real form with native constraints, and its runtime checks each field with the server's own rules and messages, keeps a draft and posts to the host's forms service. The same block draws stored answers read-only, and the text renderer writes them as `Label: answer` lines.
+
+```csharp
+var binder = services.GetRequiredService<FormBinder>();
+var form = await new FormVisualBuilder(binder.Messages).BuildAsync(
+	FormDefinition.Read(definitionText),
+	binder,
+	null,
+	new FormVisualOptions { Action = "https://forms.example.com/api/forms/v1/enquiry/submissions" }
+);
+var formHtml = renderer.Render(new DocumentBlock { Title = "Contact us", Children = [form] }, options).Html;
+```
+
+A page with a form returns the forms runtime as assets in online mode too. See [forms](../../docs/visual-renderer/forms.md) for the modes, the visual records, the runtime and the service contract.
+
 ## Sizes from the source
 
 Images, videos, PDFs and embedded pages keep an authored `Width`, `Height`, `AspectRatio`, `Alignment` and `Span`; a page cover keeps its `CoverPosition`; layout columns share a row by their `ColumnBlock.Width` ratios; and a simple table keeps its `TableBlock.ColumnWidths`. All of them scale down on a narrow screen, a Theme's own size modifiers still win, and content without these members renders exactly as before. See [authored size and position](../../docs/visual-renderer/object-model.md#authored-size-and-position).

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Title>D&amp;B</Title>
+  <Section title="Details">
+    <Fields>
+    	<TextBox label="Name" display="Always" id="Name" multiline="false" placeholder="Name" />
+		<DropDownList label="Type" display="Always" id="Type">
+			<Option>Select Type</Option>
+			<Option value="Blast">Blast</Option>
+			<Option value="Sleeping">Sleeping</Option>
+			<Option value="Drill">Drill</Option>
+		</DropDownList>
+    	<TextBox label="Shot/RL" display="Always" id="Shot/RL" multiline="false" placeholder="This is a textbox with placeholder" />
+		<TextBox label="Comments" display="HiddenWhenEmpty" id="Comments" multiline="true" placeholder="Comments" />
+		<PhotoBox label="Photo" display="HiddenWhenEmpty" id="Photo" />
+		<VideoBox label="Video" display="HiddenWhenEmpty" id="Video" />
+		<AttachmentBox label="Attachment"  display="HiddenWhenEmpty" id="Attachment" />
+    </Fields>
+  </Section>
+</Form>

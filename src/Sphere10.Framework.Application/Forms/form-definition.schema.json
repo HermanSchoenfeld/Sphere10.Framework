@@ -1,0 +1,1830 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sphere10 Framework form definition",
+  "description": "A form as FormDefinition reads and writes it in JSON. The XML syntax uses the same names, with a control type as the element name in Pascal case.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name the form is stored and submitted under."
+    },
+    "version": {
+      "type": "string",
+      "description": "The version of the definition, which a submission records."
+    },
+    "title": {
+      "type": "string",
+      "description": "The heading of the form."
+    },
+    "description": {
+      "type": "string",
+      "description": "Text under the heading."
+    },
+    "summary": {
+      "type": "string",
+      "description": "A one-line template of a submission, whose {FieldID} tokens quote values."
+    },
+    "dataSources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dataSource"
+      },
+      "description": "The data sources that choice fields and repeaters name."
+    },
+    "validationRules": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/validationRules"
+      },
+      "description": "The shared sets of rules."
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "description": "A titled group of controls.",
+        "properties": {
+          "type": {
+            "const": "section"
+          },
+          "id": {
+            "type": "string",
+            "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+          },
+          "display": {
+            "enum": [
+              "always",
+              "hidden",
+              "hiddenWhenEmpty"
+            ],
+            "description": "When the control is drawn. Default always."
+          },
+          "title": {
+            "type": "string",
+            "description": "The heading."
+          },
+          "description": {
+            "type": "string",
+            "description": "Text under the heading. A {FieldID} token quotes the value of a field."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/control"
+            },
+            "description": "The controls inside, in the order they are drawn."
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "The sections of the form. The type may be left out here."
+    },
+    "submit": {
+      "$ref": "#/$defs/submit"
+    }
+  },
+  "required": [
+    "sections"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "control": {
+      "description": "Any control, told apart by its type.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/section"
+        },
+        {
+          "$ref": "#/$defs/columns"
+        },
+        {
+          "$ref": "#/$defs/column"
+        },
+        {
+          "$ref": "#/$defs/fieldRepeater"
+        },
+        {
+          "$ref": "#/$defs/label"
+        },
+        {
+          "$ref": "#/$defs/image"
+        },
+        {
+          "$ref": "#/$defs/htmlBox"
+        },
+        {
+          "$ref": "#/$defs/textBox"
+        },
+        {
+          "$ref": "#/$defs/emailBox"
+        },
+        {
+          "$ref": "#/$defs/phoneBox"
+        },
+        {
+          "$ref": "#/$defs/urlBox"
+        },
+        {
+          "$ref": "#/$defs/numberBox"
+        },
+        {
+          "$ref": "#/$defs/hiddenField"
+        },
+        {
+          "$ref": "#/$defs/dateBox"
+        },
+        {
+          "$ref": "#/$defs/timeBox"
+        },
+        {
+          "$ref": "#/$defs/dateTimeBox"
+        },
+        {
+          "$ref": "#/$defs/checkBox"
+        },
+        {
+          "$ref": "#/$defs/dropDownList"
+        },
+        {
+          "$ref": "#/$defs/radioList"
+        },
+        {
+          "$ref": "#/$defs/checkList"
+        },
+        {
+          "$ref": "#/$defs/photoBox"
+        },
+        {
+          "$ref": "#/$defs/videoBox"
+        },
+        {
+          "$ref": "#/$defs/attachmentBox"
+        }
+      ]
+    },
+    "rule": {
+      "description": "Any rule, told apart by its type.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/lengthRule"
+        },
+        {
+          "$ref": "#/$defs/patternRule"
+        },
+        {
+          "$ref": "#/$defs/rangeRule"
+        },
+        {
+          "$ref": "#/$defs/countRule"
+        },
+        {
+          "$ref": "#/$defs/equalToRule"
+        },
+        {
+          "$ref": "#/$defs/fileRule"
+        },
+        {
+          "$ref": "#/$defs/customRule"
+        }
+      ]
+    },
+    "section": {
+      "type": "object",
+      "description": "A titled group of controls.",
+      "properties": {
+        "type": {
+          "const": "section"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "title": {
+          "type": "string",
+          "description": "The heading."
+        },
+        "description": {
+          "type": "string",
+          "description": "Text under the heading. A {FieldID} token quotes the value of a field."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          },
+          "description": "The controls inside, in the order they are drawn."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "columns": {
+      "type": "object",
+      "description": "One row whose cells sit side by side on a wide page. A control placed directly inside is a cell of its own.",
+      "properties": {
+        "type": {
+          "const": "columns"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          },
+          "description": "The controls inside, in the order they are drawn.",
+          "maxItems": 12
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "column": {
+      "type": "object",
+      "description": "One cell of a row, holding one or more controls.",
+      "properties": {
+        "type": {
+          "const": "column"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The width as a ratio against the other cells. Cells without one share the row equally."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          },
+          "description": "The controls inside, in the order they are drawn."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "fieldRepeater": {
+      "type": "object",
+      "description": "A template repeated for each row of a data source. {@} is the row index, and {Value}, {Text} and the row columns are tokens.",
+      "properties": {
+        "type": {
+          "const": "fieldRepeater"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "dataSource": {
+          "type": "string",
+          "description": "The name of the data source whose rows the template is repeated for."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          },
+          "description": "The controls inside, in the order they are drawn."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "dataSource"
+      ]
+    },
+    "label": {
+      "type": "object",
+      "description": "A line of text.",
+      "properties": {
+        "type": {
+          "const": "label"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "text": {
+          "type": "string",
+          "description": "The text."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "image": {
+      "type": "object",
+      "description": "A picture.",
+      "properties": {
+        "type": {
+          "const": "image"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "url": {
+          "type": "string",
+          "description": "The address of the picture."
+        },
+        "file": {
+          "type": "string",
+          "description": "The name of the picture in the host's files."
+        },
+        "alt": {
+          "type": "string",
+          "description": "The text read in place of the picture."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "htmlBox": {
+      "type": "object",
+      "description": "A link.",
+      "properties": {
+        "type": {
+          "const": "htmlBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "text": {
+          "type": "string",
+          "description": "The text of the link."
+        },
+        "url": {
+          "type": "string",
+          "description": "The address the link opens."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "textBox": {
+      "type": "object",
+      "description": "A line of text, or several lines.",
+      "properties": {
+        "type": {
+          "const": "textBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "multiline": {
+          "type": "boolean",
+          "description": "Whether the box takes several lines."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "emailBox": {
+      "type": "object",
+      "description": "An email address.",
+      "properties": {
+        "type": {
+          "const": "emailBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "phoneBox": {
+      "type": "object",
+      "description": "A phone number.",
+      "properties": {
+        "type": {
+          "const": "phoneBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "urlBox": {
+      "type": "object",
+      "description": "A web address.",
+      "properties": {
+        "type": {
+          "const": "urlBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "numberBox": {
+      "type": "object",
+      "description": "A number.",
+      "properties": {
+        "type": {
+          "const": "numberBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "hiddenField": {
+      "type": "object",
+      "description": "A value the visitor does not see.",
+      "properties": {
+        "type": {
+          "const": "hiddenField"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "dateBox": {
+      "type": "object",
+      "description": "A date, written yyyy-MM-dd.",
+      "properties": {
+        "type": {
+          "const": "dateBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "format": {
+          "type": "string",
+          "description": "The .NET format the value is shown in when the form is read."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "timeBox": {
+      "type": "object",
+      "description": "A time, written HH:mm or HH:mm:ss.",
+      "properties": {
+        "type": {
+          "const": "timeBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "format": {
+          "type": "string",
+          "description": "The .NET format the value is shown in when the form is read."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "dateTimeBox": {
+      "type": "object",
+      "description": "A date with a time, written yyyy-MM-ddTHH:mm or yyyy-MM-ddTHH:mm:ss.",
+      "properties": {
+        "type": {
+          "const": "dateTimeBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "format": {
+          "type": "string",
+          "description": "The .NET format the value is shown in when the form is read."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "checkBox": {
+      "type": "object",
+      "description": "A single yes or no, whose value is 1 when ticked.",
+      "properties": {
+        "type": {
+          "const": "checkBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "convention": {
+          "enum": [
+            "yesNo",
+            "trueFalse",
+            "openClosed",
+            "enabledDisabled",
+            "onOff",
+            "oneZero",
+            "activatedDeactivated"
+          ],
+          "description": "The pair of words the value is read as. Default yesNo."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "dropDownList": {
+      "type": "object",
+      "description": "One choice from a list.",
+      "properties": {
+        "type": {
+          "const": "dropDownList"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "dataSource": {
+          "type": "string",
+          "description": "The name of the data source whose rows follow the written options."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          },
+          "description": "The options written in the field."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "radioList": {
+      "type": "object",
+      "description": "One choice from a few options that are all shown.",
+      "properties": {
+        "type": {
+          "const": "radioList"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "dataSource": {
+          "type": "string",
+          "description": "The name of the data source whose rows follow the written options."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          },
+          "description": "The options written in the field."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "checkList": {
+      "type": "object",
+      "description": "Any number of choices. The value holds one chosen option per line.",
+      "properties": {
+        "type": {
+          "const": "checkList"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "dataSource": {
+          "type": "string",
+          "description": "The name of the data source whose rows follow the written options."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          },
+          "description": "The options written in the field."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "photoBox": {
+      "type": "object",
+      "description": "An uploaded picture.",
+      "properties": {
+        "type": {
+          "const": "photoBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "accept": {
+          "type": "string",
+          "description": "The accepted files, as a browser's accept attribute, such as image/* or .pdf."
+        },
+        "maxSize": {
+          "type": "string",
+          "description": "The largest accepted file, such as 5MB."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "videoBox": {
+      "type": "object",
+      "description": "An uploaded video.",
+      "properties": {
+        "type": {
+          "const": "videoBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "accept": {
+          "type": "string",
+          "description": "The accepted files, as a browser's accept attribute, such as image/* or .pdf."
+        },
+        "maxSize": {
+          "type": "string",
+          "description": "The largest accepted file, such as 5MB."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "attachmentBox": {
+      "type": "object",
+      "description": "An uploaded file of any kind.",
+      "properties": {
+        "type": {
+          "const": "attachmentBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "Greyed text shown while the field is empty."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "accept": {
+          "type": "string",
+          "description": "The accepted files, as a browser's accept attribute, such as image/* or .pdf."
+        },
+        "maxSize": {
+          "type": "string",
+          "description": "The largest accepted file, such as 5MB."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "lengthRule": {
+      "type": "object",
+      "description": "Limits the number of characters. Tokens {Min} and {Max}.",
+      "properties": {
+        "type": {
+          "const": "length"
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "description": "The message shown when the rule fails. It may use {Label} and the tokens of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "patternRule": {
+      "type": "object",
+      "description": "A regular expression the whole value must match, in the subset JavaScript and .NET share. It needs a message.",
+      "properties": {
+        "type": {
+          "const": "pattern"
+        },
+        "value": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "The message shown when the rule fails. It may use {Label} and the tokens of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "value",
+        "message"
+      ]
+    },
+    "rangeRule": {
+      "type": "object",
+      "description": "Limits a number, date or time. Tokens {Min} and {Max}.",
+      "properties": {
+        "type": {
+          "const": "range"
+        },
+        "min": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "max": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "description": "The message shown when the rule fails. It may use {Label} and the tokens of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "countRule": {
+      "type": "object",
+      "description": "Limits how many options of a check list are chosen. Tokens {Min} and {Max}.",
+      "properties": {
+        "type": {
+          "const": "count"
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "description": "The message shown when the rule fails. It may use {Label} and the tokens of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "equalToRule": {
+      "type": "object",
+      "description": "The value must equal the value of another field. Token {Other}.",
+      "properties": {
+        "type": {
+          "const": "equalTo"
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "The message shown when the rule fails. It may use {Label} and the tokens of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "field"
+      ]
+    },
+    "fileRule": {
+      "type": "object",
+      "description": "Limits an uploaded file by type and size. Tokens {Accept} and {MaxSize}.",
+      "properties": {
+        "type": {
+          "const": "file"
+        },
+        "accept": {
+          "type": "string"
+        },
+        "maxSize": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "The message shown when the rule fails. It may use {Label} and the tokens of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "customRule": {
+      "type": "object",
+      "description": "A rule of the product's own, checked on the server by the evaluator registered under its name.",
+      "properties": {
+        "type": {
+          "const": "custom"
+        },
+        "name": {
+          "type": "string"
+        },
+        "argument": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "description": "The message shown when the rule fails. It may use {Label} and the tokens of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "name"
+      ]
+    },
+    "option": {
+      "type": "object",
+      "description": "One option of a choice field, or one row of a data source.",
+      "properties": {
+        "value": {
+          "type": "string",
+          "description": "The value stored when the option is chosen. Without one it is the text."
+        },
+        "text": {
+          "type": "string",
+          "description": "The text the visitor reads."
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": "Further columns of the row, which a repeater's template may use as tokens."
+        }
+      },
+      "additionalProperties": false
+    },
+    "dataSource": {
+      "type": "object",
+      "description": "Where the rows of a named source come from.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name controls refer to the source by."
+        },
+        "provider": {
+          "type": "string",
+          "description": "The provider that fetches the rows, which is list, host, url or one the product registered. Default list with options, else host."
+        },
+        "source": {
+          "type": "string",
+          "description": "The locator the provider understands, such as an address. A {FieldID} token makes the source depend on that field."
+        },
+        "valueField": {
+          "type": "string",
+          "description": "The member of a row that holds an option's value."
+        },
+        "textField": {
+          "type": "string",
+          "description": "The member of a row that holds an option's text."
+        },
+        "resolve": {
+          "enum": [
+            "render",
+            "load"
+          ],
+          "description": "Whether the server fetches the rows when it draws the form, or the page when it loads. Default render."
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/option"
+          },
+          "description": "The rows of a list source."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "validationRules": {
+      "type": "object",
+      "description": "A named set of rules that fields share through their validation property.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name fields refer to the set by."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules, applied in this order."
+        }
+      },
+      "required": [
+        "name",
+        "rules"
+      ],
+      "additionalProperties": false
+    },
+    "submit": {
+      "type": "object",
+      "description": "How the form is submitted and what follows.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The text of the submit button."
+        },
+        "message": {
+          "type": "string",
+          "description": "The message shown after an accepted submission."
+        },
+        "redirect": {
+          "type": "string",
+          "description": "The address opened after an accepted submission, in place of the message."
+        },
+        "keepDraft": {
+          "type": "boolean",
+          "description": "Whether the visitor's browser keeps a half-filled form for a later visit. Default false."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

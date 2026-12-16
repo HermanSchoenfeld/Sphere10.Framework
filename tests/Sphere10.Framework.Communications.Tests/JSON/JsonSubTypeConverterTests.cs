@@ -15,7 +15,8 @@ namespace Sphere10.Framework.Communications.Tests;
 
 /// <summary>
 /// <see cref="JsonSubTypeConverter"/> reads a JSON object as the subtype its discriminator names, follows a subtype's own
-/// discriminator, falls back for values it does not know and leaves writing to the serializer.
+/// discriminator, falls back for values it does not know and leaves writing to the serializer, unless its declaration asks it to
+/// write the discriminator for subtypes that have no member for it.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.All)]
@@ -51,6 +52,18 @@ public class JsonSubTypeConverterTests {
 		// It is the fallback, with its members read.
 		Assert.That(shape, Is.TypeOf<UnknownShape>());
 		Assert.That(shape.Name, Is.EqualTo("new"));
+	}
+
+	/// <summary>A failure says what was written, what may be written, and where it stands, also inside another object.</summary>
+	[TestCase("[\n {\"kind\":\"Fish\"}]", "The kind 'Fish' names no Animal. It must be one of ", 2)]
+	[TestCase("[\n\n {\"name\":\"x\"}]", "An object has no 'kind', so no Animal can be read from it. It must be one of ", 3)]
+	public void UnlistedDiscriminatorIsNamedAtItsPlace(string json, string message, int line) {
+		// Read a list whose only object selects no subtype.
+		var error = Assert.Throws<JsonSerializationException>(() => JsonConvert.DeserializeObject<Animal[]>(json));
+
+		// The message is one its author can act on, and the exception carries the line.
+		Assert.That(error.Message, Does.StartWith(message));
+		Assert.That(error.LineNumber, Is.EqualTo(line));
 	}
 
 	/// <summary>Without a fallback, an unlisted value fails with the type that could not be created.</summary>
@@ -139,7 +152,109 @@ public class JsonSubTypeConverterTests {
 		Assert.That(note.At, Is.EqualTo(JsonConvert.DeserializeObject<DateTimeOffset>($"\"{text}\"")));
 	}
 
+	/// <summary>A declaration that asks the converter to write gets the declared discriminator first, at every depth.</summary>
+	[Test]
+	public void WritingConverterWritesTheDeclaredDiscriminator() {
+		// Write a fleet that holds a car, a null and a car whose members are all left out.
+		Vehicle fleet = new Fleet { Name = "north", Items = [new Car { Name = "ute", Wheels = 4 }, null, new Car()] };
+		var json = JsonConvert.SerializeObject(fleet);
+
+		// Each object starts with its discriminator, and the members keep the serializer's order and their own null and default handling.
+		Assert.That(json, Is.EqualTo("""{"kind":"fleet","items":[{"kind":"car","wheels":4,"name":"ute"},null,{"kind":"car"}],"name":"north"}"""));
+	}
+
+	/// <summary>What a writing converter wrote reads back as the same subtypes with the same members.</summary>
+	[Test]
+	public void WritingConverterRoundTrips() {
+		// Write a fleet and read it back through the base type.
+		Vehicle fleet = new Fleet { Items = [new Car { Name = "ute", Wheels = 6, Colour = Paint.Red }] };
+		var read = (Fleet)JsonConvert.DeserializeObject<Vehicle>(JsonConvert.SerializeObject(fleet));
+
+		// The car arrived with its members, including the one its own converter wrote by name.
+		Assert.That(read.Items, Has.Length.EqualTo(1));
+		Assert.That(read.Items[0], Is.TypeOf<Car>().With.Property(nameof(Car.Wheels)).EqualTo(6));
+		Assert.That(((Car)read.Items[0]).Colour, Is.EqualTo(Paint.Red));
+		Assert.That(JsonConvert.SerializeObject(fleet), Does.Contain("\"colour\":\"Red\""));
+	}
+
+	/// <summary>A member left out by a <c>Specified</c> member or by <c>ShouldSerialize</c> is left out by the converter as well.</summary>
+	[Test]
+	public void WritingConverterHonoursSpecifiedAndShouldSerialize() {
+		// A car whose seat count was never set and whose note declines to be written.
+		var unset = JsonConvert.SerializeObject((Vehicle)new Car { Note = "skip" });
+		var set = JsonConvert.SerializeObject((Vehicle)new Car { Seats = 0, SeatsSpecified = true, Note = "keep" });
+
+		// Only the second car writes the two members.
+		Assert.That(unset, Is.EqualTo("""{"kind":"car"}"""));
+		Assert.That(set, Is.EqualTo("""{"kind":"car","seats":0,"note":"keep"}"""));
+	}
+
+	/// <summary>A subtype that no declaration lists cannot be written, because it could not be read back.</summary>
+	[Test]
+	public void WritingConverterRejectsAnUnlistedSubType()
+		=> Assert.That(
+			() => JsonConvert.SerializeObject((Vehicle)new Boat()),
+			Throws.TypeOf<JsonSerializationException>().With.Message.Contains(nameof(Boat))
+		);
+
 	#region Inner Types
+
+	/// <summary>A vehicle, whose subtypes have no member for the discriminator, so the converter writes it.</summary>
+	[JsonConverter(typeof(JsonSubTypeConverter), "kind", true)]
+	[JsonSubType(typeof(Car), "car")]
+	[JsonSubType(typeof(Fleet), "fleet")]
+	public abstract class Vehicle {
+
+		/// <summary>A member of the base type, left out when null.</summary>
+		[JsonProperty("name", NullValueHandling = NullValueHandling.Ignore)]
+		public string Name { get; set; }
+	}
+
+	/// <summary>The colours a car is painted in.</summary>
+	public enum Paint {
+		None,
+		Red
+	}
+
+	/// <summary>A vehicle subtype whose members each leave themselves out in a different way.</summary>
+	public class Car : Vehicle {
+
+		/// <summary>The number of wheels, left out when zero.</summary>
+		[JsonProperty("wheels", DefaultValueHandling = DefaultValueHandling.Ignore)]
+		public int Wheels { get; set; }
+
+		/// <summary>The colour, written by name through the member's own converter and left out when none.</summary>
+		[JsonProperty("colour", DefaultValueHandling = DefaultValueHandling.Ignore)]
+		[JsonConverter(typeof(StringEnumConverter))]
+		public Paint Colour { get; set; }
+
+		/// <summary>The number of seats, written only when <see cref="SeatsSpecified"/> says it was set.</summary>
+		[JsonProperty("seats")]
+		public int Seats { get; set; }
+
+		/// <summary>Whether <see cref="Seats"/> was set.</summary>
+		[JsonIgnore]
+		public bool SeatsSpecified { get; set; }
+
+		/// <summary>A note, written only when <see cref="ShouldSerializeNote"/> allows it.</summary>
+		[JsonProperty("note", NullValueHandling = NullValueHandling.Ignore)]
+		public string Note { get; set; }
+
+		/// <summary>Whether the note is written, which the serializer asks by this method's name.</summary>
+		public bool ShouldSerializeNote() => Note != "skip";
+	}
+
+	/// <summary>A vehicle subtype that holds members typed as the base.</summary>
+	public class Fleet : Vehicle {
+
+		/// <summary>The vehicles in the fleet.</summary>
+		[JsonProperty("items")]
+		public Vehicle[] Items { get; set; }
+	}
+
+	/// <summary>A vehicle subtype that no declaration lists.</summary>
+	public class Boat : Vehicle {
+	}
 
 	/// <summary>A drawing element, resolved by its <c>object</c> member.</summary>
 	[JsonConverter(typeof(JsonSubTypeConverter), "object")]

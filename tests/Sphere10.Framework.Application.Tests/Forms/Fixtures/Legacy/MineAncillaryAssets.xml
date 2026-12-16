@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+	<DataSource name="Operators" />
+	<DataSource name="Locations" />
+  <Title>Ancillary Assets</Title>
+  <Section title="Details">
+    <Fields>
+    	<FieldRepeater id="AncillaryAssets" datasource="AncillaryAssets">
+    		<Fields>
+	    		<Section id="{Name} Section" title="{Display}" description="{{{Name} Operator}} - {{{Name} Location}}">
+	    			<Fields>
+		    			<DropDownList label="Operator" id="{Name} Operator" datasource="Operators"><Option>None</Option></DropDownList>
+		    			<DropDownList label="Location" id="{Name} Location" datasource="Locations"><Option>None</Option></DropDownList>
+		    		</Fields>
+	    		</Section>
+    		</Fields>
+    	</FieldRepeater>
+    </Fields>
+  </Section>
+</Form>

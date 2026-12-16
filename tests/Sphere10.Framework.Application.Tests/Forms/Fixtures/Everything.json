@@ -1,0 +1,66 @@
+{
+  "name": "everything",
+  "version": "3",
+  "title": "Everything",
+  "description": "Every control and every attribute of the vocabulary.",
+  "summary": "{FullName} ({Email})",
+  "dataSources": [
+    { "name": "Sizes", "options": [ { "value": "s", "text": "Small" }, { "value": "l", "text": "Large" } ] },
+    { "name": "Countries" },
+    { "name": "States", "provider": "url", "source": "https://example.test/states?country={Country}",
+      "valueField": "code", "textField": "name", "resolve": "load" }
+  ],
+  "validationRules": [
+    { "name": "PersonName", "rules": [
+      { "type": "length", "min": 2, "max": 80 },
+      { "type": "pattern", "value": "[A-Za-z '\\-]+", "message": "{Label} may contain letters only" } ] }
+  ],
+  "sections": [
+    {
+      "type": "section", "id": "Details", "title": "Details", "description": "{FullName} of {Country}", "display": "hiddenWhenEmpty",
+      "fields": [
+        { "type": "label", "id": "Intro", "text": "Tell us about yourself." },
+        { "type": "image", "id": "Logo", "url": "https://example.test/logo.png", "alt": "Logo" },
+        { "type": "image", "file": "banner.png" },
+        { "type": "htmlBox", "text": "Terms", "url": "https://example.test/terms" },
+        { "type": "columns", "fields": [
+          { "type": "textBox", "id": "FullName", "label": "Full name", "required": true, "placeholder": "Jane Citizen",
+            "help": "As on your passport", "validation": "PersonName", "requiredMessage": "Tell us your name" },
+          { "type": "emailBox", "id": "Email", "label": "Email", "required": true, "invalidMessage": "That is not an email address" } ] },
+        { "type": "columns", "fields": [
+          { "type": "column", "width": 2.0, "fields": [
+            { "type": "textBox", "id": "Street", "label": "Street address", "multiline": true },
+            { "type": "phoneBox", "id": "Phone", "label": "Phone" } ] },
+          { "type": "column", "width": 1.0, "fields": [
+            { "type": "urlBox", "id": "Website", "label": "Website" },
+            { "type": "numberBox", "id": "Seats", "label": "Seats", "value": "1",
+              "rules": [ { "type": "range", "min": "1", "max": "500", "message": "{Label} must be between {Min} and {Max}" } ] } ] } ] },
+        { "type": "hiddenField", "id": "Page", "value": "{PageUrl}" },
+        { "type": "dateBox", "id": "BirthDate", "label": "Date of birth", "format": "d MMM yyyy", "display": "hiddenWhenEmpty",
+          "rules": [ { "type": "range", "min": "1900-01-01" } ] },
+        { "type": "timeBox", "id": "CallTime", "label": "Best time to call" },
+        { "type": "dateTimeBox", "id": "Meeting", "label": "Meeting" },
+        { "type": "checkBox", "id": "Consent", "label": "I agree", "required": true, "convention": "trueFalse" },
+        { "type": "dropDownList", "id": "Country", "label": "Country", "dataSource": "Countries", "options": [ { "text": "None" } ] },
+        { "type": "dropDownList", "id": "State", "label": "State", "dataSource": "States" },
+        { "type": "radioList", "id": "Size", "label": "Size", "dataSource": "Sizes" },
+        { "type": "checkList", "id": "Interests", "label": "Interested in",
+          "options": [ { "value": "web", "text": "Websites" }, { "value": "apps", "text": "Applications" } ],
+          "rules": [ { "type": "count", "min": 1, "max": 2 } ] },
+        { "type": "emailBox", "id": "ConfirmEmail", "label": "Confirm email",
+          "rules": [
+            { "type": "equalTo", "field": "Email", "message": "The two email addresses differ" },
+            { "type": "custom", "name": "company-domain", "argument": "example.test" } ] },
+        { "type": "photoBox", "id": "Photo", "label": "Photo", "maxSize": "5MB" },
+        { "type": "videoBox", "id": "Clip", "label": "Clip", "display": "hidden" },
+        { "type": "attachmentBox", "id": "Resume", "label": "Resume", "accept": ".pdf,.docx",
+          "rules": [ { "type": "file", "maxSize": "2MB" } ] },
+        { "type": "fieldRepeater", "id": "Shifts", "dataSource": "Sizes",
+          "fields": [ { "type": "checkBox", "id": "Shift{@}", "label": "{Text}" } ] },
+        { "type": "section", "title": "More",
+          "fields": [ { "type": "textBox", "id": "Notes", "label": "Notes", "rules": [ { "type": "length", "max": 2000 } ] } ] }
+      ]
+    }
+  ],
+  "submit": { "text": "Send", "message": "Thank you.", "redirect": "https://example.test/thanks" }
+}

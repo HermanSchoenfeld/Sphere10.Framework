@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+	<Title>Truck Assignment</Title>
+	<DataSource name="DumpTrucks" />
+	<Section title="Details">
+		<Fields>
+			<DropDownList label="Truck" display="HiddenWhenEmpty" id="Truck1" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+			<DropDownList label="Truck" display="HiddenWhenEmpty" id="Truck2" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+			<DropDownList label="Truck" display="HiddenWhenEmpty" id="Truck3" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+			<DropDownList label="Truck" display="HiddenWhenEmpty" id="Truck4" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+			<DropDownList label="Truck" display="HiddenWhenEmpty" id="Truck5" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+			<DropDownList label="Truck" display="HiddenWhenEmpty" id="Truck6" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+			<DropDownList label="Truck" display="HiddenWhenEmpty" id="Truck7" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+			<DropDownList label="Truck" display="HiddenWhenEmpty" id="Truck8" datasource="DumpTrucks"><Option>None</Option></DropDownList>
+		</Fields>
+	</Section>
+</Form>

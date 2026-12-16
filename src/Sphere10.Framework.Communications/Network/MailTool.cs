@@ -12,6 +12,7 @@ using System.Linq;
 using System.Net.Mail;
 using System.Net;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Sphere10.Framework;
 
@@ -174,7 +175,8 @@ public static class Mail {
 		string password = null,
 		string domain = null,
 		int? port = null,
-		bool bodyHtml = false
+		bool bodyHtml = false,
+		CancellationToken cancellationToken = default
 	) {
 
 		#region Pre-Conditions
@@ -236,7 +238,7 @@ public static class Mail {
 		}
 
 		// Keep both resources alive until the actual send has completed or failed.
-		await smtpClient.SendMailAsync(mailMessage).ConfigureAwait(false);
+		await smtpClient.SendMailAsync(mailMessage, cancellationToken).ConfigureAwait(false);
 	}
 
 	public static IEnumerable<string> ParseEmailsFromCommaSeparatedList(string emails) 

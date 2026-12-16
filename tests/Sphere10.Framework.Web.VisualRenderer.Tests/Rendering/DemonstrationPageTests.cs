@@ -10,15 +10,18 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
+using Sphere10.Framework.Application;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 
 /// <summary>
-/// Writes pages that show the renderer's output for review in a browser: every layout of a database view, and the authored sizes of
-/// media, columns and tables. The pages are written with the files of their theme beside them, so any static file server shows them.
-/// The fixture only runs when it is asked for by name. The environment variable <c>VISUAL_RENDERER_DEMO_DIRECTORY</c> names the folder
-/// the pages go to, which otherwise is <c>render-demo</c> in the work directory of the test run.
+/// Writes pages that show the renderer's output for review in a browser: every layout of a database view, the authored sizes of
+/// media, columns and tables, and a form in each of its modes. The pages are written with the files of their theme beside them, so
+/// any static file server shows them. The fixture only runs when it is asked for by name. The environment variable
+/// <c>VISUAL_RENDERER_DEMO_DIRECTORY</c> names the folder the pages go to, which otherwise is <c>render-demo</c> in the work directory
+/// of the test run.
 /// </summary>
 [TestFixture]
 [Explicit("Writes demonstration pages to disk for review in a browser.")]
@@ -192,6 +195,53 @@ public class DemonstrationPageTests {
 		}, environment);
 		Assert.That(File.Exists(path), Is.True);
 		TestContext.Out.WriteLine(path);
+	}
+
+	/// <summary>
+	/// Writes the gallery form three ways: empty to fill in, sent back with the server's messages, and drawn as the answers of a submission.
+	/// The forms post to <c>/api/forms/v1/gallery/submissions</c> of the server that shows them.
+	/// </summary>
+	/// <param name="environment">The environment rendered for.</param>
+	[Test]
+	public async Task WriteTheFormPages([Values] RenderEnvironment environment) {
+		var folder = GetFolderName("forms", environment);
+		var options = new FormVisualOptions { Action = "/api/forms/v1/gallery/submissions", FileUrl = "/api/forms/v1/gallery/files/{Value}" };
+		var values = FormTestData.CreateGalleryValues();
+		values["Brief"] = "1d1c2b8e-6b7a-4c41-9d0e-2a2f0b8f5c11";
+		var pages = new (string File, string Title, FormBindContext Context, FormVisualOptions Options)[] {
+			("index.html", "A form to fill in", null, options),
+			(
+				"errors.html",
+				"A form sent back with the server's messages",
+				new FormBindContext { Values = new FormValues { ["FirstName"] = "A", ["Email"] = "not-an-address", ["Question"] = "Too short" }, Mode = FormMode.Edit },
+				options with {
+					Errors = [
+						new FormFieldMessage("FirstName", "First name must be between 2 and 80 characters"),
+						new FormFieldMessage("Email", "Enter a valid email address"),
+						new FormFieldMessage("Question", "Your question must be between 20 and 2000 characters"),
+						new FormFieldMessage(null, "Some answers need your attention before the form can be sent.")
+					]
+				}
+			),
+			(
+				"answers.html",
+				"The answers of a submission",
+				new FormBindContext { Values = values, Mode = FormMode.View },
+				options with { Files = [new FormSubmissionFile { Field = "Brief", Key = Guid.Parse(values["Brief"]), FileName = "project-brief.pdf" }] }
+			)
+		};
+		foreach (var page in pages) {
+			var form = await FormTestData.BuildAsync(FormTestData.GalleryJson, page.Context, page.Options);
+			var path = Write(folder, page.File, new DocumentBlock {
+				Metadata = new Metadata { SourceId = page.File, ObjectType = "page", Type = "page" },
+				Title = page.Title,
+				Name = Path.GetFileNameWithoutExtension(page.File),
+				Icon = new Icon { Emoji = "📝" },
+				Children = [CreateParagraph("The gallery form holds every kind of control a form can have."), form]
+			}, environment);
+			Assert.That(File.Exists(path), Is.True);
+			TestContext.Out.WriteLine(path);
+		}
 	}
 
 	/// <summary>Returns the name of the folder that a page is written to, which says when the page is the online one.</summary>

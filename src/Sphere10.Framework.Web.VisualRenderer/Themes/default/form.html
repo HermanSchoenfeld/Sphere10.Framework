@@ -1,0 +1,22 @@
+<div id="{object_id}" class="ln-form" data-ln-form data-ln-form-state="ready" data-ln-form-mode="{mode}">
+    {heading}
+    <form class="ln-form-body" action="{action}" method="post" enctype="{enctype}" accept-charset="utf-8" data-ln-form-name="{name}" data-ln-form-version="{version}" data-ln-form-hash="{hash}"{form_attributes}>
+        <div id="{object_id}-summary" class="ln-form-summary alert alert-danger" role="alert" tabindex="-1" data-ln-form-summary{summary_hidden}>
+            <p class="ln-form-summary-heading mb-1">{needs_attention}</p>
+            <ul class="ln-form-summary-list mb-0">{summary}</ul>
+        </div>
+        {contents}
+        <div class="ln-form-trap" aria-hidden="true">
+            <label>Leave this field empty <input type="text" name="ln-trap" value="" tabindex="-1" autocomplete="off"></label>
+        </div>
+        {captcha}
+        <p class="ln-form-error text-danger" role="alert" data-ln-form-error{errors_hidden}>{errors}</p>
+        <div class="ln-form-actions">
+            {submit}
+        </div>
+        <div class="visually-hidden" aria-live="polite" data-ln-form-live></div>
+    </form>
+    <div class="ln-form-submitted alert alert-success" role="status" tabindex="-1" data-ln-form-submitted hidden>{submitted_message}</div>
+    <noscript><p class="ln-form-noscript text-secondary"><small>This form needs JavaScript to be sent.</small></p></noscript>
+</div>
+{runtime}

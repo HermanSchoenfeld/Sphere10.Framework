@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form name="membership">
+  <ValidationRules name="PersonName">
+    <Length min="2" max="80" />
+    <Pattern value="^[A-Za-z '\-]+$" message="{Label} may contain letters, spaces, hyphens and apostrophes only" />
+  </ValidationRules>
+  <ValidationRules name="Postcode">
+    <Pattern value="^\d{4}$" message="{Label} must be four digits" />
+  </ValidationRules>
+  <Section title="About you">
+    <Fields>
+      <TextBox id="FirstName" label="First name" required="true" validation="PersonName" />
+      <TextBox id="LastName" label="Last name" required="true" validation="PersonName" />
+      <TextBox id="Postcode" label="Postcode" validation="Postcode" />
+      <TextBox id="Nickname" label="Nickname" validation="PersonName">
+        <Rules>
+          <Length max="20" />
+        </Rules>
+      </TextBox>
+    </Fields>
+  </Section>
+</Form>

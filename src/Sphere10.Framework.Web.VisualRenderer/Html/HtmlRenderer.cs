@@ -22,7 +22,7 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
 
-public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
+public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	private const string _mermaidRuntimeMarker = "<!--sphere10-mermaid-runtime-->";
 
@@ -80,13 +80,8 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	protected override HtmlRenderResult RenderDocument(DocumentBlock document, RenderOptions options) {
 		var html = Render((VisualNode)document);
-		var runtimeIndex = html.IndexOf(_mermaidRuntimeMarker, StringComparison.Ordinal);
-		if (runtimeIndex >= 0) {
-			// Slots can be rendered and discarded. Load the runtime only for markers surviving final composition.
-			var session = LoadThemes([".mermaid"]);
-			var runtime = session.Expand(session.GetTemplate("mermaid_runtime"));
-			html = html[..runtimeIndex] + runtime + html[(runtimeIndex + _mermaidRuntimeMarker.Length)..].Replace(_mermaidRuntimeMarker, string.Empty, StringComparison.Ordinal);
-		}
+		html = ResolveRuntime(html, _mermaidRuntimeMarker, ".mermaid", "mermaid_runtime");
+		html = ResolveRuntime(html, FormsRuntimeMarker, ".forms", "forms_runtime");
 		if (document.RenderFrame)
 			html = AddDocumentHeaderAndFooter(html, options.DocumentHeader, options.DocumentFooter);
 		return new HtmlRenderResult(html, _assets.Values.OrderBy(asset => asset.RelativePath, StringComparer.Ordinal).ToArray()) {
@@ -952,7 +947,19 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					}
 				);
 
+	/// <summary>
+	/// Renders text as a link to an address. An empty address names the current document and stays a link. An address that a browser
+	/// would run instead of following, such as one of the <c>javascript</c> scheme, is no link, and its text is returned without one.
+	/// </summary>
+	/// <param name="url">The address the link leads to.</param>
+	/// <param name="text">The rendered text of the link.</param>
+	/// <param name="icon">The rendered icon shown before the text, or empty for none.</param>
+	/// <param name="indicator">The rendered indicator shown before the text, or empty for none.</param>
 	protected virtual string RenderLink(string url, string text, string icon, string indicator) {
+		// Text, references and link values all come here with an address their author wrote, so the check is made once for all of them.
+		if (!url.IsNullOrWhiteSpace() && !Tools.Url.IsNavigable(url))
+			return text;
+
 		return RenderTemplate(
 			RenderingContext.RenderingStack.Any(node => node is HeadingBlock) ? "header_link" : "text_link",
 			new RenderTokens {
@@ -2012,6 +2019,20 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		return text;
 	}
 
+	/// <summary>
+	/// Replaces the first marker of a runtime with the runtime's template from its internal theme, and removes the others, so that a page
+	/// loads the runtime once. Slots can be rendered and discarded, so the runtime is loaded only for markers that survive final
+	/// composition.
+	/// </summary>
+	private string ResolveRuntime(string html, string marker, string theme, string template) {
+		var runtimeIndex = html.IndexOf(marker, StringComparison.Ordinal);
+		if (runtimeIndex < 0)
+			return html;
+		var session = LoadThemes([theme]);
+		var runtime = session.Expand(session.GetTemplate(template));
+		return html[..runtimeIndex] + runtime + html[(runtimeIndex + marker.Length)..].Replace(marker, string.Empty, StringComparison.Ordinal);
+	}
+
 	private ThemeSession LoadThemes(IReadOnlyList<string> themes) {
 		var key = string.Join("\0", themes);
 		if (_sessions.TryGetValue(key, out var session))
@@ -2109,6 +2130,9 @@ public class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			UnsupportedBlock item => item.Type,
 			RawHtmlBlock => "html",
 			TemplateBlock => "template",
+			FormBlock => "form",
+			FormSectionBlock => "form-section",
+			FormFieldBlock => "form-field",
 			_ => "group"
 		};
 

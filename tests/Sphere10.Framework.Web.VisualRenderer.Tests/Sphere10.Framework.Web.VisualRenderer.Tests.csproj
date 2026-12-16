@@ -18,4 +18,11 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\src\Sphere10.Framework.Web.VisualRenderer\Sphere10.Framework.Web.VisualRenderer.csproj" />
 	</ItemGroup>
+
+	<!-- The forms script is checked against the validation cases that the server's validator is checked against. -->
+	<ItemGroup>
+		<None Include="..\Sphere10.Framework.Application.Tests\Forms\Fixtures\validation-cases.json" Link="Forms\validation-cases.json" CopyToOutputDirectory="PreserveNewest" />
+		<None Update="Forms\forms-script-harness.js" CopyToOutputDirectory="PreserveNewest" />
+		<None Update="Forms\forms-captcha-harness.js" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
 </Project>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Form xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Title>Info</Title>
+  <Section title="Details">
+    <Fields>
+      <TextBox label="Title" display="Always" id="Title" multiline="false" placeholder="Enter a short title" />
+      <TextBox label="Description" display="Always" id="Description" multiline="true" placeholder="Enter description" />
+      <PhotoBox label="Photo" display="HiddenWhenEmpty" id="Photo" />
+      <VideoBox label="Video" display="HiddenWhenEmpty" id="Video" />
+      <AttachmentBox label="Attachment"  display="HiddenWhenEmpty" id="Attachment" />
+    </Fields>
+  </Section>
+</Form>
