@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>$(FrameworkTargetFrameworks)</TargetFrameworks>
+		<IsPackable>true</IsPackable>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<Description>Durable workflows for Sphere10 Framework. A fluent workflow builder atop the Stateless state-machine builder, with steps over one shared state object, loops, jumps, commands and triggers, run by an orchestrator that keeps every instance in a transactional Object Space file of its own.</Description>
+		<PackageTags>sphere10 framework workflow orchestration state-machine stateless</PackageTags>
+		<LangVersion>latest</LangVersion>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="README.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Sphere10.Framework.Workflow.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Stateless" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Sphere10.Framework\Sphere10.Framework.csproj" />
+		<ProjectReference Include="..\Sphere10.Framework.Data\Sphere10.Framework.Data.csproj" />
+		<ProjectReference Include="..\Sphere10.Framework.Generators\Sphere10.Framework.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+	</ItemGroup>
+
+</Project>

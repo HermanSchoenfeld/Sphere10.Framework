@@ -37,6 +37,13 @@ returns false without queueing otherwise; dispose the admission only when it
 returned true. Do not implement another semaphore/gate with manual releases in
 a consumer.
 
+To wake an asynchronous loop or worker when something has changed, use
+[AsyncAutoResetEvent](../../../src/Sphere10.Framework/Threading/AsyncAutoResetEvent.cs):
+`Set()` wakes the longest waiter or keeps one signal for the next wait, and
+`await signal.WaitAsync(timeout)` returns false when the time is up. A signal
+guards nothing, so the state it announces stays under its owner's scopes. The
+workflow orchestrator's loop waits on one for the next due instance.
+
 [ISynchronizedObject](../../../src/Sphere10.Framework/Threading/ISynchronizedObject.cs)
 exposes `EnterReadScope()`, `EnterWriteScope()`, `ThreadLock` and
 `ParentSyncObject`. [SynchronizedObject](../../../src/Sphere10.Framework/Threading/SynchronizedObject.cs)

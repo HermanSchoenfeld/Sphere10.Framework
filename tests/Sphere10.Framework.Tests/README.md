@@ -713,6 +713,7 @@ Tests for the [threading domain](../../src/Sphere10.Framework/Threading). `Produ
 
 | Fixture | Purpose |
 |---|---|
+| [AsyncAutoResetEventTests](Threading/AsyncAutoResetEventTests.cs) | `AsyncAutoResetEvent` kept signals, FIFO wake-up, timeouts, cancellation and signals from many threads. |
 | [AsyncSynchronizedGateTests](Threading/AsyncSynchronizedGateTests.cs) | `AsyncSynchronizedGate` admission handoff and cancellation. |
 | [LeafValueScopeTests](Threading/LeafValueScopeTests.cs) | Semaphore, fast, non-reentrant, producer-consumer and monitor lock scopes. |
 | [SchedulerJobLifecycleTests](Threading/SchedulerJobLifecycleTests.cs) | Removing or pausing a repeating job while it is queued or running. This fixture is non-parallel. |

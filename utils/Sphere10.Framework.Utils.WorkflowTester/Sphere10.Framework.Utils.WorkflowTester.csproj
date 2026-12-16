@@ -9,14 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="WorkflowCore.Persistence.EntityFramework" />
-    <PackageReference Include="WorkflowCore.Persistence.SqlServer" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\src\Sphere10.Framework.Application\Sphere10.Framework.Application.csproj" />
     <ProjectReference Include="..\..\src\Sphere10.Framework.Windows.Forms\Sphere10.Framework.Windows.Forms.csproj" />
     <ProjectReference Include="..\..\src\Sphere10.Framework.Windows\Sphere10.Framework.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Sphere10.Framework.Workflow\Sphere10.Framework.Workflow.csproj" />
     <ProjectReference Include="..\..\src\Sphere10.Framework\Sphere10.Framework.csproj" />
   </ItemGroup>
 

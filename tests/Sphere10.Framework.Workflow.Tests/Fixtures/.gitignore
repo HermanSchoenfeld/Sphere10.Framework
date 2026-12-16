@@ -1,0 +1,2 @@
+# The stored schedule of a fixture belongs to the repository, whose own rules leave out database files
+!*.db

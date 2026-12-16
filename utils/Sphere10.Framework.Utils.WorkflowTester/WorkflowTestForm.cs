@@ -6,377 +6,269 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using Sphere10.Framework.Data;
 using Sphere10.Framework.Windows.Forms;
-using Microsoft.Extensions.DependencyInjection;
-using WorkflowCore.Interface;
-using WorkflowCore.Models;
+using Sphere10.Framework.Workflow;
 
 namespace Sphere10.Framework.Utils.WorkflowTester;
 
+/// <summary>
+/// Main window of the tester. It runs a <see cref="WorkflowOrchestrator"/> with a subscription workflow and two step workflows, starts and
+/// resumes instances of them, lets the user choose a step that fails and writes what the workflows do to a text box and to the console.
+/// </summary>
+/// <remarks>
+/// The orchestrator keeps the session's workflows in a temporary folder, which is deleted when the form closes. A step writes to
+/// the text box through the form's thread, so the form never blocks that thread. Its handlers await their calls, and closing awaits the
+/// orchestrator.
+/// </remarks>
 public partial class WorkflowTestForm : Form {
+	private readonly TextWriter _output;
+	private readonly List<Guid> _knownWorkflowInstances;
+	private readonly string _storeFolder;
+	private readonly WorkflowOrchestrator _orchestrator;
+	private readonly Task _running;
+	private volatile bool _cancelSubscription;
+	private volatile int _errorStep;
+	private volatile bool _delay;
+	private int _testWorkflowsStarted;
+	private bool _stopping;
+	private bool _stopped;
 
-	protected static TextWriter OutputWriter;
-	protected static bool CancelSubscription;
-	protected static int ErrorStep;
-	protected static bool Delay;
-	protected IWorkflowHost _workflowHost;
-
-	protected List<string> _knownWorkflowInstances;
-	private static IServiceProvider ConfigureServices() {
-		//setup dependency injection
-		IServiceCollection services = new ServiceCollection();
-		services.AddLogging();
-		services.AddWorkflow();
-		//services.AddWorkflow(x => x.UseSqlServer(@"Server=.\;Database=Sphere10Framework_Workflow_Tester;Trusted_Connection=True;", true, true));
-
-		services.AddSingleton<TestWorkflow1.Step2>();
-
-		var serviceProvider = services.BuildServiceProvider();
-
-		return serviceProvider;
-	}
-
-	static WorkflowTestForm() {
-		OutputWriter = new ConsoleTextWriter();
-	}
-
+	/// <summary>Builds the three workflows and runs an orchestrator with them over a store file of this session.</summary>
 	public WorkflowTestForm() {
+		// What the workflows do goes to the console and to the form's text box
 		InitializeComponent();
-		OutputWriter = new MulticastTextWriter(OutputWriter, new TextBoxWriter(_outputTextBox));
-		IServiceProvider serviceProvider = ConfigureServices();
-		_knownWorkflowInstances = new List<string>();
-		_workflowHost = serviceProvider.GetService<IWorkflowHost>();
-		_workflowHost.RegisterWorkflow<SubscriptionWorkflow, SubscriptionBag>();
-		_workflowHost.RegisterWorkflow<TestWorkflow1>();
-		_workflowHost.RegisterWorkflow<TestWorkflow2>();
-		_workflowHost.Start();
-		CancelSubscription = _cancelSubscriptionCheckBox.Checked;
+		_output = new MulticastTextWriter(new ConsoleTextWriter(), new TextBoxWriter(_outputTextBox));
+		_knownWorkflowInstances = new List<Guid>();
+		_cancelSubscription = _cancelSubscriptionCheckBox.Checked;
+
+		// A subscription waits, warns, waits again and is then charged or cancelled, for as long as it is active
+		var subscription = WorkflowBuilder
+			.CreateBuilder<SubscriptionBag>()
+			.WithName("Subscription")
+			.Main(main => main
+				.Execute(_ => _output.WriteLine("STARTING"))
+				.While(bag => bag.Active, loop => loop
+					.Delay(bag => TimeSpan.FromSeconds(bag.DurationSeconds - bag.WarningSeconds))
+					.Execute(_ => _output.WriteLine("WARNING ABOUT TO CHARGE"))
+					.Delay(bag => TimeSpan.FromSeconds(bag.WarningSeconds))
+					.Execute(bag => {
+						_output.WriteLine("PROCESS SUBSCRIPTION (CHARGE OR CANCEL)");
+						bag.Active = !_cancelSubscription;
+					})
+				)
+				.Execute(_ => _output.WriteLine("FINISHED"))
+			)
+			.OnError(_ => WorkflowErrorAction.Suspend)
+			.Build();
+
+		// Workflow1 has its three steps as methods of this form
+		var workflow1 = WorkflowBuilder
+			.CreateBuilder<TestBag>()
+			.WithName("Workflow1")
+			.Main(main => main
+				.Execute(Step1Async)
+				.Execute(Step2Async)
+				.Execute(Step3Async)
+			)
+			.OnError(_ => WorkflowErrorAction.Suspend)
+			.Build();
+
+		// Workflow2 has the same three steps written inline
+		var workflow2 = WorkflowBuilder
+			.CreateBuilder<TestBag>()
+			.WithName("Workflow2")
+			.Main(main => main
+				.Execute(bag => RunStepAsync(bag, 1))
+				.Execute(bag => RunStepAsync(bag, 2))
+				.Execute(bag => RunStepAsync(bag, 3))
+			)
+			.OnError(_ => WorkflowErrorAction.Suspend)
+			.Build();
+
+		// The orchestrator announces every stored unit of work, which shows where an instance is and when it was suspended
+		_storeFolder = Tools.FileSystem.GetTempEmptyDirectory(true);
+		_orchestrator = new WorkflowOrchestrator(new GuidFileStore(_storeFolder));
+		_orchestrator.AddWorkflow(subscription);
+		_orchestrator.AddWorkflow(workflow1);
+		_orchestrator.AddWorkflow(workflow2);
+		_orchestrator.WorkflowChanged += (id, status, step) => _output.WriteLine($"{id}: {status} at step {step}");
+		_running = _orchestrator.RunAsync();
 	}
 
+	/// <summary>Reads from the radio buttons which step of the test workflows fails, where 0 is none.</summary>
 	public void SetErrorStep() {
 		if (_noErrorRadioButton.Checked)
-			ErrorStep = 0;
+			_errorStep = 0;
 		else if (_step1RadioButton.Checked)
-			ErrorStep = 1;
+			_errorStep = 1;
 		else if (_step2RadioButton.Checked)
-			ErrorStep = 2;
+			_errorStep = 2;
 		else if (_step3RadioButton.Checked)
-			ErrorStep = 3;
+			_errorStep = 3;
 	}
 
-	protected override void OnFormClosed(FormClosedEventArgs e) {
-		base.OnFormClosed(e);
-		_workflowHost.Stop();
+	/// <summary>
+	/// Stops the orchestrator before the form closes. The first request to close is put off until the orchestrator has closed its
+	/// files, and the form keeps handling messages meanwhile, so a step that is writing to the text box can finish.
+	/// </summary>
+	protected override async void OnFormClosing(FormClosingEventArgs e) {
+		// The request this method makes itself, once the orchestrator has stopped, closes the form
+		base.OnFormClosing(e);
+		if (_stopped || e.Cancel)
+			return;
+		e.Cancel = true;
+
+		// A request made while the orchestrator is stopping is only put off, because the first one is already waiting for it
+		if (_stopping)
+			return;
+		_stopping = true;
+
+		// The session's folder can go once its files are closed. A failure of the orchestrator is shown and does not keep the form open.
+		_orchestrator.NotifyShutdown();
+		try {
+			await _running;
+		} catch (Exception error) {
+			await ExceptionDialog.ShowAsync(this, error);
+		}
+		_stopped = true;
+		Tools.Exceptions.ExecuteIgnoringException(() => Tools.FileSystem.DeleteDirectory(_storeFolder));
+		Close();
 	}
 
-	private Task PrintWorkflow(WorkflowInstance workflow) {
-		return OutputWriter.WriteLineAsync(
-			$@"ID: {workflow.Id} WorkflowDefinitionId: {workflow.WorkflowDefinitionId} Version: {workflow.Version} Description: {workflow.Description} Reference: {workflow.Reference} Execution Pointers: {workflow.ExecutionPointers.Select(x => x.ToString()).ToDelimittedString(" ")} NextExecution: {workflow.NextExecution} Status: {workflow.Status} Data: {workflow.Data} CreateTime: {workflow.CreateTime} CompleteTime: {workflow.CompleteTime}");
+	// Starts an instance of a workflow and notes its ID for View Workflows. The start writes the instance's file on the calling thread, so it
+	// is made from a worker.
+	private async Task StartWorkflowAsync(string name, object state) {
+		try {
+			var id = await Task.Run(() => {
+				_orchestrator.StartWorkflow(name, state, out var newID);
+				return newID;
+			});
+			_knownWorkflowInstances.Add(id);
+			await _output.WriteLineAsync($"New Workflow Instance: {id}");
+		} catch (Exception error) {
+			await ExceptionDialog.ShowAsync(this, error);
+		}
 	}
 
+	// The first step of Workflow1.
+	private Task Step1Async(TestBag bag)
+		=> RunStepAsync(bag, 1);
+
+	// The second step of Workflow1.
+	private Task Step2Async(TestBag bag)
+		=> RunStepAsync(bag, 2);
+
+	// The third step of Workflow1.
+	private Task Step3Async(TestBag bag)
+		=> RunStepAsync(bag, 3);
+
+	// One step of a test workflow. It announces itself, fails when the user chose this step, waits when the user asked for a delay and
+	// announces its end.
+	private async Task RunStepAsync(TestBag bag, int step) {
+		await _output.WriteLineAsync($"{bag.Label}: Step {step} Started:");
+		if (_errorStep == step)
+			throw new InvalidOperationException($"{bag.Label}: Step {step} error");
+		if (_delay)
+			await Task.Delay(2000);
+		await _output.WriteLineAsync($"{bag.Label}: Step {step} Ended:");
+	}
 
 	#region Handlers
 
-	private void _cancelSubscriptionCheckBox_CheckedChanged(object sender, EventArgs e) {
-		CancelSubscription = _cancelSubscriptionCheckBox.Checked;
-	}
+	// The subscription workflow reads the choice at the end of each period.
+	private void _cancelSubscriptionCheckBox_CheckedChanged(object sender, EventArgs e)
+		=> _cancelSubscription = _cancelSubscriptionCheckBox.Checked;
 
-	private async void _subscriptionButton_Click(object sender, EventArgs e) {
-		try {
-			var workflowInstanceId = await _workflowHost.StartWorkflow("Subscription");
-			_knownWorkflowInstances.Add(workflowInstanceId);
-			await OutputWriter.WriteLineAsync($"New Workflow Instance: {workflowInstanceId}");
-		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
-		}
-	}
+	// Starts a subscription with the default periods.
+	private async void _subscriptionButton_Click(object sender, EventArgs e)
+		=> await StartWorkflowAsync("Subscription", new SubscriptionBag());
 
-	private async void _test1Button_Click(object sender, EventArgs e) {
-		try {
-			var workflowInstanceId = await _workflowHost.StartWorkflow("Workflow1");
-			_knownWorkflowInstances.Add(workflowInstanceId);
-			await OutputWriter.WriteLineAsync($"New Workflow Instance: {workflowInstanceId}");
-		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
-		}
-	}
+	// Starts Workflow1 with a label that tells its output apart from that of other instances.
+	private async void _test1Button_Click(object sender, EventArgs e)
+		=> await StartWorkflowAsync("Workflow1", new TestBag { Label = $"Workflow1 #{++_testWorkflowsStarted}" });
 
+	// Starts Workflow2 with a label that tells its output apart from that of other instances.
+	private async void _test2Button_Click(object sender, EventArgs e)
+		=> await StartWorkflowAsync("Workflow2", new TestBag { Label = $"Workflow2 #{++_testWorkflowsStarted}" });
 
-	private async void _test2Button_Click(object sender, EventArgs e) {
-		try {
-			var workflowInstanceId = await _workflowHost.StartWorkflow("Workflow2");
-			_knownWorkflowInstances.Add(workflowInstanceId);
-			await OutputWriter.WriteLineAsync($"New Workflow Instance: {workflowInstanceId}");
-		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
-		}
-	}
-
+	// Prints the stored record of every instance started in this session.
 	private async void _viewWorkflowsButton_Click(object sender, EventArgs e) {
 		try {
-			var workflows = await _workflowHost.PersistenceStore.GetWorkflowInstances(_knownWorkflowInstances);
-
-			foreach (var workflow in workflows) {
-				await PrintWorkflow(workflow);
+			// An instance that has completed or was terminated is no longer stored
+			foreach (var id in _knownWorkflowInstances.ToArray()) {
+				var info = await _orchestrator.GetWorkflowInfoAsync(id);
+				await _output.WriteLineAsync(
+					info == null
+						? $"ID: {id} has ended and is no longer stored"
+						: $"ID: {info.ID} Workflow: {info.WorkflowName} Version: {info.WorkflowVersion} Step: {info.Step} ({info.StepName}) Status: {info.Status} " +
+						  $"Attempt: {info.Attempt} Started: {info.StartedOn:u} Updated: {info.UpdatedOn:u} Due: {info.DueTime:u} History: {info.History.Length} records"
+				);
 			}
 		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
-		}
-
-	}
-
-	private async void _noErrorRadioButton_CheckedChanged(object sender, EventArgs e) {
-		try {
-			SetErrorStep();
-		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
+			await ExceptionDialog.ShowAsync(this, error);
 		}
 	}
 
-	private async void _step1RadioButton_CheckedChanged(object sender, EventArgs e) {
-		try {
-			SetErrorStep();
-		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
-		}
-	}
+	// No step fails.
+	private void _noErrorRadioButton_CheckedChanged(object sender, EventArgs e)
+		=> SetErrorStep();
 
-	private async void _step2RadioButton_CheckedChanged(object sender, EventArgs e) {
-		try {
-			SetErrorStep();
-		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
-		}
+	// Step 1 fails.
+	private void _step1RadioButton_CheckedChanged(object sender, EventArgs e)
+		=> SetErrorStep();
 
-	}
+	// Step 2 fails.
+	private void _step2RadioButton_CheckedChanged(object sender, EventArgs e)
+		=> SetErrorStep();
 
-	private async void _step3RadioButton_CheckedChanged(object sender, EventArgs e) {
-		try {
-			SetErrorStep();
-		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
-		}
+	// Step 3 fails.
+	private void _step3RadioButton_CheckedChanged(object sender, EventArgs e)
+		=> SetErrorStep();
 
-	}
-
+	// Asks for the ID of a suspended instance and resumes it.
 	private async void _resumeWorkflow_Click(object sender, EventArgs e) {
 		try {
-			var (Accepted, workflowId) = await EnterTextDialog.ShowAsync(this, "Resume Workflow", "Enter WorkflowID");
-			if (!Accepted)
+			// The ID is the one the output shows for the suspended instance
+			var (accepted, workflowID) = await EnterTextDialog.ShowAsync(this, "Resume Workflow", "Enter WorkflowID");
+			if (!accepted)
 				return;
-			await _workflowHost.ResumeWorkflow(workflowId);
+			await _orchestrator.ResumeWorkflowAsync(Guid.Parse(workflowID.Trim()));
 		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
+			await ExceptionDialog.ShowAsync(this, error);
 		}
 	}
 
-	private async void _2SecDelayCheckbox_CheckedChanged(object sender, EventArgs e) {
-		try {
-			Delay = _2SecDelayCheckbox.Checked;
-		} catch (Exception error) {
-			await ExceptionDialog.ShowAsync(error);
-		}
-	}
+	// The steps of the test workflows read the choice when they run.
+	private void _2SecDelayCheckbox_CheckedChanged(object sender, EventArgs e)
+		=> _delay = _2SecDelayCheckbox.Checked;
 
 	#endregion
 
-	#region Inner Classes
+	#region Inner Types
 
+	/// <summary>The state of a subscription workflow.</summary>
 	public class SubscriptionBag {
 
-		public SubscriptionBag() {
-		}
-
+		/// <summary>How many seconds before a charge the subscriber is warned.</summary>
 		public int WarningSeconds { get; set; } = 1;
 
+		/// <summary>How many seconds one period of the subscription lasts.</summary>
 		public int DurationSeconds { get; set; } = 5;
 
+		/// <summary>True while the subscription continues. The last step of each period clears it when Cancel Subscriptions is checked.</summary>
 		public bool Active { get; set; } = true;
 
+		/// <summary>How many times the subscription was charged.</summary>
 		public int TimesCharged { get; set; } = 0;
-
 	}
 
+	/// <summary>The state of a test workflow.</summary>
+	public class TestBag {
 
-	public class SubscriptionWorkflow : IWorkflow<SubscriptionBag> {
-		public void Build(IWorkflowBuilder<SubscriptionBag> builder) {
-
-			var chargeBranch = builder.CreateBranch()
-				.StartWith(bag => OutputWriter.WriteLine("CHARGED"));
-
-			var cancelBranch = builder.CreateBranch()
-				.StartWith(bag => OutputWriter.WriteLine("CANCELLED"));
-
-
-			builder
-				.UseDefaultErrorBehavior(WorkflowErrorHandling.Suspend)
-				.StartWith(_ => OutputWriter.WriteLine("STARTING"))
-				.While(bag => bag.Active).Do(then => then
-					.Delay(bag => TimeSpan.FromSeconds(bag.DurationSeconds - bag.WarningSeconds))
-					.Then(_ => OutputWriter.WriteLine("WARNING ABOUT TO CHARGE"))
-					.Delay(bag => TimeSpan.FromSeconds(bag.WarningSeconds))
-					.Then(_ => OutputWriter.WriteLine("PROCESS SUBSCRIPTION (CHARGE OR CANCEL)"))
-					.Output(bag => bag.Active, step => !CancelSubscription)
-				)
-				.Then(_ => OutputWriter.WriteLine("FINISHED"));
-
-
-
-			//builder
-			//	.UseDefaultErrorBehavior(WorkflowErrorHandling.Suspend)
-			//	.Schedule(bag => TimeSpan.FromSeconds(bag.DurationSeconds) - TimeSpan.FromSeconds(bag.WarningSeconds)).Do(then =>
-			//		then.By(bag => OutputWriter.WriteLine("WARNING ABOUT TO CHARGE"))
-			//			.Schedule(bag => TimeSpan.FromSeconds(bag.WarningSeconds)).Do(
-			//				then => then.Decide(bag => bag.Active)
-			//					.Branch(true, chargeBranch)
-			//					.Branch(false, cancelBranch)
-			//			)
-			//	);
-
-		}
-
-		// .By(bag =>  bag.St { if(bag.TimesCharged == 2) bag. })
-
-
-		public string Id => "Subscription";
-		public int Version { get; } = 1;
-
-	}
-
-
-	public class TestWorkflow1 : IWorkflow {
-		public void Build(IWorkflowBuilder<object> builder) {
-			builder
-				.UseDefaultErrorBehavior(WorkflowErrorHandling.Suspend)
-				.StartWith<Step1>()
-				.Then<Step2>()
-				.Then<Step3>();
-		}
-
-		public string Id => "Workflow1";
-
-		public int Version => 1;
-
-
-		public class Step1 : StepBodyAsync {
-			public static int Instance = 0;
-			public Step1() {
-				Instance++;
-			}
-
-			public override async Task<ExecutionResult> RunAsync(IStepExecutionContext context) {
-				await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}: Step 1 (Instance {Instance}) Started:");
-
-				if (ErrorStep == 1)
-					throw new InvalidOperationException($"{context.Workflow.Id}:Step {ErrorStep} error");
-
-				if (Delay)
-					await Task.Delay(2000);
-
-
-				await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 1 (Instance {Instance}) Ended:");
-				return ExecutionResult.Next();
-			}
-
-		}
-
-
-		public class Step2 : StepBodyAsync {
-			public static int Instance = 0;
-
-			public Step2() {
-				Instance++;
-			}
-
-			public override async Task<ExecutionResult> RunAsync(IStepExecutionContext context) {
-				await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 2 (Instance {Instance}) Started:");
-
-				if (ErrorStep == 2)
-					throw new InvalidOperationException($"{context.Workflow.Id}:Step {ErrorStep} error");
-
-				if (Delay)
-					await Task.Delay(2000);
-
-
-				await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 2 (Instance {Instance}) Ended:");
-				return ExecutionResult.Next();
-			}
-		}
-
-
-		public class Step3 : StepBodyAsync {
-			public static int Instance = 0;
-
-			public Step3() {
-				Instance++;
-			}
-
-			public override async Task<ExecutionResult> RunAsync(IStepExecutionContext context) {
-				await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 3 (Instance {Instance}) Started:");
-
-				if (ErrorStep == 3)
-					throw new InvalidOperationException($"{context.Workflow.Id}:Step {ErrorStep} error");
-
-				if (Delay)
-					await Task.Delay(2000);
-
-
-				await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 3 (Instance {Instance}) Ended:");
-				return ExecutionResult.Next();
-			}
-		}
-
-
-	}
-
-
-	public class TestWorkflow2 : IWorkflow {
-		public void Build(IWorkflowBuilder<object> builder) {
-			builder
-				.UseDefaultErrorBehavior(WorkflowErrorHandling.Suspend)
-				.StartWith(async context => {
-					await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}: Step 1 Started:");
-					if (ErrorStep == 1)
-						throw new InvalidOperationException($"{context.Workflow.Id}:Step {ErrorStep} error");
-					if (Delay)
-						await Task.Delay(2000);
-					await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 1 Ended:");
-				})
-				.Then(async context => {
-					await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 2 Started:");
-
-					if (ErrorStep == 2)
-						throw new InvalidOperationException($"{context.Workflow.Id}:Step {ErrorStep} error");
-
-					if (Delay)
-						await Task.Delay(2000);
-
-
-					await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 2 Ended:");
-				})
-				.Then(async context => {
-					await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 3 Started:");
-
-					if (ErrorStep == 3)
-						throw new InvalidOperationException($"{context.Workflow.Id}:Step {ErrorStep} error");
-
-					if (Delay)
-						await Task.Delay(2000);
-
-
-					await WorkflowTestForm.OutputWriter.WriteLineAsync($"{context.Workflow.Id}:Step 3 Ended:");
-				});
-		}
-
-		public string Id => "Workflow2";
-
-		public int Version => 1;
-
+		/// <summary>What the instance's steps call it in the output.</summary>
+		public string Label { get; set; }
 	}
 
 	#endregion
-
-
 }
-
-
