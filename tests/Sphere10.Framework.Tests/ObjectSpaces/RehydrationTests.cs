@@ -34,7 +34,7 @@ public class RehydrationTests {
             // Don't add anything - just create an empty object space
             Validate(objectSpace);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -63,7 +63,7 @@ public class RehydrationTests {
         using (var objectSpace = TestsHelper.CreateObjectSpace(testTraits)) {
             objectSpace.Save(account);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -95,7 +95,7 @@ public class RehydrationTests {
             objectSpace.Delete(account);
             Validate(objectSpace);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -122,7 +122,7 @@ public class RehydrationTests {
             objectSpace.Delete(account1);
             Validate(objectSpace);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -154,7 +154,7 @@ public class RehydrationTests {
             objectSpace.Delete(identity);
             Validate(objectSpace);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -182,7 +182,7 @@ public class RehydrationTests {
             objectSpace.Clear("I CONSENT TO CLEAR ALL DATA");
             Validate(objectSpace);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -215,7 +215,7 @@ public class RehydrationTests {
             objectSpace.Save(account2);
             Validate(objectSpace);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -245,7 +245,7 @@ public class RehydrationTests {
         using (var objectSpace = TestsHelper.CreateObjectSpace(testTraits)) {
             objectSpace.Save(account1);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -272,7 +272,7 @@ public class RehydrationTests {
             objectSpace.Save(account1);
             objectSpace.Save(account2);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -299,7 +299,7 @@ public class RehydrationTests {
             objectSpace.Save(account1);
             objectSpace.Save(account2);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -323,7 +323,7 @@ public class RehydrationTests {
         using (var objectSpace = TestsHelper.CreateObjectSpace(testTraits)) {
             objectSpace.Save(account1);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         // The update frees a node of each index tree, and the first one that a free list stores takes a new cluster
@@ -352,7 +352,7 @@ public class RehydrationTests {
             objectSpace.Save(account2);
             objectSpace.Delete(account1);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -374,7 +374,7 @@ public class RehydrationTests {
         using (var objectSpace = TestsHelper.CreateObjectSpace(testTraits, nullPolicy: IndexNullPolicy.IgnoreNull)) {
             objectSpace.Save(account1);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using var rehydrationStream = new MemoryStream();
@@ -399,7 +399,7 @@ public class RehydrationTests {
         using (var objectSpace = TestsHelper.CreateObjectSpace(testTraits, nullPolicy: IndexNullPolicy.IndexNullValue)) {
             objectSpace.Save(account1);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) }, IndexNullPolicy.IndexNullValue)) {
@@ -433,7 +433,7 @@ public class RehydrationTests {
             objectSpace.Save(account2);
             Validate(objectSpace);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -465,7 +465,7 @@ public class RehydrationTests {
         using (var objectSpace = TestsHelper.CreateObjectSpace(testTraits)) {
             objectSpace.Save(account1);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -490,7 +490,7 @@ public class RehydrationTests {
             objectSpace.Save(account1);
             objectSpace.Save(account2);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -517,7 +517,7 @@ public class RehydrationTests {
             objectSpace.Save(account1);
             objectSpace.Save(account2);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {
@@ -542,7 +542,7 @@ public class RehydrationTests {
         using (var objectSpace = TestsHelper.CreateObjectSpace(testTraits)) {
             objectSpace.Save(account1);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         // The update frees a node of each index tree, and the first one that a free list stores takes a new cluster
@@ -571,7 +571,7 @@ public class RehydrationTests {
             objectSpace.Save(account2);
             objectSpace.Delete(account1);
             objectSpace.Flush();
-            objectSpaceBytes = objectSpace.Streams.RootStream.ToArray();
+            objectSpaceBytes = TestsHelper.GetStorageBytes(objectSpace);
         }
 
         using (var rehydrated = TestsHelper.CreateObjectSpace(testTraits, new Dictionary<string, object> { ["stream"] = new MemoryStream(objectSpaceBytes) })) {

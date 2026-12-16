@@ -183,8 +183,33 @@ public class ObjectSpaceBuilder {
 	}
 
 	/// <summary>
-	/// Enables reference-counting garbage collection. Non-root dimension objects with zero
-	/// incoming references will be automatically collected on save/delete and via explicit <c>CollectGarbage()</c>.
+	/// Makes a flush find the objects to save by comparison, so that a dimension needs no dirty flag. Every tracked object is hashed
+	/// as it would be stored, and saved when the hash differs from the one taken when it was loaded or last saved. A change inside
+	/// a list, an array or a nested object is therefore found as an assignment is, and a set dirty flag still saves an object without
+	/// a comparison. A save then also accepts a dimension object it reaches and does not know, such as one made with plain
+	/// <c>new</c>, as a new object. Use it together with <see cref="AutoSave"/>. Existing storage opens with or without this trait.
+	/// </summary>
+	public ObjectSpaceBuilder CompareAtFlush() {
+		_traits |= ObjectSpaceTraits.CompareAtFlush;
+		return this;
+	}
+
+	/// <summary>
+	/// Makes a commit of a file space let go of every object the space tracks, so that memory does not grow with the number of
+	/// objects a long-running process has touched. An object is read again the next time it is asked for, and an instance from
+	/// before the commit is no longer known to the space. Existing storage opens with or without this trait.
+	/// </summary>
+	public ObjectSpaceBuilder ReleaseOnCommit() {
+		_traits |= ObjectSpaceTraits.ReleaseOnCommit;
+		return this;
+	}
+
+	/// <summary>
+	/// Enables garbage collection. Every reference between dimension objects is recorded in two indexes stored in the space,
+	/// under the object that holds it and under the object it points at. Non-root dimension objects with zero
+	/// incoming references will be automatically collected on save/delete, and explicit <c>GarbageCollect()</c> also removes
+	/// objects that only reference each other. Objects of a root dimension are never collected. The two indexes take two
+	/// reserved streams of the space, so storage created without this trait cannot be opened with it.
 	/// </summary>
 	public ObjectSpaceBuilder WithGarbageCollection() {
 		_traits |= ObjectSpaceTraits.GarbageCollect;

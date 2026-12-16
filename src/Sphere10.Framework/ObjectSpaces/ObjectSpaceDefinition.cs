@@ -164,12 +164,16 @@ public class ObjectSpaceDefinition {
 			}
 		}
 
-		// Verify PI
-		if (Traits.HasFlag(ObjectSpaceTraits.AutoSave)) {
+		// Verify PI. A flush that compares finds a changed object without a dirty flag, so only a flush that goes by flags needs one on every dimension
+		if (Traits.HasFlag(ObjectSpaceTraits.AutoSave) && !Traits.HasFlag(ObjectSpaceTraits.CompareAtFlush)) {
 			Dimensions
 				.Where(x => !x.ChangeTracker.SupportsChangeTracking)
 				.ForEach(x => result.AddError($"Dimension {x.ObjectType.ToStringCS()} does not support change tracking"));
 		}
+
+		// Comparison selects what a flush saves, so it has no meaning for a space that saves nothing at a flush
+		if (Traits.HasFlag(ObjectSpaceTraits.CompareAtFlush) && !Traits.HasFlag(ObjectSpaceTraits.AutoSave))
+			result.AddError($"The {nameof(ObjectSpaceTraits.CompareAtFlush)} trait requires {nameof(ObjectSpaceTraits.AutoSave)}.");
 
 		// When GC is enabled, at least one root dimension must exist so there is an anchor for the reference graph
 		if (Traits.HasFlag(ObjectSpaceTraits.GarbageCollect)) {

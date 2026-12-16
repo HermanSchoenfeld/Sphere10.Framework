@@ -547,7 +547,7 @@ Tests for the [ObjectSpaces domain](../../src/Sphere10.Framework/ObjectSpaces). 
 | [DimensionBuilderInterfaceTests](ObjectSpaces/DimensionBuilderInterfaceTests.cs) | Base and typed dimension builder contracts. |
 | [FileMappedTests](ObjectSpaces/FileMappedTests.cs) | File-backed load, commit, rollback and clear. |
 | [FlatStorageObjectSpaceTests](ObjectSpaces/FlatStorageObjectSpaceTests.cs) | Self-describing reconstruction, stored metadata, serializer and comparer rules, and storage lifetime. |
-| [GarbageCollectionTests](ObjectSpaces/GarbageCollectionTests.cs) | Root dimensions, eager identifiers and collection of orphaned objects. |
+| [GarbageCollectionTests](ObjectSpaces/GarbageCollectionTests.cs) | Root dimensions, eager identifiers, the two stored reference indexes, and the collection of orphaned objects, chains and cycles in one session, after a reopen, after a file rollback and with autosave. Covers self-references, repeated and indirect references, overlapping cycles, root objects in cycles and the delete of an object that is still referenced. |
 | [GeneralTests](ObjectSpaces/GeneralTests.cs) | Construction, disposal, save, delete, clear and unique index rules. |
 | [IndexBTreeSpecTests](ObjectSpaces/IndexBTreeSpecTests.cs) | Index `BTreeSpec` selection, builder independence, reopen and rollback. |
 | [InstanceTrackerPerformanceTests](ObjectSpaces/InstanceTrackerPerformanceTests.cs) | `InstanceTracker` lookups, counts, provisional objects and allocations. |
@@ -560,6 +560,7 @@ Tests for the [ObjectSpaces domain](../../src/Sphere10.Framework/ObjectSpaces). 
 | [SafeBoxTestHelper](ObjectSpaces/SafeBoxTestHelper.cs) | Static helper that builds an ObjectSpace over the SafeBox-style model. |
 | [StoredFreeListTests](ObjectSpaces/StoredFreeListTests.cs) | Member-index trees use the nodes they freed again after a reopen and after a file rollback, for both tree types, over memory and file storage. Covers the order of an index's attachments and the refusal of a dimension without free-list streams. |
 | [TestsHelper](ObjectSpaces/TestsHelper.cs) | Static helper that builds ObjectSpaces for each trait combination and creates sample objects. |
+| [ThreadSwitchTests](ObjectSpaces/ThreadSwitchTests.cs) | A space works when each call comes from another thread, across `await`, and from several threads at once, and its dimensions share its lock. |
 | [TestTraits](ObjectSpaces/TestTraits.cs) | Flags enum for memory, file, Merkle and auto-save configurations. |
 
 ### Packaging

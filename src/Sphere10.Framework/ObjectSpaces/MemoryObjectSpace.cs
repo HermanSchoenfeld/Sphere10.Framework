@@ -77,7 +77,7 @@ public class MemoryObjectSpace : ObjectSpace {
 		Guard.ArgumentNotNull(definition, nameof(definition));
 		definition.Validate().ThrowOnFailure();
 		return stream.Length == 0 ? Sphere10FrameworkDefaults.MemoryObjectSpaceClusterSize
-			: ClusteredStreams.ReadStoredClusterSize(stream, definition.Traits.HasFlag(ObjectSpaceTraits.Merkleized) ? 1 : 0, endianness);
+			: ClusteredStreams.ReadStoredClusterSize(stream, ObjectSpaceStorageHelper.CountReservedStreams(definition.Traits), endianness);
 	}
 
 	// Validates the supplied schema and geometry, then configures metadata on one borrowed-stream container.
@@ -89,7 +89,7 @@ public class MemoryObjectSpace : ObjectSpace {
 		Guard.ArgumentGTE(clusterSize, 1, nameof(clusterSize));
 		definition.Validate().ThrowOnFailure();
 		definition.ResolveIndexBTreeSpecs();
-		var objectSpaceMetaDataStreamCount = definition.Traits.HasFlag(ObjectSpaceTraits.Merkleized) ? 1 : 0;
+		var objectSpaceMetaDataStreamCount = ObjectSpaceStorageHelper.CountReservedStreams(definition.Traits);
 		if (memoryStream.Length > 0)
 			Guard.Ensure(ClusteredStreams.ReadStoredClusterSize(memoryStream, objectSpaceMetaDataStreamCount, endianness) == clusterSize,
 				"The explicitly configured outer cluster size must match existing storage.");

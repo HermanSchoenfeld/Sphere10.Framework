@@ -44,8 +44,17 @@ public class FileObjectSpace : ObjectSpace, ITransactionalObject{
 		SubscribeToFileStreamEvents();
 
 
-		if (AccessMode.HasFlag(FileAccessMode.AutoLoad))
-			Load();
+		// A load that fails leaves the constructor by its exception, so the caller receives no space to dispose. The file is closed
+		// here, because it would otherwise stay open and locked for as long as the process lives.
+		if (AccessMode.HasFlag(FileAccessMode.AutoLoad)) {
+			try {
+				Load();
+			} catch {
+				Tools.Exceptions.ExecuteIgnoringException(Dispose);
+				Tools.Exceptions.ExecuteIgnoringException(_fileStream.Dispose);
+				throw;
+			}
+		}
 	}
 
 	public FileAccessMode AccessMode { get; }
@@ -72,9 +81,17 @@ public class FileObjectSpace : ObjectSpace, ITransactionalObject{
 
 	public Task RollbackAsync() => throw new NotSupportedException();
 
+	/// <summary>Drops what was not committed and closes the file, also when a commit has failed and the space cannot be unloaded any more.</summary>
 	public override void Dispose() {
+		// The caller learns of the failure, and the file is closed first, because it would otherwise stay open and locked until the space is
+		// finalized
 		UnsubscribeToFileStreamEvents();
-		base.Dispose();
+		try {
+			base.Dispose();
+		} catch {
+			Tools.Exceptions.ExecuteIgnoringException(_fileStream.Dispose);
+			throw;
+		}
 	}
 
 	/// <summary>Flushes loaded dimensions before commit while allowing initial transaction recovery.</summary>
@@ -84,7 +101,11 @@ public class FileObjectSpace : ObjectSpace, ITransactionalObject{
 			Flush();
 	}
 
+	/// <summary>Lets go of every tracked object after a commit when the space has the <see cref="ObjectSpaceTraits.ReleaseOnCommit"/> trait.</summary>
 	protected virtual void OnCommitted() {
+		// The flush before the commit stored everything a flush stores, so no instance is needed for what was committed
+		if (Traits.HasFlag(ObjectSpaceTraits.ReleaseOnCommit))
+			ReleaseTrackedObjects();
 	}
 
 	protected virtual void OnRollingBack() => Unload();

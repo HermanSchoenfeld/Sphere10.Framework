@@ -19,8 +19,9 @@ namespace Sphere10.Framework;
 /// <list type="bullet">
 ///   <item>A per-type bijective map of row index ↔ object instance (original functionality).</item>
 ///   <item>A global map of object ↔ <see cref="ObjectSpaceObjectReference"/> for cross-dimension ref tracking.</item>
-///   <item>Per-object out-refs and in-refs sets for the in-memory reference cache used by GC.</item>
 /// </list>
+/// The references between objects are not kept here. They are stored in the ObjectSpace's two <see cref="ObjectSpaceReferenceIndex"/>
+/// attachments, so that garbage collection does not depend on which objects happen to be tracked.
 /// </summary>
 /// <remarks>Not thread-safe by design — all access is expected to occur within an ObjectSpace access scope.</remarks>
 internal class InstanceTracker {
@@ -41,34 +42,28 @@ internal class InstanceTracker {
 	private readonly Dictionary<ObjectSpaceObjectReference, object> _refToObject;
 
 	/// <summary>
-	/// Per-object out-refs: for each tracked object, the set of dimension objects it references.
-	/// Updated after serialization when <see cref="ObjectSpaceSerializationContext.CollectedOutRefs"/> is harvested.
-	/// </summary>
-	private readonly ReferenceDictionary<object, HashSet<ObjectSpaceObjectReference>> _outRefs;
-
-	/// <summary>
-	/// Per-object in-refs: for each tracked object, the set of dimension objects that reference it.
-	/// This is the inverse of <see cref="_outRefs"/> and is the primary input to GC decisions.
-	/// An empty in-refs set on a non-root object means it is garbage.
-	/// </summary>
-	private readonly ReferenceDictionary<object, HashSet<ObjectSpaceObjectReference>> _inRefs;
-
-	/// <summary>
 	/// Set of objects that have been created via <see cref="TrackNew"/> but not yet persisted.
 	/// Used by <see cref="IsProvisional"/> to distinguish new objects from persisted ones.
 	/// </summary>
 	private readonly HashSet<object> _provisionalObjects;
+
+	/// <summary>
+	/// The hash of each tracked object as it was when it was loaded or last saved, which a flush that compares holds the object
+	/// against. Kept only by a space with <see cref="ObjectSpaceTraits.CompareAtFlush"/>. An object without one was never stored.
+	/// </summary>
+	private readonly ReferenceDictionary<object, byte[]> _baselines;
 
 	public InstanceTracker() {
 		_objectsByType = new Dictionary<Type, BijectiveDictionary<long, object>>(TypeEquivalenceComparer.Instance);
 		_newInstanceCounts = new Dictionary<Type, int>(TypeEquivalenceComparer.Instance);
 		_objectRefs = new ReferenceDictionary<object, ObjectSpaceObjectReference>();
 		_refToObject = new Dictionary<ObjectSpaceObjectReference, object>();
-		_outRefs = new ReferenceDictionary<object, HashSet<ObjectSpaceObjectReference>>();
-		_inRefs = new ReferenceDictionary<object, HashSet<ObjectSpaceObjectReference>>();
 		_provisionalObjects = new HashSet<object>(ReferenceEqualityComparer.Instance);
+		_baselines = new ReferenceDictionary<object, byte[]>();
 	}
 
+	/// <summary>The number of provisional (unpersisted) instances of every type.</summary>
+	public int ProvisionalCount => _provisionalObjects.Count;
 
 	public TItem Get<TItem>(long index) {
 		if (!TryGet<TItem>(index, out var item))
@@ -204,14 +199,13 @@ internal class InstanceTracker {
 		if (instances.Count == 0)
 			_objectsByType.Remove(itemType);
 
-		// Also clean up the ObjectSpaceObjectReference tracking and reference caches
+		// Also clean up the ObjectSpaceObjectReference tracking
 		if (_objectRefs.TryGetValue(item, out var objRef)) {
 			_objectRefs.Remove(item);
 			_refToObject.Remove(objRef);
 		}
-		_outRefs.Remove(item);
-		_inRefs.Remove(item);
 		_provisionalObjects.Remove(item);
+		_baselines.Remove(item);
 		AssertConsistency();
 	}
 
@@ -266,53 +260,19 @@ internal class InstanceTracker {
 	public bool TryResolveRef(ObjectSpaceObjectReference objRef, out object item) 
 		=> _refToObject.TryGetValue(objRef, out item);
 
-	// --- In-memory reference cache (Task 7) ---
+	/// <summary>Records the hash of a tracked object as it is now stored, replacing the one it had.</summary>
+	public void SetBaseline(object item, byte[] hash) => _baselines[item] = hash;
 
-	/// <summary>
-	/// Returns the set of outgoing references for the given object (dimension objects it references).
-	/// Creates an empty set if none exists yet. This set is updated after each serialization pass.
-	/// </summary>
-	public HashSet<ObjectSpaceObjectReference> GetOrCreateOutRefs(object item) {
-		if (!_outRefs.TryGetValue(item, out var refs)) {
-			refs = new HashSet<ObjectSpaceObjectReference>();
-			_outRefs[item] = refs;
-		}
-		return refs;
-	}
-
-	/// <summary>
-	/// Returns the set of incoming references for the given object (dimension objects that reference it).
-	/// Creates an empty set if none exists yet. An empty in-refs set on a non-root object = garbage.
-	/// </summary>
-	public HashSet<ObjectSpaceObjectReference> GetOrCreateInRefs(object item) {
-		if (!_inRefs.TryGetValue(item, out var refs)) {
-			refs = new HashSet<ObjectSpaceObjectReference>();
-			_inRefs[item] = refs;
-		}
-		return refs;
-	}
-
-	/// <summary>
-	/// Tries to get the in-refs set for the object identified by <paramref name="objRef"/>.
-	/// Returns false if the object is not currently tracked in memory.
-	/// </summary>
-	public bool TryGetInRefs(ObjectSpaceObjectReference objRef, out HashSet<ObjectSpaceObjectReference> inRefs) {
-		if (_refToObject.TryGetValue(objRef, out var targetObj)) {
-			inRefs = GetOrCreateInRefs(targetObj);
-			return true;
-		}
-		inRefs = null;
-		return false;
-	}
+	/// <summary>Gets the hash of a tracked object as it was when it was loaded or last saved. An object that was never stored has none.</summary>
+	public bool TryGetBaseline(object item, out byte[] hash) => _baselines.TryGetValue(item, out hash);
 
 	public void Clear() {
 		_objectsByType.Clear();
 		_newInstanceCounts.Clear();
 		_objectRefs.Clear();
 		_refToObject.Clear();
-		_outRefs.Clear();
-		_inRefs.Clear();
 		_provisionalObjects.Clear();
+		_baselines.Clear();
 	}
 
 	/// <summary>

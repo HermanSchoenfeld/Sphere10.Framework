@@ -22,6 +22,10 @@ internal static class ObjectSpaceStorageHelper {
 	private const ObjectSpaceTraits SupportedTraits = ObjectSpaceTraits.Merkleized | ObjectSpaceTraits.AutoSave
 		| ObjectSpaceTraits.GarbageCollect | ObjectSpaceTraits.MetaData | ObjectSpaceTraits.BigEndian;
 
+	// Traits that change how an open space behaves and leave its storage as it is. They are never written to the header and
+	// never compared with it, so storage created without them opens with them and the other way round.
+	private const ObjectSpaceTraits RuntimeTraits = ObjectSpaceTraits.CompareAtFlush | ObjectSpaceTraits.ReleaseOnCommit;
+
 	// Rebuilds the schema at the current cursor and loads an ObjectSpace over borrowed raw storage.
 	internal static bool TryOpenFromStream(Stream rawStream, Endianness endianness, out ObjectSpace objectSpace) {
 		// Scan the selected store without taking ownership of the caller's raw stream.
@@ -47,7 +51,7 @@ internal static class ObjectSpaceStorageHelper {
 		using (var scan = ClusteredStreams.FromStream(source, endianness)) {
 			scan.Load();
 			if (!TryReadMetaData(scan, out metadata)
-				|| scan.Header.ReservedStreams != (traits.HasFlag(ObjectSpaceTraits.Merkleized) ? 1 : 0))
+				|| scan.Header.ReservedStreams != CountReservedStreams(traits))
 				return false;
 			serializers = metadata.SerializerFactory;
 			clusterSize = scan.Header.ClusterSize;
@@ -145,8 +149,7 @@ internal static class ObjectSpaceStorageHelper {
 
 		// Reset after scanning and use the existing, supplied-definition loading path over the same store.
 		rawStream.Position = origin;
-		var streams = new ClusteredStreams(source, clusterSize, policy,
-			traits.HasFlag(ObjectSpaceTraits.Merkleized) ? 1 : 0, endianness);
+		var streams = new ClusteredStreams(source, clusterSize, policy, CountReservedStreams(traits), endianness);
 		try {
 			objectSpace = builder.Build(streams);
 			ConfigureStorage(streams, objectSpace.Definition, objectSpace.Serializers, objectSpace.Comparers);
@@ -164,6 +167,12 @@ internal static class ObjectSpaceStorageHelper {
 		}
 	}
 
+	// Counts the reserved streams of an ObjectSpace's own container, which precede its dimension streams. The spatial Merkle tree
+	// takes one, and the two reference indexes of garbage collection take two each. A space with neither trait reserves none.
+	internal static int CountReservedStreams(ObjectSpaceTraits traits)
+		=> (traits.HasFlag(ObjectSpaceTraits.Merkleized) ? 1 : 0)
+			+ (traits.HasFlag(ObjectSpaceTraits.GarbageCollect) ? ObjectSpaceReferenceIndex.ReservedStreamsPerObjectSpace : 0);
+
 	// Creates deferred transactional storage and configures its ObjectSpace metadata.
 	internal static ClusteredStreams CreateFileStorage(Sphere10FrameworkFileDescriptor file, ObjectSpaceDefinition definition, SerializerFactory serializers, ComparerFactory comparers,
 		FileAccessMode accessMode, out TransactionalStream fileStream) {
@@ -179,8 +188,7 @@ internal static class ObjectSpaceStorageHelper {
 		fileStream = null;
 		var rawStream = new TransactionalStream(file, accessMode.WithoutAutoLoad());
 		try {
-			var streams = new ClusteredStreams(rawStream, (int)file.ClusterSize, file.ContainerPolicy,
-				definition.Traits.HasFlag(ObjectSpaceTraits.Merkleized) ? 1 : 0, file.Endianness) {
+			var streams = new ClusteredStreams(rawStream, (int)file.ClusterSize, file.ContainerPolicy, CountReservedStreams(definition.Traits), file.Endianness) {
 				OwnsStream = true
 			};
 			ConfigureStorage(streams, definition, serializers, comparers);
@@ -205,7 +213,7 @@ internal static class ObjectSpaceStorageHelper {
 			streams.ConfigureMetaData(() => {
 				definition.Validate().ThrowOnFailure();
 				ValidateComparers(comparers);
-				creationTraits = WithEndianness(definition.Traits, streams.Endianness);
+				creationTraits = WithEndianness(definition.Traits & ~RuntimeTraits, streams.Endianness);
 				if ((creationTraits & ~SupportedTraits) != 0)
 					throw new InvalidDataException("Unknown ObjectSpace traits.");
 				var dimensionSerializer = new ObjectStreamMetaDataSerializer();
@@ -237,13 +245,14 @@ internal static class ObjectSpaceStorageHelper {
 				|| WithEndianness(stored, streams.Endianness) != stored)
 				throw new InvalidDataException("Invalid ObjectSpace traits.");
 			ValidateComparers(comparers);
-			if ((WithEndianness(definition.Traits, streams.Endianness) & ~ObjectSpaceTraits.MetaData) != (stored & ~ObjectSpaceTraits.MetaData))
+			var runtimeTraits = definition.Traits & RuntimeTraits;
+			if ((WithEndianness(definition.Traits, streams.Endianness) & ~(ObjectSpaceTraits.MetaData | RuntimeTraits)) != (stored & ~ObjectSpaceTraits.MetaData))
 				throw new InvalidDataException("The supplied ObjectSpace traits differ from the stored header.");
 			if (!TryReadMetaData(streams, out var metadata) || metadata.HashFunction != definition.HashFunction)
 				throw new InvalidDataException("The supplied ObjectSpace hash function differs from its stored metadata.");
 			if (!wasEmpty && !FactoriesMatch(metadata.SerializerFactory, serializers, streams.Endianness))
 				throw new InvalidDataException("The supplied serializer factory differs from its stored metadata.");
-			definition.Traits = stored;
+			definition.Traits = stored | runtimeTraits;
 			definition.MetaDataCapacity = streams.MetaDataCapacity;
 		});
 	}

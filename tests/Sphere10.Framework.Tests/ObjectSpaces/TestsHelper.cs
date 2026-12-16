@@ -70,6 +70,12 @@ public static class TestsHelper {
 		return objectSpace;
 	}
 
+	/// <summary>Copies the raw storage of a space, which is read under the space's lock like every other access to it.</summary>
+	public static byte[] GetStorageBytes(ObjectSpace space) {
+		using var access = space.EnterAccessScope();
+		return space.Streams.RootStream.ToArray();
+	}
+
 	public static Account CreateAccount(Random rng = null) {
 		rng ??= new Random(31337);
 		var secret = "MyPassword";

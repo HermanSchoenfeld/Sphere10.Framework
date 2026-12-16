@@ -351,7 +351,7 @@ discarding the only owner of pending transactions.
 
 The interface's async member is not proof of backend support or freedom from
 thread affinity. `FileObjectSpace.CommitAsync` and `RollbackAsync` currently
-throw `NotSupportedException`; create/use/dispose the space on its owner thread.
+throw `NotSupportedException`. A space itself can be used from any thread.
 Other file collections expose worker adapters, but shared streams and lock
 scopes still need serialized, same-thread ownership where required. Existing
 transaction/repository/load/save pairs do not accept cancellation tokens. Stop

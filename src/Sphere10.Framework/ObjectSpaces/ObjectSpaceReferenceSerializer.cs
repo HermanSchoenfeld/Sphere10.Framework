@@ -6,9 +6,6 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using System;
-using System.Collections.Generic;
-
 namespace Sphere10.Framework;
 
 /// <summary>
@@ -23,65 +20,68 @@ namespace Sphere10.Framework;
 /// <see cref="SerializationContext.TryClassifyAsExternalReference"/> override and write a lightweight
 /// <see cref="ObjectSpaceObjectReference"/> pointer instead of serializing inline.
 /// For component objects (types NOT registered as dimensions), serialization falls through to the
-/// standard inline behavior.
+/// standard inline behavior. The object the operation was started for is itself a dimension object and
+/// is always serialized in full.
 /// </remarks>
 /// <typeparam name="TItem">The CLR type being serialized (may or may not be a dimension type).</typeparam>
 internal sealed class ObjectSpaceReferenceSerializer<TItem> : ItemSerializerDecorator<TItem> {
 
-	private readonly HashSet<Type> _dimensionTypes;
-	private readonly InstanceTracker _instanceTracker;
-	private readonly Func<ObjectSpaceObjectReference, object> _resolveReference;
+	private readonly ObjectSpace _objectSpace;
 
 	/// <summary>
 	/// Constructs an ObjectSpace-aware reference serializer decorator.
 	/// </summary>
 	/// <param name="innerSerializer">The inner serializer (typically a <see cref="ReferenceSerializer{TItem}"/> wrapping a CompositeSerializer).</param>
-	/// <param name="dimensionTypes">Set of CLR types registered as dimensions in this ObjectSpace. Used to classify external vs component objects.</param>
-	/// <param name="instanceTracker">The ObjectSpace's instance tracker, used to look up <see cref="ObjectSpaceObjectReference"/> for tracked objects.</param>
-	/// <param name="resolveReference">Callback to resolve an external reference back to a live object (checks cache, then loads from dimension).</param>
-	public ObjectSpaceReferenceSerializer(
-		IItemSerializer<TItem> innerSerializer,
-		HashSet<Type> dimensionTypes,
-		InstanceTracker instanceTracker,
-		Func<ObjectSpaceObjectReference, object> resolveReference)
+	/// <param name="objectSpace">The ObjectSpace whose dimension this serializer stores. Its contexts classify, write and resolve references through it.</param>
+	public ObjectSpaceReferenceSerializer(IItemSerializer<TItem> innerSerializer, ObjectSpace objectSpace)
 		: base(innerSerializer) {
-		Guard.ArgumentNotNull(dimensionTypes, nameof(dimensionTypes));
-		Guard.ArgumentNotNull(instanceTracker, nameof(instanceTracker));
-		Guard.ArgumentNotNull(resolveReference, nameof(resolveReference));
-		_dimensionTypes = dimensionTypes;
-		_instanceTracker = instanceTracker;
-		_resolveReference = resolveReference;
+		// Every context this serializer creates asks the same ObjectSpace
+		Guard.ArgumentNotNull(objectSpace, nameof(objectSpace));
+		_objectSpace = objectSpace;
 	}
 
 	/// <summary>
 	/// Creates an <see cref="ObjectSpaceSerializationContext"/> and delegates to the inner serializer for sizing.
+	/// A context the ObjectSpace supplies is used as it is.
 	/// </summary>
 	public override long CalculateSize(SerializationContext context, TItem item) {
-		using var osContext = CreateObjectSpaceContext();
+		// The ObjectSpace sizes an object with a context of its own, to read from it what the object references
+		if (context is ObjectSpaceSerializationContext)
+			return base.CalculateSize(context, item);
+
+		// Any other sizing gets a context of its own, with the item as its root
+		using var osContext = new ObjectSpaceSerializationContext(_objectSpace, item, null);
 		return base.CalculateSize(osContext, item);
 	}
 
 	/// <summary>
 	/// Creates an <see cref="ObjectSpaceSerializationContext"/> and delegates to the inner serializer for serialization.
+	/// A context the ObjectSpace supplies is used as it is: the ObjectSpace reads from it which dimension objects were written as
+	/// pointers when it stores an object, and a comparison context only reads.
 	/// </summary>
 	public override void Serialize(TItem item, EndianBinaryWriter writer, SerializationContext context) {
-		using var osContext = CreateObjectSpaceContext();
+		// The ObjectSpace writes with a context of its own when it stores or compares an object
+		if (context is ObjectSpaceSerializationContext or ObjectSpaceComparisonContext) {
+			base.Serialize(item, writer, context);
+			return;
+		}
+
+		// Any other write gets a context of its own. The item is its root, so it is written in full and what it references as pointers
+		using var osContext = new ObjectSpaceSerializationContext(_objectSpace, item, null);
 		base.Serialize(item, writer, osContext);
 	}
 
 	/// <summary>
 	/// Creates an <see cref="ObjectSpaceSerializationContext"/> and delegates to the inner serializer for deserialization.
+	/// A context the ObjectSpace supplies is used as it is, which carries the read it belongs to.
 	/// </summary>
 	public override TItem Deserialize(EndianBinaryReader reader, SerializationContext context) {
-		using var osContext = CreateObjectSpaceContext();
+		// The ObjectSpace reads with a context of its own when it loads an object
+		if (context is ObjectSpaceSerializationContext)
+			return base.Deserialize(reader, context);
+
+		// Any other read is a read of its own. It has no root item, since the object does not exist until the inner serializer creates it
+		using var osContext = new ObjectSpaceSerializationContext(_objectSpace, null, new ObjectSpace.ReadOperation());
 		return base.Deserialize(reader, osContext);
 	}
-
-	/// <summary>
-	/// Creates a fresh <see cref="ObjectSpaceSerializationContext"/> configured with this ObjectSpace's
-	/// dimension types, instance tracker, and reference resolution callback.
-	/// </summary>
-	private ObjectSpaceSerializationContext CreateObjectSpaceContext()
-		=> new(_dimensionTypes, _instanceTracker, _resolveReference);
 }
-

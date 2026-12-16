@@ -87,19 +87,11 @@ public class ObjectStream : SyncLoadableBase, ICriticalObject, IDisposable {
 		return Streams.GetStreamDescriptor(index + Streams.Header.ReservedStreams);
 	}
 
-	public void SaveItem(long index, object item, ObjectStreamOperationType operationType) {
-		Guard.Argument(operationType != ObjectStreamOperationType.Remove, nameof(operationType), "Remove operation not supported in this method");
-		CheckItemType(item);
-		using var _ = Streams.EnterAccessScope();
-		using var stream = SaveItemAndReturnStream(index, item, operationType);
-	}
+	public void SaveItem(long index, object item, ObjectStreamOperationType operationType)
+		=> SaveItem(index, item, operationType, null);
 
-	public object LoadItem(long index) {
-		using var _ = Streams.EnterAccessScope();
-		using var stream = LoadItemAndReturnStream(index, out var item);
-		CheckItemType(item);
-		return item;
-	}
+	public object LoadItem(long index)
+		=> LoadItem(index, null);
 
 	public byte[] GetItemBytes(long index) {
 		using var _ = Streams.EnterAccessScope();
@@ -129,12 +121,31 @@ public class ObjectStream : SyncLoadableBase, ICriticalObject, IDisposable {
 
 	public bool IsReaped(long index) => GetItemDescriptor(index).Traits.HasFlag(ClusteredStreamTraits.Reaped);
 
+	/// <summary>
+	/// Saves an item, serializing it with <paramref name="context"/> when one is given. An owner whose serializer needs state of its
+	/// own for one write passes it this way, and reads what the write left in it afterwards. Null gives the write a context of its own.
+	/// </summary>
+	internal void SaveItem(long index, object item, ObjectStreamOperationType operationType, SerializationContext context) {
+		Guard.Argument(operationType != ObjectStreamOperationType.Remove, nameof(operationType), "Remove operation not supported in this method");
+		CheckItemType(item);
+		using var _ = Streams.EnterAccessScope();
+		using var stream = SaveItemAndReturnStream(index, item, operationType, context);
+	}
+
+	/// <summary>Loads an item, deserializing it with <paramref name="context"/> when one is given. Null gives the read a context of its own.</summary>
+	internal object LoadItem(long index, SerializationContext context) {
+		using var _ = Streams.EnterAccessScope();
+		using var stream = LoadItemAndReturnStream(index, out var item, context);
+		CheckItemType(item);
+		return item;
+	}
+
 	public void Clear() {
 		using var _ = Streams.EnterAccessScope();
 		Streams.Clear();
 	}
 
-	internal ClusteredStream SaveItemAndReturnStream(long index, object item, ObjectStreamOperationType operationType) {
+	internal ClusteredStream SaveItemAndReturnStream(long index, object item, ObjectStreamOperationType operationType, SerializationContext context = null) {
 		Guard.ArgumentGTE(index, 0, nameof(index));
 		Guard.Argument(operationType != ObjectStreamOperationType.Remove, nameof(operationType), "Remove operation not supported in this method");
 		CheckItemType(item);
@@ -154,15 +165,18 @@ public class ObjectStream : SyncLoadableBase, ICriticalObject, IDisposable {
 			stream.IsReaped = false;
 			using var writer = new EndianBinaryWriter(EndianBitConverter.For(Streams.Endianness), stream, leaveOpen: true);
 			if (item != null) {
+				// A context supplied by the caller serves the write only. Sizing has one of its own, since a context remembers what it processed
 				stream.IsNull = false;
+				using var ownContext = context is null ? new SerializationContext() : null;
+				var writeContext = context ?? ownContext;
 				if (_preAllocateOptimization) {
 					// pre-setting the stream length before serialization improves performance since it avoids
 					// re-allocating fragmented stream on individual properties of the serialized item
 					var expectedSize = ItemSerializer.PackedCalculateSize(item);
 					stream.SetLength(expectedSize);
-					ItemSerializer.PackedSerialize(item, writer);
+					ItemSerializer.PackedSerialize(item, writer, writeContext);
 				} else {
-					var byteLength = ItemSerializer.PackedSerializeReturnSize(item, writer);
+					var byteLength = ItemSerializer.PackedSerializeReturnSize(item, writer, writeContext);
 					stream.SetLength(byteLength);
 				}
 
@@ -181,16 +195,16 @@ public class ObjectStream : SyncLoadableBase, ICriticalObject, IDisposable {
 		}
 	}
 
-	internal ClusteredStream LoadItemAndReturnStream(long index, out object item) {
+	internal ClusteredStream LoadItemAndReturnStream(long index, out object item, SerializationContext context = null) {
 		var streamIndex = index + Streams.Header.ReservedStreams;
 		// initialized and re-entrancy checks done by Open
 		var stream = Streams.OpenRead(streamIndex);
-		Guard.Ensure(!stream.IsReaped, $"Item at index {index} has been reaped");
 		try {
+			Guard.Ensure(!stream.IsReaped, $"Item at index {index} has been reaped");
 			NotifyPreItemOperation(index, default, ObjectStreamOperationType.Read);
 			if (!stream.IsNull) {
 				using var reader = new EndianBinaryReader(EndianBitConverter.For(Streams.Endianness), stream, leaveOpen: true);
-				item = ItemSerializer.PackedDeserialize(reader);
+				item = context is null ? ItemSerializer.PackedDeserialize(reader) : ItemSerializer.PackedDeserialize(reader, context);
 				CheckItemType(item);
 			} else {
 				item = default;

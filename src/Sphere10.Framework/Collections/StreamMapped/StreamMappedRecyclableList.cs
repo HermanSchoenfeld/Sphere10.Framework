@@ -118,6 +118,30 @@ public class StreamMappedRecyclableList<TItem> :  RecyclableListBase<TItem>, ISt
 			ObjectStream.Dispose();
 	}
 
+	/// <summary>Adds an item as <see cref="Add(TItem, out long)"/> does, serializing it with the context of its owner.</summary>
+	void IStreamMappedRecylableList.Add(object item, SerializationContext context, out long index) {
+		using (ObjectStream.EnterAccessScope()) {
+			// A recycled slot is used first, as the base list does
+			if (RecycledCount > 0) {
+				index = ConsumeRecycledIndexInternal();
+				ObjectStream.SaveItem(index, item, ObjectStreamOperationType.Update, context);
+			} else {
+				index = ObjectStream.Count;
+				ObjectStream.SaveItem(index, item, ObjectStreamOperationType.Add, context);
+			}
+			UpdateVersion();
+		}
+	}
+
+	/// <summary>Replaces an item as <see cref="Update(long, TItem)"/> does, serializing it with the context of its owner.</summary>
+	void IStreamMappedRecylableList.Update(long index, object item, SerializationContext context) {
+		using (ObjectStream.EnterAccessScope()) {
+			Guard.Argument(!IsRecycledInternal(index), nameof(index), "Index is recycled");
+			ObjectStream.SaveItem(index, item, ObjectStreamOperationType.Update, context);
+			UpdateVersion();
+		}
+	}
+
 	protected override long IndexOfInternal(TItem item)  {
 		using (ObjectStream.EnterAccessScope()) {
 			var indicesToCheck =

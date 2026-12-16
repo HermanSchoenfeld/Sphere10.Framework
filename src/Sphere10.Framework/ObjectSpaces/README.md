@@ -49,9 +49,11 @@ Declare dimensions, their indexes and serializers before loading:
 - Every dimension already has its recyclable-slot store, so do not add a second one with `WithRecyclableIndexes()`.
 - `Done()` registers an automatic serializer when the type has none. Automatic layouts follow the CLR members, `[Transient]` excludes a member, and the layouts are not a schema-migration facility.
 - The builder registers serializers and comparers in its own copies of `SerializerFactory.Default` and `ComparerFactory.Default`, so application registrations stay local. `UsingSerializerFactory` and `UsingComparerFactory` install supplied factories instead. The builder rejects mixing a supplied factory with its own registrations, so call them before adding dimensions. Do not supply `SerializerFactory.Default` itself, because `Done()` registers missing automatic serializers in the supplied factory.
-- `AutoSave()` requires every dimension to name its dirty flag with `WithChangeTrackingVia`.
+- `AutoSave()` requires every dimension to name its dirty flag with `WithChangeTrackingVia`, unless `CompareAtFlush()` is set.
+- `CompareAtFlush()` requires `AutoSave()`. A flush then saves every tracked object whose stored form differs from what the space last read or wrote, so a dimension needs no dirty flag. A flag that is set still saves its object without a comparison.
+- `ReleaseOnCommit()` makes a file space let go of every tracked object after each `Commit`. Both this trait and `CompareAtFlush()` are behaviour of the running space only. Neither is stored in the file, and a file opens with or without them.
 - `Merkleized()` adds a Merkle attachment only to the dimensions that already exist, so call it after adding them.
-- `WithGarbageCollection()` requires at least one root dimension, marked with `[Root]` or `AsRoot()`.
+- `WithGarbageCollection()` requires at least one root dimension, marked with `[Root]` or `AsRoot()`. Its two reference indexes take four reserved streams of the space's own container, one for the tree and one for the free list of each, so storage created without the trait cannot be opened with it.
 
 This file-backed example declares its indexes explicitly and uses a dirty flag for autosave:
 
@@ -158,7 +160,9 @@ Native AOT cannot report whether an exception is in flight, so `Tools.Runtime.Is
 
 A file space writes through a `TransactionalStream` that stages pages in the folder set by `KeepUncommittedPagesAt`, which defaults to `.txn` in the file's directory. `Save` and `Flush` update pending pages, and `Commit()` publishes them. `Rollback()` unloads and reloads the space, which invalidates every tracked instance and any UI or query snapshot derived from them. Disposing a file space neither flushes nor commits, so commit or roll back pending work before replacement or shutdown. `FileObjectSpace.CommitAsync()` and `RollbackAsync()` throw `NotSupportedException`.
 
-Dimension streams hold their access locks on the creating thread for the store's lifetime. Create, operate and dispose a store on one owner thread. A UI session dispatches commands to a dedicated storage worker, because separate `Task.Run` calls on an existing store can deadlock. An access scope must stay on its thread and never cross `await`. Serialize session operations and check cancellation between records rather than interrupting a mutation.
+Every operation of a space takes the space's lock and gives it back when it returns, so a space belongs to no thread. It can be created, used, committed and disposed on different threads, and an asynchronous method can `await` between two operations. Calls from several threads run one after the other. The lock covers the space and not the objects it hands out, and `Rollback()` and `Commit()` act on what every caller has done, so concurrent callers of one space agree among themselves who commits.
+
+The dimensions share the lock of their space. Code that works on storage directly, for example through `Dimensions[i].Container.ObjectStream`, holds `EnterAccessScope()` of the space or of the dimension for as long as it does. An access scope belongs to the thread that entered it and never crosses an `await`. Check cancellation between records rather than interrupting a mutation.
 
 Autosave saves tracked dirty objects during `Flush` and during a file commit. A change visible through the identity cache does not prove that bytes were persisted, so verify durability by reopening. `Merkleized()` installs a Merkle attachment for each dimension and a root tree over them, so flush or commit before reading a settled root.
 
@@ -248,19 +252,67 @@ The defaults follow the Balanced mixed workload of the profiler's retained [stud
 | `WithClusterSize(bytes)` | Outer clustered-stream allocation size. Compare small and large payloads and fragmentation workloads. |
 | `OptimizeAssumingAverageItemSize(bytes)` | Sets the dimension's inner cluster size, clipped to `SmallestRecommendedClusterSize` and `LargestRecommendedClusterSize` (currently 256 to 8192 bytes). Without it, a new dimension uses its backend default and an existing dimension keeps its stored size. Record the effective size. |
 | `WithPageSize(bytes)` | File transaction page size, which affects I/O and commit amplification. It has no effect on memory stores. |
-| `WithMaxMemory(bytes)` | File page-cache budget. Unloaded pages release their buffers, but the budget caps neither the identity tracker nor process memory. |
+| `WithMaxMemory(bytes)` | File page-cache budget. Unloaded pages release their buffers, but the budget caps neither the identity tracker nor process memory. `ReleaseOnCommit()` empties the tracker at each commit. |
 | `WithPageReapPolicy(policy)` | Order in which the file page cache evicts pages when the budget is reached; `Sphere10FrameworkDefaults.PageCacheReapPolicy` (least recently used) by default. It has no effect on memory stores. |
 | `WithClusteredStreamsPolicy(policy)` | Outer container caching, allocation and integrity checks. Dimension containers use `FastAllocate` regardless of this setting. |
 | Index membership and key shape | Identifier, fixed-size and checksum-based variable-size indexes cost differently. Compare writes as well as lookups. |
+| `CompareAtFlush()` | Every flush serializes each tracked object once to hash it, and writes the objects whose hash changed. The cost follows the number and size of the tracked objects, so pair it with `ReleaseOnCommit()` or short-lived spaces. |
 | `AutoSave()`, `Merkleized()`, `UsingHashFunction`, `WithEndianness` | Change flush, integrity and encoding work. Merkle settings, the hash function and the byte order are part of the stored format. Compare each supported variant on its own before combining them. |
 
 `UsingHashFunction` selects the Merkle digest. Member-checksum indexes use their own default checksum, so changing the hash does not change checksum-index hashing.
 
 Start with independent parameter sweeps, then compare shortlisted combinations with representative data and insertion order. Measure warm identity-cache hits, first-touch hydration, indexed misses, scans, indexed and nonindexed updates, slot recycling, flush, durable commit, rollback and reopen separately. Record allocations, file size, machine, runtime and the full effective configuration, because a small benchmark does not establish a universal best configuration. The [profiler guide](../../../utils/Sphere10.Framework.Utils.Profiler/ObjectSpaces/README.md) gives reproducible commands, the [study workflow](../../../utils/Sphere10.Framework.Utils.Profiler/Studies/README.md) screens and confirms candidates, and the [profiling practices](../../../docs/guidelines/patterns/object-spaces.md#profile-real-work) describe how to report them. The [lab guide](../../../utils/Sphere10.Framework.Utils.Profiler/ObjectSpaces/Lab/README.md) owns the versioned configuration sidecar that its factory checks before it opens a lab file, which is not an ObjectSpace file-format feature.
 
+## Change detection by comparison
+
+A dirty flag only sees what its own class reports. A class without a flag, a list that is changed in place and an object from another library change without telling the space. `CompareAtFlush()` covers them. The space keeps a SHA2-256 hash of every tracked object as it was last read or written, and a flush hashes the object again and saves it when the hash differs or the object has no hash yet.
+
+```csharp
+using var space = new ObjectSpaceBuilder()
+	.UseFile(path)
+	.AutoLoad()
+	.AutoSave()
+	.CompareAtFlush()
+	.WithGarbageCollection()
+	.ReleaseOnCommit()
+	.AddDimension<Order>(true)
+		.AsRoot()
+		.WithIdentifier(order => order.Number)
+		.Done()
+	.AddDimension<OrderLine>(true)
+		.Done()
+	.Build();
+
+var order = space.Get((Order x) => x.Number, 1042);
+order.Lines.Add(new OrderLine { Product = "Widget", Quantity = 2 });
+space.Commit();
+```
+
+`Order` is the root dimension and `OrderLine` objects live for as long as an order references them. The commit stores the changed order and its new line, although `Order` has no dirty flag and the line was never given to the space. These rules apply:
+
+- With `WithGarbageCollection()`, the comparison writes a referenced dimension object as its pointer, and an object that has no slot yet as the pointer `-1`. An owner that gained a new object therefore always differs from what was stored. The comparison itself only reads and gives no object a slot.
+- With `WithGarbageCollection()`, a dimension object made with plain `new` that a saved object references is accepted as a new object of the space when its owner is stored. Without the trait the same reference still throws.
+- An object that was deleted, and that a tracked object still references, is stored again as a new object at the next flush. Clear the reference when you delete, as you would without the trait.
+- Objects that reference each other are each compared against the form in which they were stored, so an unchanged cycle is not written again.
+- The hash covers what the serializer writes. A `[Transient]` member is not compared.
+
+`ReleaseOnCommit()` suits a space that works in short units and reads what each unit needs. After a commit the space knows none of the instances it handed out before. A change to such an instance is not stored, and a new read gives a new instance. An object that was accepted with `New` or `AcceptNew` and never saved is forgotten at the commit. `Rollback` discards uncommitted objects with or without the trait. A memory space has no commit, so the trait has no effect on it.
+
 ## Current boundaries
 
-Reference-aware serializers support shared and cyclic inline components. Cross-dimension external-reference garbage collection (`WithGarbageCollection()`) is experimental, because its reference maps are neither persisted nor rehydrated, collection has physical-slot edge cases, and reopened external cycles need stronger coverage. The profiling lab and configuration-ranking suites keep it disabled, so they do not test persistent graph collection.
+Reference-aware serializers support shared and cyclic inline components. With `WithGarbageCollection()`, a dimension object held by another object is stored as a 10-byte pointer, and the space records every such reference in two stored indexes. `OutReferences` maps an object to the objects it references, and `InReferences` maps an object to the objects that reference it. Both are B-tree lookups on reserved streams of the space's own container, so a file space commits and rolls them back together with its objects, and a reopened space finds them again without reading an object.
+
+A save compares the pointers it wrote with the object's stored out-references and updates both indexes for the difference. A non-root object that loses its last incoming reference is collected, followed by what only it kept alive, and this reads index rows only. `GarbageCollect()` marks everything the root objects reach and removes every other non-root object, which also frees objects that only reference each other. Root objects are never collected and are removed only by `Delete`. Unsaved objects that a saved object references are stored first, and stored objects that reference each other load as one graph.
+
+Collection has these boundaries:
+
+- It judges stored references. A reference set in memory counts once its owner is saved. Without `AutoSave()`, save the owner that gains a reference before the owner that drops it, and save owners before calling `GarbageCollect()`.
+- With `AutoSave()`, collection is decided at the flush, after every modified object is stored. `Flush`, `Commit`, `GarbageCollect()` and the disposal of a memory space flush. A `Delete` removes its own object at once, and what that orphaned goes at the next flush.
+- A non-root object that was saved without an owner stays until `GarbageCollect()` runs.
+- `Delete` of an object that other stored objects still reference writes each of those objects again without the pointer, so the reference reads as null afterwards and neither index mentions the deleted object. This reads and writes one stored object for each remaining owner. An instance in memory that still holds the deleted object is not touched, and `Save` refuses it with an `InvalidOperationException` until the reference is cleared.
+- A reference an object has to itself is stored inside that object and is not an owner, so an object that only references itself is collected like one that nothing references.
+- Adding to or removing from the row of one object takes time in proportion to that row.
+- The profiling lab and configuration-ranking suites keep collection disabled, so they do not measure it.
 
 Custom comparers need their own index tests, because `ComparerFactory.GetComparer` currently looks up the equality-comparer registry, as [collections and storage](../../../docs/guidelines/patterns/collections-and-storage.md#comparers--equality) describes. Verify key equality, ordering and reopen behavior before relying on a domain-specific comparer.
 
@@ -286,7 +338,7 @@ Read the [ObjectSpace practices](../../../docs/guidelines/patterns/object-spaces
 | [`ObjectSpaceMetaDataSerializer`](ObjectSpaceMetaDataSerializer.cs) | class | Sealed serializer for the length-prefixed `ObjectSpaceMetaData` record. |
 | [`ObjectSpaceObjectReference`](ObjectSpaceObjectReference.cs) | record | Readonly record struct of a dimension index and object slot that identifies one object across dimensions. |
 | [`ObjectSpaceObjectReferenceSerializer`](ObjectSpaceObjectReferenceSerializer.cs) | class | Sealed constant-size serializer that writes a reference as 10 bytes. |
-| [`ObjectSpaceTraits`](ObjectSpaceTraits.cs) | enum | Flags for Merkle trees, autosave, garbage collection, stored metadata and big-endian storage. |
+| [`ObjectSpaceTraits`](ObjectSpaceTraits.cs) | enum | Flags for Merkle trees, autosave, garbage collection, stored metadata and big-endian storage, and the two run-time flags for comparison at flush and release at commit. |
 
 ### Annotations
 

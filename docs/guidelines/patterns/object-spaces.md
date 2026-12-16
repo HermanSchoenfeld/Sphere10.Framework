@@ -30,11 +30,11 @@ For editable data sources, distinguish detached rows from identity-tracked objec
 
 `Save`/`Flush` are not a file commit. File spaces require explicit `Commit` or `Rollback`; rollback rebuilds identity tracking. Discard every old row/entity snapshot after it. A value visible through an in-memory identity cache is not proof of persisted state.
 
-Integrity verification that first flushes Merkle attachments can write root headers even when record values are unchanged. Run it on the storage owner thread under the attachment access scopes and treat it as pending transactional work. The owning consumer must decide whether to commit or roll back those writes.
+Integrity verification that first flushes Merkle attachments can write root headers even when record values are unchanged. Run it under the access scope of the space and treat it as pending transactional work. The owning consumer must decide whether to commit or roll back those writes.
 
 Dirty-flag autosave runs at flush/commit. Make every supported automatic edit mark the configured flag; manual-mode edits require explicit save. Exclude transient flags from serialization. Flush memory streams before snapshotting them, retain ownership of supplied streams, and dispose created stores through their actual owner.
 
-ObjectSpace access scopes are thread-affine, and current permanent dimension streams retain locks for the store lifetime. Create, use and dispose one space on one owner thread. An asynchronous UI consumer dispatches commands to a dedicated storage worker; moving an already created space among arbitrary `Task.Run` workers can deadlock even when individual calls have scopes. Never hold an operation scope across suspension. Current file `CommitAsync`/`RollbackAsync` are unsupported. Serialize shared sessions, check cancellation at safe record boundaries, and complete or roll back pending work before replacement.
+Each operation takes the space's lock for its own duration, so a space is not tied to a thread and can stay open across an `await`. An access scope is different. It belongs to the thread that entered it, so never hold one across suspension. An asynchronous UI consumer still moves long operations off the UI thread. Current file `CommitAsync`/`RollbackAsync` are unsupported. Serialize shared sessions, check cancellation at safe record boundaries, and complete or roll back pending work before replacement.
 
 ## Profile real work
 
@@ -50,4 +50,4 @@ Keep schema/index membership, runtime integrity checks, Merkle digest, backend/d
 
 Direct Stopwatch studies are screening evidence: one process shares JIT/GC/OS-cache conditions. Confirm finalists with independent BenchmarkDotNet process launches, sufficient batch duration, repeated samples and the same guarantees. Preserve overlapping uncertainty intervals as unresolved candidates. Dry runs verify execution; short runs are exploratory evidence. Publish workload-specific candidates only alongside retained results and limits. Changes to central defaults require an explicit objective, representative interaction/transfer checks and compatible existing-store opening. The selected Balanced Memory defaults accept greater encoded footprint; the selected File cache budget is a practical candidate, not a universal or uniquely resolved optimum.
 
-Keep persistent graph GC outside advertised configuration winners until reference persistence, reopened cycles and collection across physical holes are covered. Preserve this limitation and the comparer-registry caveat in the project guide rather than copying a broken implementation as the pattern.
+Graph garbage collection stores its references in two indexes of the space and is covered across reopen, rollback, cycles and recycled slots, but the profiler does not measure it. Keep it outside advertised configuration winners until a study measures its save, delete and collection costs. Preserve its boundaries and the comparer-registry caveat in the project guide.

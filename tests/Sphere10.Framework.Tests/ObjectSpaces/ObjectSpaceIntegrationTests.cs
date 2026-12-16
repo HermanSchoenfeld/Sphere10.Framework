@@ -47,7 +47,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, id);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -69,7 +69,7 @@ public class ObjectSpaceIntegrationTests {
 			Assert.That(fetched, Is.SameAs(id));
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -106,7 +106,7 @@ public class ObjectSpaceIntegrationTests {
 			os.Delete(id);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		if (!traits.HasFlag(TestTraits.Merklized)) {
 			using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
@@ -130,7 +130,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, id);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -156,7 +156,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, user);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -179,7 +179,7 @@ public class ObjectSpaceIntegrationTests {
 			Assert.That(fetched, Is.SameAs(user));
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -204,7 +204,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, user);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -244,7 +244,7 @@ public class ObjectSpaceIntegrationTests {
 			Assert.That(fetched.Members[1], Is.SameAs(user2));
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -291,7 +291,7 @@ public class ObjectSpaceIntegrationTests {
 			Assert.That(fetched.Members[2], Is.TypeOf<SB.Group>());
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -318,7 +318,7 @@ public class ObjectSpaceIntegrationTests {
 			Assert.That(fetched.Members.Length, Is.EqualTo(0));
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -351,7 +351,7 @@ public class ObjectSpaceIntegrationTests {
 			Assert.That(os.Count<SB.Account>(), Is.EqualTo(1));
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -380,7 +380,7 @@ public class ObjectSpaceIntegrationTests {
 			Assert.That(fetched.Owner, Is.SameAs(owner));
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -410,7 +410,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, acc);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -439,7 +439,7 @@ public class ObjectSpaceIntegrationTests {
 			os.Delete(acc);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -473,7 +473,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, perm);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -506,7 +506,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, perm);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -553,7 +553,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, block);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -600,7 +600,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, tx);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -654,7 +654,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, block);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -705,7 +705,7 @@ public class ObjectSpaceIntegrationTests {
 			Save(os, traits, viewerPerm);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
@@ -741,7 +741,7 @@ public class ObjectSpaceIntegrationTests {
 			ids.RemoveAt(4);
 			Validate(os);
 			os.Flush();
-			objectSpaceBytes = os.Streams.RootStream.ToArray();
+			objectSpaceBytes = TestsHelper.GetStorageBytes(os);
 		}
 		using var hydratedOS = SafeBoxTestHelper.CreateSafeBoxObjectSpace(traits, new System.IO.MemoryStream(objectSpaceBytes));
 		Validate(hydratedOS);
