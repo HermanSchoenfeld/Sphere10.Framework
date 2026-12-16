@@ -240,7 +240,7 @@ long count = list.Count;                     // 3
 |---|---|---|
 | [`CollectionGroup<TKey, TElement>`](Lookup/CollectionGroup.cs) | class | Shortcut of `CollectionGroup<TKey, TElement, TCollection>` that stores elements in a `List<TElement>`. |
 | [`CollectionGroup<TKey, TElement, TCollection>`](Lookup/CollectionGroup.cs) | class | `IGrouping` that copies its elements into a new collection of type `TCollection`, exposed as `Elements`. |
-| [`ExtendedLookup<TKey, TValue>`](Lookup/ExtendedLookup.cs) | class | Mutable `ILookup` with `Add`, `AddRange`, `Remove`, per-key counts and a configurable value collection factory. |
+| [`ExtendedLookup<TKey, TValue>`](Lookup/ExtendedLookup.cs) | class | Mutable `ILookup` with `Add`, `AddRange`, `Remove`, per-key counts and a configurable value collection factory. `Remove` keeps a key whose last value it removed, so `Contains` stays true and the key is enumerated with an empty group. |
 | [`Grouping<TKey, TElement>`](Lookup/Grouping.cs) | class | Minimal `IGrouping` over a key and an element sequence. |
 | [`GroupOfAdjacent<TSource, TKey>`](Lookup/GroupOfAdjacent.cs) | class | Group of consecutive items with the same key, produced by `GroupAdjacentBy`. |
 | [`LookupDecorator<TKey, TValue>`](Lookup/LookupDecorator.cs) | class | Shortcut of `LookupDecorator<TKey, TValue, TInner>` for an inner `ILookup<TKey, TValue>`. |

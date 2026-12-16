@@ -250,7 +250,7 @@ public bool IsActive { get; set; }
 public string StatusText => IsActive switch { true => "Active", false => "Inactive" };
 ```
 
-Retain explicit fields for a concrete requirement such as `volatile` storage,
+Retain explicit fields for a concrete requirement such as
 ref/out access outside an accessor, interop layout, a field-name-dependent
 serialization/reflection contract or demonstrated performance needs. A field
 used outside its property is not automatically exempt: use the property where

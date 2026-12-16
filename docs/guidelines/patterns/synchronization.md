@@ -15,14 +15,55 @@ For synchronous provider collection, enter/release the write scope within the
 same worker delegate. A thread-affine scope must never span an `await`.
 
 `Synchronized*` collections are the designated shared-state pattern in Framework
-and its consumers. Use the appropriate collection and its scopes rather than
-substituting `ConcurrentDictionary`, another concurrent collection or a separate
-locking protocol for an existing synchronized owner. A concrete requirement can
-justify a different primitive; document that requirement and the relevant
-correctness or measured performance evidence. A screening result alone does not
-justify abandoning a pattern that can support the required behavior. Preserve
-atomic compound operations and copy borrowed data under a short scope before
-yielding, awaiting or processing it outside the lock.
+and its consumers. Framework, product and test code use no `Concurrent*`
+collection, `lock` statement, `Monitor`, `Interlocked`, `Volatile` call,
+`volatile` field or hand-made `SemaphoreSlim` gate. Shared state goes under a
+`SynchronizedObject` scope, a `Synchronized<T>` or a `Synchronized*` collection;
+asynchronous exclusion goes through `AsyncSynchronizedGate`, and waking an
+asynchronous loop through `AsyncAutoResetEvent`. Join the owner that already
+guards the state before adding a lock of its own. Preserve atomic compound
+operations and copy borrowed data under a short scope before yielding, awaiting
+or processing it outside the lock.
+
+Common replacements:
+
+- One-time initialization that used a double-checked `lock` becomes a
+  `SynchronizedLazyLoad<T>`.
+- A lone value read and written by different threads becomes a `Synchronized<T>`.
+  Its `Value` locks each get and each set separately, so a compound update such
+  as `counter.Value++` goes under one `EnterWriteScope()`.
+- A busy flag that must also be readable becomes a `Synchronized<bool>`, checked
+  and set under one write scope.
+- `SemaphoreSlim.Wait(0)` or `WaitAsync(0)` used as "run unless already running"
+  becomes `AsyncSynchronizedGate.TryEnterScope`.
+- A version counter of an unsynchronized collection, or an identifier seed used
+  only inside an unsynchronized mutation, stays a plain `++`; a synchronized
+  decorator guards it with the rest of the collection.
+
+What stays raw is the implementation of the primitives themselves
+(`SynchronizedObject`, `ReaderWriterLockTiny`, `ProducerConsumerLock`,
+`CriticalObject`, the monitor and access scopes and their helpers), the
+serializers of the BCL concurrent collections, cross-process named mutexes,
+native wait handles that an operating-system call needs, vendored libraries
+without a Framework reference, and tests whose subject or oracle is a raw
+primitive.
+
+A scope costs more than a monitor: about 35 to 50 ns for a read or write scope
+against 20 to 30 ns for a `lock` on a desktop processor, alone and with eight
+threads. Measure a converted hot path before and after. On a contended per-item
+path, stripe the state, as `Hashers` keeps one synchronized stack of idle
+hashers per processor, chosen by the managed thread identifier.
+
+Two properties of a monitor do not carry over to a reader/writer lock:
+
+- A value that callers must read while a long step holds the owner's lock
+  cannot share that lock. Give it its own `Synchronized<T>`, as
+  `HexEditorDocument.IsSaving` and `IsReadOnly` have; under the document's
+  lock they waited until the save had ended.
+- `ReaderWriterLockSlim` is not fair. A worker that takes the write scope again
+  for each step can keep a waiting reader out until it finishes. Where readers
+  must get in between the steps, use a `CriticalObject` access scope, which is a
+  monitor, as `HexEditorDocument` does for its save.
 
 When exclusive asynchronous admission is actually needed, use the framework's
 [AsyncSynchronizedGate](../../../src/Sphere10.Framework/Threading/AsyncSynchronizedGate.cs):
@@ -306,7 +347,9 @@ The caller receives the worker's task.
   interface. Custom providers implement that same return contract. The built-in
   scope captures the acquired monitor, unwinds a failed open hook, and calls the
   closed hook only after release. ObjectSpace and clustered streams forward this
-  access contract rather than using reader/writer scopes.
+  access contract rather than using reader/writer scopes. Choose it over a
+  `SynchronizedObject` when a writer takes the lock step by step and waiting
+  readers must get in between the steps.
 - [FastLock](../../../src/Sphere10.Framework/Threading/FastLock.cs) supplies a
   recursive exclusive `EnterLockScope()` backed by a reader/writer write lock,
   returning a concrete `SyncScope<ReaderWriterLockSlim>`.
