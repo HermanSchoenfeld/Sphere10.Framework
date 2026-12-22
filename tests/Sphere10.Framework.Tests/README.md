@@ -352,7 +352,7 @@ Tests for the [crypto domain](../../src/Sphere10.Framework/Crypto). `SubRootTree
 | [CryptoToolTests](Crypto/CryptoToolTests.cs) | `Tools.Crypto.FixedTimeEquals` compares whole sequences. |
 | [EncryptedTests](Crypto/EncryptedTests.cs) | `Encrypted<T>` round trips, tamper rejection, value replacement and binary serializer use. |
 | [HashRandomTests](Crypto/HashRandomTests.cs) | `HashRandom` seeds, determinism, output distribution, request sizes and thread safety. |
-| [HasherScopeTests](Crypto/HasherScopeTests.cs) | Borrowed hasher scopes reset and return their hasher once. This fixture is non-parallel. |
+| [HasherScopeTests](Crypto/HasherScopeTests.cs) | A hasher scope borrows a reset hasher when it is created and returns it once. This fixture is non-parallel. |
 | [HashersTests](Crypto/HashersTests.cs) | `Hashers.Aggregate` over empty and populated inputs. |
 | [LegacyDesTests](Crypto/LegacyDesTests.cs) | DES text encryption round trip through `Tools.Crypto`. |
 | [PasswordGeneratorTests](Crypto/PasswordGeneratorTests.cs) | Generated passwords meet the default and configured policies, honour the minimum length, have no whitespace and are shuffled. |
