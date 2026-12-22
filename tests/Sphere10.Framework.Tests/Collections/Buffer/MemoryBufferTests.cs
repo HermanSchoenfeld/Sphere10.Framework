@@ -113,6 +113,18 @@ public class MemoryBufferTests {
 		Assert.That(() => buffer.CopyTo(Array.Empty<byte>(), int.MaxValue), Throws.Nothing);
 	}
 
+	[TestCase(10)]
+	[TestCase(40)]
+	public void ExpandToGrowsTheCountToTheTotalWhenTheArrayHasSpareRoom(int total) {
+		var buffer = new MemoryBuffer(0, 16);
+		buffer.AddRange(new byte[] { 1, 2, 3 }.AsSpan());
+		buffer.ExpandTo(total);
+		var expected = new byte[total];
+		new byte[] { 1, 2, 3 }.CopyTo(expected, 0);
+		Assert.That(buffer.Count, Is.EqualTo(total));
+		Assert.That(buffer.AsSpan().ToArray(), Is.EqualTo(expected));
+	}
+
 	[Test]
 	public void IntegrationTests(
 		[Values(0, 3, 111)] int startCapacity,

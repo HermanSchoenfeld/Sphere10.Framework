@@ -162,9 +162,11 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 		_length += newBytesCount;
 	}
 
+	/// <summary>Grows the buffer to <paramref name="totalBytes"/> bytes, as <see cref="ExpandBy"/> does for the bytes it lacks.</summary>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="totalBytes"/> is less than the count or more than <see cref="MaxCapacity"/>.</exception>
 	public void ExpandTo(long totalBytes) {
 		Guard.ArgumentInRange(totalBytes, _length, MaxCapacity, nameof(totalBytes), "Allocated space would either not contain existing items or exceed max capacity");
-		var newBytes = totalBytes - _internalArray.Length;
+		var newBytes = totalBytes - _length;
 		if (newBytes > 0)
 			ExpandBy(newBytes);
 	}
