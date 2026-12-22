@@ -13,18 +13,54 @@ using System.Threading.Tasks;
 
 namespace Sphere10.Framework;
 
-/// <summary>Owns the monitor and role semaphore acquired by a producer-consumer lock.</summary>
+/// <summary>
+/// Takes a role semaphore permit and a producer-consumer lock's monitor when created, waiting until its condition holds, and releases both
+/// when disposed.
+/// </summary>
+/// <remarks>Keep one concrete owner, normally a using local, and dispose it once on the acquiring thread.</remarks>
 public readonly struct ProducerConsumerScope : IScope {
 	private readonly object _sharedLock;
 	private readonly SemaphoreSlim _semaphore;
 	private readonly int _threadId;
 
-	internal ProducerConsumerScope(object sharedLock, SemaphoreSlim semaphore, int threadId) {
-		Guard.ArgumentNotNull(sharedLock, nameof(sharedLock));
+	/// <summary>
+	/// Takes a permit of <paramref name="semaphore"/> and enters the shared lock of <paramref name="owner"/>, waiting on that lock until
+	/// <paramref name="condition"/> holds.
+	/// </summary>
+	/// <remarks>
+	/// The condition runs under the shared lock. While it is false the constructor pulses the lock and waits on it, so another waiter can check
+	/// its own condition. If the condition throws, or the owner is disposed while the constructor waits, the constructor leaves the lock and
+	/// returns the permit before the exception propagates.
+	/// </remarks>
+	internal ProducerConsumerScope(ProducerConsumerLock owner, SemaphoreSlim semaphore, Func<bool> condition) {
+		// The guards run before the wait, so a rejected call takes nothing
+		Guard.ArgumentNotNull(owner, nameof(owner));
 		Guard.ArgumentNotNull(semaphore, nameof(semaphore));
-		_sharedLock = sharedLock;
+		Guard.ArgumentNotNull(condition, nameof(condition));
+		_sharedLock = owner.SharedLock;
 		_semaphore = semaphore;
-		_threadId = threadId;
+		_threadId = Thread.CurrentThread.ManagedThreadId;
+
+		// Take the permit, then the monitor, and wait on the monitor until the condition holds, unwinding both on failure
+		//Tools.Debugger.AddMessage($"TID:{_threadId} waiting");
+		semaphore.Wait(); // note: if MANY more threads than cores start piling up here, this can become very slow!
+		//Tools.Debugger.AddMessage($"TID:{_threadId} entered");
+		try {
+			Monitor.Enter(_sharedLock);
+			while (!condition() || owner.IsDisposed) {
+				ObjectDisposedException.ThrowIf(owner.IsDisposed, owner);
+				Monitor.Pulse(_sharedLock);
+				Monitor.Wait(_sharedLock);
+				Debug.Assert(Thread.CurrentThread.ManagedThreadId == _threadId, "Different thread in lock loop, can lead to forever locks");
+			}
+		} catch {
+			if (Monitor.IsEntered(_sharedLock)) {
+				Monitor.Pulse(_sharedLock);
+				Monitor.Exit(_sharedLock);
+			}
+			semaphore.Release();
+			throw;
+		}
 	}
 
 	public void Dispose() {

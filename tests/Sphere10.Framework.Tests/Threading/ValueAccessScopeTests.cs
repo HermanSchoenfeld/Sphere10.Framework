@@ -60,6 +60,70 @@ public class ValueAccessScopeTests {
 		Assert.That(critical.Closed, Is.EqualTo(1));
 	}
 
+	/// <summary>A scope without an owner is rejected before it enters any lock.</summary>
+	[Test]
+	public void ConstructorRequiresAnOwner()
+		=> Assert.That(() => new AccessScope(null), Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo("owner"));
+
+	/// <summary>The constructor enters the owner's lock and runs the open hook under it, and disposal leaves the lock and then runs the closed hook.</summary>
+	[Test]
+	public void ConstructorEntersTheLockAndRunsTheOpenHookUnderIt() {
+		// Creating the scope enters the lock and runs the open hook while it holds the lock
+		var critical = new HookedCriticalObject();
+		var scope = new AccessScope(critical);
+		Assert.That(critical.IsLocked, Is.True);
+		Assert.That(critical.Events, Is.EqualTo(new[] { "open:True" }));
+
+		// Disposing the scope leaves the lock it entered and then runs the closed hook
+		scope.Dispose();
+		Assert.That(critical.IsLocked, Is.False);
+		Assert.That(critical.Events, Is.EqualTo(new[] { "open:True", "close:False" }));
+	}
+
+	/// <summary>A failed open hook makes the constructor leave the lock it entered, while an outer scope keeps its own entry.</summary>
+	[Test]
+	public void ConstructorLeavesTheLockWhenTheOpenHookThrows([Values] bool hasOuterScope) {
+		// An outer scope keeps holding the lock after the failed construction leaves its own entry
+		var critical = new HookedCriticalObject();
+		AccessScope? outer = hasOuterScope ? new AccessScope(critical) : null;
+		critical.ThrowOnOpen = true;
+		Assert.That(() => new AccessScope(critical), Throws.TypeOf<TestScopeException>());
+		Assert.That(critical.IsLocked, Is.EqualTo(hasOuterScope));
+		Assert.That(critical.Closed, Is.Zero);
+		outer?.Dispose();
+		Assert.That(critical.IsLocked, Is.False);
+	}
+
+	/// <summary>A scope leaves the lock it entered even when the open hook moves the object to another parent.</summary>
+	[Test]
+	public void ScopeReleasesTheLockItEnteredWhenTheOpenHookChangesTheParent() {
+		// The open hook moves the object to a second parent while the scope holds the first parent's lock
+		var firstParent = new CriticalObject();
+		var secondParent = new CriticalObject();
+		var critical = new HookedCriticalObject { ParentCriticalObject = firstParent };
+		critical.OpenCallback = () => critical.ParentCriticalObject = secondParent;
+		var scope = new AccessScope(critical);
+		Assert.That(Monitor.IsEntered(firstParent.Lock), Is.True);
+		Assert.That(Monitor.IsEntered(secondParent.Lock), Is.False);
+
+		// Disposal leaves the first parent's lock, not the second's
+		scope.Dispose();
+		Assert.That(Monitor.IsEntered(firstParent.Lock), Is.False);
+	}
+
+	/// <summary>An open hook that moves the object to another parent and then fails still makes the constructor leave the lock it entered.</summary>
+	[Test]
+	public void FailedOpenHookReleasesTheLockItEnteredAfterChangingTheParent() {
+		// The open hook moves the object to a second parent and then fails
+		var firstParent = new CriticalObject();
+		var secondParent = new CriticalObject();
+		var critical = new HookedCriticalObject { ParentCriticalObject = firstParent, ThrowOnOpen = true };
+		critical.OpenCallback = () => critical.ParentCriticalObject = secondParent;
+		Assert.That(() => new AccessScope(critical), Throws.TypeOf<TestScopeException>());
+		Assert.That(Monitor.IsEntered(firstParent.Lock), Is.False);
+		Assert.That(Monitor.IsEntered(secondParent.Lock), Is.False);
+	}
+
 	[Test]
 	public void CallbackScopeRunsItsFinalizerDirectly() {
 		var calls = 0;
@@ -216,11 +280,14 @@ public class ValueAccessScopeTests {
 		public List<string> Events { get; } = new();
 		public bool ThrowOnOpen { get; set; }
 		public bool ThrowOnClose { get; set; }
+		/// <summary>Runs inside the open hook, after the hook records its event and before it throws.</summary>
+		public Action OpenCallback { get; set; }
 		public Action ClosedCallback { get; set; }
 		public int Closed { get; private set; }
 
 		protected override void OnAccessScopeOpen() {
 			Events.Add($"open:{IsLocked}");
+			OpenCallback?.Invoke();
 			if (ThrowOnOpen)
 				throw new TestScopeException();
 		}

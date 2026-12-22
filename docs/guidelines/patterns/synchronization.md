@@ -353,9 +353,10 @@ The caller receives the worker's task.
   supply monitor-backed exclusive access and shared `ParentCriticalObject`.
   `EnterAccessScope()` returns concrete `AccessScope` through both the class and
   interface. Custom providers implement that same return contract. The built-in
-  scope captures the acquired monitor, unwinds a failed open hook, and calls the
-  closed hook only after release. ObjectSpace and clustered streams forward this
-  access contract rather than using reader/writer scopes. Choose it over a
+  scope enters the monitor and runs the open hook when it is created, unwinds a
+  failed open hook, and calls the closed hook only after release. ObjectSpace
+  and clustered streams forward this access contract rather than using
+  reader/writer scopes. Choose it over a
   `SynchronizedObject` when a writer takes the lock step by step and waiting
   readers must get in between the steps.
 - [FastLock](../../../src/Sphere10.Framework/Threading/FastLock.cs) supplies a
@@ -371,7 +372,7 @@ The caller receives the worker's task.
   `ActionScope<SemaphoreSlim>` after synchronous acquisition. These helpers
   do not introduce asynchronous lock scopes.
 
-- [ProducerConsumerLock](../../../src/Sphere10.Framework/Threading/ProducerConsumerLock.cs) returns `ProducerConsumerScope`, which directly owns its monitor, role semaphore and acquiring thread identifier. Encapsulate this acquisition in its named value type instead of repeating tuple payloads or callback casts throughout the API.
+- [ProducerConsumerLock](../../../src/Sphere10.Framework/Threading/ProducerConsumerLock.cs) returns `ProducerConsumerScope`, which takes its role semaphore permit and the monitor when it is created, waits on the monitor until the condition holds, and owns both with its acquiring thread identifier until disposal. Encapsulate this acquisition in its named value type instead of repeating tuple payloads or callback casts throughout the API.
 
 Use synchronous `using` for `FastLock` and `NonReentrantLock`, whose release must
 stay on their acquiring thread. Their `SyncScope<T>` rejects async

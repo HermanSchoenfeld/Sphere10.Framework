@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -49,37 +48,18 @@ public class ProducerConsumerLock : IDisposable {
 
 	public object SharedLock => _sharedLock;
 
+	/// <summary>Whether <see cref="Dispose"/> has run, which makes a scope that waits for its condition throw <see cref="ObjectDisposedException"/>.</summary>
+	internal bool IsDisposed => _disposed;
+
 	public ProducerConsumerScope ProducerBlockUntil(Func<bool> condition) => BlockUntil(_producerSemaphore, condition);
 
 	public ProducerConsumerScope ConsumerBlockUntil(Func<bool> condition) => BlockUntil(_consumerSemaphore, condition);
 
-	public ProducerConsumerScope BlockUntil(SemaphoreSlim semaphore, Func<bool> condition) {
-		Guard.ArgumentNotNull(condition, nameof(condition));
-		var threadID = Thread.CurrentThread.ManagedThreadId;
-		var role = semaphore == _producerSemaphore ? ProducerConsumerType.Producer : ProducerConsumerType.Consumer;
-		//Tools.Debugger.AddMessage($"{role} TID:{threadID} waiting");
-		semaphore.Wait(); // note: if MANY more threads than cores start piling up here, this can become very slow!
-		//Tools.Debugger.AddMessage($"{role} TID:{threadID} entered");
-		try {
-			Monitor.Enter(_sharedLock);
-			while (!condition() || _disposed) {
-				ObjectDisposedException.ThrowIf(_disposed, this);
-				Monitor.Pulse(_sharedLock);
-				Monitor.Wait(_sharedLock);
-				Debug.Assert(Thread.CurrentThread.ManagedThreadId == threadID, "Different thread in lock loop, can lead to forever locks");
-			}
-		} catch {
-			if (Monitor.IsEntered(_sharedLock)) {
-				Monitor.Pulse(_sharedLock);
-				Monitor.Exit(_sharedLock);
-			}
-			semaphore.Release();
-			throw;
-		}
-
-
-		return new ProducerConsumerScope(_sharedLock, semaphore, threadID);
-	}
+	/// <summary>
+	/// Returns a scope that takes a permit of <paramref name="semaphore"/> and enters <see cref="SharedLock"/> when created, waiting there until
+	/// <paramref name="condition"/> holds, and that releases both when disposed.
+	/// </summary>
+	public ProducerConsumerScope BlockUntil(SemaphoreSlim semaphore, Func<bool> condition) => new(this, semaphore, condition);
 
 	public void Pulse() {
 		lock (_sharedLock)

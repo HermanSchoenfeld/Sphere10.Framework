@@ -29,17 +29,11 @@ public class CriticalObject : ICriticalObject {
 
 	public bool IsLocked => Monitor.IsEntered(Lock);
 
-	public AccessScope EnterAccessScope() {
-		var lockObj = Lock;
-		Monitor.Enter(lockObj);
-		try {
-			OnAccessScopeOpen();
-			return new AccessScope(lockObj, this);
-		} catch {
-			Monitor.Exit(lockObj);
-			throw;
-		}
-	}
+	/// <summary>Returns a scope that enters <see cref="Lock"/> and runs <see cref="OnAccessScopeOpen"/> when created, and leaves the lock when disposed.</summary>
+	public AccessScope EnterAccessScope() => new(this);
+
+	/// <summary>Runs <see cref="OnAccessScopeOpen"/> for a scope that has just entered the lock.</summary>
+	internal void NotifyAccessScopeOpened() => OnAccessScopeOpen();
 
 	internal void NotifyAccessScopeClosed() => OnAccessScopeClosed();
 
