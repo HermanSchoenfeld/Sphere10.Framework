@@ -33,6 +33,7 @@ public class DesignerCompatibilityTests {
 		typeof(ProductProductSendCommentsDialog), typeof(ProductAboutBox), typeof(ProductUpdateDialog), typeof(ApplicationBar), typeof(BlockMainForm),
 		typeof(Utils.WinFormsTester.BlockSelectorStylesScreen), typeof(Utils.WinFormsTester.ExplorerBarDesignerScreen),
 		typeof(Utils.WinFormsTester.ExplorerBarThemeExportForm), typeof(Utils.WinFormsTester.VisualCalendarScreen),
+		typeof(Utils.WinFormsTester.KademliaScreen),
 		// The Demo Wizard's steps, the reference shape of a wizard step.
 		typeof(Utils.WinFormsTester.Wizard.EnterNameScreen), typeof(Utils.WinFormsTester.Wizard.EnterAgeScreen),
 		typeof(Utils.WinFormsTester.Wizard.CantGoBackScreen), typeof(Utils.WinFormsTester.Wizard.ConfirmScreen),

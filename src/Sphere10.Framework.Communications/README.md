@@ -2,7 +2,7 @@
 
 <!-- Copyright (c) 2018-Present Herman Schoenfeld. All rights reserved. Author: Herman Schoenfeld (sphere10.com) -->
 
-Sphere10.Framework.Communications holds the networking of Sphere10 Framework. It defines typed message protocols (`ProtocolBuilder`, `ProtocolOrchestrator`) and the `ProtocolChannel` transport, implements that channel over anonymous pipes, UDP, TCP and WebSockets, and provides an attribute-based JSON-RPC server and client over TCP. It also owns the network tools: `Tools.Network` diagnostics, `Tools.Mail` and `Tools.Web.Downloader`, and the [Probes](Probes/README.md) that run a ping, a route trace, a port scan or a WHOIS lookup as a data source. The [Pcapng](Pcapng/README.md) domain reads and writes packet capture files. Use the channels as transports for typed protocols, and use the RPC types to let remote callers invoke object methods by name.
+Sphere10.Framework.Communications holds the networking of Sphere10 Framework. It defines typed message protocols (`ProtocolBuilder`, `ProtocolOrchestrator`) and the `ProtocolChannel` transport, implements that channel over anonymous pipes, UDP, TCP and WebSockets, and provides an attribute-based JSON-RPC server and client over TCP. Protocol implementations built on them, such as a Kademlia distributed hash table, live in [Sphere10.Framework.Communications.Protocols](../Sphere10.Framework.Communications.Protocols/README.md). It also owns the network tools: `Tools.Network` diagnostics, `Tools.Mail` and `Tools.Web.Downloader`, and the [Probes](Probes/README.md) that run a ping, a route trace, a port scan or a WHOIS lookup as a data source. The [Pcapng](Pcapng/README.md) domain reads and writes packet capture files. Use the channels as transports for typed protocols, and use the RPC types to let remote callers invoke object methods by name.
 
 ## 📦 Installation
 
@@ -358,7 +358,7 @@ public interface IEndPoint {
 |---|---|---|
 | `AnonymousPipe` | Two anonymous pipes between a parent process and a child process that it starts | Tests cover its disposal |
 | `UDPChannel` | Datagrams between one local and one remote endpoint | The UDP recipe below uses it |
-| `UDPServer` and `UDPServerChannel` | One channel per remote UDP endpoint | `Run` listens on `Port` until `Stop`, and raises `ChannelCreated` and `ChannelDestroyed`. No recipe or test exchanges datagrams through it |
+| `UDPServer` and `UDPServerChannel` | One channel per remote UDP endpoint | `Run` binds before it returns and serves every peer from one socket until `Stop`, keeping at most `MaxChannels` channels. `ChannelCreated` comes before a channel's first datagram and `ChannelDestroyed` after the channel closes. `UDPServerTests` and the Protocols project's Kademlia node exchange datagrams through it |
 | `TCPChannel` | A new TCP connection for every send, and one accepted connection per receive | Its source marks it for a rewrite |
 | `ClientWebSocketsChannel`, `ServerWebSocketsChannel` and `ServerWebSocketsChannelHub` | WebSockets, with a channel ID that the server sends after the upgrade handshake completes | Unencrypted only. Passing `secure: true` throws `NotImplementedException` |
 | `WebSocketsChannel` | An older combined WebSocket channel | Server role only. The client role throws `NotImplementedException` when it opens, sends or receives |
@@ -589,7 +589,7 @@ try {
 
 ## 🧪 Tests
 
-The [Communications tests](../../tests/Sphere10.Framework.Communications.Tests/README.md) exercise protocol-channel and anonymous-pipe disposal in `ProtocolChannelDisposalTests`. `ChannelAndRpcTests` covers anonymous-pipe line decoding, accepted TCP endpoint sizes, the connection limit, `EndpointMessage.ToSafeString`, service dispatch errors, the JSON-RPC response members and `UDPServer` start and stop. The `Protocol` fixtures cover typed dispatch, `ProtocolBuilder` and the orchestrator queue, the `Network` fixtures cover the diagnostics and decoders on the loopback address, the `Probes` fixtures cover the probe data sources against the loopback address and scripted steps, the `Pcapng` fixtures cover the block serializer, the writer and the reader against bytes written out by hand from the specification, and `MailTlsIntegrationTests` delivers mail to a loopback SMTP server. The networked JSON-RPC fixtures in `RPCSimpleTests.cs` and `RPCComplexTests.cs` are commented out, so no active test runs a client against a server. Run the project from the repository root:
+The [Communications tests](../../tests/Sphere10.Framework.Communications.Tests/README.md) exercise protocol-channel and anonymous-pipe disposal in `ProtocolChannelDisposalTests`. `ChannelAndRpcTests` covers anonymous-pipe line decoding, accepted TCP endpoint sizes, the connection limit, `EndpointMessage.ToSafeString`, service dispatch errors, the JSON-RPC response members and `UDPServer` start and stop, and `UDPServerTests` covers the server's channel per endpoint. The `Protocol` fixtures cover typed dispatch, `ProtocolBuilder`, the orchestrator queue and awaited requests over loopback UDP, the `Network` fixtures cover the diagnostics and decoders on the loopback address, the `Probes` fixtures cover the probe data sources against the loopback address and scripted steps, the `Pcapng` fixtures cover the block serializer, the writer and the reader against bytes written out by hand from the specification, and `MailTlsIntegrationTests` delivers mail to a loopback SMTP server. The networked JSON-RPC fixtures in `RPCSimpleTests.cs` and `RPCComplexTests.cs` are commented out, so no active test runs a client against a server. Run the project from the repository root:
 
 ```powershell
 dotnet test ./tests/Sphere10.Framework.Communications.Tests/Sphere10.Framework.Communications.Tests.csproj --configuration Release
@@ -605,7 +605,7 @@ GitHub Actions runs this test assembly in its test job.
 | `EndPoint/` | `IEndPoint`, `EndpointMessage`, `TcpEndPoint`, `TcpEndPointListener` and `TcpSecurityPolicies` |
 | `Frames/` | `NetworkFrame`, `NetworkFrameLimit`, `NetworkLinkType` and the decoder behind `Tools.Network.DecodeFrame` |
 | `JSON/` | `ByteArrayHexConverter`, `HexadecimalValueConverterReader`, which reads integers written in decimal or `0x` hexadecimal, `JsonSubTypeConverter` with its `JsonSubType` and `JsonFallbackSubType` attributes, and `JsonReaderExtensions.LoadTokenAsWritten` |
-| `Network/` | `Tools.Network`, `Tools.Mail`, `Tools.Web.Downloader`, the DNS and TLS records and `UrlShortner` |
+| `Network/` | `Tools.Network`, `Tools.Mail`, `Tools.Web.Downloader`, the DNS and TLS records, `IPEndPointSerializer` and `UrlShortner` |
 | `Probes/` | `NetworkProbeDataSourceBase<TResult>` (a core `SteppedDataSourceBase<TResult>`) and the ping, traceroute, port scan and WHOIS data sources |
 | `Pcapng/` | `PcapngWriter`, `PcapngReader`, `BoundedPcapngFile`, the block records and `PcapngBlockSerializer` |
 | `Pipes/` | `AnonymousPipe`, its server and client sides, and `AnonymousPipeEndpoint` |

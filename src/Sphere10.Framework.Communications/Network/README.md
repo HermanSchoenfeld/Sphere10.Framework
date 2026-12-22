@@ -50,6 +50,8 @@ try {
 
 `UrlShortner` calls the third-party `tiny-url.info` service (not `tinyurl.com`) and the Google URL-shortener API over `HttpClient` with a caller-supplied key. [Google discontinued that API on March 30, 2019](https://developers.googleblog.com/transitioning-google-url-shortener-to-firebase-dynamic-links/), and live shortening through `tiny-url.info` is unverified, so treat `UrlShortner` as legacy.
 
+`IPEndPointSerializer` writes an `IPEndPoint` as the length of its address, which is 4 for IPv4 and 16 for IPv6, the address bytes in network order and the port. It refuses any other address length when reading, and it does not keep an IPv6 scope ID. The [Kademlia](../../Sphere10.Framework.Communications.Protocols/Kademlia/README.md) contacts carry their endpoints with it.
+
 ## Contents
 
 | Type | Kind | Purpose |
@@ -57,6 +59,7 @@ try {
 | [`DnsMessage`](DnsMessage.cs) | record | Decoded DNS message header with its questions and resource records. |
 | [`DnsQuestion`](DnsQuestion.cs) | record | One DNS question with its name, type and class. |
 | [`DnsResourceRecord`](DnsResourceRecord.cs) | record | One DNS answer, authority or additional record with its TTL and rendered value. |
+| [`IPEndPointSerializer`](IPEndPointSerializer.cs) | class | Serializes an IPv4 or IPv6 `IPEndPoint` as its address length, its address and its port. |
 | [`NetworkDnsResult`](NetworkDnsResult.cs) | record | Host name, aliases and addresses returned by `Tools.Network.ResolveHostAsync`. |
 | [`NetworkPortProbeResult`](NetworkPortProbeResult.cs) | record | Port, state, elapsed milliseconds and error detail of one TCP connection attempt by `Tools.Network.ProbeTcpPortAsync`. |
 | [`NetworkPortState`](NetworkPortState.cs) | enum | `Open`, `Closed` or `NoReply`: whether a TCP port accepted the connection, refused it or did not answer in time. |

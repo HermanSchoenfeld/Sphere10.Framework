@@ -4,9 +4,23 @@ Message protocols of typed commands, request and response exchanges, two- and th
 
 A `Protocol` holds a `ProtocolHandshake`, one or more `ProtocolMode` handler tables and a `SerializerFactory` for its message types. A mode maps message types to command handlers, request handlers, response handlers keyed by request and response type, and message generators. `ProtocolBuilder` composes a protocol with `WithHandshake`, `AddCommand`, `OnCommand`, `AddRequest`, `OnRequestResponse` and `SetMode`, and `Build()` validates that the handshake and every mode's handler tables are set and that every message type has a serializer, throwing `ProtocolBuilderException` otherwise. The `Action*` handler classes adapt delegates, and the `*HandlerBase` classes are the bases for handwritten handlers. All types here are in the `Sphere10.Framework.Communications` namespace.
 
-`ProtocolChannel` is the abstract transport. Subclasses implement `OpenInternal`, `CloseInternal`, `ReceiveBytesInternal`, `TrySendBytesInternal` and `IsConnectionAlive`, and the base runs the receive loop and raises open, close and byte events. The TCP, UDP, WebSocket and pipe channels are in the sibling folders of this [Communications project](../README.md). `ProtocolOrchestrator` opens the channel when needed, performs the handshake, wraps each message in a `ProtocolMessageEnvelope` with its dispatch type and request ID, serializes envelopes with `ProtocolMessageEnvelopeSerializer`, and dispatches received messages to the active mode. `Start` waits for the handshake to finish without observing its cancellation token, and `RunToEnd` waits until the channel closes or the token is cancelled.
+`ProtocolChannel` is the abstract transport. Subclasses implement `OpenInternal`, `CloseInternal`, `ReceiveBytesInternal`, `TrySendBytesInternal` and `IsConnectionAlive`, and the base runs the receive loop and raises open, close and byte events. The TCP, UDP, WebSocket and pipe channels are in the sibling folders of this [Communications project](../README.md). `ProtocolOrchestrator` opens the channel when needed, performs the handshake, wraps each message in a `ProtocolMessageEnvelope` with its dispatch type and request ID, serializes envelopes with `ProtocolMessageEnvelopeSerializer`, and dispatches received messages to the active mode. `SendRequest<TResponse>` sends a request and returns its response. It records the request before queuing it, so even an immediate response finds it, and runs the request's response handler before the wait ends. The wait fails when the request cannot be serialized or sent, when no response handler accepts the response, when the handler throws, or with a `ProtocolException` when the response is not a `TResponse`. It is cancelled when its token is cancelled or when `Finish` runs. An overload takes a filter, and a response that is not a `TResponse` or that the filter refuses raises `MessageError` and leaves the request waiting for another, so a response forged for the request's ID cannot end the wait. The filter runs while the orchestrator matches responses to requests, so it must be quick and must not call the orchestrator. A request sent with `SendMessage` stays recorded until its response arrives. `Start` waits for the handshake to finish without observing its cancellation token, and `RunToEnd` waits until the channel closes or the token is cancelled.
 
-In the current code `ProtocolBuilder.BaseFactory` is never assigned, so `AddSerializers` and `AutoBuildSerializers` fail with a null reference, and the factory passed to the constructor is ignored. A new `Protocol` copies the registrations of `SerializerFactory.Default` when it is created. Serializer registration is described in the core [Serialization](../../Sphere10.Framework/Serialization/README.md) domain.
+The builder needs a response handler for every request, which can do nothing when the sender awaits the response with `SendRequest`. Both ends run an orchestrator of the same protocol over their channels, here the channels of two `UDPServer`s:
+
+```csharp
+var protocol = new ProtocolBuilder()
+	.AddRequest<string>(request => request
+		.HandleRequestWith((_, text) => text.ToUpperInvariant())
+		.HandleResponseWith((_, _, _) => { }))
+	.Build();
+
+var orchestrator = new ProtocolOrchestrator(await clientServer.GetChannel(serverEndpoint), protocol);
+await orchestrator.Start(cancellationToken);
+var answer = await orchestrator.SendRequest<string>("hello", cancellationToken);
+```
+
+`ProtocolBuilder` gives its protocol a `Factory` of its own, which copies the registrations of the base factory passed to its constructor, or of `SerializerFactory.Default` when none is passed. `AddSerializers` and `AutoBuildSerializers` register into that copy, so `BaseFactory` never changes. A `Protocol` created without the builder copies `SerializerFactory.Default`. The default factory includes serializers for `Type` and `Assembly`, which load the type or assembly the bytes name, so a protocol that faces untrusted peers starts from a factory of its own, as the [Kademlia](../../Sphere10.Framework.Communications.Protocols/Kademlia/README.md) node does. Serializer registration is described in the core [Serialization](../../Sphere10.Framework/Serialization/README.md) domain.
 
 ## Contents
 
@@ -52,7 +66,7 @@ In the current code `ProtocolBuilder.BaseFactory` is never assigned, so `AddSeri
 | [`ProtocolMessageEnvelope`](ProtocolMessageEnvelope.cs) | class | Wire envelope carrying a dispatch type, request ID and message. |
 | [`ProtocolMessageEnvelopeSerializer`](ProtocolMessageEnvelopeSerializer.cs) | class | Serializes an envelope as a marker, dispatch type, request ID, payload length and payload. |
 | [`ProtocolMode`](ProtocolMode.cs) | class | Numbered table of request, response and command handlers and message generators, with `Validate`. |
-| [`ProtocolOrchestrator`](ProtocolOrchestrator.cs) | class | Runs a protocol over a channel with the handshake, queued sending and receiving, dispatch to handlers, and state and message events. |
+| [`ProtocolOrchestrator`](ProtocolOrchestrator.cs) | class | Runs a protocol over a channel with the handshake, queued sending and receiving, dispatch to handlers, awaited requests, and state and message events. |
 | [`ProtocolOrchestratorQueue`](ProtocolOrchestratorQueue.cs) | enum | Inbound or outbound queue, reported with message errors. |
 | [`ProtocolOrchestratorState`](ProtocolOrchestratorState.cs) | enum | Orchestrator not started, handshaking, started or finished. |
 | [`ReceiveHandshakeDelegate<THandshake, TAck>`](HandshakeDelegates.cs) | delegate | Responder step that inspects a handshake and returns an outcome and acknowledgement. |

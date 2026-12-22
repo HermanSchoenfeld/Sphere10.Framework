@@ -235,8 +235,8 @@ public static class TaskExtensions {
 		// We create a TaskCompletionSource of decimal
 		var taskCompletionSource = new TaskCompletionSource();
 
-		// Registering a lambda into the cancellationToken
-		cancellationToken.Register(() => {
+		// Registering a lambda into the cancellationToken, which is released when the wait ends so that a long-lived token keeps no registrations
+		using var registration = cancellationToken.Register(() => {
 			// We received a cancellation message, cancel the TaskCompletionSource.Task
 			taskCompletionSource.TrySetCanceled();
 		});
@@ -262,8 +262,8 @@ public static class TaskExtensions {
 		// We create a TaskCompletionSource of decimal
 		var taskCompletionSource = new TaskCompletionSource<T>();
 
-		// Registering a lambda into the cancellationToken
-		cancellationToken.Register(() => {
+		// Registering a lambda into the cancellationToken, which is released when the wait ends so that a long-lived token keeps no registrations
+		using var registration = cancellationToken.Register(() => {
 			// We received a cancellation message, cancel the TaskCompletionSource.Task
 			taskCompletionSource.TrySetCanceled();
 		});

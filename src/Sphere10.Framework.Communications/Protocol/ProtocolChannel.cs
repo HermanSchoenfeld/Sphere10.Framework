@@ -128,13 +128,16 @@ public abstract class ProtocolChannel : IDisposable, IAsyncDisposable {
 
 	protected virtual void StartReceiveLoop() => _receiveLoop = Task.Run(() => ReceiveLoop(_cancelReceiveLoop.Token));
 
+	/// <summary>Stops the receive loop, then marks the channel closed and raises <see cref="Closed"/> if the loop did not.</summary>
+	/// <remarks>A channel whose owner feeds it received bytes, such as a UDP server channel, never starts a loop and is closed here.</remarks>
 	protected virtual async Task StopReceiveLoop() {
 		const int forceCancelReceiveLoopMS = 150;
 		_cancelReceiveLoop.CancelAfter(forceCancelReceiveLoopMS);
 		try {
 			// Receive loop SHOULD immediately react to channel State being Closed.
 			// But if it does not, then after some time (forceCancelReceiveLoopMS), it is forced closed.
-			await _receiveLoop;
+			if (_receiveLoop is not null)
+				await _receiveLoop;
 			if (State != ProtocolChannelState.Closed) {
 				SetState(ProtocolChannelState.Closed);
 				NotifyClosed();
