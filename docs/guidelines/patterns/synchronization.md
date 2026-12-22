@@ -46,7 +46,15 @@ What stays raw is the implementation of the primitives themselves
 serializers of the BCL concurrent collections, cross-process named mutexes,
 native wait handles that an operating-system call needs, vendored libraries
 without a Framework reference, and tests whose subject or oracle is a raw
-primitive.
+primitive. A test may also keep a `ManualResetEventSlim`, with a timeout, to
+pause a worker at a known point until the test releases it, since the Framework
+has no synchronous manual-reset signal.
+
+`Interlocked` is allowed in one case: where a benchmark shows the code is a hot
+path, such as a counter or flag that many threads hit, and a comment at the code
+points to that measurement. A striped counter, one padded slot per processor
+updated with `Interlocked`, is the usual form. Without such a measurement, use
+`Synchronized*` and scopes.
 
 A scope costs more than a monitor: about 35 to 50 ns for a read or write scope
 against 20 to 30 ns for a `lock` on a desktop processor, alone and with eight
