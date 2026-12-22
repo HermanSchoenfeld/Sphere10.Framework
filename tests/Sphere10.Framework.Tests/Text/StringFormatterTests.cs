@@ -85,6 +85,72 @@ public class StringFormatterTests {
 	}
 
 	[Test]
+	public void ARegisteredResolverThatKnowsATokenDecidesItEvenWithoutAValue() {
+		// A token no other test knows, which the first registration knows without a value and the second with one.
+		var token = "Token" + Guid.NewGuid().ToString("N");
+		var blank = new DictionaryTokenResolver(new Dictionary<string, object> { [token] = null });
+		var full = new DictionaryTokenResolver(new Dictionary<string, object> { [token] = "full" });
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => StringFormatter.UnregisterResolvers(new[] { blank, full }));
+		StringFormatter.RegisterResolvers(new[] { blank, full });
+
+		// The first resolver to know the token decides it, so the token writes nothing and the second resolver is never asked.
+		var text = $"<{{{token}}}>";
+		Assert.That(StringFormatter.FormatEx(text), Is.EqualTo("<>"));
+		Assert.That(StringFormatter.FormatEx(text, _ => null, false), Is.EqualTo("<>"));
+		Assert.That(StringFormatter.FormatEx(text, _ => null, true), Is.EqualTo("<>"));
+		Assert.That(StringFormatter.FormatWithDictionary(text, new Dictionary<string, object> { [token] = null }, false), Is.EqualTo("<>"));
+	}
+
+	[Test]
+	public void AnInstanceResolverThatKnowsATokenDecidesItEvenWithoutAValue() {
+		// The first resolver knows the token without a value, and the second with one.
+		var blank = new DictionaryTokenResolver(new Dictionary<string, object> { ["Name"] = null });
+		var full = new DictionaryTokenResolver(new Dictionary<string, object> { ["Name"] = "full" });
+
+		// An instance decides as the registered resolvers do: the token writes nothing and the second resolver is never asked.
+		Assert.That(new StringFormatter(blank, full).Format("<{Name}> <{Name:x}>"), Is.EqualTo("<> <>"));
+		Assert.That(new StringFormatter([blank, full], recursive: true).Format("<{Name}>"), Is.EqualTo("<>"));
+
+		// A function does not know a token it answers null for, so the next resolver answers it.
+		Assert.That(new StringFormatter(new ActionTokenResolver(_ => null), full).Format("<{Name}>"), Is.EqualTo("<full>"));
+	}
+
+	[Test]
+	public void ACallersResolverAndANestedTokenNameAnswerBeforeTheRegisteredResolvers() {
+		// A token name built from a token, which a registration knows as written and the caller's function once its inner token is filled.
+		var suffix = Guid.NewGuid().ToString("N");
+		var inner = "Inner" + suffix;
+		var name = $"Name{suffix}_{{{inner}}}";
+		var registered = new DictionaryTokenResolver(new Dictionary<string, object> { [name] = "registered" });
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => StringFormatter.UnregisterResolver(registered));
+		StringFormatter.RegisterResolver(registered);
+		object Caller(string token) => token == inner ? "x" : token == $"Name{suffix}_x" ? "built" : null;
+
+		// Formatting recursively builds the name from the caller's function before a registration is asked, and once only the
+		// registration knows the name as written.
+		var text = $"{{{name}}}";
+		Assert.That(StringFormatter.FormatEx(text, Caller, true), Is.EqualTo("built"));
+		Assert.That(StringFormatter.FormatEx(text, token => token == inner ? "x" : null, true), Is.EqualTo($"{{Name{suffix}_x}}"));
+		Assert.That(StringFormatter.FormatEx(text, Caller, false), Is.EqualTo("registered"));
+		Assert.That(StringFormatter.FormatEx(text), Is.EqualTo("registered"));
+	}
+
+	[Test]
+	public void ARegisteredValueForATokenTheCallersResolverDoesNotKnowIsWrittenWithoutTheTokensFormat() {
+		// A token no other test knows, whose registered value is a number.
+		var token = "Token" + Guid.NewGuid().ToString("N");
+		var registered = new DictionaryTokenResolver(new Dictionary<string, object> { [token] = 7 });
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => StringFormatter.UnregisterResolver(registered));
+		StringFormatter.RegisterResolver(registered);
+
+		// Without a function of the caller the token's format applies, and after one the registered value is written as it is.
+		var text = $"<{{{token}:D3}}>";
+		Assert.That(StringFormatter.FormatEx(text), Is.EqualTo("<007>"));
+		Assert.That(StringFormatter.FormatEx(text, _ => null, false), Is.EqualTo("<7>"));
+		Assert.That(StringFormatter.FormatWithDictionary(text, new Dictionary<string, object>(), false), Is.EqualTo("<7>"));
+	}
+
+	[Test]
 	public void SimpleTest_1() => Assert.That(Tools.Text.FormatEx("{0}", 1), Is.EqualTo(string.Format("{0}", 1)));
 
 	[Test]

@@ -10,13 +10,13 @@ A flat single line writes an object as `Caption: value` pairs separated by comma
 
 An application writes through the static methods `ToText`, `ToFlatSingleLine`, `ToMarkdown`, `ToJson`, `ToXml`, `ToCsv` and `FormatAs`, which use `ObjectTextFormatter.Current`. That is `Default`, a reflection formatter, unless a scope has made another formatter current. A product registers its formatter as an `ObjectTextFormatter` service, and the Application module's `OnInitialize` enters it with `EnterCurrentScope` while its `OnFinalize` leaves it, as it plugs token resolvers in and out. A scope disposed out of order leaves a later formatter current. An instance writes with its own options through `Format(value, format, title)`.
 
-`FormatTokens(text, value)` fills `{Member}` tokens from an object's members through `StringFormatter`, without formatting a member's text again. A token is a serialized member name, matched without regard to case, or a path such as `{Owner.Name}`. A member reads as its own flat single line, `{Owner:Json}` names another format, and a formattable member takes any other format string as its own, such as `{SampledAtUtc:yyyy-MM-dd}`. Tokens the object does not have pass on to the registered resolvers, so `{ProductName}` still resolves, and an unknown token stays as written. `CreateTokenResolver(value)` returns the `ObjectTextTokenResolver` behind it.
+`FormatTokens(text, value)` fills `{Member}` tokens from an object's members through `StringFormatter`, without formatting a member's text again. A token is a serialized member name, matched without regard to case, or a path such as `{Owner.Name}`. A member reads as its own flat single line, `{Owner:Json}` names another format, and a formattable member takes any other format string as its own, such as `{SampledAtUtc:yyyy-MM-dd}`. It formats through a `StringFormatter` instance that asks only the object, so a token the object does not have stays as written, the Framework's own tokens such as `{ProductName}` and `{StartPath}` included, and a text taken from a user never reads host values. `CreateTokenResolver(value)` returns the `ObjectTextTokenResolver` behind it.
 
 ```csharp
 // In the product's module: services.AddSingleton<ObjectTextFormatter, DiagnosticTextFormatter>();
 var markdown = ObjectTextFormatter.ToMarkdown(processes, "Processes");
 var line = ObjectTextFormatter.ToFlatSingleLine(process); // "Name: explorer.exe, Id: 4120, Modules: [ntdll.dll, kernel32.dll]"
-var caption = ObjectTextFormatter.FormatTokens("{Name} ({Id}) on {ProductName}", process);
+var caption = ObjectTextFormatter.FormatTokens("{Name} ({Id}) on {ProductName}", process); // "explorer.exe (4120) on {ProductName}"
 var xml = new ObjectTextFormatter(options).Format(process, ObjectTextFormat.Xml, "Process");
 var filter = ObjectTextFormatter.GetFileFilter(ObjectTextFormat.Csv); // "CSV (*.csv)|*.csv"
 ```

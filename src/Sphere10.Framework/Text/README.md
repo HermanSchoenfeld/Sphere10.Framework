@@ -12,8 +12,9 @@ String formatting with named tokens, type-converter parsing, casing and inflecti
 
 Through the static members, a token is answered by the first of these that knows it. A token that none of them knows stays as written, braces included. An instance asks only its own resolvers, as [Formatting with chosen resolvers only](#formatting-with-chosen-resolvers-only) describes.
 
-1. The caller's resolver, when one is given: `Tools.Text.FormatEx(text, token => ..., args)` with a function that returns null for a token it does not know, or `text.FormatWithDictionary(values)`.
-2. The resolvers registered with `StringFormatter.RegisterResolver`, in the order they were registered. The built-in resolver comes first and knows `CurrentDate`, `CurrentYear` and `StartPath`. A started Framework adds those of its application module, listed in the [Product README](../../Sphere10.Framework.Application/Product/README.md#tokens), and removes them when it ends.
+1. The caller's resolver, when one is given: `Tools.Text.FormatEx(text, token => ..., args)` with a function that returns null for a token it does not know, or `text.FormatWithDictionary(values)`. `Tools.Text.FormatEx(text, args)` has none, and asks the registered resolvers here.
+2. When formatting recursively, a token name built from tokens, once its parts are filled.
+3. The resolvers registered with `StringFormatter.RegisterResolver`, in the order they were registered. The built-in resolver comes first and knows `CurrentDate`, `CurrentYear` and `StartPath`. A started Framework adds those of its application module, listed in the [Product README](../../Sphere10.Framework.Application/Product/README.md#tokens), and removes them when it ends. A value they give for a token the caller's resolver did not know is written as it is, without the token's format.
 
 The Framework's resolvers match token names without regard to case. In a started application, therefore, any text the product declares can hold tokens and is formatted when shown: assembly attributes, window titles, the about box, data folders and command-line help.
 
@@ -32,7 +33,7 @@ using (framework.Start()) {
 }
 ```
 
-A library that brings its own tokens implements `ITokenResolver`. Its `TryResolve(token, out value)` returns false, or a null value, for a token it does not know, so that the next resolver is asked. A module registers the resolver as an `ITokenResolver` service, which the application module plugs into the formatter when the Framework starts and unplugs when it ends. Code outside the Framework's lifetime calls `StringFormatter.RegisterResolver` and `UnregisterResolver` itself. Registering an instance twice keeps its first place. `DictionaryTokenResolver` answers from a dictionary.
+A library that brings its own tokens implements `ITokenResolver`. Its `TryResolve(token, out value)` returns false for a token it does not know, so that the next resolver is asked. The first resolver to return true decides the token, and a null value writes nothing. A module registers the resolver as an `ITokenResolver` service, which the application module plugs into the formatter when the Framework starts and unplugs when it ends. Code outside the Framework's lifetime calls `StringFormatter.RegisterResolver` and `UnregisterResolver` itself. Registering an instance twice keeps its first place. `DictionaryTokenResolver` answers from a dictionary.
 
 ```csharp
 public sealed class BuildTokenResolver : ITokenResolver {
@@ -51,7 +52,7 @@ serviceCollection.AddTransient<ITokenResolver, BuildTokenResolver>();
 
 ### Formatting with chosen resolvers only
 
-The static members above are for text the whole process formats, whose resolvers modules plug in and out while it runs. Text whose tokens the caller decides, such as a form or a template a stranger wrote, is formatted by an instance instead. `new StringFormatter(resolvers)` asks only the resolvers it is given, in that order, and neither the built-in resolver nor the registered ones, so what it writes depends on nothing else. A token none of them knows stays as written. An instance does not format a resolved value again unless it is created with `recursive: true`. `ActionTokenResolver` wraps a function that returns null for a token it does not know.
+The static members above are for text the whole process formats, whose resolvers modules plug in and out while it runs. Text whose tokens the caller decides, such as a form or a template a stranger wrote, is formatted by an instance instead. `new StringFormatter(resolvers)` asks only the resolvers it is given, in that order, and neither the built-in resolver nor the registered ones, so what it writes depends on nothing else. The first of them to return true decides a token, as among the registered resolvers, and a token none of them knows stays as written. An instance does not format a resolved value again unless it is created with `recursive: true`. `ActionTokenResolver` wraps a function that returns null for a token it does not know.
 
 ```csharp
 var formatter = new StringFormatter(new ActionTokenResolver(token => token == "Name" ? "Ada" : null));
