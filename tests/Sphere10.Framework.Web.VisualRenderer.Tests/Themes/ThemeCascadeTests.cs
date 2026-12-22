@@ -99,6 +99,6 @@ public class ThemeCascadeTests {
 	private void Write(string path, string contents) {
 		var fullPath = Path.Combine(_temporaryRoot, path.Replace('/', Path.DirectorySeparatorChar));
 		Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
-		File.WriteAllText(fullPath, contents, new UTF8Encoding(false));
+		System.IO.File.WriteAllText(fullPath, contents, new UTF8Encoding(false));
 	}
 }

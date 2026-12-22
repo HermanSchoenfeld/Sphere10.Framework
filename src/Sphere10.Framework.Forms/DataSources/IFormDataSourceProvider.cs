@@ -6,7 +6,9 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// Supplies the rows of the form data sources that name it as their provider. A provider is registered under its name
@@ -19,5 +21,5 @@ public interface IFormDataSourceProvider {
 	/// <summary>The data source that reads the rows of one declared source.</summary>
 	/// <param name="declaration">The declaration, with the locator, the member names and the inline options as the form writes them.</param>
 	/// <param name="values">The values of the form being bound, for a locator that names fields. A provider passes them on as parameters or encodes them.</param>
-	IDataSource<FormOption> CreateDataSource(FormDataSource declaration, FormValues values);
+	IDataSource<Option> CreateDataSource(DataSource declaration, FormValues values);
 }

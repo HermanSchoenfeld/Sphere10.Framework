@@ -6,17 +6,23 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
+
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A property that a view shows.</summary>
+public sealed record ViewColumn {
 
-/// <summary>A property as one view shows it.</summary>
-public sealed record DatabaseViewColumn {
-
-	/// <summary>The key of the <see cref="DatabaseColumn"/> shown.</summary>
+	/// <summary>The key of the property.</summary>
+	[XmlAttribute("key"), DefaultValue("")]
 	public string Key { get; init; } = "";
 
-	/// <summary>The width of the column in a table, in CSS pixels, or null to let the table decide.</summary>
-	public int? Width { get; init; }
+	/// <summary>The width of the column, in CSS pixels. 0 leaves it to the view.</summary>
+	[XmlAttribute("width"), DefaultValue(0)]
+	public int Width { get; init; }
 
-	/// <summary>Whether a table wraps the text of this column's cells even when the view as a whole does not.</summary>
+	/// <summary>Whether the column wraps its text.</summary>
+	[XmlAttribute("wrap"), DefaultValue(false)]
 	public bool Wrap { get; init; }
 }

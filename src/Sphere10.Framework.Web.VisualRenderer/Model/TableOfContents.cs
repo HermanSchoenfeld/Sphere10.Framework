@@ -7,12 +7,18 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A table of contents. With no entries, the headings of its page fill it.</summary>
+public sealed record TableOfContents : Block {
 
-public sealed record TableOfContentsBlock : VisualNode {
+	/// <summary>The colour of the table.</summary>
+	[XmlAttribute("color"), DefaultValue(Color.Default)]
 	public Color Color { get; init; }
 
-	public TocEntry[] Entries { get; init; } = Array.Empty<TocEntry>();
+	/// <summary>The entries, in order.</summary>
+	[XmlElement("TableOfContentsEntry")]
+	public TableOfContentsEntry[] Entries { get; init; } = [];
 }

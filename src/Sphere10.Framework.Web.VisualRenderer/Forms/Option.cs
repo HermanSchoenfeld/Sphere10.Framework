@@ -10,39 +10,36 @@ using System.Collections.Generic;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>
-/// One choice of a list, and one row of a form data source. A host source is an <c>IDataSource</c> of these, so every existing
-/// data source and decorator can supply the rows.
-/// </summary>
+/// <summary>An option of a choice field or a row of a data source: the value stored, the text shown and, for a row, its other columns.</summary>
 [JsonObject(MemberSerialization.OptIn)]
-public class FormOption {
+public sealed record Option {
 
-	/// <summary>Creates an empty option, for the serializers.</summary>
-	public FormOption() {
+	/// <summary>Creates an empty option.</summary>
+	public Option() {
 	}
 
 	/// <summary>Creates an option.</summary>
 	/// <param name="value">The value stored when the option is chosen.</param>
-	/// <param name="text">The text the visitor reads.</param>
-	public FormOption(string value, string text) {
+	/// <param name="text">The text shown.</param>
+	public Option(string value, string text) {
 		Value = value;
 		Text = text;
 	}
 
-	/// <summary>The value stored when the option is chosen. An option without one is a prompt, such as "Select an option".</summary>
+	/// <summary>The value stored when the option is chosen. An option written without one has its text as its value once bound.</summary>
 	[XmlAttribute("value")]
 	[JsonProperty("value", NullValueHandling = NullValueHandling.Ignore)]
-	public string Value { get; set; }
+	public string Value { get; init; }
 
-	/// <summary>The text the visitor reads.</summary>
+	/// <summary>The text shown.</summary>
 	[XmlText]
 	[JsonProperty("text", NullValueHandling = NullValueHandling.Ignore)]
-	public string Text { get; set; }
+	public string Text { get; init; }
 
-	/// <summary>Further columns of a data source row by name, which a repeater's template may use as tokens. Null for none.</summary>
+	/// <summary>The other columns of a data source's row, which a repeater's template may name as tokens, or null.</summary>
 	[XmlIgnore]
 	[JsonProperty("data", NullValueHandling = NullValueHandling.Ignore)]
-	public Dictionary<string, string> Data { get; set; }
+	public Dictionary<string, string> Data { get; init; }
 }

@@ -6,8 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for one file of any kind.</summary>
-public class FormAttachmentBox : FormFileField {
-}
+/// <summary>A field of a file of any kind.</summary>
+public sealed record AttachmentBox : FileField;

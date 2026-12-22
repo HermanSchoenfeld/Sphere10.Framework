@@ -15,8 +15,13 @@ using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 using NUnit.Framework;
 using Sphere10.Framework.Communications;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using File = System.IO.File;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application.Tests;
+namespace Sphere10.Framework.Forms.Tests;
 
 /// <summary>
 /// The JSON Schema file published with the forms module states the same vocabulary as the model. A member added to one side only
@@ -28,9 +33,9 @@ public class FormDefinitionSchemaTests {
 
 	/// <summary>The controls and rules the model declares, each with the name of its schema definition and its discriminator.</summary>
 	public static IEnumerable<TestCaseData> TypedDefinitions
-		=> typeof(FormControl).GetCustomAttributes<JsonSubTypeAttribute>(false)
+		=> typeof(Block).GetCustomAttributes<JsonSubTypeAttribute>(false)
 			.Select(subType => new TestCaseData((string)subType.DiscriminatorValue, (string)subType.DiscriminatorValue, subType.SubType))
-			.Concat(typeof(FormRule).GetCustomAttributes<JsonSubTypeAttribute>(false)
+			.Concat(typeof(Rule).GetCustomAttributes<JsonSubTypeAttribute>(false)
 				.Select(subType => new TestCaseData(subType.DiscriminatorValue + "Rule", (string)subType.DiscriminatorValue, subType.SubType)));
 
 	/// <summary>A control or rule has a definition of its own, closed to other members, that lists its type and its members.</summary>
@@ -48,10 +53,10 @@ public class FormDefinitionSchemaTests {
 	}
 
 	/// <summary>The parts of a definition that have no type of their own list their members too.</summary>
-	[TestCase("option", typeof(FormOption))]
-	[TestCase("dataSource", typeof(FormDataSource))]
-	[TestCase("validationRules", typeof(FormValidationRules))]
-	[TestCase("submit", typeof(FormSubmitOptions))]
+	[TestCase("option", typeof(Option))]
+	[TestCase("dataSource", typeof(DataSource))]
+	[TestCase("validationRules", typeof(ValidationRules))]
+	[TestCase("submit", typeof(Submit))]
 	public void APartIsDefinedWithItsMembers(string definitionName, Type type) {
 		// Find the definition of the part.
 		var definition = (JObject)ReadSchema()["$defs"][definitionName];
@@ -69,16 +74,16 @@ public class FormDefinitionSchemaTests {
 		var section = (JObject)schema["properties"]["sections"]["items"];
 
 		// The root's members are the definition's, and a section there has a section's members.
-		Assert.That(((JObject)schema["properties"]).Properties().Select(property => property.Name), Is.EquivalentTo(ListMembers(typeof(FormDefinition))));
+		Assert.That(((JObject)schema["properties"]).Properties().Select(property => property.Name), Is.EquivalentTo(ListMembers(typeof(Form))));
 		Assert.That((bool)schema["additionalProperties"], Is.False);
 		Assert.That(((JObject)section["properties"]).Properties().Select(property => property.Name).Where(name => name != "type"),
-			Is.EquivalentTo(ListMembers(typeof(FormSection))));
+			Is.EquivalentTo(ListMembers(typeof(Section))));
 		Assert.That(section["required"], Is.Null);
 	}
 
 	/// <summary>A control is one of every kind of control, and a rule one of every kind of rule.</summary>
-	[TestCase("control", typeof(FormControl), "")]
-	[TestCase("rule", typeof(FormRule), "Rule")]
+	[TestCase("control", typeof(Block), "")]
+	[TestCase("rule", typeof(Rule), "Rule")]
 	public void EveryKindIsOneOfTheChoices(string definitionName, Type baseType, string suffix) {
 		// The choices the schema offers and the kinds the model declares.
 		var offered = ReadSchema()["$defs"][definitionName]["oneOf"].Select(choice => (string)choice["$ref"]);

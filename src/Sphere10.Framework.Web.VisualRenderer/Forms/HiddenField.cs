@@ -6,11 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>
-/// A field the visitor never sees, whose value the page or the host supplies. Its default value may hold tokens of the bind context,
-/// such as <c>{PageUrl}</c>.
-/// </summary>
-public class FormHiddenField : FormField {
-}
+/// <summary>A field the visitor does not see, which carries a value with the submission.</summary>
+public sealed record HiddenField : Field;

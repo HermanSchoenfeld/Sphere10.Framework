@@ -7,14 +7,14 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>An item of a to-do list, which may hold blocks after its text.</summary>
+public sealed record ToDo : TextBlock {
 
-public sealed record ToDoBlock : ContainerVisual {
-	public VisualInline[] Text { get; init; } = Array.Empty<VisualInline>();
-
-	public Color Color { get; init; }
-
-	public bool IsChecked { get; init; }
+	/// <summary>Whether it is done.</summary>
+	[XmlAttribute("checked"), DefaultValue(false)]
+	public bool Checked { get; init; }
 }

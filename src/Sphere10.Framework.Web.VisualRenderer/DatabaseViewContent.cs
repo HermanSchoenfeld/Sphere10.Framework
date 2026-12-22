@@ -25,7 +25,7 @@ public sealed class DatabaseViewContent {
 	/// <summary>Looks up what a view of a database shows.</summary>
 	/// <param name="database">The database.</param>
 	/// <param name="view">The view, one of the database's own.</param>
-	public DatabaseViewContent(DatabaseBlock database, DatabaseView view) {
+	public DatabaseViewContent(Database database, View view) {
 		ArgumentNullException.ThrowIfNull(database);
 		ArgumentNullException.ThrowIfNull(view);
 		Database = database;
@@ -33,8 +33,8 @@ public sealed class DatabaseViewContent {
 
 		// A view shows the database itself or another source that the database holds. A source that is not there shows nothing.
 		var source = view.Source == null ? null : database.Sources.FirstOrDefault(item => item.Key == view.Source);
-		var columns = view.Source == null ? database.Columns : source?.Columns ?? [];
-		var rows = view.Source == null ? database.Rows : source?.Rows ?? [];
+		var columns = view.Source == null ? database.Properties : source?.Properties ?? [];
+		var rows = view.Source == null ? database.Records : source?.Records ?? [];
 		_sourceColumns = columns.Select((column, index) => new Column(column, index, null, false)).ToArray();
 
 		// The view shows its own columns in its own order, or every column of the source.
@@ -43,13 +43,13 @@ public sealed class DatabaseViewContent {
 			: view.Columns
 				.Select(shown => (Shown: shown, Found: FindColumn(shown.Key)))
 				.Where(item => item.Found != null)
-				.Select(item => item.Found with { Width = item.Shown.Width, Wrap = item.Shown.Wrap })
+				.Select(item => item.Found with { Width = item.Shown.Width > 0 ? item.Shown.Width : null, Wrap = item.Shown.Wrap })
 				.ToArray();
 
 		// A key names the first row that has it. A row without a key is only shown by a view that shows every row, and a missing key
 		// names no row.
 		var rowsByKey = rows.Where(row => !row.Key.IsNullOrEmpty()).Distinct(row => row.Key).ToDictionary(row => row.Key, StringComparer.Ordinal);
-		Groups = view.Groups
+		Groups = view.Groups.Where(group => !group.Hidden)
 			.Select(group => new Group(group, group.Rows.Where(key => key != null && rowsByKey.ContainsKey(key)).Select(key => rowsByKey[key]).ToArray()))
 			.ToArray();
 
@@ -62,16 +62,16 @@ public sealed class DatabaseViewContent {
 	}
 
 	/// <summary>The database the view belongs to.</summary>
-	public DatabaseBlock Database { get; }
+	public Database Database { get; }
 
 	/// <summary>The view.</summary>
-	public DatabaseView View { get; }
+	public View View { get; }
 
 	/// <summary>The columns the view shows, in its order.</summary>
 	public Column[] Columns { get; }
 
 	/// <summary>The rows the view shows, in its order. In a grouped view they are the rows of its groups, one group after the other.</summary>
-	public DatabaseRow[] Rows { get; }
+	public Record[] Rows { get; }
 
 	/// <summary>The groups of the view with their rows, in order. Empty for a view that is not grouped.</summary>
 	public Group[] Groups { get; }
@@ -84,10 +84,10 @@ public sealed class DatabaseViewContent {
 	/// <summary>Returns the value a row has in a column, which is empty when the row has no cell for it.</summary>
 	/// <param name="row">The row.</param>
 	/// <param name="column">The column.</param>
-	public VisualValue GetCell(DatabaseRow row, Column column) {
+	public VisualValue GetCell(Record row, Column column) {
 		ArgumentNullException.ThrowIfNull(row);
 		ArgumentNullException.ThrowIfNull(column);
-		return column.Index < row.Cells.Length ? row.Cells[column.Index] ?? new EmptyValue() : new EmptyValue();
+		return row.GetValue(column.Definition, column.Index);
 	}
 
 	#region Inner Types
@@ -97,12 +97,12 @@ public sealed class DatabaseViewContent {
 	/// <param name="Index">The place of the column's value in the cells of a row.</param>
 	/// <param name="Width">The width the view gives the column in a table, in CSS pixels, or null.</param>
 	/// <param name="Wrap">Whether a table wraps the text of the column's cells.</param>
-	public sealed record Column(DatabaseColumn Definition, int Index, int? Width, bool Wrap);
+	public sealed record Column(Property Definition, int Index, int? Width, bool Wrap);
 
 	/// <summary>A group of a view with the rows it holds.</summary>
 	/// <param name="Definition">The group of the view.</param>
 	/// <param name="Rows">The rows of the group, in the view's order.</param>
-	public sealed record Group(DatabaseViewGroup Definition, DatabaseRow[] Rows);
+	public sealed record Group(ViewGroup Definition, Record[] Rows);
 
 	#endregion
 }

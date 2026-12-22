@@ -8,8 +8,9 @@
 
 using System;
 using Microsoft.Extensions.DependencyInjection;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// The <c>host</c> provider, which is the default. Its rows come from the data source of options that the host registered under the
@@ -27,9 +28,9 @@ public class HostFormDataSourceProvider : IFormDataSourceProvider {
 	}
 
 	/// <inheritdoc />
-	public IDataSource<FormOption> CreateDataSource(FormDataSource declaration, FormValues values) {
+	public IDataSource<Option> CreateDataSource(DataSource declaration, FormValues values) {
 		// The host's source is borrowed, so it is returned as it is registered.
 		var name = string.IsNullOrWhiteSpace(declaration.Source) ? declaration.Name : declaration.Source;
-		return _services.GetNamedService<IDataSource<FormOption>>(name) ?? throw new InvalidOperationException($"The host has no form data source named '{name}'");
+		return _services.GetNamedService<IDataSource<Option>>(name) ?? throw new InvalidOperationException($"The host has no form data source named '{name}'");
 	}
 }

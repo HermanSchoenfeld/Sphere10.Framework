@@ -7,23 +7,36 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A table of text.</summary>
+public sealed record Table : Block {
 
-public sealed record TableBlock : VisualNode {
+	/// <summary>Which cells are headers.</summary>
+	[XmlAttribute("header"), DefaultValue(TableHeader.None)]
+	public TableHeader Header { get; init; }
+
+	/// <summary>The number of columns.</summary>
+	[XmlAttribute("columnCount"), DefaultValue(0)]
 	public int ColumnCount { get; init; }
 
-	public bool FirstRowIsHeader { get; init; }
+	/// <summary>The width and colour the author gave each column, in the order of the columns. Missing columns are left to the table.</summary>
+	[XmlArray("TableColumns"), XmlArrayItem("TableColumn")]
+	public TableColumn[] Columns { get; init; } = [];
 
-	public bool FirstColumnIsHeader { get; init; }
+	/// <summary>The rows, from the top.</summary>
+	[XmlElement("TableRow")]
+	public TableRow[] Rows { get; init; } = [];
 
-	/// <summary>
-	/// The width the author gave each column, in CSS pixels and in the order of the columns. A null entry, a missing trailing entry
-	/// and an empty array leave the width of the column to the table. Beside authored widths such a column gets only what its content
-	/// needs, so a source with a default width for unsized columns passes it.
-	/// </summary>
-	public int?[] ColumnWidths { get; init; } = Array.Empty<int?>();
+	/// <summary>Whether the first row is a header.</summary>
+	[XmlIgnore]
+	public bool FirstRowIsHeader => Header is TableHeader.Row or TableHeader.Both;
 
-	public TableRowBlock[] Rows { get; init; } = Array.Empty<TableRowBlock>();
+	/// <summary>Whether the first column is a header.</summary>
+	[XmlIgnore]
+	public bool FirstColumnIsHeader => Header is TableHeader.Column or TableHeader.Both;
+
+	public bool ShouldSerializeColumns() => Columns is { Length: > 0 };
 }

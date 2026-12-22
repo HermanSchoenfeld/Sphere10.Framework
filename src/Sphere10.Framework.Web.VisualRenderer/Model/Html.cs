@@ -6,10 +6,15 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
+
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>HTML written into the page as it is. Only pages a product builds itself may hold it.</summary>
+public sealed record Html : Block {
 
-public sealed record RawHtmlBlock : VisualNode {
-	public string Html { get; init; } = "";
-
-	public string Text { get; init; } = "";
+	/// <summary>The HTML.</summary>
+	[XmlText]
+	public string Markup { get; init; } = "";
 }

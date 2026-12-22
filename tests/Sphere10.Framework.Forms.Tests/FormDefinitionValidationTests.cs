@@ -8,12 +8,17 @@
 
 using System.Linq;
 using NUnit.Framework;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using File = System.IO.File;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application.Tests;
+namespace Sphere10.Framework.Forms.Tests;
 
 /// <summary>
-/// <see cref="FormDefinition.Validate"/> names what an author has to fix before a definition can be bound, and
-/// <see cref="FormFileRule.TryParseSize"/> reads the sizes a definition may write.
+/// <see cref="Form.Validate"/> names what an author has to fix before a definition can be bound, and
+/// <see cref="FileRule.TryParseSize"/> reads the sizes a definition may write.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.Children)]
@@ -25,8 +30,8 @@ public class FormDefinitionValidationTests {
 		=> Assert.That(FormFixtures.Read(name + ".xml").Validate().ErrorMessages, Is.Empty);
 
 	/// <summary>A mistake among the controls of a section is named in words an author can act on.</summary>
-	[TestCase("""{ "type": "textBox", "label": "Name" }""", "The FormTextBox labelled 'Name' has no id")]
-	[TestCase("""{ "type": "textBox", "id": "A" }, { "type": "columns", "fields": [ { "type": "emailBox", "id": "A" } ] }""", "The id 'A' is used by 2 controls")]
+	[TestCase("""{ "type": "textBox", "label": "Name" }""", "The TextBox labelled 'Name' has no id")]
+	[TestCase("""{ "type": "textBox", "id": "A" }, { "type": "columns", "fields": [ { "type": "emailBox", "id": "A" } ] }""", "The id 'A' is used by 2 blocks")]
 	[TestCase("""null""", "holds an empty entry")]
 	[TestCase("""{ "type": "columns", "fields": [ { "type": "column", "fields": [ { "type": "columns" } ] } ] }""", "holds another row of columns")]
 	[TestCase("""{ "type": "columns", "fields": [ { "type": "columns" } ] }""", "holds another row of columns")]
@@ -49,7 +54,7 @@ public class FormDefinitionValidationTests {
 	[TestCase("""{ "type": "textBox", "id": "A", "rules": [ { "type": "custom" } ] }""", "A Custom rule has no name")]
 	public void AMistakeAmongTheControlsIsNamed(string fields, string expected) {
 		// A form of one section that holds the mistaken controls.
-		var form = FormDefinition.ReadJson($$"""{ "sections": [ { "fields": [ {{fields}} ] } ] }""");
+		var form = FormMarkup.ReadJson($$"""{ "sections": [ { "fields": [ {{fields}} ] } ] }""");
 
 		// The result fails and names the mistake.
 		Assert.That(form.Validate().IsFailure, Is.True);
@@ -64,13 +69,13 @@ public class FormDefinitionValidationTests {
 	[TestCase("""{ "validationRules": [ { "name": "A", "rules": [ { "type": "pattern", "value": "x" } ] } ], "sections": [] }""", "The Pattern rule 'x' has no message")]
 	[TestCase("""{ "sections": [ null ] }""", "holds an empty entry")]
 	public void AMistakeAmongTheDeclarationsIsNamed(string json, string expected)
-		=> Assert.That(FormDefinition.ReadJson(json).Validate().ErrorMessages, Has.Some.Contains(expected));
+		=> Assert.That(FormMarkup.ReadJson(json).Validate().ErrorMessages, Has.Some.Contains(expected));
 
 	/// <summary>A data source and a set of validation rules may share a name, because each is looked up among its own kind.</summary>
 	[Test]
 	public void ASourceAndARuleSetMayShareAName() {
 		// A form that declares one of each under the name A.
-		var form = FormDefinition.ReadJson("""{ "dataSources": [ { "name": "A" } ], "validationRules": [ { "name": "A", "rules": [] } ], "sections": [] }""");
+		var form = FormMarkup.ReadJson("""{ "dataSources": [ { "name": "A" } ], "validationRules": [ { "name": "A", "rules": [] } ], "sections": [] }""");
 
 		// Nothing is wrong with it.
 		Assert.That(form.Validate().IsSuccess, Is.True);
@@ -81,8 +86,8 @@ public class FormDefinitionValidationTests {
 	[TestCase(13, false)]
 	public void ARowTakesUpToTwelveCells(int cells, bool expected) {
 		// A row of that many text boxes.
-		var boxes = Enumerable.Range(0, cells).Select(index => new FormTextBox { ID = "Cell" + index }).ToArray<FormControl>();
-		var result = FormFixtures.Form(new FormColumns { Fields = boxes }).Validate();
+		var boxes = Enumerable.Range(0, cells).Select(index => new TextBox { Id = "Cell" + index }).ToArray<Block>();
+		var result = FormFixtures.Form(new Columns { Children = boxes }).Validate();
 
 		// The thirteenth cell is the mistake.
 		Assert.That(result.IsSuccess, Is.EqualTo(expected));
@@ -94,7 +99,7 @@ public class FormDefinitionValidationTests {
 	[Test]
 	public void EveryMistakeIsReportedTogether() {
 		// A form with three unrelated mistakes.
-		var form = FormDefinition.ReadJson("""
+		var form = FormMarkup.ReadJson("""
 			{ "dataSources": [ { "name": "A" }, { "name": "A" } ],
 			  "sections": [ { "fields": [ { "type": "textBox" }, { "type": "numberBox", "id": "N", "rules": [ { "type": "range" } ] } ] } ] }
 			""");
@@ -112,7 +117,7 @@ public class FormDefinitionValidationTests {
 	[TestCase("1.5GB", 1610612736L)]
 	public void ASizeIsReadWithItsUnit(string text, long expected) {
 		// Read the size.
-		var parsed = FormFileRule.TryParseSize(text, out var bytes);
+		var parsed = FileRuleChecker.TryParseSize(text, out var bytes);
 
 		// It is that many bytes.
 		Assert.That(parsed, Is.True);
@@ -127,5 +132,5 @@ public class FormDefinitionValidationTests {
 	[TestCase("5TB")]
 	[TestCase("5 MB or so")]
 	public void TextThatIsNoSizeIsRefused(string text)
-		=> Assert.That(FormFileRule.TryParseSize(text, out _), Is.False);
+		=> Assert.That(FileRuleChecker.TryParseSize(text, out _), Is.False);
 }

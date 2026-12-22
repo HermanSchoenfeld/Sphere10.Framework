@@ -7,10 +7,14 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>One row of a <see cref="Table"/>.</summary>
+public sealed record TableRow : Block {
 
-public sealed record TableRowBlock : VisualNode {
-	public TableCellBlock[] Cells { get; init; } = Array.Empty<TableCellBlock>();
+	/// <summary>The cells, from the left.</summary>
+	[XmlElement("TableCell")]
+	public TableCell[] Cells { get; init; } = [];
 }

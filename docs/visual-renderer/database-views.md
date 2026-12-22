@@ -1,64 +1,91 @@
 # Database views
 
-A `DatabaseBlock` holds columns and rows. Its `Views` say how those rows are shown: as a table, a list, cards, a board, a calendar, a timeline, a chart, a map, a form or a dashboard of other views. The renderer shows what a view names. It does not filter, sort, group or count: the rows of a view, the rows of each group and the figures of a chart are prepared by the caller.
+A `Database` holds properties and records. Its `Views` say how those records are shown: as a table, a list, cards, a board, a calendar, a timeline, a chart, a map, a form or a dashboard of other views. The renderer shows what a view names. It does not filter, sort, group or count: the rows of a view, the rows of each group and the figures of a chart are prepared by the caller.
 
 A database without views renders as the one table it always was, with the same markup.
 
 ```csharp
-var database = new DatabaseBlock {
+var database = new Database {
 	Title = "Projects",
-	Columns = [
-		new DatabaseColumn { Key = "name", Label = "Name", Type = "title" },
-		new DatabaseColumn { Key = "status", Label = "Status", Type = "status" },
-		new DatabaseColumn { Key = "dates", Label = "Dates", Type = "date" }
+	Properties = [
+		new Property { Key = "name", Label = "Name", Type = "title" },
+		new Property { Key = "status", Label = "Status", Type = "status" },
+		new Property { Key = "dates", Label = "Dates", Type = "date" }
 	],
-	Rows = [
-		new DatabaseRow {
+	Records = [
+		new Record {
 			Key = "bridge",
 			Title = "Harbour bridge inspection",
 			Url = "/projects/bridge",
-			Cells = [
-				new TextValue { Text = [new TextInline { Text = "Harbour bridge inspection" }] },
-				new ChoiceValue { Choices = [new Choice { Label = "Done", Color = Color.Green }] },
-				new DateValue { Date = new Date { Start = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero), IncludeTime = false } }
+			Values = [
+				new TextValue { Property = "name", Content = ["Harbour bridge inspection"] },
+				new ChoiceValue { Property = "status", Choices = [new Choice { Label = "Done", Color = Color.Green }] },
+				new DateValue { Property = "dates", Date = new Date { Start = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero), Time = false } }
 			]
 		}
 	],
 	Views = [
-		new DatabaseView { Key = "all", Name = "All projects", Layout = DatabaseViewLayout.Table },
-		new DatabaseView {
+		new View { Key = "all", Name = "All projects", Layout = ViewLayout.Table },
+		new View {
 			Key = "board",
 			Name = "Board",
-			Layout = DatabaseViewLayout.Board,
-			Columns = [new DatabaseViewColumn { Key = "name" }, new DatabaseViewColumn { Key = "dates" }],
-			Groups = [new DatabaseViewGroup { Label = "Done", Color = Color.Green, Rows = ["bridge"] }]
+			Layout = ViewLayout.Board,
+			Columns = [new ViewColumn { Key = "name" }, new ViewColumn { Key = "dates" }],
+			Groups = [new ViewGroup { Label = "Done", Color = Color.Green, Rows = ["bridge"] }]
 		},
-		new DatabaseView { Key = "calendar", Name = "Calendar", Layout = DatabaseViewLayout.Calendar, DateColumn = "dates" }
+		new View { Key = "calendar", Name = "Calendar", Layout = ViewLayout.Calendar, DateColumn = "dates" }
 	]
 };
 ```
+
+The same database in markup:
+
+```xml
+<Database title="Projects">
+  <Properties>
+    <Property key="name" label="Name" type="title" />
+    <Property key="status" label="Status" type="status" />
+    <Property key="dates" label="Dates" type="date" />
+  </Properties>
+  <Record key="bridge" title="Harbour bridge inspection" url="/projects/bridge">
+    <TextValue property="name">Harbour bridge inspection</TextValue>
+    <ChoiceValue property="status"><Choice color="Green">Done</Choice></ChoiceValue>
+    <DateValue property="dates"><Date start="2026-11-06T00:00:00+00:00" time="false" /></DateValue>
+  </Record>
+  <Views>
+    <View key="all" name="All projects" layout="Table" />
+    <View key="board" name="Board" layout="Board">
+      <Columns><Column key="name" /><Column key="dates" /></Columns>
+      <Groups><Group label="Done" color="Green" rows="bridge" /></Groups>
+    </View>
+    <View key="calendar" name="Calendar" layout="Calendar" dateColumn="dates" />
+  </Views>
+</Database>
+```
+
+`Database` is left out of `VisualMarkupOptions.Safe`, so markup that strangers write cannot hold one.
 
 ## What a view names
 
 | Member | Meaning |
 | --- | --- |
 | `Key`, `Name` | The identity of the view, which a dashboard widget names, and the label of its tab. |
-| `Layout` | One `DatabaseViewLayout`: `Table`, `Board`, `Gallery`, `List`, `Calendar`, `Timeline`, `Chart`, `Map`, `Form` or `Dashboard`. |
-| `Source` | The key of a `DatabaseSource` whose columns and rows the view shows in place of the database's own. An unknown key shows no records. |
-| `Columns` | The columns shown, in order, by `DatabaseViewColumn.Key`, each with an optional `Width` in CSS pixels and `Wrap`. Null shows every column. A key without a column is skipped. |
-| `Rows` | The keys of the rows shown, in order. Null shows every row. A key without a row is skipped, and the first row with a key is the one it names. |
-| `Groups` | `DatabaseViewGroup` values, each with a `Label`, a `Color` and the keys of its `Rows`. A grouped view shows its groups and ignores `Rows`. |
+| `Layout` | One `ViewLayout`: `Table`, `Board`, `Gallery`, `List`, `Calendar`, `Timeline`, `Chart`, `Map`, `Form` or `Dashboard`. |
+| `Source` | The key of a `DatabaseSource` whose properties and records the view shows in place of the database's own. An unknown key shows no records. |
+| `Columns` | The properties shown, in order, by `ViewColumn.Key`, each with an optional `Width` in CSS pixels and `Wrap`. Null shows every property. A key without a property is skipped. |
+| `Rows` | The keys of the records shown, in order. Null shows every record. A key without a record is skipped, and the first record with a key is the one it names. |
+| `Groups` | `ViewGroup` values, each with a `Label`, a `Color` and the keys of its `Rows`. A grouped view shows its groups and ignores `Rows`. |
 | `WrapCells` | Whether the cells of a table view wrap. |
 | `Card` | How a gallery or a board shows a row: the `Cover` source (`None`, `PageCover`, `PageContent` or `Column` with `CoverColumn`), `Size`, `FitCover` and `Compact`. |
 | `DateColumn`, `EndDateColumn` | The column that places a row on a calendar or a timeline, and the column that ends its bar when the first holds no range. |
 | `TimelineScale`, `WeekCalendar`, `ShowWeekends` | The scale of a timeline, and whether a calendar shows a week and its weekend days. |
 | `PlaceColumn` | The column of `PlaceValue` values that places a row on a map. |
-| `Chart` | The prepared `DatabaseChart` of a chart view. |
-| `Dashboard` | The rows of `DatabaseDashboardWidget` values of a dashboard view, each naming a view by key with an optional `Width` in twelfths. |
-| `IsWidget` | The view is shown only where a dashboard places it, never as a tab. |
+| `Chart` | The prepared `Chart` of a chart view. |
+| `Dashboard` | The `DatabaseDashboardRow` rows of `DatabaseDashboardWidget` values of a dashboard view, each naming a view by key with an optional `Width` in twelfths. |
+| `Widget` | The view is shown only where a dashboard places it, never as a tab. |
 | `Url` | The address of a form that can be filled in elsewhere. |
 
-A row is named by `DatabaseRow.Key`. A row without a key is shown only by a view of every row, which is a view with neither `Rows` nor `Groups`. `Title`, `Url` and `Icon` give a row its linked title in a list, a card, a calendar, a timeline and a map; `CoverUrl` and `ContentImageUrl` give a card its cover.
+A record is named by `Record.Key`. A record without a key is shown only by a view of every record, which is a view with neither `Rows` nor `Groups`. `Title`, `Url` and `Icon` give a record its linked title in a list, a card, a calendar, a timeline and a map; `Cover` and `ContentImage` give a card its cover. A record's `Values` each name their property by `VisualValue.Property`; values that name none follow the order of the properties.
 
 ## How views are rendered
 
@@ -66,7 +93,7 @@ Several views render as one tab strip with a panel for each view, in the markup 
 
 | Layout | Rendering | Without scripts |
 | --- | --- | --- |
-| Table | The ordinary database table, with sorting and paging. A grouped table has a body for each group under a heading with its count. `DatabaseViewColumn.Width` sets the width of a column; a table wider than the page scrolls on its own. | The same table. |
+| Table | The ordinary database table, with sorting and paging. A grouped table has a body for each group under a heading with its count. `ViewColumn.Width` sets the width of a column; a table wider than the page scrolls on its own. | The same table. |
 | List | A line for each row: its linked title, then its other values. | The same list. |
 | Gallery | A grid of cards. Each card has an optional cover, the linked title and the values of the view's columns. | The same cards. |
 | Board | A column of cards for each group, scrolling sideways when the columns exceed the page. A board without groups is drawn as a gallery of its cards. | The same columns. |
@@ -145,14 +172,14 @@ A site restyles the cards of a gallery or a board by overriding `database_card.h
 
 | Token | Content |
 | --- | --- |
-| `object_id`, `source_id`, `object_type`, `type` | The identity of the row, from its metadata. `object_id` is unique in the page even when several views show the same row. |
+| `object_id`, `source_id`, `object_type`, `type` | The identity of the record, from its `Id`, `SourceId`, `ObjectType` and `SourceType`. `object_id` is unique in the page even when several views show the same row. |
 | `size` | `small`, `medium` or `large`, from `DatabaseCard.Size`. |
 | `density` | `compact` or `comfortable`, from `DatabaseCard.Compact`. |
 | `cover` | The rendered `database_card_cover`, or nothing when the card has no cover image. |
 | `icon` | The rendered icon of the row, or nothing. |
 | `title` | The title of the row, linked to its `Url` when it has one, or "Untitled". |
 | `url` | The address of the row, or nothing. |
-| `properties` | The rendered `database_property` of each column of the view that has a value, without the column marked `DatabaseColumn.IsTitle`. |
+| `properties` | The rendered `database_property` of each column of the view that has a value, without the property marked `Property.Title`. |
 
 `database_card_cover` receives `url` and `fit`, which is `contain` when `DatabaseCard.FitCover` is set and `cover` otherwise.
 

@@ -6,10 +6,19 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-public sealed record Person {
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A person, mentioned in text or held by a people value. The element's text is the person's name.</summary>
+public sealed record Person : Inline {
+
+	/// <summary>The person's name.</summary>
+	[XmlText]
 	public string Name { get; init; } = "";
 
+	/// <summary>The person's email address, or null.</summary>
+	[XmlAttribute("email")]
 	public string Email { get; init; }
 }

@@ -6,51 +6,40 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using System;
+using System.ComponentModel;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
-/// A template that the binder repeats once for every row of a data source. In each copy the tokens <c>{Value}</c> and
-/// <c>{Text}</c>, the row's further columns and <c>{@}</c>, the row's index, are replaced in identifiers, labels, titles,
-/// descriptions and data source names.
+/// A template of fields and blocks that is repeated once for each row of a data source when the form is bound. The template's
+/// identifiers, labels and titles take the row's tokens: <c>{@}</c> for its index, <c>{Value}</c>, <c>{Text}</c> and its columns.
 /// </summary>
-public class FormFieldRepeater : FormControl, IFormContainer {
+public sealed record FieldRepeater : Container {
 
-	/// <summary>The name of the data source whose rows the template is repeated over.</summary>
-	[XmlAttribute("datasource")]
+	/// <summary>The name of the data source whose rows the template is repeated for.</summary>
+	[XmlAttribute("dataSource")]
 	[JsonProperty("dataSource", NullValueHandling = NullValueHandling.Ignore)]
-	public string DataSource { get; set; }
+	public string DataSource { get; init; }
 
-	/// <summary>The template controls, copied for each row.</summary>
-	[XmlArray("Fields")]
-	[XmlArrayItem("Section", typeof(FormSection))]
-	[XmlArrayItem("Columns", typeof(FormColumns))]
-	[XmlArrayItem("FieldRepeater", typeof(FormFieldRepeater))]
-	[XmlArrayItem("Label", typeof(FormLabel))]
-	[XmlArrayItem("Image", typeof(FormImage))]
-	[XmlArrayItem("HtmlBox", typeof(FormHtmlLink))]
-	[XmlArrayItem("TextBox", typeof(FormTextBox))]
-	[XmlArrayItem("EmailBox", typeof(FormEmailBox))]
-	[XmlArrayItem("PhoneBox", typeof(FormPhoneBox))]
-	[XmlArrayItem("UrlBox", typeof(FormUrlBox))]
-	[XmlArrayItem("NumberBox", typeof(FormNumberBox))]
-	[XmlArrayItem("HiddenField", typeof(FormHiddenField))]
-	[XmlArrayItem("DateBox", typeof(FormDateBox))]
-	[XmlArrayItem("TimeBox", typeof(FormTimeBox))]
-	[XmlArrayItem("DateTimeBox", typeof(FormDateTimeBox))]
-	[XmlArrayItem("CheckBox", typeof(FormCheckBox))]
-	[XmlArrayItem("DropDownList", typeof(FormDropDownList))]
-	[XmlArrayItem("RadioList", typeof(FormRadioList))]
-	[XmlArrayItem("CheckList", typeof(FormCheckList))]
-	[XmlArrayItem("PhotoBox", typeof(FormPhotoBox))]
-	[XmlArrayItem("VideoBox", typeof(FormVideoBox))]
-	[XmlArrayItem("AttachmentBox", typeof(FormAttachmentBox))]
-	[JsonProperty("fields", Order = 95)]
-	public FormControl[] Fields { get; set => field = value ?? Array.Empty<FormControl>(); } = Array.Empty<FormControl>();
+	/// <summary>When the repeated blocks are shown.</summary>
+	[XmlIgnore]
+	[JsonProperty("display", Order = -19, DefaultValueHandling = DefaultValueHandling.Ignore)]
+	[JsonConverter(typeof(StringEnumConverter), typeof(CamelCaseNamingStrategy))]
+	public FormDisplayPolicy Display { get; init; }
 
-	/// <summary>Whether <see cref="Fields"/> is written, which both serializers ask by this method's name.</summary>
-	public bool ShouldSerializeFields() => Fields.Length > 0;
+	/// <summary>The <c>display</c> attribute, which carries <see cref="Display"/> as text.</summary>
+	[XmlAttribute("display")]
+	public string DisplayText { get => FormEnumText.Write(Display); init => Display = FormEnumText.Read<FormDisplayPolicy>(value); }
+
+	/// <summary>The data source written in lower case, as repeaters were written before.</summary>
+	[XmlAttribute("datasource"), EditorBrowsable(EditorBrowsableState.Never)]
+	public string DataSourceAttribute { get => null; init => DataSource = value; }
+
+	/// <summary>The blocks written inside a <c>&lt;Fields&gt;</c> element, as repeaters were written before their blocks became their content.</summary>
+	[XmlArray("Fields"), EditorBrowsable(EditorBrowsableState.Never)]
+	public Block[] FieldsElement { get => null; init => WrappedChildren = [.. WrappedChildren ?? [], .. value ?? []]; }
 }

@@ -7,10 +7,14 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
+/// <summary>People.</summary>
 public sealed record PeopleValue : VisualValue {
-	public Person[] People { get; init; } = Array.Empty<Person>();
+
+	/// <summary>The people, in order.</summary>
+	[XmlElement("Person")]
+	public Person[] People { get; init; } = [];
 }

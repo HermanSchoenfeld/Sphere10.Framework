@@ -14,8 +14,13 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using File = System.IO.File;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application.Tests;
+namespace Sphere10.Framework.Forms.Tests;
 
 /// <summary>
 /// <see cref="FormValidator"/> decides on the server what a page decides in the browser. The cases of
@@ -35,7 +40,7 @@ public class FormValidatorTests {
 	public async Task ASharedCaseYieldsItsMessages(JObject item) {
 		// Bind the case's form with its values and every source fetched, as a processor does.
 		using var services = FormFixtures.CreateServices();
-		var definition = FormDefinition.ReadJson(item["form"].ToString());
+		var definition = FormMarkup.ReadJson(item["form"].ToString());
 		var context = new FormBindContext { Values = item["values"].ToObject<FormValues>(), ResolveAllSources = true };
 		var bound = await services.GetRequiredService<FormBinder>().BindAsync(definition, context);
 
@@ -73,8 +78,8 @@ public class FormValidatorTests {
 	public async Task ACustomRuleAsksTheEvaluatorOfItsName(string value, string expected) {
 		// A host with an evaluator that takes addresses of one domain.
 		using var services = FormFixtures.CreateServices(collection => collection.AddNamedSingleton<IFormRuleEvaluator>("company-domain", _ => new DomainEvaluator()));
-		var rule = new FormCustomRule { Name = "company-domain", Argument = "example.test" };
-		var definition = FormFixtures.Form(new FormEmailBox { ID = "Email", Label = "Email", Rules = [rule] });
+		var rule = new CustomRule { Name = "company-domain", Argument = "example.test" };
+		var definition = FormFixtures.Form(new EmailBox { Id = "Email", Label = "Email", Rules = [rule] });
 		var bound = await services.GetRequiredService<FormBinder>().BindAsync(definition, new FormBindContext { Values = new FormValues { ["Email"] = value } });
 
 		// The evaluator's answer decides, with the default message for a rule nobody can describe.
@@ -87,7 +92,7 @@ public class FormValidatorTests {
 	public void ACustomRuleWithoutAnEvaluatorIsAFault() {
 		// A rule whose name nobody registered, once with services and once without.
 		using var services = FormFixtures.CreateServices();
-		var form = FormFixtures.Form(new FormTextBox { ID = "A", Value = "x", Rules = [new FormCustomRule { Name = "unknown" }] });
+		var form = FormFixtures.Form(new TextBox { Id = "A", Value = "x", Rules = [new CustomRule { Name = "unknown" }] });
 
 		// Both say which name is missing.
 		Assert.That(() => services.GetRequiredService<FormValidator>().Validate(form),
@@ -100,8 +105,8 @@ public class FormValidatorTests {
 	[TestCase("not-a-key", "Upload the file again")]
 	public void AFileFieldThatKeepsAnEarlierFileHoldsItsKey(string value, string expected) {
 		// A photo box with a value and no upload.
-		var rule = new FormFileRule { Accept = "image/*", MaxSize = "1KB" };
-		var form = FormFixtures.Form(new FormPhotoBox { ID = "Photo", Label = "Photo", Value = value, Rules = [rule] });
+		var rule = new FileRule { Accept = "image/*", MaxSize = "1KB" };
+		var form = FormFixtures.Form(new PhotoBox { Id = "Photo", Label = "Photo", Value = value, Rules = [rule] });
 		var result = new FormValidator().Validate(form);
 
 		// A key passes, and anything else asks for the file again.
@@ -114,13 +119,13 @@ public class FormValidatorTests {
 	[TestCase(@"\d{4}", "4000", true)]
 	[TestCase(@"\d{4}", "x4000", false)]
 	[TestCase(@"\d{4}", "40001", false)]
-	[TestCase(FormPhoneBox.Pattern, "+61 7 3000 0000", true)]
-	[TestCase(FormPhoneBox.Pattern, "call me", false)]
+	[TestCase(PhoneBox.Pattern, "+61 7 3000 0000", true)]
+	[TestCase(PhoneBox.Pattern, "call me", false)]
 	public void APatternMatchesAValueAsAWhole(string pattern, string value, bool expected)
-		=> Assert.That(FormPatternRule.IsWholeMatch(value, pattern), Is.EqualTo(expected));
+		=> Assert.That(PatternRuleChecker.IsWholeMatch(value, pattern), Is.EqualTo(expected));
 
 	/// <summary>
-	/// A pattern that takes time without bound on a value fails that value once <see cref="FormPatternRule.MatchTimeout"/> has passed,
+	/// A pattern that takes time without bound on a value fails that value once <see cref="PatternRuleChecker.MatchTimeout"/> has passed,
 	/// and the validator answers with the rule's message instead of an exception or a hang.
 	/// </summary>
 	[TestCase("(a+)+")]
@@ -128,8 +133,8 @@ public class FormValidatorTests {
 	[TestCase("([a-z]+)*")]
 	public void APatternThatRunsOutOfTimeFailsTheValue(string pattern) {
 		// A long run of letters that the pattern can split in countless ways, ended by a character that fits none of them.
-		var rule = new FormPatternRule { Value = pattern, Message = "Letters only" };
-		var form = FormFixtures.Form(new FormTextBox { ID = "A", Label = "Code", Value = new string('a', 60) + "!", Rules = [rule] });
+		var rule = new PatternRule { Value = pattern, Message = "Letters only" };
+		var form = FormFixtures.Form(new TextBox { Id = "A", Label = "Code", Value = new string('a', 60) + "!", Rules = [rule] });
 		var watch = Stopwatch.StartNew();
 		var result = new FormValidator().Validate(form);
 		watch.Stop();
@@ -137,8 +142,8 @@ public class FormValidatorTests {
 		// The value fails with the rule's message. The match was cut off, since it took about the time allowed and nowhere near the
 		// years it would have run.
 		Assert.That(result.Value, Is.EqualTo(new[] { new FormFieldMessage("A", "Letters only") }));
-		Assert.That(watch.Elapsed, Is.GreaterThan(FormPatternRule.MatchTimeout / 2).And.LessThan(TimeSpan.FromSeconds(10)));
-		Assert.That(rule.GetDefinitionError(), Is.Null);
+		Assert.That(watch.Elapsed, Is.GreaterThan(PatternRuleChecker.MatchTimeout / 2).And.LessThan(TimeSpan.FromSeconds(10)));
+		Assert.That(new PatternRuleChecker().GetDefinitionError(rule), Is.Null);
 	}
 
 	/// <summary>A validator without messages or services of its own uses the defaults, also on a form no binder prepared.</summary>
@@ -146,9 +151,9 @@ public class FormValidatorTests {
 	public void WithoutABinderTheDefaultMessagesApply() {
 		// A written form with an empty required field and a value that breaks a rule.
 		var form = FormFixtures.Form(
-			new FormTextBox { ID = "A", Label = "Name", Required = true },
-			new FormTextBox { ID = "B", Label = "Code", Value = "toolong", Rules = [new FormLengthRule { Max = 3 }] },
-			new FormTextBox { ID = "C", Label = "Fine", Value = "ok" }
+			new TextBox { Id = "A", Label = "Name", Required = true },
+			new TextBox { Id = "B", Label = "Code", Value = "toolong", Rules = [new LengthRule { Max = 3 }] },
+			new TextBox { Id = "C", Label = "Fine", Value = "ok" }
 		);
 		var result = new FormValidator().Validate(form);
 
@@ -164,7 +169,7 @@ public class FormValidatorTests {
 		/// <summary>Whether the value ends with the rule's domain.</summary>
 		/// <param name="rule">The rule, whose argument is the domain.</param>
 		/// <param name="context">The field and its value.</param>
-		public bool IsSatisfiedBy(FormCustomRule rule, FormRuleContext context) => context.Value.EndsWith("@" + rule.Argument);
+		public bool IsSatisfiedBy(CustomRule rule, FormRuleContext context) => context.Value.EndsWith("@" + rule.Argument);
 	}
 
 	#endregion

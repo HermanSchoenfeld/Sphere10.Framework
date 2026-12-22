@@ -6,12 +6,23 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
+
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>Content that has no element of its own, shown as a notice.</summary>
+public sealed record Unsupported : Block {
 
-public sealed record UnsupportedBlock : VisualNode {
-	public string Type { get; init; } = "unsupported";
+	/// <summary>The kind of content it stands for.</summary>
+	[XmlAttribute("kind"), DefaultValue("unsupported")]
+	public string Kind { get; init; } = "unsupported";
 
+	/// <summary>The text shown in its place.</summary>
+	[XmlAttribute("fallbackText"), DefaultValue("")]
 	public string FallbackText { get; init; } = "";
 
+	/// <summary>What was wrong, for the author.</summary>
+	[XmlAttribute("diagnostic")]
 	public string Diagnostic { get; init; }
 }

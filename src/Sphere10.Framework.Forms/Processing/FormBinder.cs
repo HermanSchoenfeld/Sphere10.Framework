@@ -13,19 +13,21 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
-/// Turns a definition into a bound form, which is a definition of its own that a renderer can draw without asking for anything.
-/// The binder repeats each repeater over the rows of its source, fills in the values, fetches the options of the choice fields,
-/// copies the shared validation rules into the fields that name them, resolves every message and section description, and applies
-/// the display policies.
+/// Turns a form as its author wrote it into a bound form, which a renderer can draw without asking for anything. The binder repeats each
+/// repeater over the rows of its source, fills in the values, fetches the options of the choice fields, copies the shared validation
+/// rules into the fields that name them, resolves every message and section description, and applies the display policies.
 /// </summary>
 /// <remarks>
 /// The data source providers, the host's data sources and the host's shared validation rules are found by name among the named
 /// registrations of the services. A host without a container derives and overrides <see cref="GetDataSourceProvider"/> and
-/// <see cref="GetValidationRules"/>. The definition passed in is never changed.
+/// <see cref="GetValidationRules"/>. A form is immutable, so the one passed in is never changed.
 /// </remarks>
 public class FormBinder {
 
@@ -50,17 +52,19 @@ public class FormBinder {
 	/// <summary>The message texts the binder writes into the bound form.</summary>
 	public FormMessages Messages { get; }
 
-	/// <summary>Binds a definition, reading its data sources synchronously.</summary>
-	/// <param name="definition">The definition, which is left unchanged.</param>
+	/// <summary>Binds a form, reading its data sources synchronously.</summary>
+	/// <param name="form">The form as its author wrote it.</param>
 	/// <param name="context">The values, the mode and the host's tokens, or null for an empty new form.</param>
 	/// <returns>The bound form.</returns>
-	public FormDefinition Bind(FormDefinition definition, FormBindContext context = null) {
+	public Form Bind(Form form, FormBindContext context = null) {
 		// Each pass of the repeaters reads the sources it repeats over before it expands them.
-		var (form, sources) = BeginBind(definition, ref context);
+		context = BeginBind(form, context);
+		form = FormMarkup.Upgrade(form);
+		var sources = new Dictionary<string, Option[]>(StringComparer.Ordinal);
 		for (var pass = 0; TryGetRepeaterSources(form, pass, out var names); pass++) {
 			foreach (var name in names)
 				ReadSource(form, name, context.Values, sources);
-			ExpandRepeaters(form, sources);
+			form = ExpandRepeaters(form, sources);
 		}
 
 		// The choice fields' sources are read once the repeaters have made every field.
@@ -69,18 +73,21 @@ public class FormBinder {
 		return EndBind(form, context, sources);
 	}
 
-	/// <summary>Binds a definition.</summary>
-	/// <param name="definition">The definition, which is left unchanged.</param>
+	/// <summary>Binds a form.</summary>
+	/// <param name="form">The form as its author wrote it.</param>
 	/// <param name="context">The values, the mode and the host's tokens, or null for an empty new form.</param>
 	/// <param name="cancellationToken">Cancels the fetching of the data sources.</param>
 	/// <returns>The bound form.</returns>
-	public async Task<FormDefinition> BindAsync(FormDefinition definition, FormBindContext context = null, CancellationToken cancellationToken = default) {
-		// Each pass of the repeaters reads the sources it repeats over before it expands them.
-		var (form, sources) = BeginBind(definition, ref context);
+	public async Task<Form> BindAsync(Form form, FormBindContext context = null, CancellationToken cancellationToken = default) {
+		// A bind that is already cancelled fetches nothing. Each pass of the repeaters reads the sources it repeats over before it expands them.
+		cancellationToken.ThrowIfCancellationRequested();
+		context = BeginBind(form, context);
+		form = FormMarkup.Upgrade(form);
+		var sources = new Dictionary<string, Option[]>(StringComparer.Ordinal);
 		for (var pass = 0; TryGetRepeaterSources(form, pass, out var names); pass++) {
 			foreach (var name in names)
 				await ReadSourceAsync(form, name, context.Values, sources, cancellationToken);
-			ExpandRepeaters(form, sources);
+			form = ExpandRepeaters(form, sources);
 		}
 
 		// The choice fields' sources are read once the repeaters have made every field.
@@ -90,208 +97,250 @@ public class FormBinder {
 	}
 
 	/// <summary>The data source provider registered under a name, or null when there is none.</summary>
-	/// <param name="name">The provider's name, such as <see cref="FormDataSource.HostProvider"/>.</param>
+	/// <param name="name">The provider's name, such as <see cref="DataSource.HostProvider"/>.</param>
 	protected virtual IFormDataSourceProvider GetDataSourceProvider(string name) => _services.GetNamedService<IFormDataSourceProvider>(name);
 
 	/// <summary>The shared validation rules the host registered under a name, or null when there are none.</summary>
 	/// <param name="name">The name a field's <c>validation</c> attribute uses.</param>
-	protected virtual FormValidationRules GetValidationRules(string name) => _services.GetNamedService<FormValidationRules>(name);
+	protected virtual ValidationRules GetValidationRules(string name) => _services.GetNamedService<ValidationRules>(name);
 
-	// Refuses a definition its author has to fix and returns a copy to bind, so that the caller's definition stays as it was written.
-	private static (FormDefinition Form, Dictionary<string, FormOption[]> Sources) BeginBind(FormDefinition definition, ref FormBindContext context) {
-		Guard.ArgumentNotNull(definition, nameof(definition));
-		context ??= new FormBindContext();
-		definition.Validate().ThrowOnFailure();
-		return (FormDefinition.ReadJson(definition.WriteJson()), new Dictionary<string, FormOption[]>());
+	// Refuses a form its author has to fix.
+	private static FormBindContext BeginBind(Form form, FormBindContext context) {
+		Guard.ArgumentNotNull(form, nameof(form));
+		FormChecker.Validate(form).ThrowOnFailure();
+		return context ?? new FormBindContext();
 	}
 
-	// The sources of the repeaters that the next pass expands, which are those outside any template. A form without repeaters has none.
-	private static bool TryGetRepeaterSources(FormDefinition form, int pass, out string[] names) {
-		names = GetRepeaterOwners(form).SelectMany(owner => owner.Fields.OfType<FormFieldRepeater>()).Select(repeater => repeater.DataSource).Distinct().ToArray();
+	// The repeaters outside every template, in the order they are written.
+	private static FieldRepeater[] GetOuterRepeaters(Form form) {
+		var found = new List<FieldRepeater>();
+		FormTree.Rewrite(form, block => {
+			if (block is FieldRepeater repeater)
+				found.Add(repeater);
+			return [block];
+		}, container => container is not FieldRepeater);
+		return found.ToArray();
+	}
+
+	// The sources of the repeaters that the next pass expands. A form without repeaters has none.
+	private static bool TryGetRepeaterSources(Form form, int pass, out string[] names) {
+		names = GetOuterRepeaters(form).Select(repeater => repeater.DataSource ?? string.Empty).Distinct().ToArray();
 		if (names.Length == 0)
 			return false;
 		Guard.Ensure(pass < MaxRepeaterDepth, $"The form's repeaters are nested more than {MaxRepeaterDepth} deep");
 		return true;
 	}
 
-	// The containers outside every template that hold a repeater.
-	private static IFormContainer[] GetRepeaterOwners(FormDefinition form) {
-		var templates = form.GetAllControls().OfType<FormFieldRepeater>().SelectMany(repeater => repeater.SelfAndDescendants()).ToHashSet();
-		return form.GetAllControls()
-			.Where(control => !templates.Contains(control))
-			.OfType<IFormContainer>()
-			.Where(owner => owner.Fields.Any(control => control is FormFieldRepeater))
-			.ToArray();
-	}
-
 	// The names of the sources whose rows become the options of the choice fields. A source the page fetches for itself is left to the page.
-	private static string[] GetChoiceSources(FormDefinition form, FormBindContext context)
+	private static string[] GetChoiceSources(Form form, FormBindContext context)
 		=> form.GetAllFields()
-			.OfType<FormChoiceField>()
+			.OfType<ChoiceField>()
 			.Where(choice => !string.IsNullOrWhiteSpace(choice.DataSource))
 			.Where(choice => context.ResolveAllSources
-				|| form.DataSources.FirstOrDefault(source => source.Name == choice.DataSource) is not { Resolve: FormDataSourceResolve.Load })
+				|| (form.DataSources ?? []).FirstOrDefault(source => source.Name == choice.DataSource) is not { Resolve: FormDataSourceResolve.Load })
 			.Select(choice => choice.DataSource)
 			.Distinct()
 			.ToArray();
 
 	// Repeats each template of one pass over the rows of its source, which were read already. A copy may hold a repeater of its own,
 	// which the next pass expands.
-	private static void ExpandRepeaters(FormDefinition form, Dictionary<string, FormOption[]> sources) {
-		foreach (var owner in GetRepeaterOwners(form)) {
-			var expanded = new List<FormControl>();
-			foreach (var control in owner.Fields) {
-				// Anything but a repeater stays where it is.
-				if (control is not FormFieldRepeater repeater) {
-					expanded.Add(control);
-					continue;
-				}
+	private static Form ExpandRepeaters(Form form, Dictionary<string, Option[]> sources)
+		=> FormTree.Rewrite(
+			form,
+			block => block is FieldRepeater repeater ? Expand(repeater, sources[repeater.DataSource ?? string.Empty]) : [block],
+			container => container is not FieldRepeater
+		);
 
-				// Each row yields one copy of the template, with the row's tokens replaced wherever a template may use them.
-				var rows = sources[repeater.DataSource ?? string.Empty];
-				for (var index = 0; index < rows.Length; index++) {
-					var row = rows[index];
-					var rowIndex = index.ToString(CultureInfo.InvariantCulture);
-					Func<string, string> resolve = token => token switch {
-						RowIndexToken => rowIndex,
-						nameof(FormOption.Value) => row.Value,
-						nameof(FormOption.Text) => row.Text,
-						_ => row.Data != null && row.Data.TryGetValue(token, out var column) ? column ?? string.Empty : null
-					};
-					foreach (var copy in repeater.Fields.Select(template => Tools.Json.ReadFromString<FormControl>(Tools.Json.WriteToString(template)))) {
-						foreach (var item in copy.SelfAndDescendants()) {
-							item.ID = Format(item.ID, resolve);
-							if (item is FormField field)
-								field.Label = Format(field.Label, resolve);
-							if (item is FormChoiceField choice)
-								choice.DataSource = Format(choice.DataSource, resolve);
-							if (item is FormFieldRepeater nested)
-								nested.DataSource = Format(nested.DataSource, resolve);
-							if (item is FormSection section) {
-								section.Title = Format(section.Title, resolve);
-								section.Description = Format(section.Description, resolve);
-							}
-						}
-						expanded.Add(copy);
-					}
-				}
-			}
-			owner.Fields = expanded.ToArray();
+	// Each row yields one copy of the template, with the row's tokens replaced wherever a template may use them.
+	private static IEnumerable<Block> Expand(FieldRepeater repeater, Option[] rows) {
+		var copies = new List<Block>();
+		for (var index = 0; index < rows.Length; index++) {
+			var row = rows[index];
+			var rowIndex = index.ToString(CultureInfo.InvariantCulture);
+			Func<string, string> resolve = token => token switch {
+				RowIndexToken => rowIndex,
+				nameof(Option.Value) => row.Value,
+				nameof(Option.Text) => row.Text,
+				_ => row.Data != null && row.Data.TryGetValue(token, out var column) ? column ?? string.Empty : null
+			};
+			foreach (var template in repeater.Children ?? [])
+				copies.AddRange(FormTree.Rewrite(template, item => [ResolveRowTokens(item, resolve)]));
 		}
+		return copies;
+	}
+
+	// Replaces a row's tokens in the parts of a block that a template may write them in.
+	private static Block ResolveRowTokens(Block block, Func<string, string> resolve) {
+		var resolved = block with { Id = Format(block.Id, resolve) };
+		return resolved switch {
+			ChoiceField choice => choice with { Label = Format(choice.Label, resolve), DataSource = Format(choice.DataSource, resolve) },
+			Field field => field with { Label = Format(field.Label, resolve) },
+			FieldRepeater nested => nested with { DataSource = Format(nested.DataSource, resolve) },
+			Section section => section with { Title = Format(section.Title, resolve), Description = Format(section.Description, resolve) },
+			TextBlock text => text with { Content = FormatContent(text.Content, resolve) },
+			_ => resolved
+		};
 	}
 
 	// Finishes a bind whose sources were read, giving the fields their values, options, rules and messages, and applying the section
 	// descriptions and display policies.
-	private FormDefinition EndBind(FormDefinition form, FormBindContext context, Dictionary<string, FormOption[]> sources) {
+	private Form EndBind(Form form, FormBindContext context, Dictionary<string, Option[]> sources) {
 		// The copies bring identifiers of their own, which have to be as unique as the written ones.
-		var values = context.Values;
-		form.Validate().ThrowOnFailure();
+		FormChecker.Validate(form).ThrowOnFailure();
+		var choiceSources = GetChoiceSources(form, context).ToHashSet(StringComparer.Ordinal);
 
-		// Give each field its value, which is the submitted one or else the definition's default with the host's tokens replaced.
-		foreach (var field in form.GetAllFields())
-			field.Value = values.TryGetValue(field.ID, out var submitted)
-				? submitted
-				: Format(field.Value, token => context.Tokens.TryGetValue(token, out var tokenValue) ? tokenValue : null);
-
-		// Each choice field takes the rows of its source after the options written in it.
-		var choices = GetChoiceSources(form, context).ToHashSet();
-		foreach (var choice in form.GetAllFields().OfType<FormChoiceField>().Where(choice => choices.Contains(choice.DataSource ?? string.Empty))) {
-			var rows = sources[choice.DataSource];
-			choice.Options = choice.Options.Concat(rows.Select(row => new FormOption(row.Value, row.Text) { Data = row.Data })).ToArray();
-		}
-
-		// An option written without a value has its text as its value, as it has in a page.
-		foreach (var option in form.GetAllFields().OfType<FormChoiceField>().SelectMany(choice => choice.Options).Where(option => option.Value == null))
-			option.Value = option.Text;
-
-		// Give each field the rules it names and then its own, and resolve every message, so that a renderer and a page see plain rules only.
-		foreach (var field in form.GetAllFields()) {
-			var rules = new List<FormRule>();
-			foreach (var name in (field.Validation ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)) {
-				var shared = form.ValidationRules.FirstOrDefault(set => set.Name == name) ?? GetValidationRules(name);
-				if (shared == null)
-					throw new InvalidOperationException($"The field '{field.ID}' names the validation rules '{name}', which neither the form nor the host declares");
-				rules.AddRange(shared.Rules.Select(rule => Tools.Json.ReadFromString<FormRule>(Tools.Json.WriteToString(rule))));
-			}
-			if (field is FormFileField file && ((file.Accept ?? file.DefaultAccept) != null || file.MaxSize != null))
-				rules.Add(new FormFileRule { Accept = file.Accept ?? file.DefaultAccept, MaxSize = file.MaxSize });
-			field.Rules = rules.Concat(field.Rules).ToArray();
-			field.Validation = null;
-			var ruleContext = new FormRuleContext(form, field, Messages, _services);
-			foreach (var rule in field.Rules)
-				rule.Message = rule.GetMessage(ruleContext);
-			if (field.Required)
-				field.RequiredMessage = Messages.Resolve(field.RequiredMessage ?? Messages.Required, field);
-			var invalidMessage = field.InvalidMessage ?? field.GetInvalidMessage(Messages);
-			if (invalidMessage != null)
-				field.InvalidMessage = Messages.Resolve(invalidMessage, field);
-		}
+		// Give each field its value, options, rules and messages.
+		var withFields = FormTree.Rewrite(form, block => [block is Field field ? BindField(form, field, context, sources, choiceSources) : block]);
 
 		// Replace the tokens of each section description, innermost section first, so that a section can quote one inside it.
-		var named = form.GetAllControls().Where(control => !string.IsNullOrEmpty(control.ID)).ToDictionary(control => control.ID);
-		foreach (var section in form.GetAllControls().OfType<FormSection>().Reverse())
-			section.Description = Format(
+		var descriptions = ResolveDescriptions(withFields);
+		var described = withFields with { Sections = (withFields.Sections ?? []).Select(section => (Section)Describe(section, descriptions)).ToArray() };
+
+		// Apply the display policies, then mark everything as always shown, since nothing is left to decide.
+		return ApplyDisplay(described, context.Mode == FormMode.View);
+	}
+
+	// Gives one field its value, the rows of its source, the rules it names and resolved messages.
+	private Field BindField(Form form, Field field, FormBindContext context, Dictionary<string, Option[]> sources, HashSet<string> choiceSources) {
+		// The value is the submitted one, or else the form's default with the host's tokens replaced.
+		var bound = field with {
+			Value = context.Values.TryGetValue(field.Id, out var submitted)
+				? submitted
+				: Format(field.Value, token => context.Tokens.TryGetValue(token, out var tokenValue) ? tokenValue : null)
+		};
+
+		// A choice field takes the rows of its source after the options written in it, and an option written without a value has its
+		// text as its value, as it has in a page.
+		if (bound is ChoiceField choice) {
+			var rows = choiceSources.Contains(choice.DataSource ?? string.Empty) ? sources[choice.DataSource] : [];
+			bound = choice with {
+				Options = (choice.Options ?? [])
+					.Concat(rows.Select(row => new Option(row.Value, row.Text) { Data = row.Data }))
+					.Select(option => option.Value == null ? option with { Value = option.Text } : option)
+					.ToArray()
+			};
+		}
+
+		// The rules it names come first, then those its kind implies, then its own, each with its message resolved, so that a renderer
+		// and a page see plain rules only.
+		var rules = new List<Rule>();
+		foreach (var name in (bound.Validation ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries)) {
+			var shared = (form.ValidationRules ?? []).FirstOrDefault(set => set.Name == name) ?? GetValidationRules(name);
+			if (shared == null)
+				throw new InvalidOperationException($"The field '{bound.Id}' names the validation rules '{name}', which neither the form nor the host declares");
+			rules.AddRange(shared.Rules ?? []);
+		}
+		if (bound is FileField file && (FileFieldChecker.GetAccept(file) != null || file.MaxSize != null))
+			rules.Add(new FileRule { Accept = FileFieldChecker.GetAccept(file), MaxSize = file.MaxSize });
+		rules.AddRange(bound.Rules ?? []);
+		var ruleContext = new FormRuleContext(form, bound, Messages, _services);
+		var invalidMessage = bound.InvalidMessage ?? FieldCheckers.For(bound).GetInvalidMessage(bound, Messages);
+		return bound with {
+			Rules = rules.Select(rule => rule with { Message = RuleCheckers.GetMessage(rule, ruleContext) }).ToArray(),
+			Validation = null,
+			RequiredMessage = bound.Required ? Messages.Resolve(bound.RequiredMessage ?? Messages.Required, bound) : bound.RequiredMessage,
+			InvalidMessage = invalidMessage == null ? null : Messages.Resolve(invalidMessage, bound)
+		};
+	}
+
+	// The description of each section with its tokens replaced. A token names a field, which gives its value, or a section, which gives
+	// its own resolved description; the sections are resolved innermost and last first.
+	private static Dictionary<Section, string> ResolveDescriptions(Form form) {
+		var blocks = form.GetAllBlocks().ToArray();
+		var named = blocks.Where(block => !string.IsNullOrEmpty(block.Id)).GroupBy(block => block.Id).ToDictionary(group => group.Key, group => group.First());
+		var resolved = new Dictionary<Section, string>(ReferenceEqualityComparer.Instance);
+		foreach (var section in blocks.OfType<Section>().Reverse())
+			resolved[section] = Format(
 				section.Description,
-				token => named.TryGetValue(token, out var control)
-					? control switch {
-						FormField field => string.IsNullOrEmpty(field.Value) ? "?" : field.Value,
-						FormSection inner => inner.Description ?? string.Empty,
+				token => named.TryGetValue(token, out var block)
+					? block switch {
+						Field field => string.IsNullOrEmpty(field.Value) ? "?" : field.Value,
+						Section inner => resolved.TryGetValue(inner, out var text) ? text ?? string.Empty : inner.Description ?? string.Empty,
 						_ => null
 					}
 					: null
 			);
-
-		// Apply the display policies. A read-only view leaves out what is hidden or empty, and a form to fill in keeps a hidden field's value.
-		var isView = context.Mode == FormMode.View;
-		Func<FormControl, bool> isShown = control =>
-			!isView ? control.DisplayPolicy != FormDisplayPolicy.Hidden || control is FormField :
-			control is FormHiddenField || control.DisplayPolicy == FormDisplayPolicy.Hidden ? false :
-			control.DisplayPolicy != FormDisplayPolicy.HiddenWhenEmpty
-			|| control.SelfAndDescendants().OfType<FormField>().Any(field => !string.IsNullOrEmpty(field.Value));
-		form.Sections = form.Sections.Where(section => isShown(section)).ToArray();
-		foreach (var container in form.GetAllControls().OfType<IFormContainer>().ToArray())
-			container.Fields = container.Fields
-				.Where(isShown)
-				.Select(control => control is FormField { DisplayPolicy: FormDisplayPolicy.Hidden } and not FormHiddenField
-					? new FormHiddenField { ID = control.ID, Value = ((FormField)control).Value }
-					: control)
-				.ToArray();
-		foreach (var control in form.GetAllControls())
-			control.DisplayPolicy = FormDisplayPolicy.Always;
-		return form;
+		return resolved;
 	}
+
+	// Gives each section its resolved description, looking each up before it is copied, since the descriptions are keyed by the sections read.
+	private static Block Describe(Block block, Dictionary<Section, string> descriptions) {
+		if (block is not Container container)
+			return block;
+		var children = (container.Children ?? []).Select(child => Describe(child, descriptions)).ToArray();
+		return container is Section section && descriptions.TryGetValue(section, out var text)
+			? section with { Description = text, Children = children }
+			: container with { Children = children };
+	}
+
+	// A read-only view leaves out what is hidden or empty, and a form to fill in keeps a hidden field's value in a hidden field.
+	private static Form ApplyDisplay(Form form, bool isView) {
+		var shown = FormTree.Rewrite(form, block => {
+			var display = GetDisplay(block);
+			if (!isView) {
+				if (display != FormDisplayPolicy.Hidden)
+					return [block];
+				return block switch {
+					HiddenField => [block],
+					Field field => [new HiddenField { Id = field.Id, Value = field.Value }],
+					_ => []
+				};
+			}
+			if (block is HiddenField || display == FormDisplayPolicy.Hidden)
+				return [];
+			if (display == FormDisplayPolicy.HiddenWhenEmpty && !FormTree.SelfAndDescendants(block).OfType<Field>().Any(field => !string.IsNullOrEmpty(field.Value)))
+				return [];
+			return [block];
+		});
+		return FormTree.Rewrite(shown, block => [block switch {
+			Field field => field with { Display = FormDisplayPolicy.Always },
+			Section section => section with { Display = FormDisplayPolicy.Always },
+			_ => block
+		}]);
+	}
+
+	private static FormDisplayPolicy GetDisplay(Block block)
+		=> block switch {
+			Field field => field.Display,
+			Section section => section.Display,
+			FieldRepeater repeater => repeater.Display,
+			_ => FormDisplayPolicy.Always
+		};
 
 	// Replaces the tokens a resolver knows and leaves the others as they are written. A replaced value is not read again for tokens,
 	// so that text a visitor typed can never be taken for a token.
 	private static string Format(string text, Func<string, string> resolver) => string.IsNullOrEmpty(text) ? text : StringFormatter.FormatEx(text, resolver, false);
 
-	// Reads the rows of one source of a form, once for a bind however many controls name it.
-	private void ReadSource(FormDefinition form, string name, FormValues values, Dictionary<string, FormOption[]> sources) {
+	// Replaces the tokens in the strings of text, and in the strings and addresses inside its inline elements.
+	private static object[] FormatContent(object[] content, Func<string, string> resolver)
+		=> content?.Select(item => item switch {
+			string text => Format(text, resolver),
+			Link link => link with { Url = Format(link.Url, resolver), Content = FormatContent(link.Content, resolver) },
+			InlineContainer inline => inline with { Content = FormatContent(inline.Content, resolver) },
+			_ => item
+		}).ToArray();
+
+	// Reads the rows of one source of a form, once for a bind however many blocks name it.
+	private void ReadSource(Form form, string name, FormValues values, Dictionary<string, Option[]> sources) {
 		if (!sources.ContainsKey(name ?? string.Empty))
 			sources[name ?? string.Empty] = CreateSourceReader(form, name, values) is { } source ? Tools.DataSources.ReadAll(source) : [];
 	}
 
-	// Reads the rows of one source of a form, once for a bind however many controls name it.
-	private async Task ReadSourceAsync(
-		FormDefinition form,
-		string name,
-		FormValues values,
-		Dictionary<string, FormOption[]> sources,
-		CancellationToken cancellationToken
-	) {
+	// Reads the rows of one source of a form, once for a bind however many blocks name it.
+	private async Task ReadSourceAsync(Form form, string name, FormValues values, Dictionary<string, Option[]> sources, CancellationToken cancellationToken) {
 		if (!sources.ContainsKey(name ?? string.Empty))
 			sources[name ?? string.Empty] = CreateSourceReader(form, name, values) is { } source ? await Tools.DataSources.ReadAllAsync(source, cancellationToken) : [];
 	}
 
 	// The data source of one source of a form, or null for a source that has no rows until a field it depends on has a value.
-	private IDataSource<FormOption> CreateSourceReader(FormDefinition form, string name, FormValues values) {
+	private IDataSource<Option> CreateSourceReader(Form form, string name, FormValues values) {
 		// A source the form does not declare is the host's source of that name.
-		var declared = form.DataSources.FirstOrDefault(source => source.Name == name) ?? new FormDataSource { Name = name };
+		var declared = (form.DataSources ?? []).FirstOrDefault(source => source.Name == name) ?? new DataSource { Name = name };
 
 		// A source whose locator names a field depends on it, and has no rows until that field has a value.
 		var awaitsField = !string.IsNullOrEmpty(declared.Source) &&
-			form.GetAllFields().Any(field => declared.Source.Contains($"{{{field.ID}}}")
-				&& (!values.TryGetValue(field.ID, out var value) || string.IsNullOrEmpty(value)));
+			form.GetAllFields().Any(field => declared.Source.Contains($"{{{field.Id}}}")
+				&& (!values.TryGetValue(field.Id, out var value) || string.IsNullOrEmpty(value)));
 		if (awaitsField)
 			return null;
 		var provider = GetDataSourceProvider(declared.EffectiveProvider);

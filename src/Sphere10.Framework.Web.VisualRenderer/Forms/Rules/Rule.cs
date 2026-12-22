@@ -10,58 +10,25 @@ using System.Xml.Serialization;
 using Newtonsoft.Json;
 using Sphere10.Framework.Communications;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
-/// A declarative check on the value of a field, with an optional message of its own. A rule is written inside a field, or once in
-/// a named <see cref="FormValidationRules"/> that several fields share. <see cref="FormValidator"/> applies it on the server, and a
-/// renderer hands the same parameters and the resolved message to the page, so both sides decide alike.
+/// A validation rule of a field, written in the field's <c>&lt;Rules&gt;</c> or in a shared <see cref="ValidationRules"/>. A rule is
+/// plain data: the rule checkers of <c>Sphere10.Framework.Forms</c> test a value against it and write its message.
 /// </summary>
-/// <remarks>
-/// A kind of rule implements <see cref="IsSatisfiedBy"/> and <see cref="GetDefaultMessage"/>, and overrides
-/// <see cref="ResolveToken"/> for the tokens its messages may use and <see cref="GetDefinitionError"/> for its parameters.
-/// </remarks>
 [JsonObject(MemberSerialization.OptIn)]
 [JsonConverter(typeof(JsonSubTypeConverter), "type", true)]
-[JsonSubType(typeof(FormLengthRule), "length")]
-[JsonSubType(typeof(FormPatternRule), "pattern")]
-[JsonSubType(typeof(FormRangeRule), "range")]
-[JsonSubType(typeof(FormCountRule), "count")]
-[JsonSubType(typeof(FormEqualToRule), "equalTo")]
-[JsonSubType(typeof(FormFileRule), "file")]
-[JsonSubType(typeof(FormCustomRule), "custom")]
-public abstract class FormRule {
+[JsonSubType(typeof(LengthRule), "length")]
+[JsonSubType(typeof(PatternRule), "pattern")]
+[JsonSubType(typeof(RangeRule), "range")]
+[JsonSubType(typeof(CountRule), "count")]
+[JsonSubType(typeof(EqualToRule), "equalTo")]
+[JsonSubType(typeof(FileRule), "file")]
+[JsonSubType(typeof(CustomRule), "custom")]
+public abstract record Rule {
 
-	/// <summary>
-	/// The message shown when the rule fails, which may use <c>{Label}</c> and the rule's own tokens. Null uses the host's message
-	/// for the rule. In a bound form it holds the resolved text.
-	/// </summary>
+	/// <summary>The message shown when a value breaks the rule, with tokens such as <c>{Label}</c>, or null for the host's.</summary>
 	[XmlAttribute("message")]
 	[JsonProperty("message", Order = 50, NullValueHandling = NullValueHandling.Ignore)]
-	public string Message { get; set; }
-
-	/// <summary>Whether the rule is checked for a field without a value. Most rules are not, because an empty field is the business of <c>required</c>.</summary>
-	[XmlIgnore]
-	public virtual bool AppliesToEmpty => false;
-
-	/// <summary>Whether the value in the context passes the rule.</summary>
-	/// <param name="context">The field, its value and the form around it.</param>
-	public abstract bool IsSatisfiedBy(FormRuleContext context);
-
-	/// <summary>The host's message for this rule with the parameters it has, tokens unresolved.</summary>
-	/// <param name="messages">The host's message texts.</param>
-	public abstract string GetDefaultMessage(FormMessages messages);
-
-	/// <summary>The value of one of the rule's own message tokens, such as <c>{Min}</c>, or null for a token it does not know.</summary>
-	/// <param name="token">The token's name, without its braces.</param>
-	/// <param name="context">The field, its value and the form around it.</param>
-	public virtual string ResolveToken(string token, FormRuleContext context) => null;
-
-	/// <summary>What is wrong with the rule's parameters as an author would read it, or null when they are sound.</summary>
-	public virtual string GetDefinitionError() => null;
-
-	/// <summary>The message a visitor reads when the rule fails, with every token resolved.</summary>
-	/// <param name="context">The field, its value and the form around it.</param>
-	public string GetMessage(FormRuleContext context)
-		=> context.Messages.Resolve(string.IsNullOrEmpty(Message) ? GetDefaultMessage(context.Messages) : Message, context.Field, token => ResolveToken(token, context));
+	public string Message { get; init; }
 }

@@ -7,16 +7,21 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using Newtonsoft.Json.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A bulleted list.</summary>
+public sealed record BulletedList : Block {
 
-public sealed record ListBlock : VisualNode {
+	/// <summary>The colour of the list.</summary>
+	[XmlAttribute("color"), DefaultValue(Color.Default), JsonProperty("color", DefaultValueHandling = DefaultValueHandling.Ignore), JsonConverter(typeof(StringEnumConverter), typeof(CamelCaseNamingStrategy))]
 	public Color Color { get; init; }
 
-	public ListType Type { get; init; }
-
-	public int Start { get; init; } = 1;
-
-	public ListItemBlock[] Items { get; init; } = Array.Empty<ListItemBlock>();
+	/// <summary>The items, in order.</summary>
+	[XmlElement("ListItem"), JsonProperty("items")]
+	public ListItem[] Items { get; init; } = [];
 }

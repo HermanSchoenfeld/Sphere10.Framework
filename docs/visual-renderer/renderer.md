@@ -12,19 +12,19 @@ using Sphere10.Framework.Web.VisualRenderer;
 
 using var framework = Sphere10Framework.Instance.Build().AddModule<ModuleConfiguration>().Start();
 
-var document = new DocumentBlock {
+var document = new Page {
 	Title = "Independent document",
 	Author = "My application",
 	Children = [
-		new HeadingBlock {
+		new Heading {
 			Level = 1,
-			Metadata = new() { Anchor = "intro" },
-			Text = [new TextInline { Text = "Introduction" }]
+			Id = "intro",
+			Content = ["Introduction"]
 		},
-		new ParagraphBlock {
-			Text = [
-				new TextInline { Text = "Rendered without a Notion repository. " },
-				new TextInline { Text = "Documentation", Url = "https://example.com/docs" }
+		new Paragraph {
+			Content = [
+				"Rendered without a Notion repository. ",
+				new Link { Url = "https://example.com/docs", Content = ["Documentation"] }
 			]
 		}
 	]
@@ -32,6 +32,15 @@ var document = new DocumentBlock {
 
 var result = new HtmlRenderer().Render(document);
 var text = new TextRenderer().Render(document);
+```
+
+The same page in markup, read with `VisualMarkup.Read`:
+
+```xml
+<Page title="Independent document" author="My application">
+  <Heading id="intro" level="1">Introduction</Heading>
+  <Paragraph>Rendered without a Notion repository. <Link url="https://example.com/docs">Documentation</Link></Paragraph>
+</Page>
 ```
 
 The renderer does not write files. `result.Html` and `result.Assets` provide HTML and its in-memory theme asset bundle. Content media URLs still refer to resources supplied by the caller. The caller can serve the assets from memory or publish them as static output. Set `RenderOptions.AssetBaseUrl` to the URL prefix under which each `RenderAsset.RelativePath` is served. Preserve asset paths within a bundle, including modules/fonts loaded dynamically by scripts or stylesheets.
@@ -57,15 +66,15 @@ The override directory may be absent. For example, adding only `default/paragrap
 
 See the [object-model reference](object-model.md) for the complete type catalogue, containment and inheritance diagrams, rendering contracts and extension points. The [package README](../../src/Sphere10.Framework.Web.VisualRenderer/README.md#object-model) provides a compact overview.
 
-`IRenderer<TOutput>.Render(DocumentBlock, RenderOptions)` accepts only renderer-owned data. `HtmlRenderer` returns `HtmlRenderResult`; `TextRenderer` returns a string. A render does not require an output filesystem path. `RenderSnippet(VisualNode, RenderOptions)` accepts an individual block and renders it without a document frame or page header. The result uses the same HTML/assets or plain-text contract; HTML fragments belong in a host page that loads the selected theme's CSS and scripts. The [package README](../../src/Sphere10.Framework.Web.VisualRenderer/README.md) includes executable document, callout, and to-do examples alongside their actual HTML output.
+`IRenderer<TOutput>.Render(PageBase, RenderOptions)` accepts only renderer-owned data. `HtmlRenderer` returns `HtmlRenderResult`; `TextRenderer` returns a string. A render does not require an output filesystem path. `RenderSnippet(Node, RenderOptions)` accepts an individual block and renders it without a document frame or page header. The result uses the same HTML/assets or plain-text contract; HTML fragments belong in a host page that loads the selected theme's CSS and scripts. The [package README](../../src/Sphere10.Framework.Web.VisualRenderer/README.md) includes executable document, callout, and to-do examples alongside their actual HTML output.
 
-The model contains typed paragraphs, headings, lists, tables, columns, media, references, navigation, database values, dates, people, and rich text. Lists contain items explicitly and select their presentation through `ListBlock.Type` (`ListType`). Media uses `MediaBlock.Type` (`MediaType`); database rows align to their column definitions. `Metadata.SourceId` is opaque provenance, while `Anchor` is the occurrence's DOM identity. No Notion ID format is required. Models are records with init properties and arrays for ordered content. Callers should finish populating arrays before rendering and avoid concurrent mutation; tokens and slots remain keyed dictionaries.
+The model contains typed paragraphs, headings, lists, tables, columns, media, references, navigation, database values, dates, people, and rich text. Lists contain items explicitly and select their presentation by their class (`BulletedList` or `NumberedList`). Media has a class for each kind (`Image`, `Video`, `Audio`, `Pdf`, `File` and `Embed`, over `Media`); database records align their values to the database's properties. `Node.SourceId` is opaque provenance, while `Id` is the occurrence's DOM identity. No Notion ID format is required. Models are records with init properties and arrays for ordered content, tokens and slots included. Callers should finish populating arrays before rendering and avoid concurrent mutation.
 
 Set code languages with the `CodeLanguage` enum, for example `new CodeBlock { Language = CodeLanguage.CSharp, Code = "Console.WriteLine(42);" }`. Each enum member describes its Prism identifier. Notion projection parses language names into the enum and falls back to `CodeLanguage.Text` when parsing fails.
 
-Supply final content URLs and resolved reference labels/icons. The renderer performs no source lookups and has no repository or link-resolution callback. Unknown source types can be represented by `UnsupportedBlock` with a prepared fallback/diagnostic. `RawHtmlBlock` is an explicit trusted-markup node; ordinary text is encoded by the HTML renderer. `TemplateBlock` provides typed node slots and scalar presentation tokens for custom composition without putting source objects into the model. Its scalar tokens, and `DocumentBlock.Tokens`, are trusted output strings inserted literally; use typed content slots for ordinary source text rather than interpolating unencoded content into template markup.
+Supply final content URLs and resolved reference labels/icons. The renderer performs no source lookups and has no repository or link-resolution callback. Unknown source types can be represented by `Unsupported` with a prepared fallback/diagnostic. `Html` is an explicit trusted-markup node; ordinary text is encoded by the HTML renderer. `Template` provides typed node slots and scalar presentation tokens for custom composition without putting source objects into the model. Its scalar tokens, and `PageBase.Tokens`, are trusted output strings inserted literally; use typed content slots for ordinary source text rather than interpolating unencoded content into template markup.
 
-A `DocumentBlock` with `RenderFrame = false` produces a fragment. `ShowPageHeader = false` uses its children directly as page content, which supports composed pages. Nested documents can select their own themes; document `Slots` provide typed header/menu/footer composition. Per-call traversal, theme snapshots, tokens, counters, and assets are isolated, so one renderer can render independent documents repeatedly or concurrently.
+A page with `Frame = false` produces a fragment. `ShowTitle = false` leaves out the title, icon and cover above the blocks, which supports composed pages. Nested pages can select their own themes; a page's typed `NavBar`, `Header` and `Footer` provide site composition, and a `Template`'s `Slots` provide named composition. Per-call traversal, theme snapshots, tokens, counters, and assets are isolated, so one renderer can render independent documents repeatedly or concurrently.
 
 The recursive renderer retains the original typed `Render(...)` overloads, `RenderText` recursion, page rendering methods and template calls. The traversal context contains visual nodes; its inputs have already resolved links, media and source-specific decisions. Subclasses can still override block rendering and template hooks.
 

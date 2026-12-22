@@ -6,23 +6,35 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-/// <summary>
-/// A place on Earth: its name, its address and where it lies. A map view puts a marker at the coordinates, and every other
-/// presentation shows the name and the address.
-/// </summary>
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A place, with its address and where it is on a map.</summary>
 public sealed record PlaceValue : VisualValue {
 
-	/// <summary>The name of the place, or empty when it only has an address.</summary>
+	/// <summary>The place's name.</summary>
+	[XmlAttribute("name"), DefaultValue("")]
 	public string Name { get; init; } = "";
 
-	/// <summary>The postal address of the place, or empty when unknown.</summary>
+	/// <summary>The place's address.</summary>
+	[XmlAttribute("address"), DefaultValue("")]
 	public string Address { get; init; } = "";
 
-	/// <summary>The latitude of the place in degrees, positive to the north, or null when unknown.</summary>
-	public double? Latitude { get; init; }
+	/// <summary>The latitude. <see cref="double.NaN"/> when unknown.</summary>
+	[XmlAttribute("latitude")]
+	public double Latitude { get; init; } = double.NaN;
 
-	/// <summary>The longitude of the place in degrees, positive to the east, or null when unknown.</summary>
-	public double? Longitude { get; init; }
+	/// <summary>The longitude. <see cref="double.NaN"/> when unknown.</summary>
+	[XmlAttribute("longitude")]
+	public double Longitude { get; init; } = double.NaN;
+
+	/// <summary>Whether the place has a position on a map.</summary>
+	[XmlIgnore]
+	public bool HasPosition => !double.IsNaN(Latitude) && !double.IsNaN(Longitude);
+
+	public bool ShouldSerializeLatitude() => !double.IsNaN(Latitude);
+
+	public bool ShouldSerializeLongitude() => !double.IsNaN(Longitude);
 }

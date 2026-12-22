@@ -2,22 +2,35 @@
 
 # Tabbed content
 
-`TabsBlock` groups ordered `TabBlock` panels. Each panel has a rich-text label (`Text`), optional `Icon` and `Color`, and ordinary visual `Children`. Panels can contain other tab groups. The renderer has no dependency on Notion; a source adapter supplies the completed model.
+`Tabs` groups ordered `Tab` panels. Each panel has a label (`Title`), optional `Icon` and `Color`, and ordinary visual `Children`. Panels can contain other tab groups. The renderer has no dependency on Notion; a source adapter supplies the completed model.
 
 ```csharp
-var tabs = new TabsBlock {
+var tabs = new Tabs {
     Children = [
-        new TabBlock {
-            Text = [new TextInline { Text = "Overview" }],
-            Children = [new ParagraphBlock { Text = [new TextInline { Text = "Overview content." }] }]
+        new Tab {
+            Title = "Overview",
+            Children = [new Paragraph { Content = ["Overview content."] }]
         },
-        new TabBlock {
-            Text = [new TextInline { Text = "Configuration" }],
-            Children = [new ParagraphBlock { Text = [new TextInline { Text = "Configuration content." }] }]
+        new Tab {
+            Title = "Configuration",
+            Children = [new Paragraph { Content = ["Configuration content."] }]
         }
     ]
 };
 var result = new HtmlRenderer().RenderSnippet(tabs);
+```
+
+The same tabs in markup:
+
+```xml
+<Tabs>
+  <Tab title="Overview">
+    <Paragraph>Overview content.</Paragraph>
+  </Tab>
+  <Tab title="Configuration">
+    <Paragraph>Configuration content.</Paragraph>
+  </Tab>
+</Tabs>
 ```
 
 ## HTML, keyboard and fallback behavior
@@ -26,7 +39,7 @@ All panels are present in the generated static HTML. Before JavaScript runs, lab
 
 Click a label to select its panel. Left/Right arrows move and activate tabs, respecting text direction; Home/End select the first/last tab. The selected tab is the tab bar's keyboard entry point. Panels use `tabpanel`, labels use `tab`, and the runtime supplies selection and control relationships.
 
-A fragment link targeting an element inside a hidden panel opens that panel and any containing panels before scrolling to the target. This also works on initial navigation. Supply stable, unique `Metadata.Anchor` values for link targets, including repeated occurrences of the same source object.
+A fragment link targeting an element inside a hidden panel opens that panel and any containing panels before scrolling to the target. This also works on initial navigation. Supply stable, unique `Id` values for link targets, including repeated occurrences of the same source object.
 
 Tabs change presentation, not publication or access control. Every panel can be read from the HTML. They do not reduce the downloaded page size or defer loading its contents.
 

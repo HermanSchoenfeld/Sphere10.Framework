@@ -7,17 +7,30 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A block that a theme's template of that name draws, with tokens and slots of blocks. It is for programmers, for what a theme wants beyond the model.</summary>
+public sealed record Template : Block {
 
-/// <summary>Neutral composition extension. Scalars are literal template values; slots render typed nodes.</summary>
-public sealed record TemplateBlock : VisualNode {
-	public string Template { get; init; } = "";
+	/// <summary>The name of the template.</summary>
+	[XmlAttribute("name"), DefaultValue("")]
+	public string Name { get; init; } = "";
 
-	public IReadOnlyDictionary<string, string> Tokens { get; init; } = new Dictionary<string, string>();
+	/// <summary>The themes that draw the template and its slots. Empty keeps the themes in force.</summary>
+	[XmlAttribute("themes")]
+	public string[] Themes { get; init; } = [];
 
-	public IReadOnlyDictionary<string, VisualNode> Slots { get; init; } = new Dictionary<string, VisualNode>();
+	/// <summary>Trusted values that the template inserts as they are.</summary>
+	[XmlArray("Tokens"), XmlArrayItem("Token")]
+	public Token[] Tokens { get; init; } = [];
 
-	public string[] Themes { get; init; } = Array.Empty<string>();
+	/// <summary>The slots: blocks drawn into the template under the slot's name.</summary>
+	[XmlElement("Slot")]
+	public Slot[] Slots { get; init; } = [];
+
+	public bool ShouldSerializeThemes() => Themes is { Length: > 0 };
+
+	public bool ShouldSerializeTokens() => Tokens is { Length: > 0 };
 }

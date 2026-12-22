@@ -9,7 +9,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
 /// Converts the enumerations of a form definition to and from the text of an XML attribute. The text is the value's name in camel

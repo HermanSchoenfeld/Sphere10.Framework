@@ -7,14 +7,14 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A callout: text set apart with an icon, which may hold blocks after its text.</summary>
+public sealed record Callout : TextBlock {
 
-public sealed record CalloutBlock : ContainerVisual {
-	public VisualInline[] Text { get; init; } = Array.Empty<VisualInline>();
-
-	public Icon Icon { get; init; }
-
-	public Color Color { get; init; }
+	/// <summary>The icon: an emoji or the address of a picture.</summary>
+	[XmlAttribute("icon")]
+	public string Icon { get; init; }
 }

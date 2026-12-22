@@ -9,8 +9,7 @@
 namespace Sphere10.Framework.Web.VisualRenderer;
 
 public interface IRenderer<out TOutput> {
-	TOutput Render(DocumentBlock document, RenderOptions options = null);
+	TOutput Render(PageBase page, RenderOptions options = null);
 
-	/// <summary>Renders a block and its children without a document frame or page header.</summary>
-	TOutput RenderSnippet(VisualNode node, RenderOptions options = null);
+	TOutput RenderSnippet(Node node, RenderOptions options = null);
 }

@@ -7,14 +7,16 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System.Linq;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
-/// Something an author has to fix or look at in a form definition. It names the control it concerns and, when the definition was
-/// read from text by <see cref="FormDefinition.Inspect"/>, the place in that text.
+/// Something an author has to fix or look at in a form. It names the block it concerns and, when the definition was
+/// read from text by <see cref="FormInspector.Inspect"/>, the place in that text.
 /// </summary>
-public sealed record FormDefinitionProblem {
+public sealed record FormProblem {
 
 	/// <summary>
 	/// How much the problem matters. <see cref="LogLevel.Error"/> is a definition that cannot be read or bound, and
@@ -30,7 +32,7 @@ public sealed record FormDefinitionProblem {
 	/// with a rule names the field or the set that holds the rule. Null for a problem that concerns none of these, or one that has
 	/// no identifier.
 	/// </summary>
-	public string ControlID { get; init; }
+	public string BlockId { get; init; }
 
 	/// <summary>The line of the text the problem stands on, counted from one, or zero when it is not known.</summary>
 	public int Line { get; init; }
@@ -48,16 +50,16 @@ public sealed record FormDefinitionProblem {
 	/// <param name="subject">The object the problem concerns, or null for none.</param>
 	/// <param name="message">The problem in words an author can act on.</param>
 	/// <param name="owners">The objects the subject stands inside, the nearest first. The subject itself is asked before them.</param>
-	internal static FormDefinitionProblem About(object subject, string message, params object[] owners) {
+	internal static FormProblem About(object subject, string message, params object[] owners) {
 		// The nearest object an author knows by an identifier or a name gives the problem its own.
 		var named = owners.Prepend(subject)
 			.Select(candidate => candidate switch {
-				FormControl control => (Found: true, ID: control.ID),
-				FormDataSource source => (Found: true, ID: source.Name),
-				FormValidationRules rules => (Found: true, ID: rules.Name),
+				Block block => (Found: true, ID: block.Id),
+				DataSource source => (Found: true, ID: source.Name),
+				ValidationRules rules => (Found: true, ID: rules.Name),
 				_ => (Found: false, ID: null)
 			})
 			.FirstOrDefault(candidate => candidate.Found);
-		return new FormDefinitionProblem { Message = message, Subject = subject, ControlID = string.IsNullOrWhiteSpace(named.ID) ? null : named.ID };
+		return new FormProblem { Message = message, Subject = subject, BlockId = string.IsNullOrWhiteSpace(named.ID) ? null : named.ID };
 	}
 }

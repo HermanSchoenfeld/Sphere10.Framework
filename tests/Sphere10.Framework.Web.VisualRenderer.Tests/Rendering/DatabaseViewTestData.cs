@@ -99,41 +99,42 @@ internal static class DatabaseViewTestData {
 		=> $"https://picsum.photos/seed/{seed}/640/400";
 
 	/// <summary>Creates the database of projects, with a view of every layout and a second source that holds the team.</summary>
-	public static DatabaseBlock CreateDatabase() {
+	public static Database CreateDatabase() {
 		// A view names its rows by their keys, so the groups and figures are worked out from the same rows.
 		var rows = _projects.Select(CreateRow).ToArray();
-		var groups = _statuses.Select((status, index) => new DatabaseViewGroup {
+		var groups = _statuses.Select((status, index) => new ViewGroup {
 			Label = status.Label,
 			Color = status.Color,
 			Rows = rows.Where((_, row) => _projects[row].Status == index).Select(row => row.Key).ToArray()
 		}).ToArray();
-		DatabaseViewColumn[] summary = [new() { Key = "name" }, new() { Key = "status" }, new() { Key = "dates" }, new() { Key = "owner" }];
-		DatabaseViewColumn[] card = [new() { Key = "name" }, new() { Key = "status" }, new() { Key = "tags" }, new() { Key = "owner" }];
-		return new DatabaseBlock {
-			Metadata = new Metadata { SourceId = "projects", Anchor = "projects" },
+		ViewColumn[] summary = [new() { Key = "name" }, new() { Key = "status" }, new() { Key = "dates" }, new() { Key = "owner" }];
+		ViewColumn[] card = [new() { Key = "name" }, new() { Key = "status" }, new() { Key = "tags" }, new() { Key = "owner" }];
+		return new Database {
+			Id = "projects",
+			SourceId = "projects",
 			Title = "Harbour city projects",
-			Icon = new Icon { Emoji = "🏙️" },
-			Columns = [
-				new DatabaseColumn { Key = "name", Label = "Name", Type = "title", IsTitle = true },
-				new DatabaseColumn { Key = "status", Label = "Status", Type = "status" },
-				new DatabaseColumn { Key = "tags", Label = "Tags", Type = "multi_select" },
-				new DatabaseColumn { Key = "dates", Label = "Dates", Type = "date" },
-				new DatabaseColumn { Key = "due", Label = "Due", Type = "date" },
-				new DatabaseColumn { Key = "owner", Label = "Owner", Type = "people" },
-				new DatabaseColumn { Key = "budget", Label = "Budget ($k)", Type = "number" },
-				new DatabaseColumn { Key = "approved", Label = "Approved", Type = "checkbox" },
-				new DatabaseColumn { Key = "files", Label = "Files", Type = "files" },
-				new DatabaseColumn { Key = "place", Label = "Place", Type = "place" },
-				new DatabaseColumn { Key = "site", Label = "Site", Type = "url" },
-				new DatabaseColumn { Key = "notes", Label = "Notes", Type = "text" }
+			Icon = "🏙️",
+			Properties = [
+				new Property { Key = "name", Label = "Name", Type = "title", Title = true },
+				new Property { Key = "status", Label = "Status", Type = "status" },
+				new Property { Key = "tags", Label = "Tags", Type = "multi_select" },
+				new Property { Key = "dates", Label = "Dates", Type = "date" },
+				new Property { Key = "due", Label = "Due", Type = "date" },
+				new Property { Key = "owner", Label = "Owner", Type = "people" },
+				new Property { Key = "budget", Label = "Budget ($k)", Type = "number" },
+				new Property { Key = "approved", Label = "Approved", Type = "checkbox" },
+				new Property { Key = "files", Label = "Files", Type = "files" },
+				new Property { Key = "place", Label = "Place", Type = "place" },
+				new Property { Key = "site", Label = "Site", Type = "url" },
+				new Property { Key = "notes", Label = "Notes", Type = "text" }
 			],
-			Rows = rows,
+			Records = rows,
 			Sources = [CreateTeam()],
 			Views = [
-				new DatabaseView {
+				new View {
 					Key = "table",
 					Name = "All projects",
-					Layout = DatabaseViewLayout.Table,
+					Layout = ViewLayout.Table,
 					Columns = [
 						new() { Key = "name", Width = 260 },
 						new() { Key = "status", Width = 120 },
@@ -148,10 +149,10 @@ internal static class DatabaseViewTestData {
 						new() { Key = "notes", Width = 280, Wrap = true }
 					]
 				},
-				new DatabaseView {
+				new View {
 					Key = "by-status",
 					Name = "By status",
-					Layout = DatabaseViewLayout.Table,
+					Layout = ViewLayout.Table,
 					Groups = groups,
 					WrapCells = true,
 					Columns = [
@@ -162,91 +163,91 @@ internal static class DatabaseViewTestData {
 						new() { Key = "budget", Width = 110 }
 					]
 				},
-				new DatabaseView { Key = "list", Name = "List", Layout = DatabaseViewLayout.List, Columns = [.. summary, new() { Key = "approved" }] },
-				new DatabaseView {
+				new View { Key = "list", Name = "List", Layout = ViewLayout.List, Columns = [.. summary, new() { Key = "approved" }] },
+				new View {
 					Key = "list-by-status",
 					Name = "List by status",
-					Layout = DatabaseViewLayout.List,
+					Layout = ViewLayout.List,
 					Groups = groups,
 					Columns = [new() { Key = "name" }, new() { Key = "tags" }, new() { Key = "place" }]
 				},
-				new DatabaseView {
+				new View {
 					Key = "gallery",
 					Name = "Gallery",
-					Layout = DatabaseViewLayout.Gallery,
+					Layout = ViewLayout.Gallery,
 					Columns = card,
 					Card = new DatabaseCard { Cover = DatabaseCardCover.PageCover }
 				},
-				new DatabaseView {
+				new View {
 					Key = "gallery-content",
 					Name = "Small cards",
-					Layout = DatabaseViewLayout.Gallery,
+					Layout = ViewLayout.Gallery,
 					Columns = [new() { Key = "name" }, new() { Key = "status" }],
 					Card = new DatabaseCard { Cover = DatabaseCardCover.PageContent, Size = DatabaseCardSize.Small, Compact = true }
 				},
-				new DatabaseView {
+				new View {
 					Key = "gallery-files",
 					Name = "Large cards",
-					Layout = DatabaseViewLayout.Gallery,
+					Layout = ViewLayout.Gallery,
 					Columns = [.. card, new() { Key = "dates" }, new() { Key = "budget" }],
 					Card = new DatabaseCard { Cover = DatabaseCardCover.Column, CoverColumn = "files", Size = DatabaseCardSize.Large, FitCover = true }
 				},
-				new DatabaseView {
+				new View {
 					Key = "gallery-plain",
 					Name = "Cards without covers",
-					Layout = DatabaseViewLayout.Gallery,
+					Layout = ViewLayout.Gallery,
 					Groups = groups,
 					Columns = [new() { Key = "name" }, new() { Key = "tags" }, new() { Key = "approved" }, new() { Key = "site" }],
 					Card = new DatabaseCard { Cover = DatabaseCardCover.None, Compact = true }
 				},
-				new DatabaseView {
+				new View {
 					Key = "board",
 					Name = "Board",
-					Layout = DatabaseViewLayout.Board,
+					Layout = ViewLayout.Board,
 					Groups = groups,
 					Columns = [new() { Key = "name" }, new() { Key = "tags" }, new() { Key = "owner" }, new() { Key = "dates" }],
 					Card = new DatabaseCard { Cover = DatabaseCardCover.PageCover, Size = DatabaseCardSize.Small }
 				},
-				new DatabaseView { Key = "calendar", Name = "Calendar", Layout = DatabaseViewLayout.Calendar, DateColumn = "dates", Columns = summary },
-				new DatabaseView {
+				new View { Key = "calendar", Name = "Calendar", Layout = ViewLayout.Calendar, DateColumn = "dates", Columns = summary },
+				new View {
 					Key = "calendar-week",
 					Name = "Week",
-					Layout = DatabaseViewLayout.Calendar,
+					Layout = ViewLayout.Calendar,
 					DateColumn = "due",
 					WeekCalendar = true,
 					ShowWeekends = false,
 					Columns = [new() { Key = "name" }, new() { Key = "due" }, new() { Key = "owner" }]
 				},
-				new DatabaseView {
+				new View {
 					Key = "timeline",
 					Name = "Timeline",
-					Layout = DatabaseViewLayout.Timeline,
+					Layout = ViewLayout.Timeline,
 					DateColumn = "dates",
 					Groups = groups,
-					TimelineScale = DatabaseTimelineScale.Month,
+					TimelineScale = TimelineScale.Month,
 					Columns = summary
 				},
-				new DatabaseView {
+				new View {
 					Key = "timeline-due",
 					Name = "Start to due",
-					Layout = DatabaseViewLayout.Timeline,
+					Layout = ViewLayout.Timeline,
 					DateColumn = "dates",
 					EndDateColumn = "due",
-					TimelineScale = DatabaseTimelineScale.Week,
+					TimelineScale = TimelineScale.Week,
 					Rows = rows.Take(10).Select(row => row.Key).ToArray(),
 					Columns = [new() { Key = "name" }, new() { Key = "dates" }, new() { Key = "due" }]
 				},
-				new DatabaseView {
+				new View {
 					Key = "chart-column",
 					Name = "Projects by status",
-					Layout = DatabaseViewLayout.Chart,
-					Chart = new DatabaseChart {
-						Type = DatabaseChartType.Column,
+					Layout = ViewLayout.Chart,
+					Chart = new Chart {
+						Type = ChartType.Column,
 						Categories = _statuses.Select(status => status.Label).ToArray(),
-						Series = [new DatabaseChartSeries {
+						Series = [new Series {
 							Label = "Projects",
 							Color = Color.Blue,
-							Values = groups.Select(group => (double?)group.Rows.Length).ToArray()
+							Values = groups.Select(group => (double)group.Rows.Length).ToArray()
 						}],
 						CategoryAxisTitle = "Status",
 						ValueAxisTitle = "Projects",
@@ -254,18 +255,18 @@ internal static class DatabaseViewTestData {
 						Caption = "Projects by status"
 					}
 				},
-				new DatabaseView {
+				new View {
 					Key = "chart-bar",
 					Name = "Budget by owner",
-					Layout = DatabaseViewLayout.Chart,
-					Chart = new DatabaseChart {
-						Type = DatabaseChartType.Bar,
+					Layout = ViewLayout.Chart,
+					Chart = new Chart {
+						Type = ChartType.Bar,
 						Categories = _people.Select(person => person.Name).ToArray(),
 						Series = [
-							.. _statuses.Select((status, state) => new DatabaseChartSeries {
+							.. _statuses.Select((status, state) => new Series {
 								Label = status.Label,
 								Color = status.Color,
-								Values = _people.Select((_, owner) => (double?)_projects.Where(
+								Values = _people.Select((_, owner) => (double)_projects.Where(
 									project => project.Owner == owner && project.Status == state
 								).Sum(project => project.Budget ?? 0)).ToArray()
 							})
@@ -278,23 +279,23 @@ internal static class DatabaseViewTestData {
 						Caption = "Budget by owner and status"
 					}
 				},
-				new DatabaseView {
+				new View {
 					Key = "chart-line",
 					Name = "Budget over time",
-					Layout = DatabaseViewLayout.Chart,
-					Chart = new DatabaseChart {
-						Type = DatabaseChartType.Line,
+					Layout = ViewLayout.Chart,
+					Chart = new Chart {
+						Type = ChartType.Line,
 						Categories = Enumerable.Range(0, 8).Select(week => _firstDay.AddDays(week * 7).ToString("d MMM", CultureInfo.InvariantCulture)).ToArray(),
 						Series = [
-							new DatabaseChartSeries {
+							new Series {
 								Label = "Committed",
 								Color = Color.Purple,
-								Values = Enumerable.Range(0, 8).Select(week => (double?)SumBudget(week, project => true)).ToArray()
+								Values = Enumerable.Range(0, 8).Select(week => (double)SumBudget(week, project => true)).ToArray()
 							},
-							new DatabaseChartSeries {
+							new Series {
 								Label = "Under way",
 								Color = Color.Green,
-								Values = Enumerable.Range(0, 8).Select(week => (double?)SumBudget(week, project => project.Status is 1 or 2)).ToArray()
+								Values = Enumerable.Range(0, 8).Select(week => (double)SumBudget(week, project => project.Status is 1 or 2)).ToArray()
 							}
 						],
 						CategoryAxisTitle = "Week starting",
@@ -306,42 +307,42 @@ internal static class DatabaseViewTestData {
 						Caption = "Budget of the projects started by each week"
 					}
 				},
-				new DatabaseView {
+				new View {
 					Key = "chart-donut",
 					Name = "Work by tag",
-					Layout = DatabaseViewLayout.Chart,
-					Chart = new DatabaseChart {
-						Type = DatabaseChartType.Donut,
+					Layout = ViewLayout.Chart,
+					Chart = new Chart {
+						Type = ChartType.Donut,
 						Categories = _tags.Select(tag => tag.Label).ToArray(),
-						Series = [new DatabaseChartSeries {
+						Series = [new Series {
 							Label = "Projects",
-							Values = _tags.Select((_, tag) => (double?)_projects.Count(project => project.Tags.Contains(tag))).ToArray()
+							Values = _tags.Select((_, tag) => (double)_projects.Count(project => project.Tags.Contains(tag))).ToArray()
 						}],
 						ShowLegend = true,
 						Caption = "Projects by kind of work"
 					}
 				},
-				new DatabaseView {
+				new View {
 					Key = "chart-number",
 					Name = "Total budget",
-					Layout = DatabaseViewLayout.Chart,
-					Chart = new DatabaseChart {
-						Type = DatabaseChartType.Number,
+					Layout = ViewLayout.Chart,
+					Chart = new Chart {
+						Type = ChartType.Number,
 						Figure = string.Create(CultureInfo.InvariantCulture, $"${_projects.Sum(project => project.Budget ?? 0):#,0}k"),
 						Caption = "Total budget"
 					}
 				},
-				new DatabaseView {
+				new View {
 					Key = "map",
 					Name = "Map",
-					Layout = DatabaseViewLayout.Map,
+					Layout = ViewLayout.Map,
 					PlaceColumn = "place",
 					Columns = [new() { Key = "name" }, new() { Key = "place" }, new() { Key = "status" }]
 				},
-				new DatabaseView {
+				new View {
 					Key = "form",
 					Name = "Propose a project",
-					Layout = DatabaseViewLayout.Form,
+					Layout = ViewLayout.Form,
 					Url = "https://example.test/forms/propose-a-project",
 					Columns = [
 						new() { Key = "name" },
@@ -352,11 +353,11 @@ internal static class DatabaseViewTestData {
 						new() { Key = "notes" }
 					]
 				},
-				new DatabaseView { Key = "team", Name = "Team", Layout = DatabaseViewLayout.List, Source = "team" },
-				new DatabaseView {
+				new View { Key = "team", Name = "Team", Layout = ViewLayout.List, Source = "team" },
+				new View {
 					Key = "dashboard",
 					Name = "Dashboard",
-					Layout = DatabaseViewLayout.Dashboard,
+					Layout = ViewLayout.Dashboard,
 					Dashboard = [
 						new DatabaseDashboardRow {
 							Widgets = [
@@ -370,40 +371,40 @@ internal static class DatabaseViewTestData {
 						new DatabaseDashboardRow { Height = 420, Widgets = [new() { View = "open-work", Width = 8 }, new() { View = "team", Width = 4 }] }
 					]
 				},
-				new DatabaseView {
+				new View {
 					Key = "count-open",
 					Name = "Open",
-					Layout = DatabaseViewLayout.Chart,
-					IsWidget = true,
-					Chart = new DatabaseChart {
-						Type = DatabaseChartType.Number,
+					Layout = ViewLayout.Chart,
+					Widget = true,
+					Chart = new Chart {
+						Type = ChartType.Number,
 						Figure = _projects.Count(project => project.Status != 3).ToString(),
 						Caption = "Open projects"
 					}
 				},
-				new DatabaseView {
+				new View {
 					Key = "count-done",
 					Name = "Done",
-					Layout = DatabaseViewLayout.Chart,
-					IsWidget = true,
-					Chart = new DatabaseChart {
-						Type = DatabaseChartType.Number,
+					Layout = ViewLayout.Chart,
+					Widget = true,
+					Chart = new Chart {
+						Type = ChartType.Number,
 						Figure = _projects.Count(project => project.Status == 3).ToString(),
 						Caption = "Projects done"
 					}
 				},
-				new DatabaseView {
+				new View {
 					Key = "count-team",
 					Name = "People",
-					Layout = DatabaseViewLayout.Chart,
-					IsWidget = true,
-					Chart = new DatabaseChart { Type = DatabaseChartType.Number, Figure = _people.Length.ToString(), Caption = "People in the team" }
+					Layout = ViewLayout.Chart,
+					Widget = true,
+					Chart = new Chart { Type = ChartType.Number, Figure = _people.Length.ToString(), Caption = "People in the team" }
 				},
-				new DatabaseView {
+				new View {
 					Key = "open-work",
 					Name = "Work under way",
-					Layout = DatabaseViewLayout.Table,
-					IsWidget = true,
+					Layout = ViewLayout.Table,
+					Widget = true,
 					Rows = rows.Where((_, row) => _projects[row].Status is 1 or 2).Select(row => row.Key).ToArray(),
 					Columns = [new() { Key = "name", Width = 240 }, new() { Key = "status" }, new() { Key = "owner" }, new() { Key = "dates" }]
 				}
@@ -414,45 +415,47 @@ internal static class DatabaseViewTestData {
 	/// <summary>Creates the row of a project, with a value in every column of the database that the project has one for.</summary>
 	/// <param name="project">The project.</param>
 	/// <param name="index">The position of the project among the projects.</param>
-	private static DatabaseRow CreateRow(Project project, int index) {
+	private static Record CreateRow(Project project, int index) {
 		// A project of one day has a single date, and a longer one a range.
 		var number = index + 1;
 		var start = project.Start is { } offset ? _firstDay.AddDays(offset) : (DateTimeOffset?)null;
 		var dates = start == null
 			? new DateValue()
-			: new DateValue { Date = new Date { Start = start, End = project.Days > 1 ? start.Value.AddDays(project.Days - 1) : null, IncludeTime = false } };
+			: new DateValue { Date = new Date { Start = start.Value, End = project.Days > 1 ? start.Value.AddDays(project.Days - 1) : DateTimeOffset.MinValue, Time = false } };
 
 		// Every third project has a brief beside its photograph, and every seventh has no files at all.
-		var photograph = new MediaBlock { Type = MediaType.Image, Url = CreateImageUrl(300 + number), FileName = $"site-{number}.jpg", AltText = project.Title };
-		var brief = new MediaBlock { Type = MediaType.Pdf, Url = $"https://example.test/files/brief-{number}.pdf", FileName = $"brief-{number}.pdf" };
-		MediaBlock[] files = number % 7 == 0 ? [] : number % 3 == 0 ? [photograph, brief] : [photograph];
+		var photograph = new Image { Url = CreateImageUrl(300 + number), FileName = $"site-{number}.jpg", Alt = project.Title };
+		var brief = new Pdf { Url = $"https://example.test/files/brief-{number}.pdf", FileName = $"brief-{number}.pdf" };
+		Media[] files = number % 7 == 0 ? [] : number % 3 == 0 ? [photograph, brief] : [photograph];
 
 		// A project that has started is due a week after its last day, on every other project.
 		var due = start == null || number % 2 == 0
 			? new DateValue()
-			: new DateValue { Date = new Date { Start = start.Value.AddDays(project.Days + 6), IncludeTime = false } };
+			: new DateValue { Date = new Date { Start = start.Value.AddDays(project.Days + 6), Time = false } };
 		const string notes = "Works are staged so the public keeps access throughout, with night closures agreed a fortnight ahead.";
-		return new DatabaseRow {
-			Metadata = new Metadata { SourceId = $"project-{number}", ObjectType = "page", Type = "page" },
+		return new Record {
+			SourceId = $"project-{number}",
+			ObjectType = "page",
+			SourceType = "page",
 			Key = $"project-{number}",
 			Title = project.Title,
 			Url = $"https://example.test/projects/{number}",
-			Icon = new Icon { Emoji = project.Emoji },
-			CoverUrl = number % 6 == 0 ? null : CreateImageUrl(100 + number),
-			ContentImageUrl = number % 5 == 0 ? null : CreateImageUrl(200 + number),
-			Cells = [
-				new TextValue { Text = [new TextInline { Text = project.Title }] },
+			Icon = project.Emoji,
+			Cover = number % 6 == 0 ? null : CreateImageUrl(100 + number),
+			ContentImage = number % 5 == 0 ? null : CreateImageUrl(200 + number),
+			Values = [
+				new TextValue { Content = [project.Title] },
 				new ChoiceValue { Choices = [_statuses[project.Status]] },
 				new ChoiceValue { Choices = project.Tags.Select(tag => _tags[tag]).ToArray() },
 				dates,
 				due,
 				new PeopleValue { People = [_people[project.Owner]] },
-				new NumberValue { Number = project.Budget },
-				new BooleanValue { Boolean = project.Status > 0 },
+				new NumberValue { Number = project.Budget ?? double.NaN },
+				new BooleanValue { Value = project.Status > 0 },
 				new FilesValue { Files = files },
 				project.Place is { } place ? _places[place] : number % 2 == 0 ? new PlaceValue { Address = "Location to be confirmed" } : new EmptyValue(),
 				number % 4 == 0 ? new EmptyValue() : new LinkValue { Url = $"https://example.test/sites/{number}", Label = "Site page" },
-				number % 3 == 1 ? new TextValue { Text = [new TextInline { Text = notes }] } : new EmptyValue()
+				number % 3 == 1 ? new TextValue { Content = [notes] } : new EmptyValue()
 			]
 		};
 	}
@@ -461,17 +464,17 @@ internal static class DatabaseViewTestData {
 	private static DatabaseSource CreateTeam()
 		=> new() {
 			Key = "team",
-			Columns = [
-				new DatabaseColumn { Key = "name", Label = "Name", Type = "title", IsTitle = true },
-				new DatabaseColumn { Key = "email", Label = "E-mail", Type = "email" },
-				new DatabaseColumn { Key = "projects", Label = "Projects", Type = "number" }
+			Properties = [
+				new Property { Key = "name", Label = "Name", Type = "title", Title = true },
+				new Property { Key = "email", Label = "E-mail", Type = "email" },
+				new Property { Key = "projects", Label = "Projects", Type = "number" }
 			],
-			Rows = _people.Select((person, index) => new DatabaseRow {
+			Records = _people.Select((person, index) => new Record {
 				Key = $"person-{index + 1}",
 				Title = person.Name,
-				Icon = new Icon { Emoji = "👤" },
-				Cells = [
-					new TextValue { Text = [new TextInline { Text = person.Name }] },
+				Icon = "👤",
+				Values = [
+					new TextValue { Content = [person.Name] },
 					new LinkValue { Url = "mailto:" + person.Email, Label = person.Email },
 					new NumberValue { Number = _projects.Count(project => project.Owner == index) }
 				]

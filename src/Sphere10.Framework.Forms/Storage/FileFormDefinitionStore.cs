@@ -10,15 +10,16 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// A definition store over a folder, for a small host. A definition is the file named after it, with the extension <c>.xml</c> or
 /// <c>.json</c>, so an author edits the forms with any text editor. The file's name is the form's name, whatever name the text
 /// inside gives. A new definition is written as XML, and a changed one keeps the syntax of its file.
 /// </summary>
-public class FileFormDefinitionStore : SyncRepositoryBase<FormDefinition, string>, IFormDefinitionStore {
+public class FileFormDefinitionStore : SyncRepositoryBase<Form, string>, IFormDefinitionStore {
 	private static readonly string[] Extensions = [".xml", ".json"];
 
 	private readonly string _directory;
@@ -32,7 +33,7 @@ public class FileFormDefinitionStore : SyncRepositoryBase<FormDefinition, string
 	}
 
 	/// <inheritdoc />
-	public override bool TryGet(string identity, out FormDefinition entity) {
+	public override bool TryGet(string identity, out Form entity) {
 		// A definition is read from its file in whichever syntax the file holds.
 		var path = FindPath(identity);
 		entity = path == null ? null : ReadFile(path);
@@ -40,23 +41,23 @@ public class FileFormDefinitionStore : SyncRepositoryBase<FormDefinition, string
 	}
 
 	/// <inheritdoc />
-	public override void Create(FormDefinition entity) {
+	public override void Create(Form entity) {
 		// A new definition takes a name no file has yet.
 		Guard.ArgumentNotNull(entity, nameof(entity));
 		Guard.Ensure(FindPath(entity.Name) == null, $"A form named '{entity.Name}' already exists");
 		NotifyAdding(entity);
-		File.WriteAllText(Path.Combine(_directory, entity.Name + Extensions[0]), Tools.Xml.WriteToString(entity, Encoding.UTF8), Encoding.UTF8);
+		File.WriteAllText(Path.Combine(_directory, entity.Name + Extensions[0]), FormMarkup.WriteXml(entity), Encoding.UTF8);
 		NotifyAdded(entity);
 	}
 
 	/// <inheritdoc />
-	public override void Update(FormDefinition entity) {
+	public override void Update(Form entity) {
 		// A changed definition is written back in the syntax its file has.
 		Guard.ArgumentNotNull(entity, nameof(entity));
 		var path = FindPath(entity.Name) ?? throw new InvalidOperationException($"There is no form named '{entity.Name}'");
 		NotifyUpdating(entity);
 		var isXml = Path.GetExtension(path).Equals(Extensions[0], StringComparison.OrdinalIgnoreCase);
-		File.WriteAllText(path, isXml ? Tools.Xml.WriteToString(entity, Encoding.UTF8) : entity.WriteJson(), Encoding.UTF8);
+		File.WriteAllText(path, isXml ? FormMarkup.WriteXml(entity) : FormMarkup.WriteJson(entity), Encoding.UTF8);
 		NotifyUpdated(entity);
 	}
 
@@ -79,8 +80,8 @@ public class FileFormDefinitionStore : SyncRepositoryBase<FormDefinition, string
 	}
 
 	/// <inheritdoc />
-	public IDataSource<FormDefinition> GetDefinitions()
-		=> new ListDataSource<FormDefinition>(
+	public IDataSource<Form> GetDefinitions()
+		=> new ListDataSource<Form>(
 			Directory
 				.EnumerateFiles(_directory)
 				.Where(path => Extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
@@ -94,11 +95,8 @@ public class FileFormDefinitionStore : SyncRepositoryBase<FormDefinition, string
 	}
 
 	// Reads the definition a file holds, under the name of the file.
-	private static FormDefinition ReadFile(string path) {
-		var definition = FormDefinition.Read(File.ReadAllText(path));
-		definition.Name = Path.GetFileNameWithoutExtension(path);
-		return definition;
-	}
+	private static Form ReadFile(string path)
+		=> FormMarkup.Read(File.ReadAllText(path)) with { Name = Path.GetFileNameWithoutExtension(path) };
 
 	// The file of a definition, or null when it has none. A name is a file name, so it cannot reach outside the folder.
 	private string FindPath(string name) {

@@ -6,34 +6,16 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using System.Linq;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>Requires a value to equal the value of another field, as a repeated email address or password does.</summary>
-public class FormEqualToRule : FormRule {
+/// <summary>Requires a value to equal another field's, such as a repeated password: <c>&lt;EqualTo field="Password" /&gt;</c>. It applies to an empty value too.</summary>
+public sealed record EqualToRule : Rule {
 
 	/// <summary>The identifier of the field whose value this one has to equal.</summary>
 	[XmlAttribute("field")]
 	[JsonProperty("field", NullValueHandling = NullValueHandling.Ignore)]
-	public string Field { get; set; }
-
-	/// <inheritdoc />
-	public override bool AppliesToEmpty => true;
-
-	/// <inheritdoc />
-	public override bool IsSatisfiedBy(FormRuleContext context)
-		=> context.Value == (context.Form.GetAllFields().FirstOrDefault(field => field.ID == Field)?.Value ?? string.Empty);
-
-	/// <inheritdoc />
-	public override string GetDefaultMessage(FormMessages messages) => messages.EqualTo;
-
-	/// <inheritdoc />
-	public override string ResolveToken(string token, FormRuleContext context)
-		=> token == FormMessages.OtherToken ? context.Form.GetAllFields().FirstOrDefault(field => field.ID == Field)?.Label ?? Field : null;
-
-	/// <inheritdoc />
-	public override string GetDefinitionError() => string.IsNullOrWhiteSpace(Field) ? "An EqualTo rule names no field" : null;
+	public string Field { get; init; }
 }

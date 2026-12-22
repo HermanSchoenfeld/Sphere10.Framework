@@ -7,10 +7,11 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
-/// <summary>What a <see cref="FormRule"/> is checked against, which is one field of a bound form with its value.</summary>
+/// <summary>What a <see cref="Rule"/> is checked against, which is one field of a bound form with its value.</summary>
 public class FormRuleContext {
 
 	/// <summary>Creates the context of one field.</summary>
@@ -19,7 +20,7 @@ public class FormRuleContext {
 	/// <param name="messages">The host's message texts.</param>
 	/// <param name="services">The host's services, through which a custom rule finds its evaluator, or null for none.</param>
 	/// <param name="upload">The file uploaded for the field with this submission, or null for none.</param>
-	public FormRuleContext(FormDefinition form, FormField field, FormMessages messages, IServiceProvider services = null, FormFileUpload upload = null) {
+	public FormRuleContext(Form form, Field field, FormMessages messages, IServiceProvider services = null, FormFileUpload upload = null) {
 		Guard.ArgumentNotNull(form, nameof(form));
 		Guard.ArgumentNotNull(field, nameof(field));
 		Guard.ArgumentNotNull(messages, nameof(messages));
@@ -31,10 +32,10 @@ public class FormRuleContext {
 	}
 
 	/// <summary>The bound form the field belongs to.</summary>
-	public FormDefinition Form { get; }
+	public Form Form { get; }
 
 	/// <summary>The field the rule is checked for.</summary>
-	public FormField Field { get; }
+	public Field Field { get; }
 
 	/// <summary>The field's value, which is empty and never null.</summary>
 	public string Value => Field.Value ?? string.Empty;

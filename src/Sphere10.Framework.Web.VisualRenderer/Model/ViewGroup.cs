@@ -7,18 +7,28 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>One group of a grouped view.</summary>
+public sealed record ViewGroup {
 
-/// <summary>The rows of a view that share a value: a column of a board, or a section of another layout.</summary>
-public sealed record DatabaseViewGroup {
-
-	/// <summary>The heading of the group, such as the name of the option the rows share.</summary>
+	/// <summary>The group's name.</summary>
+	[XmlAttribute("label"), DefaultValue("")]
 	public string Label { get; init; } = "";
 
-	/// <summary>The colour of the group's heading.</summary>
+	/// <summary>The group's colour.</summary>
+	[XmlAttribute("color"), DefaultValue(Color.Default)]
 	public Color Color { get; init; }
 
-	/// <summary>The keys of the rows in the group, in the view's order.</summary>
-	public string[] Rows { get; init; } = Array.Empty<string>();
+	/// <summary>The keys of the records in the group, in order.</summary>
+	[XmlAttribute("rows")]
+	public string[] Rows { get; init; } = [];
+
+	/// <summary>Whether the author hid the group.</summary>
+	[XmlAttribute("hidden"), DefaultValue(false)]
+	public bool Hidden { get; init; }
+
+	public bool ShouldSerializeRows() => Rows is { Length: > 0 };
 }

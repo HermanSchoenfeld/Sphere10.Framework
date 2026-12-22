@@ -10,30 +10,29 @@ using System.ComponentModel;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>How a form is submitted and what the visitor sees afterwards.</summary>
+/// <summary>How a form is submitted and what follows: the button's text, the message of a sent form or the page shown instead.</summary>
 [JsonObject(MemberSerialization.OptIn)]
-public class FormSubmitOptions {
+public sealed record Submit {
 
-	/// <summary>The text of the submit button.</summary>
+	/// <summary>The text of the submit button, or null for the renderer's default.</summary>
 	[XmlAttribute("text")]
 	[JsonProperty("text", NullValueHandling = NullValueHandling.Ignore)]
-	public string Text { get; set; }
+	public string Text { get; init; }
 
-	/// <summary>The message shown in place of the form once a submission is accepted.</summary>
+	/// <summary>The one-line message shown once the form is sent, or null for the host's. A form's <see cref="Success"/> stands over it.</summary>
 	[XmlAttribute("message")]
 	[JsonProperty("message", NullValueHandling = NullValueHandling.Ignore)]
-	public string Message { get; set; }
+	public string Message { get; init; }
 
-	/// <summary>The address the page moves to once a submission is accepted, in place of showing <see cref="Message"/>.</summary>
+	/// <summary>The address the visitor is sent to once the form is sent, which wins over any message.</summary>
 	[XmlAttribute("redirect")]
 	[JsonProperty("redirect", NullValueHandling = NullValueHandling.Ignore)]
-	public string Redirect { get; set; }
+	public string Redirect { get; init; }
 
-	/// <summary>Whether the visitor's browser keeps a half-filled form, so that it is filled in again when the page is opened later.</summary>
-	[XmlAttribute("keepDraft")]
-	[DefaultValue(false)]
+	/// <summary>Whether the page keeps what the visitor typed when they leave, so that it is there when they come back.</summary>
+	[XmlAttribute("keepDraft"), DefaultValue(false)]
 	[JsonProperty("keepDraft", DefaultValueHandling = DefaultValueHandling.Ignore)]
-	public bool KeepDraft { get; set; }
+	public bool KeepDraft { get; init; }
 }

@@ -8,8 +8,9 @@
 
 using System;
 using System.Collections.Generic;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// One accepted submission of a form. It records the name and version of the definition it was made with, so that it still reads

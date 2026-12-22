@@ -37,10 +37,10 @@ public class TemplateTokenRenderingTests {
 	[TestCase("green-background")]
 	[TestCase("custom-theme-color")]
 	public void ExplicitPageColorStillAppliesToPageDecorations(string color) {
-		var document = new DocumentBlock {
+		var document = new Page {
 			Title = "Colored page",
-			CoverUrl = "https://example.test/cover.png",
-			Tokens = new Dictionary<string, string> { ["color"] = color }
+			Cover = "https://example.test/cover.png",
+			Tokens = [new Token { Name = "color", Value = color }]
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var parsed = new HtmlParser().ParseDocument(html);
@@ -50,13 +50,14 @@ public class TemplateTokenRenderingTests {
 
 	[Test]
 	public void MissingDecorationColorRetainsAnExplicitAncestorColor() {
-		var document = new DocumentBlock {
-			RenderFrame = false,
-			ShowPageHeader = false,
+		// A page is not a block, so the nested page is a part of the page that shows its title and cover.
+		var document = new Page {
+			Frame = false,
+			ShowTitle = false,
 			Children = [
-				new CalloutBlock {
+				new Callout {
 					Color = Color.BlueBackground,
-					Children = [new DocumentBlock { Title = "Nested", RenderFrame = false, CoverUrl = "https://example.test/cover.png" }]
+					Children = [new Section { Title = "Nested", Cover = "https://example.test/cover.png" }]
 				}
 			]
 		};
@@ -76,17 +77,17 @@ public class TemplateTokenRenderingTests {
 		var template = "<div class=\"ln-cover custom-cover {include://color_text_aux.inc}\" style=\"" + coverStyle + "\">{cover_title}</div>";
 		try {
 			Directory.CreateDirectory(Path.GetDirectoryName(cssPath));
-			File.WriteAllText(templatePath, template);
-			File.WriteAllText(cssPath, css);
+			System.IO.File.WriteAllText(templatePath, template);
+			System.IO.File.WriteAllText(cssPath, css);
 			var themes = new ThemeCatalog(new ThemeOptions { ThemesDirectory = root });
-			var html = new HtmlRenderer(themes).Render(new DocumentBlock { Title = "Cover", CoverUrl = coverUrl }, RendererTestData.CreateOptions()).Html;
+			var html = new HtmlRenderer(themes).Render(new Page { Title = "Cover", Cover = coverUrl }, RendererTestData.CreateOptions()).Html;
 			var cover = new HtmlParser().ParseDocument(html).QuerySelector(".custom-cover");
 			Assert.That(cover, Is.Not.Null);
 			Assert.That(cover.ClassList, Does.Not.Contain("ln-color-default"), "Legacy CSS must not reset a previously uncolored cover.");
 			Assert.That(cover.ClassName, Does.Not.Contain("{color}"));
 			Assert.That(cover.GetAttribute("style"), Is.EqualTo(coverStyle.Replace("{cover_url}", coverUrl)), "A deployed template retains its own cover positioning.");
-			Assert.That(File.ReadAllText(templatePath), Is.EqualTo(template));
-			Assert.That(File.ReadAllText(cssPath), Is.EqualTo(css));
+			Assert.That(System.IO.File.ReadAllText(templatePath), Is.EqualTo(template));
+			Assert.That(System.IO.File.ReadAllText(cssPath), Is.EqualTo(css));
 		} finally {
 			if (Directory.Exists(root))
 				Directory.Delete(root, recursive: true);
@@ -96,7 +97,7 @@ public class TemplateTokenRenderingTests {
 	[Test]
 	public void UserTextKeepsLiteralColorAndThemeTokenSyntax() {
 		const string text = "Literal {color}, {title}, {include://color_text.inc} and {{braces}}";
-		var document = new DocumentBlock { Children = [new ParagraphBlock { Text = [new TextInline { Text = text }] }] };
+		var document = new Page { Children = [new Paragraph { Content = [text] }] };
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var parsed = new HtmlParser().ParseDocument(html);
 		Assert.That(parsed.QuerySelector(".ln-page-children p").TextContent.Trim(), Is.EqualTo(text));
@@ -106,10 +107,10 @@ public class TemplateTokenRenderingTests {
 	public void UnicodeCodePointsSurviveTextAndIconRendering(
 		[Values("\U0001F4DA", "\U0001F469\U0001F3FD\u200D\U0001F4BB", "\U0001F1E6\U0001F1FA", "\u00A9 \u2019 \u2605 \uFE0F")] string text
 	) {
-		var document = new DocumentBlock {
+		var document = new Page {
 			Title = text,
-			Icon = new Icon { Emoji = text },
-			Children = [new ParagraphBlock { Text = [new TextInline { Text = text }] }]
+			Icon = text,
+			Children = [new Paragraph { Content = [text] }]
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var parsed = new HtmlParser().ParseDocument(html);

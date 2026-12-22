@@ -6,7 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>How a choice field of a form shows its options.</summary>
 public enum FormChoiceKind {

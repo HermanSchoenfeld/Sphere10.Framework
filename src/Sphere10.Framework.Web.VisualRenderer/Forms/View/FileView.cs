@@ -6,13 +6,13 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
 /// A photo, video or attachment field of a form. The file a visitor chooses is posted with the submission, and the accepted types and
-/// the size limit are among its <see cref="FormFieldBlock.Rules"/>.
+/// the size limit are among its <see cref="FieldView.Rules"/>.
 /// </summary>
-public sealed record FormFileBlock : FormFieldBlock {
+public sealed record FileView : FieldView {
 	/// <summary>What the field takes.</summary>
 	public FormFileKind Kind { get; init; }
 

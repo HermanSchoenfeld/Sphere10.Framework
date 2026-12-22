@@ -7,12 +7,9 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
-public sealed record ParagraphBlock : ContainerVisual {
-	public VisualInline[] Text { get; init; } = Array.Empty<VisualInline>();
-
-	public Color Color { get; init; }
-}
+/// <summary>A paragraph of text, which may hold blocks after its text, as an indented Notion paragraph does.</summary>
+public sealed record Paragraph : TextBlock;

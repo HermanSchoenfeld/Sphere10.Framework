@@ -7,10 +7,9 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
-public sealed record ColumnListBlock : VisualNode {
-	public ColumnBlock[] Columns { get; init; } = Array.Empty<ColumnBlock>();
-}
+/// <summary>Blocks side by side. Each <see cref="Column"/> is one column, and any other block inside is a column of its own.</summary>
+public sealed record Columns : Container;

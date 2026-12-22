@@ -12,11 +12,12 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
-using Sphere10.Framework.Application;
+
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
 
-// The forms part: draws a FormBlock as a complete HTML form from the form_* templates of the theme. A form to fill in is a real <form>
+// The forms part: draws a FormView as a complete HTML form from the form_* templates of the theme. A form to fill in is a real <form>
 // with its native constraint attributes, a specification of each field for the forms script, its messages in their slots and the spam
 // trap, and it asks the main part to load the forms runtime once per page. A form drawn as answers is plain text under its labels.
 public partial class HtmlRenderer {
@@ -27,7 +28,7 @@ public partial class HtmlRenderer {
 
 	/// <summary>Renders a form, as a form to fill in or edit, or as the answers of a submission.</summary>
 	/// <param name="form">The form.</param>
-	protected override string Render(FormBlock form) {
+	protected override string Render(FormView form) {
 		var heading = form.Title.IsNullOrWhiteSpace() && form.Description.IsNullOrWhiteSpace()
 			? string.Empty
 			: RenderTemplate(
@@ -44,9 +45,9 @@ public partial class HtmlRenderer {
 
 		// The summary lists the fields whose messages the form was drawn with, and stays hidden until the page or the script fills it.
 		var anchor = RenderingContext.GetAnchor(form);
-		var fields = VisualTraversalOf(form).OfType<FormFieldBlock>().ToArray();
+		var fields = VisualTraversalOf(form).OfType<FieldView>().ToArray();
 		var failing = fields.Where(field => !field.Error.IsNullOrEmpty()).ToArray();
-		var hasFiles = fields.OfType<FormFileBlock>().Any();
+		var hasFiles = fields.OfType<FileView>().Any();
 		var attributes = new StringBuilder();
 		AppendAttribute(attributes, "data-ln-form-submitted-message", form.SubmittedMessage);
 		AppendAttribute(attributes, "data-ln-form-failed-message", form.SubmitFailedMessage);
@@ -97,7 +98,7 @@ public partial class HtmlRenderer {
 
 	/// <summary>Renders a section with its heading, its description and its controls.</summary>
 	/// <param name="section">The section.</param>
-	protected override string Render(FormSectionBlock section)
+	protected override string Render(FormSectionView section)
 		=> RenderTemplate(
 			"form_section",
 			new RenderTokens(section) {
@@ -113,7 +114,7 @@ public partial class HtmlRenderer {
 
 	/// <summary>Renders a typed input: a line, a text area or a hidden value, with the native constraints of its kind and rules.</summary>
 	/// <param name="input">The input.</param>
-	protected override string Render(FormInputBlock input) {
+	protected override string Render(InputView input) {
 		if (IsFormView())
 			return RenderFormValue(input, input.Value.IsNullOrEmpty() ? null : Encode(input.DisplayValue ?? input.Value, true, false, true));
 		if (input.Kind == FormInputKind.Hidden)
@@ -133,7 +134,7 @@ public partial class HtmlRenderer {
 		AppendAttribute(attributes, "min", range?.Min);
 		AppendAttribute(attributes, "max", range?.Max);
 		AppendAttribute(attributes, "pattern",
-			input.Rules.FirstOrDefault(rule => rule.Type == "pattern")?.Pattern ?? (input.Kind == FormInputKind.Phone ? FormPhoneBox.Pattern : null));
+			input.Rules.FirstOrDefault(rule => rule.Type == "pattern")?.Pattern ?? (input.Kind == FormInputKind.Phone ? PhoneBox.Pattern : null));
 		attributes.Append(input.Kind switch {
 			FormInputKind.Number => " step=\"any\" inputmode=\"decimal\"",
 			FormInputKind.Email => " autocomplete=\"email\"",
@@ -162,8 +163,8 @@ public partial class HtmlRenderer {
 
 	/// <summary>Renders a drop-down, radio list or check list with its options, and the source the page fetches them from when it has one.</summary>
 	/// <param name="choice">The choice field.</param>
-	protected override string Render(FormChoiceBlock choice) {
-		var chosen = choice.Kind == FormChoiceKind.Check ? FormValues.SplitList(choice.Value).ToHashSet(StringComparer.Ordinal) : [choice.Value ?? string.Empty];
+	protected override string Render(ChoiceView choice) {
+		var chosen = choice.Kind == FormChoiceKind.Check ? CheckList.Split(choice.Value).ToHashSet(StringComparer.Ordinal) : [choice.Value ?? string.Empty];
 		if (IsFormView()) {
 			// An answer shows the text of its option, and a value no option has any longer shows as it was submitted.
 			var texts = chosen.Where(value => value.Length > 0)
@@ -240,7 +241,7 @@ public partial class HtmlRenderer {
 
 	/// <summary>Renders a single check box, whose label stands beside the box.</summary>
 	/// <param name="checkBox">The check box.</param>
-	protected override string Render(FormCheckBoxBlock checkBox) {
+	protected override string Render(CheckBoxView checkBox) {
 		if (IsFormView())
 			return RenderFormValue(checkBox, Render(checkBox.DisplayText));
 		var anchor = GetFormAnchor();
@@ -257,7 +258,7 @@ public partial class HtmlRenderer {
 
 	/// <summary>Renders a file field, which offers the accepted types in the file chooser.</summary>
 	/// <param name="file">The file field.</param>
-	protected override string Render(FormFileBlock file) {
+	protected override string Render(FileView file) {
 		if (IsFormView()) {
 			var text = Render(file.FileName.IsNullOrWhiteSpace() ? "Attached file" : file.FileName);
 			return RenderFormValue(
@@ -280,7 +281,7 @@ public partial class HtmlRenderer {
 	/// <param name="field">The field.</param>
 	/// <param name="control">The rendered control.</param>
 	/// <param name="labelFor">True for a label of the control, false for the label of a group, and null for none.</param>
-	protected virtual string RenderFormField(string anchor, FormFieldBlock field, string control, bool? labelFor) {
+	protected virtual string RenderFormField(string anchor, FieldView field, string control, bool? labelFor) {
 		var controlId = GetControlId(anchor, field);
 		var labelTokens = new RenderTokens {
 			["control_id"] = controlId,
@@ -312,7 +313,7 @@ public partial class HtmlRenderer {
 	/// <summary>Renders a field of a form drawn as answers: its label and its value, or a note that it was not answered.</summary>
 	/// <param name="field">The field.</param>
 	/// <param name="value">The rendered value, or null for none.</param>
-	protected virtual string RenderFormValue(FormFieldBlock field, string value)
+	protected virtual string RenderFormValue(FieldView field, string value)
 		=> RenderTemplate(
 			"form_value",
 			new RenderTokens {
@@ -327,7 +328,7 @@ public partial class HtmlRenderer {
 	/// options. The script checks a value with it exactly as the server's validator does.
 	/// </summary>
 	/// <param name="field">The field.</param>
-	protected virtual JsonObject GetFieldSpecification(FormFieldBlock field) {
+	protected virtual JsonObject GetFieldSpecification(FieldView field) {
 		var specification = new JsonObject {
 			["name"] = field.Name,
 			["label"] = field.Label,
@@ -335,8 +336,8 @@ public partial class HtmlRenderer {
 			["required"] = field.Required
 		};
 		// A phone number is checked against the server's own expression, so the two sides cannot accept different numbers.
-		if (field is FormInputBlock { Kind: FormInputKind.Phone })
-			specification["pattern"] = FormPhoneBox.Pattern;
+		if (field is InputView { Kind: FormInputKind.Phone })
+			specification["pattern"] = PhoneBox.Pattern;
 		if (field.RequiredMessage != null)
 			specification["requiredMessage"] = field.RequiredMessage;
 		if (field.InvalidMessage != null)
@@ -352,26 +353,26 @@ public partial class HtmlRenderer {
 					item["maxBytes"] = rule.MaxBytes.Value;
 				return (JsonNode)item;
 			}).ToArray());
-		if (field is FormChoiceBlock choice)
+		if (field is ChoiceView choice)
 			specification["options"] = new JsonArray(choice.Options.Select(option => (JsonNode)option.Value).ToArray());
 		return specification;
 	}
 
 	/// <summary>Returns the kind of a field as the forms script and the stylesheet name it.</summary>
 	/// <param name="field">The field.</param>
-	protected static string GetFieldKind(FormFieldBlock field)
+	protected static string GetFieldKind(FieldView field)
 		=> field switch {
-			FormInputBlock input => input.Kind == FormInputKind.DateTime ? "dateTime" : input.Kind.ToString().ToLowerInvariant(),
-			FormChoiceBlock choice => choice.Kind == FormChoiceKind.DropDown ? "dropDown" : choice.Kind.ToString().ToLowerInvariant(),
-			FormCheckBoxBlock => "checkBox",
-			FormFileBlock file => file.Kind.ToString().ToLowerInvariant(),
+			InputView input => input.Kind == FormInputKind.DateTime ? "dateTime" : input.Kind.ToString().ToLowerInvariant(),
+			ChoiceView choice => choice.Kind == FormChoiceKind.DropDown ? "dropDown" : choice.Kind.ToString().ToLowerInvariant(),
+			CheckBoxView => "checkBox",
+			FileView file => file.Kind.ToString().ToLowerInvariant(),
 			_ => "field"
 		};
 
 	/// <summary>Returns the identifier of a field's control, which is unique in the page because it starts with the form's own.</summary>
 	/// <param name="anchor">The identifier of the form.</param>
 	/// <param name="field">The field.</param>
-	protected static string GetControlId(string anchor, FormFieldBlock field) {
+	protected static string GetControlId(string anchor, FieldView field) {
 		// An identifier keeps the letters and digits of the field's name, so that a fragment and a selector can name it.
 		var name = new StringBuilder(field.Name.Length);
 		foreach (var character in field.Name)
@@ -379,7 +380,7 @@ public partial class HtmlRenderer {
 		return HtmlEncodeText(anchor + "-" + name);
 	}
 
-	private RenderTokens GetControlTokens(string anchor, FormFieldBlock field, StringBuilder attributes)
+	private RenderTokens GetControlTokens(string anchor, FieldView field, StringBuilder attributes)
 		=> new() {
 			["control_id"] = GetControlId(anchor, field),
 			["name"] = Encode(field.Name, true, false, false),
@@ -389,7 +390,7 @@ public partial class HtmlRenderer {
 		};
 
 	// The attributes every control shares: whether it is required, what describes it and whether it was drawn with a message.
-	private static StringBuilder GetCommonAttributes(string anchor, FormFieldBlock field) {
+	private static StringBuilder GetCommonAttributes(string anchor, FieldView field) {
 		var controlId = GetControlId(anchor, field);
 		var attributes = new StringBuilder();
 		if (field.Required)
@@ -409,18 +410,17 @@ public partial class HtmlRenderer {
 	private static int ToInteger(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : 0;
 
 	// A field is drawn as an answer when the form it is in is drawn as answers.
-	private bool IsFormView() => RenderingContext.RenderingStack.OfType<FormBlock>().LastOrDefault()?.Mode == FormMode.View;
+	private bool IsFormView() => RenderingContext.RenderingStack.OfType<FormView>().LastOrDefault()?.Mode == FormMode.View;
 
 	// The identifier of the form being rendered, which the identifiers of its controls start with.
-	private string GetFormAnchor() => RenderingContext.RenderingStack.OfType<FormBlock>().LastOrDefault() is { } form ? RenderingContext.GetAnchor(form) : "form";
+	private string GetFormAnchor() => RenderingContext.RenderingStack.OfType<FormView>().LastOrDefault() is { } form ? RenderingContext.GetAnchor(form) : "form";
 
 	// Every node of a form, in the order it is drawn, so that the form can list its fields before rendering them.
-	private static IEnumerable<VisualNode> VisualTraversalOf(VisualNode node) {
+	private static IEnumerable<Node> VisualTraversalOf(Node node) {
 		yield return node;
 		var children = node switch {
-			ContainerVisual container => container.Children,
-			ColumnListBlock columns => columns.Columns,
-			_ => Array.Empty<VisualNode>()
+			Container container => container.Children,
+			_ => Array.Empty<Block>()
 		};
 		foreach (var descendant in children.SelectMany(VisualTraversalOf))
 			yield return descendant;

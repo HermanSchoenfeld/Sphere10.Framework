@@ -21,7 +21,7 @@ public class TabsRenderingTests {
 	[Test]
 	public void TabsUseExistingPageResources([Values] RenderEnvironment environment) {
 		var tabs = Sample();
-		var result = new HtmlRenderer().Render(new DocumentBlock { Children = [tabs] }, new RenderOptions { Themes = ["default"], Environment = environment });
+		var result = new HtmlRenderer().Render(new Page { Children = [tabs] }, new RenderOptions { Themes = ["default"], Environment = environment });
 		var html = new HtmlParser().ParseDocument(result.Html);
 		Assert.That(html.QuerySelectorAll("[data-ln-tabs]"), Has.Count.EqualTo(2));
 		Assert.That(html.QuerySelectorAll("[data-ln-tab]"), Has.Count.EqualTo(4));
@@ -64,7 +64,7 @@ public class TabsRenderingTests {
 
 	[Test]
 	public void OrdinaryPagesDoNotReferenceTabRuntime() {
-		var result = new HtmlRenderer().RenderSnippet(new ParagraphBlock { Text = [new TextInline { Text = "Ordinary" }] });
+		var result = new HtmlRenderer().RenderSnippet(new Paragraph { Content = ["Ordinary"] });
 		Assert.That(result.Html, Does.Not.Contain("/tabs/tabs.js").And.Not.Contain("/tabs/tabs.css"));
 	}
 
@@ -72,25 +72,25 @@ public class TabsRenderingTests {
 	public void ExportBrowserFixture([Values] RenderEnvironment environment) {
 		var folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "tabs-preview-" + environment.ToString().ToLowerInvariant());
 		Directory.CreateDirectory(folder);
-		var result = new HtmlRenderer().Render(new DocumentBlock { Title = "Native tab verification", Children = [Sample()] }, new RenderOptions { Environment = environment });
-		File.WriteAllText(Path.Combine(folder, "index.html"), result.Html);
+		var result = new HtmlRenderer().Render(new Page { Title = "Native tab verification", Children = [Sample()] }, new RenderOptions { Environment = environment });
+		System.IO.File.WriteAllText(Path.Combine(folder, "index.html"), result.Html);
 		foreach (var asset in result.Assets) {
 			var path = Path.Combine(folder, asset.RelativePath);
 			Directory.CreateDirectory(Path.GetDirectoryName(path));
-			File.WriteAllBytes(path, asset.Content.ToArray());
+			System.IO.File.WriteAllBytes(path, asset.Content.ToArray());
 		}
-		Assert.That(File.Exists(Path.Combine(folder, "index.html")), Is.True);
+		Assert.That(System.IO.File.Exists(Path.Combine(folder, "index.html")), Is.True);
 		TestContext.AddTestAttachment(Path.Combine(folder, "index.html"));
 	}
 
-	private static TabsBlock Sample() => new() {
+	private static Tabs Sample() => new() {
 		Children = [
-			new TabBlock { Text = [new TextInline { Text = "Overview <script>literal</script>" }], Icon = new Icon { Emoji = "📋" }, Children = [new ParagraphBlock { Text = [new TextInline { Text = "First body" }] }] },
-			new TabBlock { Text = [new TextInline { Text = "Details" }], Children = [
-				new ParagraphBlock { Text = [new TextInline { Text = "Second body" }] },
-				new TabsBlock { Children = [
-					new TabBlock { Text = [new TextInline { Text = "Nested one" }], Children = [new ParagraphBlock { Text = [new TextInline { Text = "Nested body" }] }] },
-					new TabBlock { Text = [new TextInline { Text = "Nested two" }], Children = [new HeadingBlock { Metadata = new Metadata { Anchor = "deep-heading" }, Level = 2, Text = [new TextInline { Text = "Deep heading" }] }] }
+			new Tab { Title = "Overview <script>literal</script>", Icon = "📋", Children = [new Paragraph { Content = ["First body"] }] },
+			new Tab { Title = "Details", Children = [
+				new Paragraph { Content = ["Second body"] },
+				new Tabs { Children = [
+					new Tab { Title = "Nested one", Children = [new Paragraph { Content = ["Nested body"] }] },
+					new Tab { Title = "Nested two", Children = [new Heading { Id = "deep-heading", Level = 2, Content = ["Deep heading"] }] }
 				] }
 			] }
 		]

@@ -19,11 +19,11 @@ public class SnippetRenderingTests {
 	[Test]
 	public void CalloutSnippetPreservesNestedContentAndEncodesText() {
 		IRenderer<HtmlRenderResult> renderer = new HtmlRenderer();
-		var callout = new CalloutBlock {
-			Metadata = new Metadata { Anchor = "notice" },
-			Icon = new Icon { Emoji = "💡" },
-			Text = [new TextInline { Text = "Keep <script>literal</script> & useful", Style = new TextStyle { Bold = true } }],
-			Children = [new ToDoBlock { Text = [new TextInline { Text = "Nested task" }], IsChecked = true }]
+		var callout = new Callout {
+			Id = "notice",
+			Icon = "💡",
+			Content = [new Bold { Content = ["Keep <script>literal</script> & useful"] }],
+			Children = [new ToDo { Content = ["Nested task"], Checked = true }]
 		};
 
 		var result = renderer.RenderSnippet(callout, new RenderOptions { Environment = RenderEnvironment.Online });
@@ -39,10 +39,10 @@ public class SnippetRenderingTests {
 
 	[Test]
 	public void ToDoSnippetPreservesCheckedState([Values] bool isChecked) {
-		var todo = new ToDoBlock {
-			Metadata = new Metadata { Anchor = "task" },
-			Text = [new TextInline { Text = "Review <draft> & publish" }],
-			IsChecked = isChecked
+		var todo = new ToDo {
+			Id = "task",
+			Content = ["Review <draft> & publish"],
+			Checked = isChecked
 		};
 		var result = new HtmlRenderer().RenderSnippet(todo, new RenderOptions { Environment = RenderEnvironment.Online });
 		var parsed = new HtmlParser().ParseDocument(result.Html);
@@ -59,7 +59,7 @@ public class SnippetRenderingTests {
 		var themesDirectory = Path.Combine(Path.GetTempPath(), "localnotion-snippet-" + Guid.NewGuid().ToString("N"));
 		var renderer = new HtmlRenderer(new ThemeCatalog(new ThemeOptions { ThemesDirectory = themesDirectory }));
 		var result = renderer.RenderSnippet(
-			new CalloutBlock { Text = [new TextInline { Text = "No theme deployment needed" }] },
+			new Callout { Content = ["No theme deployment needed"] },
 			new RenderOptions { Environment = RenderEnvironment.Online, Themes = ["default"] }
 		);
 
@@ -70,31 +70,31 @@ public class SnippetRenderingTests {
 
 	[Test]
 	public void DocumentSnippetSuppressesPageFrameAndHeaderWithoutMutatingDocument() {
-		var document = new DocumentBlock {
+		var document = new Page {
 			Title = "A full page title",
-			CoverUrl = "https://example.test/cover.jpg",
-			Icon = new Icon { Emoji = "⭐" },
-			RenderFrame = true,
-			ShowPageHeader = true,
-			Children = [new ToDoBlock { Text = [new TextInline { Text = "Only the child" }] }]
+			Cover = "https://example.test/cover.jpg",
+			Icon = "⭐",
+			Frame = true,
+			ShowTitle = true,
+			Children = [new ToDo { Content = ["Only the child"] }]
 		};
 		var options = new RenderOptions { Environment = RenderEnvironment.Online };
 		var renderer = new HtmlRenderer();
 		var snippet = renderer.RenderSnippet(document, options).Html;
 		var complete = renderer.Render(document, options).Html;
 
-		Assert.That(snippet, Does.Contain("Only the child").And.Not.Contain(document.Title).And.Not.Contain(document.CoverUrl).And.Not.Contain("<html"));
-		Assert.That(document.RenderFrame, Is.True);
-		Assert.That(document.ShowPageHeader, Is.True);
-		Assert.That(complete, Does.Contain(document.Title).And.Contain(document.CoverUrl).And.Contain("<html"));
+		Assert.That(snippet, Does.Contain("Only the child").And.Not.Contain(document.Title).And.Not.Contain(document.Cover).And.Not.Contain("<html"));
+		Assert.That(document.Frame, Is.True);
+		Assert.That(document.ShowTitle, Is.True);
+		Assert.That(complete, Does.Contain(document.Title).And.Contain(document.Cover).And.Contain("<html"));
 	}
 
 	[Test]
 	public void ReusedRendererStartsEachSnippetWithAnIndependentContext() {
 		var renderer = new HtmlRenderer();
 		var options = new RenderOptions { Environment = RenderEnvironment.Online };
-		var first = new ToggleBlock { Text = [new TextInline { Text = "First" }], IsOpen = true };
-		var second = new ToDoBlock { Text = [new TextInline { Text = "Second" }] };
+		var first = new Toggle { Summary = new RichText { Content = ["First"] }, Open = true };
+		var second = new ToDo { Content = ["Second"] };
 		var firstHtml = renderer.RenderSnippet(first, options).Html;
 		var secondHtml = renderer.RenderSnippet(second, options).Html;
 		var repeatedHtml = renderer.RenderSnippet(first, options).Html;
@@ -106,9 +106,9 @@ public class SnippetRenderingTests {
 	[Test]
 	public void TextRendererCanRenderABlockThroughTheSameInterface() {
 		IRenderer<string> renderer = new TextRenderer();
-		var snippet = renderer.RenderSnippet(new CalloutBlock {
-			Text = [new TextInline { Text = "Standalone callout" }],
-			Children = [new ToDoBlock { Text = [new TextInline { Text = "Nested task" }] }]
+		var snippet = renderer.RenderSnippet(new Callout {
+			Content = ["Standalone callout"],
+			Children = [new ToDo { Content = ["Nested task"] }]
 		});
 		Assert.That(snippet, Is.EqualTo("Standalone callout" + Environment.NewLine + "Nested task" + Environment.NewLine + Environment.NewLine));
 	}

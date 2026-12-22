@@ -6,14 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for one number, stored with a point as its decimal separator and no grouping.</summary>
-public class FormNumberBox : FormField {
-
-	/// <inheritdoc />
-	public override bool IsWellFormed(string value) => TryGetComparable(value, out _);
-
-	/// <inheritdoc />
-	public override string GetInvalidMessage(FormMessages messages) => messages.InvalidNumber;
-}
+/// <summary>A field of a number, written with a point for its decimals.</summary>
+public sealed record NumberBox : Field;

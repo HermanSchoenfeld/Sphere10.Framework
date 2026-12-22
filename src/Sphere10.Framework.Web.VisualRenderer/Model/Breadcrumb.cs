@@ -7,10 +7,14 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>The way from the top of a site to the current page.</summary>
+public sealed record Breadcrumb : Block {
 
-public sealed record BreadcrumbBlock : VisualNode {
-	public BreadcrumbItem[] Items { get; init; } = Array.Empty<BreadcrumbItem>();
+	/// <summary>The steps, from the top down.</summary>
+	[XmlElement("BreadcrumbItem")]
+	public BreadcrumbItem[] Items { get; init; } = [];
 }

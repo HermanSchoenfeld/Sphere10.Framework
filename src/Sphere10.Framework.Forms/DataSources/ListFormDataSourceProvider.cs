@@ -6,11 +6,13 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+
+namespace Sphere10.Framework.Forms;
 
 /// <summary>The <c>list</c> provider, whose rows are the options written inside the declaration of the source.</summary>
 public class ListFormDataSourceProvider : IFormDataSourceProvider {
 
 	/// <inheritdoc />
-	public IDataSource<FormOption> CreateDataSource(FormDataSource declaration, FormValues values) => new ListDataSource<FormOption>(declaration.Options);
+	public IDataSource<Option> CreateDataSource(DataSource declaration, FormValues values) => new ListDataSource<Option>(declaration.Options);
 }

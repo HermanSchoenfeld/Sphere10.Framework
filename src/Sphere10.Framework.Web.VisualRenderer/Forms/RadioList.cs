@@ -6,8 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field that takes one of its options, shown as a list of radio buttons.</summary>
-public class FormRadioList : FormChoiceField {
-}
+/// <summary>A field whose value is one of its options, each with a radio button.</summary>
+public sealed record RadioList : ChoiceField;

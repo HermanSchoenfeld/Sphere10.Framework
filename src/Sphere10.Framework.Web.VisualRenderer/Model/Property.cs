@@ -6,18 +6,27 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-public sealed record DatabaseColumn {
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>One property of a database.</summary>
+public sealed record Property {
+
+	/// <summary>Identifies the property to the views that name it.</summary>
+	[XmlAttribute("key"), DefaultValue("")]
 	public string Key { get; init; } = "";
 
+	/// <summary>The property's name.</summary>
+	[XmlAttribute("label"), DefaultValue("")]
 	public string Label { get; init; } = "";
 
+	/// <summary>The property's type, such as <c>title</c>, <c>select</c> or <c>date</c>.</summary>
+	[XmlAttribute("type"), DefaultValue("text")]
 	public string Type { get; init; } = "text";
 
-	/// <summary>
-	/// Whether the column holds the title of each row. A card and a list line already show the title of their row, so they leave this
-	/// column out of the row's other values.
-	/// </summary>
-	public bool IsTitle { get; init; }
+	/// <summary>Whether the property is the record's title.</summary>
+	[XmlAttribute("title"), DefaultValue(false)]
+	public bool Title { get; init; }
 }

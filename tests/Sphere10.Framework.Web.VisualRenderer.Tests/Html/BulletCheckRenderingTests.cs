@@ -19,18 +19,18 @@ public class BulletCheckRenderingTests {
 	[Test]
 	public void RichTextLinksShareOneShrinkableFlow([Values] RenderEnvironment environment, [Values] RenderMode mode) {
 		// Multiple rich-text runs must be inline siblings inside the text column, not independent flex items.
-		var item = new ListItemBlock {
-			Metadata = new Metadata { Anchor = "linked-item" },
-			Text = [
-				new TextInline { Text = "Use " },
-				new TextInline { Text = "CCIP", Url = "https://example.test/ccip" },
-				new TextInline { Text = " with " },
-				new TextInline { Text = "IBC", Url = "https://example.test/ibc" },
-				new TextInline { Text = " and HTTP/2." }
+		var item = new ListItem {
+			Id = "linked-item",
+			Content = [
+				"Use ",
+				new Link { Url = "https://example.test/ccip", Content = ["CCIP"] },
+				" with ",
+				new Link { Url = "https://example.test/ibc", Content = ["IBC"] },
+				" and HTTP/2."
 			]
 		};
 		var html = new HtmlRenderer().RenderSnippet(
-			new ListBlock { Type = ListType.Bulleted, Items = [item] },
+			new BulletedList { Items = [item] },
 			new RenderOptions { Themes = ["default", "bullet_check"], Environment = environment, Mode = mode }
 		).Html;
 		var parsed = new HtmlParser().ParseDocument(html);
@@ -47,19 +47,18 @@ public class BulletCheckRenderingTests {
 	[Test]
 	public void NestedChildrenRemainBelowTheParentTextInTheContentColumn([Values] RenderEnvironment environment, [Values] RenderMode mode) {
 		// Keep nested content in the text column while retaining source anchors and the existing children hook.
-		var item = new ListItemBlock {
-			Metadata = new Metadata { Anchor = "parent-item" },
-			Text = [new TextInline { Text = "Parent item" }],
-			Children = [new ListBlock {
-				Type = ListType.Bulleted,
-				Items = [new ListItemBlock {
-					Metadata = new Metadata { Anchor = "nested-item" },
-					Text = [new TextInline { Text = "Nested link", Url = "https://example.test/nested" }]
+		var item = new ListItem {
+			Id = "parent-item",
+			Content = ["Parent item"],
+			Children = [new BulletedList {
+				Items = [new ListItem {
+					Id = "nested-item",
+					Content = [new Link { Url = "https://example.test/nested", Content = ["Nested link"] }]
 				}]
 			}]
 		};
 		var html = new HtmlRenderer().RenderSnippet(
-			new ListBlock { Type = ListType.Bulleted, Items = [item] },
+			new BulletedList { Items = [item] },
 			new RenderOptions { Themes = ["default", "bullet_check"], Environment = environment, Mode = mode }
 		).Html;
 		var parsed = new HtmlParser().ParseDocument(html);

@@ -7,12 +7,9 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
-public sealed record QuoteBlock : ContainerVisual {
-	public VisualInline[] Text { get; init; } = Array.Empty<VisualInline>();
-
-	public Color Color { get; init; }
-}
+/// <summary>A quotation, which may hold blocks after its text.</summary>
+public sealed record Quote : TextBlock;

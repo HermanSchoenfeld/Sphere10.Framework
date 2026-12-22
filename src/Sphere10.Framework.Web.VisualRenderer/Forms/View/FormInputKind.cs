@@ -6,7 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>The kind of a typed input of a form, which decides its control and the values it accepts.</summary>
 public enum FormInputKind {

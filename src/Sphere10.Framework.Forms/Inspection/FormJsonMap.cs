@@ -14,8 +14,9 @@ using System.Reflection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using Sphere10.Framework.Communications;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// Pairs the objects of a graph that the JSON serializer read with the JSON objects of the text they were read from, so that a
@@ -26,14 +27,14 @@ namespace Sphere10.Framework.Application;
 /// What no member claims is collected as unread. That is a property the types do not know, a property written a second time, and
 /// anything after the end of the definition. The serializer passes over each of these without a word.
 /// </remarks>
-internal sealed class FormDefinitionJsonMap : FormDefinitionMapBase {
+internal sealed class FormJsonMap : FormMapBase {
 	private readonly IContractResolver _contracts = JsonSerializer.CreateDefault().ContractResolver;
 	private readonly string[] _lines;
 
 	/// <summary>Maps an object graph to the text it was read from.</summary>
 	/// <param name="root">The object the serializer returned.</param>
 	/// <param name="json">The text, which the serializer has read without an error.</param>
-	public FormDefinitionJsonMap(object root, string json) {
+	public FormJsonMap(object root, string json) {
 		// The text is parsed into nodes that keep a property written twice, which the serializer's own tree would drop
 		Guard.ArgumentNotNull(root, nameof(root));
 		Guard.ArgumentNotNull(json, nameof(json));

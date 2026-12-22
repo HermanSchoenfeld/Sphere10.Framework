@@ -62,9 +62,9 @@ public class EditableRenderingTests {
 	/// <param name="environment">The environment rendered for.</param>
 	[Test]
 	public void AnEditableRenderNeverFallsBackToAReadOnlyTemplate([Values] RenderEnvironment environment) {
-		// Record what the pages ask for. Together they hold every kind of visual.
+		// Record what the pages ask for. Together they hold every kind of visual, and the composed pages ask for the templates they are made of.
 		var renderer = new RecordingRenderer();
-		foreach (var page in CreatePages())
+		foreach (var page in CreatePages().Concat(ComposedPageTestData.CreatePages()))
 			renderer.Render(page, new RenderOptions { Mode = RenderMode.Editable, Environment = environment });
 
 		// Nothing in the base themes goes unrendered, except the property template that the renderer never asks for.
@@ -109,6 +109,8 @@ public class EditableRenderingTests {
 	[TestCase("[data-ln-database-live] > script[type='application/json']")]
 	[TestCase("[data-ln-database-live] > .ln-database-canvas")]
 	[TestCase(".ln-database-dashboard-row > .ln-database-widget")]
+	[TestCase("[id^='typed-strings-'] > p")]
+	[TestCase(".carousel[data-ln-slides] .carousel-item > .ln-slide-content")]
 	public void AnEditablePageMatchesTheSelectorsOfItsStylesAndScripts(string selector) {
 		// The second page has the group of the header_cover theme, and otherwise the same visuals as the first.
 		var document = CreatePages()[1];
@@ -127,9 +129,9 @@ public class EditableRenderingTests {
 	/// <summary>Checks that the mark of an inline puts no space around it that the read-only page does not have.</summary>
 	/// <param name="inline">The inline.</param>
 	[TestCaseSource(nameof(CreateInlines))]
-	public void AnEditableInlineKeepsTheSpacingOfTheReadOnlyOne(VisualInline inline) {
+	public void AnEditableInlineKeepsTheSpacingOfTheReadOnlyOne(object inline) {
 		// The brackets touch the inline, so a space between them and it shows on the page.
-		var paragraph = new ParagraphBlock { Text = [new TextInline { Text = "[" }, inline, new TextInline { Text = "]" }] };
+		var paragraph = new Paragraph { Content = ["[", inline, "]"] };
 		Assert.That(RenderText(RenderMode.Editable), Is.EqualTo(RenderText(RenderMode.ReadOnly)));
 
 		// The text as a browser shows it, with each run of spaces as one.
@@ -152,13 +154,12 @@ public class EditableRenderingTests {
 		[Values("", "Plain & short")] string altText
 	) {
 		// A rendered caption is markup, which ends the attribute it is written into.
-		var media = new MediaBlock {
-			Type = provider == EmbedProvider.None ? MediaType.Pdf : MediaType.Video,
+		var media = (provider == EmbedProvider.None ? (Media)new Pdf() : new Video()) with {
 			Provider = provider,
 			ProviderId = "id",
 			Url = "https://example.test/media",
-			AltText = altText,
-			Caption = [new TextInline { Text = "A \"quoted\" " }, new TextInline { Text = "caption", Style = new TextStyle { Bold = true } }]
+			Alt = altText,
+			Caption = new RichText { Content = ["A \"quoted\" ", new Bold { Content = ["caption"] }] }
 		};
 		var html = new HtmlRenderer().RenderSnippet(media, new RenderOptions { Mode = mode, Environment = RenderEnvironment.Online }).Html;
 		var parsed = new HtmlParser().ParseDocument(html);
@@ -183,23 +184,23 @@ public class EditableRenderingTests {
 			.Where(parts => parts[1].StartsWith("editable/", StringComparison.Ordinal))
 			.ToArray();
 
-	/// <summary>One inline of each kind and style.</summary>
-	public static VisualInline[] CreateInlines()
+	/// <summary>One inline of each kind and style: plain text is a string.</summary>
+	public static object[] CreateInlines()
 		=> [
-			new TextInline { Text = "plain" },
-			new TextInline { Text = "bold", Style = new TextStyle { Bold = true } },
-			new TextInline { Text = "italic", Style = new TextStyle { Italic = true } },
-			new TextInline { Text = "strike", Style = new TextStyle { StrikeThrough = true } },
-			new TextInline { Text = "underline", Style = new TextStyle { Underline = true } },
-			new TextInline { Text = "code", Style = new TextStyle { Code = true } },
-			new TextInline { Text = "colored", Style = new TextStyle { Color = Color.Blue } },
-			new TextInline { Text = "link", Url = "https://example.test" },
-			new EquationInline { Expression = "x^2" },
-			new PersonInline { Person = new Person { Name = "Example user", Email = "person@example.test" } },
-			new DateInline { Date = new Date { Start = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero) } },
-			new BadgeInline { Text = "badge", Color = Color.Green },
-			new ReferenceInline { Reference = new Reference { Label = "Emoji", Url = "/emoji", Icon = new Icon { Emoji = "⭐" }, ShowIndicator = true } },
-			new ReferenceInline { Reference = new Reference { Label = "Image", Url = "/image", Icon = new Icon { Url = "https://example.test/icon.png" } } }
+			"plain",
+			new Bold { Content = ["bold"] },
+			new Italic { Content = ["italic"] },
+			new Strikethrough { Content = ["strike"] },
+			new Underline { Content = ["underline"] },
+			new Code { Content = ["code"] },
+			new Highlight { Color = Color.Blue, Content = ["colored"] },
+			new Link { Url = "https://example.test", Content = ["link"] },
+			new Equation { Expression = "x^2" },
+			new Person { Name = "Example user", Email = "person@example.test" },
+			new Date { Start = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero) },
+			new Badge { Text = "badge", Color = Color.Green },
+			new Reference { Label = "Emoji", Url = "/emoji", Icon = "⭐", Indicator = true },
+			new Reference { Label = "Image", Url = "/image", Icon = "https://example.test/icon.png" }
 		];
 
 	/// <summary>The paths of the templates the assembly embeds.</summary>
@@ -259,94 +260,104 @@ public class EditableRenderingTests {
 	}
 
 	/// <summary>Creates the pages that between them hold every kind of visual and every kind of page header.</summary>
-	private static DocumentBlock[] CreatePages() {
+	private static Page[] CreatePages() {
 		// The four headers are the combinations of a cover and an icon that choose different templates.
 		var page = RendererTestData.CreateDocument();
 		page = page with { Children = [.. page.Children, .. CreateVisuals()] };
-		var image = new Icon { Url = "https://example.test/icon.png" };
+		var image = "https://example.test/icon.png";
 		return [
 			page,
 			page with { Icon = image, Themes = _themes },
-			page with { CoverUrl = null, TitleOnCover = false, Children = [] },
-			page with { CoverUrl = null, TitleOnCover = false, Icon = image, Children = [] }
+			page with { Cover = null, TitleOnCover = false, Children = [] },
+			page with { Cover = null, TitleOnCover = false, Icon = image, Children = [] }
 		];
 	}
 
 	/// <summary>Creates the visuals that the shared test document does not hold.</summary>
-	private static VisualNode[] CreateVisuals()
+	private static Block[] CreateVisuals()
 		=> [
-			new HeadingBlock { Level = 1, Text = [new TextInline { Text = "First" }] },
-			new HeadingBlock { Level = 3, Text = [new TextInline { Text = "Third" }], IsToggleable = true, IsOpen = true },
-			new ParagraphBlock {
-				Text = [
-					new TextInline { Text = "Code", Style = new TextStyle { Code = true } },
-					new TextInline { Text = "Colored", Style = new TextStyle { Color = Color.Red } },
-					new BadgeInline { Text = "Badge", Color = Color.Green }
+			new Heading { Level = 1, Content = ["First"] },
+			new Heading { Level = 3, Content = ["Third"], Toggleable = true, Open = true },
+			new Paragraph {
+				Content = [
+					new Code { Content = ["Code"] },
+					new Highlight { Color = Color.Red, Content = ["Colored"] },
+					new Badge { Text = "Badge", Color = Color.Green }
 				]
 			},
-			new TabsBlock {
+			new Tabs {
 				Children = [
-					new TabBlock { Text = [new TextInline { Text = "One" }], Icon = new Icon { Emoji = "⭐" }, Children = [CreateParagraph("First panel")] },
-					new TabBlock { Text = [new TextInline { Text = "Two" }], Children = [CreateParagraph("Second panel")] }
+					new Tab { Title = "One", Icon = "⭐", Children = [CreateParagraph("First panel")] },
+					new Tab { Title = "Two", Children = [CreateParagraph("Second panel")] }
 				]
 			},
-			new CodeBlock { Language = CodeLanguage.Mermaid, Code = "graph TD; A-->B;", Caption = [new TextInline { Text = "A diagram" }] },
-			new BookmarkBlock {
+			new CodeBlock { Language = CodeLanguage.Mermaid, Code = "graph TD; A-->B;", Caption = new RichText { Content = ["A diagram"] } },
+			new Bookmark {
 				Url = "https://example.test/article",
 				Title = "Article",
 				Description = "About the article",
-				ImageUrl = "https://example.test/preview.png",
-				IconUrl = "https://example.test/favicon.png",
-				Caption = [new TextInline { Text = "A bookmark" }]
+				Image = "https://example.test/preview.png",
+				Icon = "https://example.test/favicon.png",
+				Caption = new RichText { Content = ["A bookmark"] }
 			},
-			new MediaBlock { Type = MediaType.Video, Url = "https://example.test/video.mp4" },
-			new MediaBlock { Type = MediaType.Embed, Provider = EmbedProvider.Vimeo, ProviderId = "vimeo" },
-			new MediaBlock { Type = MediaType.Embed, Provider = EmbedProvider.Rumble, ProviderId = "rumble" },
-			new MediaBlock { Type = MediaType.Embed, Provider = EmbedProvider.BitChute, ProviderId = "bitchute" },
+			new Video { Url = "https://example.test/video.mp4" },
+			new Embed { Provider = EmbedProvider.Vimeo, ProviderId = "vimeo" },
+			new Embed { Provider = EmbedProvider.Rumble, ProviderId = "rumble" },
+			new Embed { Provider = EmbedProvider.BitChute, ProviderId = "bitchute" },
 			new ReferenceBlock {
-				IsEmbeddedPage = true,
-				Reference = new Reference { Label = "Contained page", Url = "/contained", Icon = new Icon { Emoji = "📚" }, ShowIndicator = true }
+				Embedded = true,
+				Label = "Contained page", Url = "/contained", Icon = "📚", Indicator = true
 			},
-			new DatabaseBlock {
-				Columns = [new DatabaseColumn { Label = "Choice" }],
-				Rows = [
-					new DatabaseRow {
-						Metadata = new Metadata { SourceId = "row" },
-						Cells = [new ChoiceValue { Choices = [new Choice { Label = "Chosen", Color = Color.Green }] }]
+			new Database {
+				Properties = [new Property { Label = "Choice" }],
+				Records = [
+					new Record {
+						SourceId = "row",
+						Values = [new ChoiceValue { Choices = [new Choice { Label = "Chosen", Color = Color.Green }] }]
 					}
 				]
 			},
-			.. Enumerable.Range(1, 12).Select(count => new ColumnListBlock {
-				Columns = Enumerable.Range(1, count).Select(column => new ColumnBlock { Children = [CreateParagraph($"Column {column}")] }).ToArray()
+			.. Enumerable.Range(1, 12).Select(count => new Columns {
+				Children = Enumerable.Range(1, count).Select(column => new Column { Children = [CreateParagraph($"Column {column}")] }).ToArray()
 			}),
-			new HeadingBlock { Level = 4, Text = [new TextInline { Text = "Fourth" }] },
-			.. FormTestData.CreateVisualForms(),
-			new ColumnListBlock {
-				Columns = [new ColumnBlock { Width = 1, Children = [CreateParagraph("Narrow")] }, new ColumnBlock { Width = 2, Children = [CreateParagraph("Wide")] }]
+			new Heading { Level = 4, Content = ["Fourth"] },
+			.. Enumerable.Range(1, 4).Select(level => new TypedText {
+				Level = level,
+				Phrases = [new Phrase { Content = ["Typed ", new Bold { Content = ["first"] }] }, new Phrase { Content = ["Typed second"] }]
+			}),
+			new Carousel {
+				Slides = [
+					new Slide { Title = "Pictured", Background = "https://example.test/slide.webp", Children = [CreateParagraph("Pictured slide")] },
+					new Slide { Title = "Plain", Children = [CreateParagraph("Plain slide")] }
+				]
 			},
-			new TableBlock {
+			.. FormTestData.CreateVisualForms(),
+			new Columns {
+				Children = [new Column { Width = 1, Children = [CreateParagraph("Narrow")] }, new Column { Width = 2, Children = [CreateParagraph("Wide")] }]
+			},
+			new Table {
 				ColumnCount = 2,
-				ColumnWidths = [120, null],
+				Columns = [new TableColumn { Width = 120 }, new TableColumn()],
 				Rows = [
-					new TableRowBlock {
-						Cells = [new TableCellBlock { Text = [new TextInline { Text = "Sized" }] }, new TableCellBlock { Text = [new TextInline { Text = "Automatic" }] }]
+					new TableRow {
+						Cells = [new TableCell { Content = ["Sized"] }, new TableCell { Content = ["Automatic"] }]
 					}
 				]
 			},
-			new MediaBlock { Type = MediaType.Embed, Url = "https://example.test/embedded", Caption = [new TextInline { Text = "An embedded page" }] },
+			new Embed { Url = "https://example.test/embedded", Caption = new RichText { Content = ["An embedded page"] } },
 			CreateDatabaseWithViews()
 		];
 
 	/// <summary>Creates a database with a view of every layout and one that shows no rows, so that every template of a view is asked for.</summary>
-	private static DatabaseBlock CreateDatabaseWithViews() {
+	private static Database CreateDatabaseWithViews() {
 		var database = DatabaseViewTestData.CreateDatabase();
-		return database with { Views = [.. database.Views, new DatabaseView { Key = "nothing", Name = "Nothing", Layout = DatabaseViewLayout.List, Rows = [] }] };
+		return database with { Views = [.. database.Views, new View { Key = "nothing", Name = "Nothing", Layout = ViewLayout.List, Rows = [] }] };
 	}
 
 	/// <summary>Creates a paragraph of plain text.</summary>
 	/// <param name="text">The text.</param>
-	private static ParagraphBlock CreateParagraph(string text)
-		=> new() { Text = [new TextInline { Text = text }] };
+	private static Paragraph CreateParagraph(string text)
+		=> new() { Content = [text] };
 
 	#region Inner Types
 

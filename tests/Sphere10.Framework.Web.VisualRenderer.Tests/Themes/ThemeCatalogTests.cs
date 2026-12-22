@@ -69,7 +69,7 @@ public class ThemeCatalogTests {
 		var originalTemplate = DefaultSession().Tokens["include://paragraph.html"];
 		Write("default/paragraph.html", "override");
 		Assert.That(DefaultSession().Tokens["include://paragraph.html"], Is.EqualTo("override"));
-		File.Delete(Path.Combine(_temporaryRoot, "default/paragraph.html"));
+		System.IO.File.Delete(Path.Combine(_temporaryRoot, "default/paragraph.html"));
 		Assert.That(DefaultSession().Tokens["include://paragraph.html"], Is.EqualTo(originalTemplate));
 	}
 
@@ -199,7 +199,7 @@ public class ThemeCatalogTests {
 		Assert.That(session.Assets[0].RelativePath, Is.Not.EqualTo(originalAssetPath));
 		Assert.That(session.Assets.Select(asset => Encoding.UTF8.GetString(asset.Content.Span)), Does.Contain("body { color: rebeccapurple; }"));
 		Assert.That(original.Assets[0].RelativePath, Is.EqualTo(originalAssetPath));
-		File.Delete(Path.Combine(_temporaryRoot, "default/resources/local-notion/css/ln.css"));
+		System.IO.File.Delete(Path.Combine(_temporaryRoot, "default/resources/local-notion/css/ln.css"));
 		var restored = DefaultSession();
 		Assert.That(restored.Assets.Count, Is.EqualTo(original.Assets.Count));
 		Assert.That(restored.Assets[0].RelativePath, Is.EqualTo(originalAssetPath));
@@ -289,7 +289,7 @@ public class ThemeCatalogTests {
 		Write("unused/broken.html", "never read");
 		Write("default/paragraph.html", "used {contents}");
 		var snapshot = _catalog.CreateSnapshot();
-		using (File.Open(Path.Combine(_temporaryRoot, "unused", "broken.html"), FileMode.Open, FileAccess.Read, FileShare.None))
+		using (System.IO.File.Open(Path.Combine(_temporaryRoot, "unused", "broken.html"), FileMode.Open, FileAccess.Read, FileShare.None))
 			Assert.That(snapshot.CreateSession(["default"], RenderEnvironment.Offline, RenderMode.ReadOnly).Tokens["include://paragraph.html"], Is.EqualTo("used {contents}"));
 	}
 
@@ -351,6 +351,6 @@ public class ThemeCatalogTests {
 	private void Write(string path, byte[] contents) {
 		var fullPath = Path.Combine(_temporaryRoot, path.Replace('/', Path.DirectorySeparatorChar));
 		Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
-		File.WriteAllBytes(fullPath, contents);
+		System.IO.File.WriteAllBytes(fullPath, contents);
 	}
 }

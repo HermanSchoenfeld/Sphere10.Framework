@@ -7,12 +7,12 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using Sphere10.Framework.Application;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Forms;
 
-/// <summary>What the host tells <see cref="FormVisualBuilder"/> about the page a form is drawn in and the receiver it posts to.</summary>
-public sealed record FormVisualOptions {
+/// <summary>What the host tells <see cref="FormPreparer"/> about the page a form is drawn in and the receiver it posts to.</summary>
+public sealed record FormViewOptions {
 	/// <summary>The address the form posts to, or null for a form that is drawn but cannot be sent from the page.</summary>
 	public string Action { get; init; }
 
@@ -32,7 +32,7 @@ public sealed record FormVisualOptions {
 	/// <summary>The messages of a failed submission. A message without a field concerns the whole form.</summary>
 	public FormFieldMessage[] Errors { get; init; } = Array.Empty<FormFieldMessage>();
 
-	/// <summary>The hash of the definition the form was bound from, which <see cref="FormVisualBuilder.BuildAsync"/> sets itself.</summary>
+	/// <summary>The hash of the definition the form was bound from, which <see cref="FormPreparer.Prepare"/> sets itself.</summary>
 	public string Hash { get; init; }
 
 	/// <summary>The site key of the captcha the form shows before it is sent, or null for none.</summary>

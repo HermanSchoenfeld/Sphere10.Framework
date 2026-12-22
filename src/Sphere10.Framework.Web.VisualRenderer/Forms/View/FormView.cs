@@ -7,16 +7,15 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using Sphere10.Framework.Application;
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
 /// A form ready to draw. It is one bound form, with its sources fetched, its repeaters expanded, its display policies applied, its
 /// values filled in and every message resolved, so drawing it needs no callback. Its children are its sections, and any other visual
-/// node may stand among them. <see cref="FormVisualBuilder"/> builds it from a form that <see cref="FormBinder"/> bound.
+/// node may stand among them. The form preparer of <c>Sphere10.Framework.Forms</c> makes it from a <see cref="Form"/>.
 /// </summary>
-public sealed record FormBlock : ContainerVisual {
+public sealed record FormView : Container {
 	/// <summary>The name the form is stored and submitted under.</summary>
 	public string Name { get; init; } = "";
 

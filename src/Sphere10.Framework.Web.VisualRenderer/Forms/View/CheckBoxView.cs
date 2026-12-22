@@ -6,10 +6,10 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>A single yes or no of a form. Its value is 1 when it is ticked and 0 when it is not, and a required one has to be ticked.</summary>
-public sealed record FormCheckBoxBlock : FormFieldBlock {
+public sealed record CheckBoxView : FieldView {
 	/// <summary>Whether the box is ticked.</summary>
 	public bool Checked { get; init; }
 

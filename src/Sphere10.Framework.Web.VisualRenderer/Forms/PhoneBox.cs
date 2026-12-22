@@ -6,20 +6,11 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for a phone number, written with digits, spaces, brackets, dots and hyphens and an optional leading plus.</summary>
-public class FormPhoneBox : FormField {
+/// <summary>A field of a telephone number, written as <see cref="Pattern"/> describes.</summary>
+public sealed record PhoneBox : Field {
 
-	/// <summary>
-	/// The pattern a phone number matches as a whole, written in the subset of regular expressions that .NET and a browser share, so
-	/// that a renderer can hand it to the page unchanged.
-	/// </summary>
+	/// <summary>The regular expression a telephone number matches as a whole: an optional plus, then digits, spaces, dots, dashes and brackets.</summary>
 	public const string Pattern = @"\+?[0-9][0-9 ().\-]{4,23}";
-
-	/// <inheritdoc />
-	public override bool IsWellFormed(string value) => FormPatternRule.IsWholeMatch(value, Pattern);
-
-	/// <inheritdoc />
-	public override string GetInvalidMessage(FormMessages messages) => messages.InvalidPhone;
 }

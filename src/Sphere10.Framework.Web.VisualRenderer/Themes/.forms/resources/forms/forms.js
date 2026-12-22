@@ -627,8 +627,14 @@
                             window.location.assign(redirect);
                             return;
                         }
+                        // The receiver draws the form's success message itself, with the answers filled in, and the one-line message
+                        // stands in when it sends none.
                         if (submitted) {
-                            submitted.textContent = reply.message || body.dataset.lnFormSubmittedMessage || submitted.textContent;
+                            if (typeof reply.successHtml === "string" && reply.successHtml.trim() !== "") {
+                                submitted.innerHTML = reply.successHtml;
+                                submitted.setAttribute("data-ln-form-success", "");
+                            } else
+                                submitted.textContent = reply.message || body.dataset.lnFormSubmittedMessage || submitted.textContent;
                             submitted.hidden = false;
                         }
                         body.hidden = true;

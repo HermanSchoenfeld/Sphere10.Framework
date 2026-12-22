@@ -6,14 +6,25 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
+
 namespace Sphere10.Framework.Web.VisualRenderer;
-
+/// <summary>A number, with the text that shows it in its format.</summary>
 public sealed record NumberValue : VisualValue {
-	public double? Number { get; init; }
 
-	/// <summary>
-	/// The number as its source writes it, such as <c>$1,250.00</c> or <c>15%</c>, or null for a number that is written plainly. A chart
-	/// and a sum still take <see cref="Number"/>.
-	/// </summary>
+	/// <summary>The number. <see cref="double.NaN"/> when there is none.</summary>
+	[XmlAttribute("number")]
+	public double Number { get; init; } = double.NaN;
+
+	/// <summary>The number as its format shows it, or null to show it plainly.</summary>
+	[XmlAttribute("text")]
 	public string Text { get; init; }
+
+	/// <summary>Whether there is a number.</summary>
+	[XmlIgnore]
+	public bool HasNumber => !double.IsNaN(Number);
+
+	public bool ShouldSerializeNumber() => HasNumber;
 }

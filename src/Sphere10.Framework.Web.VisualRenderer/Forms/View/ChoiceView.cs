@@ -8,14 +8,14 @@
 
 using System;
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
 /// A drop-down, radio list or check list of a form. The options written into it are drawn with the page. A list the page fetches for
 /// itself, because it changes between publishes or depends on another field, carries the <see cref="Source"/> to fetch it from.
 /// </summary>
 /// <remarks>The value of a check list holds one chosen option per line.</remarks>
-public sealed record FormChoiceBlock : FormFieldBlock {
+public sealed record ChoiceView : FieldView {
 	/// <summary>How the options are shown.</summary>
 	public FormChoiceKind Kind { get; init; }
 

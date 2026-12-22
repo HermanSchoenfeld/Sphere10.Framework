@@ -9,7 +9,7 @@
 namespace Sphere10.Framework.Web.VisualRenderer;
 
 /// <summary>The kind of chart a chart view draws.</summary>
-public enum DatabaseChartType {
+public enum ChartType {
 
 	/// <summary>Vertical bars.</summary>
 	Column,

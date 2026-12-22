@@ -6,33 +6,28 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using System;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>
-/// A named set of rules, declared once and shared by every field whose <c>validation</c> attribute names it. A form declares its
-/// own sets beside its data sources, and a host registers sets for all its forms under their names
-/// (<c>services.AddNamedSingleton&lt;FormValidationRules&gt;("Postcode", ...)</c>).
-/// </summary>
+/// <summary>A named set of rules that fields share by naming it in their <c>validation</c> attribute.</summary>
 [JsonObject(MemberSerialization.OptIn)]
-public class FormValidationRules {
+public sealed record ValidationRules {
 
-	/// <summary>The name fields refer to the set by.</summary>
+	/// <summary>The name fields use.</summary>
 	[XmlAttribute("name")]
 	[JsonProperty("name", NullValueHandling = NullValueHandling.Ignore)]
-	public string Name { get; set; }
+	public string Name { get; init; }
 
-	/// <summary>The rules of the set, applied in this order.</summary>
-	[XmlElement("Length", typeof(FormLengthRule))]
-	[XmlElement("Pattern", typeof(FormPatternRule))]
-	[XmlElement("Range", typeof(FormRangeRule))]
-	[XmlElement("Count", typeof(FormCountRule))]
-	[XmlElement("EqualTo", typeof(FormEqualToRule))]
-	[XmlElement("File", typeof(FormFileRule))]
-	[XmlElement("Custom", typeof(FormCustomRule))]
+	/// <summary>The rules, which apply in order.</summary>
+	[XmlElement("Length", typeof(LengthRule))]
+	[XmlElement("Pattern", typeof(PatternRule))]
+	[XmlElement("Range", typeof(RangeRule))]
+	[XmlElement("Count", typeof(CountRule))]
+	[XmlElement("EqualTo", typeof(EqualToRule))]
+	[XmlElement("File", typeof(FileRule))]
+	[XmlElement("Custom", typeof(CustomRule))]
 	[JsonProperty("rules")]
-	public FormRule[] Rules { get; set => field = value ?? Array.Empty<FormRule>(); } = Array.Empty<FormRule>();
+	public Rule[] Rules { get; init; } = [];
 }

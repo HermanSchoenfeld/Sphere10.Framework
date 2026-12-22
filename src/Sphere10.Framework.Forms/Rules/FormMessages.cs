@@ -7,8 +7,9 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// The texts a visitor reads when a field fails validation. A host registers its own instance to reword them or to give them in
@@ -28,13 +29,13 @@ public class FormMessages {
 	/// <summary>The token for a rule's upper limit.</summary>
 	public const string MaxToken = "Max";
 
-	/// <summary>The token for the label of the field an <see cref="FormEqualToRule"/> compares with.</summary>
+	/// <summary>The token for the label of the field an <see cref="EqualToRule"/> compares with.</summary>
 	public const string OtherToken = "Other";
 
-	/// <summary>The token for the file types a <see cref="FormFileRule"/> accepts.</summary>
+	/// <summary>The token for the file types a <see cref="FileRule"/> accepts.</summary>
 	public const string AcceptToken = "Accept";
 
-	/// <summary>The token for the size limit of a <see cref="FormFileRule"/>, written for reading, such as <c>5 MB</c>.</summary>
+	/// <summary>The token for the size limit of a <see cref="FileRule"/>, written for reading, such as <c>5 MB</c>.</summary>
 	public const string MaxSizeToken = "MaxSize";
 
 	/// <summary>A required field is empty.</summary>
@@ -123,6 +124,6 @@ public class FormMessages {
 	/// <param name="field">The field the message concerns, whose label replaces <c>{Label}</c>.</param>
 	/// <param name="resolveToken">Supplies the values of further tokens and returns null for one it does not know, or null for none.</param>
 	/// <remarks>A token nobody knows stays as it is written, and a replaced value is not read again for tokens.</remarks>
-	public string Resolve(string template, FormField field, Func<string, string> resolveToken = null)
-		=> StringFormatter.FormatEx(template, token => token == LabelToken ? field.Label ?? field.ID : resolveToken?.Invoke(token), false);
+	public string Resolve(string template, Field field, Func<string, string> resolveToken = null)
+		=> StringFormatter.FormatEx(template, token => token == LabelToken ? field.Label ?? field.Id : resolveToken?.Invoke(token), false);
 }

@@ -16,7 +16,8 @@ using System.Threading.Tasks;
 using AngleSharp.Html.Parser;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using Sphere10.Framework.Application;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 
@@ -54,18 +55,18 @@ public class FormScriptTests {
 		// Each case becomes the specifications its rendered page carries, the bound values and its uploads.
 		var prepared = new JsonArray();
 		using var services = FormTestData.CreateServices();
-		var binder = services.GetRequiredService<FormBinder>();
+		var preparer = services.GetRequiredService<FormPreparer>();
 		foreach (var item in ReadCases()) {
-			var definition = FormDefinition.ReadJson(item["form"].ToJsonString());
+			var definition = FormMarkup.ReadJson(item["form"].ToJsonString());
 			var context = new FormBindContext { Values = new FormValues(item["values"].AsObject().ToDictionary(pair => pair.Key, pair => (string)pair.Value)),
 				ResolveAllSources = true };
-			var form = await new FormVisualBuilder(binder.Messages).BuildAsync(definition, binder, context, new FormVisualOptions { Action = FormTestData.Action });
+			var form = await preparer.PrepareAsync(definition, context, new FormViewOptions { Action = FormTestData.Action });
 			var html = new HtmlRenderer().RenderSnippet(form).Html;
 			var specifications = new HtmlParser().ParseDocument(html).QuerySelectorAll("[data-ln-form-spec]")
 				.Select(element => JsonNode.Parse(element.GetAttribute("data-ln-form-spec")))
 				.ToArray();
 			var values = new JsonObject();
-			foreach (var field in Descendants(form).OfType<FormFieldBlock>())
+			foreach (var field in Descendants(form).OfType<FieldView>())
 				values[field.Name] = field.Value ?? string.Empty;
 			prepared.Add(new JsonObject {
 				["name"] = (string)item["name"],
@@ -78,9 +79,9 @@ public class FormScriptTests {
 		// The script reads the prepared cases and writes the messages of each.
 		_folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "forms-script");
 		Directory.CreateDirectory(_folder);
-		await File.WriteAllBytesAsync(Path.Combine(_folder, "forms.js"), new BuiltInThemeProvider().ReadTheme(".forms")["resources/forms/forms.js"]);
+		await System.IO.File.WriteAllBytesAsync(Path.Combine(_folder, "forms.js"), new BuiltInThemeProvider().ReadTheme(".forms")["resources/forms/forms.js"]);
 		var cases = Path.Combine(_folder, "cases.json");
-		await File.WriteAllTextAsync(cases, prepared.ToJsonString());
+		await System.IO.File.WriteAllTextAsync(cases, prepared.ToJsonString());
 		_results = (await RunHarnessAsync("forms-script-harness.js", cases, Path.Combine(_folder, "results.json"))).AsArray().ToDictionary(
 			result => (string)result["name"],
 			result => result["messages"].AsObject().ToDictionary(pair => pair.Key, pair => (string)pair.Value)
@@ -145,6 +146,28 @@ public class FormScriptTests {
 		);
 	}
 
+	/// <summary>
+	/// An accepted submission shows the success message the receiver drew, as markup in the success panel. A reply without one shows its
+	/// one-line message, and a reply with neither leaves the form's own message.
+	/// </summary>
+	[Test]
+	public async Task TheReceiversSuccessMessageIsShown() {
+		// Post three forms, each accepted with another reply.
+		if (_unavailable != null)
+			Assert.Ignore(_unavailable);
+		var results = (await RunHarnessAsync("forms-success-harness.js", Path.Combine(_folder, "success-results.json"))).AsArray();
+
+		// Every form is sent, its panel shown in place of its fields.
+		Assert.That(results.Select(form => (string)form["state"]), Is.All.EqualTo("submitted"));
+		Assert.That(results.Select(form => (bool)form["shown"] && (bool)form["bodyHidden"]), Is.All.True);
+
+		// The first shows the receiver's markup, and the others show text: the reply's message, then the form's own.
+		Assert.That((string)results[0]["markup"], Is.EqualTo("<h2>Thanks, Ada</h2><p>We will reply to <strong>ada@example.test</strong>.</p>"));
+		Assert.That((bool)results[0]["success"], Is.True);
+		Assert.That(results.Skip(1).Select(form => (string)form["markup"]), Is.All.Null);
+		Assert.That(results.Skip(1).Select(form => (string)form["text"]), Is.EqualTo(new[] { "Sent", "Your message is on its way." }));
+	}
+
 	/// <summary>Runs a harness of this folder with Node, giving it the script and the paths it works with, and reads the results it writes.</summary>
 	/// <param name="harness">The file name of the harness.</param>
 	/// <param name="paths">The paths the harness takes after the script's, the last of which is the file it writes its results to.</param>
@@ -159,20 +182,19 @@ public class FormScriptTests {
 
 		// A harness that failed says why.
 		Assert.That(process.ExitCode, Is.Zero, errors);
-		return JsonNode.Parse(await File.ReadAllTextAsync(paths[^1]));
+		return JsonNode.Parse(await System.IO.File.ReadAllTextAsync(paths[^1]));
 	}
 
 	/// <summary>The shared cases, from the server's test project.</summary>
 	private static JsonObject[] ReadCases()
-		=> JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Forms", "validation-cases.json"))).AsArray().Select(item => item.AsObject()).ToArray();
+		=> JsonNode.Parse(System.IO.File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Forms", "validation-cases.json"))).AsArray().Select(item => item.AsObject()).ToArray();
 
 	/// <summary>Every node of a form, its fields among them.</summary>
-	private static IEnumerable<VisualNode> Descendants(VisualNode node) {
+	private static IEnumerable<Node> Descendants(Node node) {
 		yield return node;
 		var children = node switch {
-			ContainerVisual container => container.Children,
-			ColumnListBlock columns => columns.Columns,
-			_ => Array.Empty<VisualNode>()
+			Container container => container.Children,
+			_ => Array.Empty<Block>()
 		};
 		foreach (var descendant in children.SelectMany(Descendants))
 			yield return descendant;
@@ -182,5 +204,5 @@ public class FormScriptTests {
 	private static string FindNode()
 		=> (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
 			.SelectMany(folder => new[] { Path.Combine(folder, "node.exe"), Path.Combine(folder, "node") })
-			.FirstOrDefault(File.Exists);
+			.FirstOrDefault(System.IO.File.Exists);
 }

@@ -9,7 +9,7 @@
 namespace Sphere10.Framework.Web.VisualRenderer;
 
 /// <summary>How much time a timeline shows at once.</summary>
-public enum DatabaseTimelineScale {
+public enum TimelineScale {
 
 	/// <summary>Hours of a day.</summary>
 	Hours,

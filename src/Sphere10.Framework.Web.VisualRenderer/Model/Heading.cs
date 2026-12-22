@@ -7,18 +7,23 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
+using Newtonsoft.Json;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A heading of level one to four. A toggleable heading folds the blocks it holds.</summary>
+public sealed record Heading : TextBlock {
 
-public sealed record HeadingBlock : ContainerVisual {
+	/// <summary>The level, from 1 to 4.</summary>
+	[XmlAttribute("level"), DefaultValue(1), JsonProperty("level", DefaultValueHandling = DefaultValueHandling.Ignore)]
 	public int Level { get; init; } = 1;
 
-	public VisualInline[] Text { get; init; } = Array.Empty<VisualInline>();
+	/// <summary>Whether the heading folds the blocks it holds.</summary>
+	[XmlAttribute("toggleable"), DefaultValue(false)]
+	public bool Toggleable { get; init; }
 
-	public Color Color { get; init; }
-
-	public bool IsToggleable { get; init; }
-
-	public bool IsOpen { get; init; }
+	/// <summary>Whether a toggleable heading starts open.</summary>
+	[XmlAttribute("open"), DefaultValue(false)]
+	public bool Open { get; init; }
 }

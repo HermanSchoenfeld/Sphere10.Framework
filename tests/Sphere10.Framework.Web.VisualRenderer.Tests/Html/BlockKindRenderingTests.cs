@@ -24,10 +24,10 @@ public class BlockKindRenderingTests {
 	/// <summary>Checks that a heading of the fourth level is a heading of its own, smaller than the third.</summary>
 	[Test]
 	public void AHeadingOfTheFourthLevelIsAHeadingOfItsOwn() {
-		var heading = Render(new HeadingBlock {
-			Metadata = new Metadata { Anchor = "fourth" },
+		var heading = Render(new Heading {
+			Id = "fourth",
 			Level = 4,
-			Text = [new TextInline { Text = "Fourth & last" }],
+			Content = ["Fourth & last"],
 			Color = Color.Red
 		}).QuerySelector("h4");
 		Assert.That(heading.Id, Is.EqualTo("fourth"));
@@ -40,12 +40,12 @@ public class BlockKindRenderingTests {
 	/// <param name="isOpen">Whether the heading starts open.</param>
 	[Test]
 	public void AHeadingOfEveryLevelCanToggle([Range(1, 4)] int level, [Values] bool isOpen) {
-		var parsed = Render(new HeadingBlock {
+		var parsed = Render(new Heading {
 			Level = level,
-			Text = [new TextInline { Text = "Opens" }],
-			IsToggleable = true,
-			IsOpen = isOpen,
-			Children = [new ParagraphBlock { Text = [new TextInline { Text = "Under the heading" }] }]
+			Content = ["Opens"],
+			Toggleable = true,
+			Open = isOpen,
+			Children = [new Paragraph { Content = ["Under the heading"] }]
 		});
 		var button = parsed.QuerySelector(".accordion-button");
 		Assert.That(button.QuerySelector("h" + level).TextContent, Is.EqualTo("Opens"));
@@ -56,11 +56,10 @@ public class BlockKindRenderingTests {
 	/// <summary>Checks that an online page frames an embedded page of any address, sandboxed, with its caption and the caption as its title.</summary>
 	[Test]
 	public void AnOnlinePageFramesAnEmbeddedPage() {
-		var media = new MediaBlock {
-			Metadata = new Metadata { Anchor = "embedded" },
-			Type = MediaType.Embed,
+		var media = new Embed {
+			Id = "embedded",
 			Url = "https://example.test/widget?a=1&b=2",
-			Caption = [new TextInline { Text = "A \"quoted\" " }, new TextInline { Text = "caption", Style = new TextStyle { Bold = true } }]
+			Caption = new RichText { Content = ["A \"quoted\" ", new Bold { Content = ["caption"] }] }
 		};
 		var figure = Render(media, RenderEnvironment.Online).QuerySelector("figure#embedded");
 		var frame = figure.QuerySelector(".ratio > iframe");
@@ -76,7 +75,7 @@ public class BlockKindRenderingTests {
 	/// <summary>Checks that an offline page links to an embedded page instead of framing it.</summary>
 	[Test]
 	public void AnOfflinePageLinksToAnEmbeddedPage() {
-		var media = new MediaBlock { Type = MediaType.Embed, Url = "https://example.test/widget", Caption = [new TextInline { Text = "A caption" }] };
+		var media = new Embed { Url = "https://example.test/widget", Caption = new RichText { Content = ["A caption"] } };
 		var figure = Render(media).QuerySelector("figure");
 		Assert.That(figure.QuerySelector("iframe"), Is.Null);
 		Assert.That(figure.QuerySelector("a").GetAttribute("href"), Is.EqualTo("https://example.test/widget"));
@@ -92,7 +91,7 @@ public class BlockKindRenderingTests {
 		[Values("", "relative/page", "javascript:alert(1)", "file:///c:/page.html")] string url,
 		[Values] RenderEnvironment environment
 	) {
-		var parsed = Render(new MediaBlock { Type = MediaType.Embed, Url = url }, environment);
+		var parsed = Render(new Embed { Url = url }, environment);
 		Assert.That(parsed.QuerySelector("iframe, a"), Is.Null);
 		Assert.That(parsed.QuerySelector(".ln-unsupported"), Is.Not.Null);
 	}
@@ -100,11 +99,11 @@ public class BlockKindRenderingTests {
 	/// <summary>Checks that a link preview is expressed as a bookmark: its address, title, description and image.</summary>
 	[Test]
 	public void ALinkPreviewIsABookmark() {
-		var parsed = Render(new BookmarkBlock {
+		var parsed = Render(new Bookmark {
 			Url = "https://example.test/pull/42",
 			Title = "Fix the widget",
 			Description = "example/repository",
-			ImageUrl = "https://example.test/avatar.png"
+			Image = "https://example.test/avatar.png"
 		});
 		Assert.That(parsed.QuerySelector("a.ln-bookmark").GetAttribute("href"), Is.EqualTo("https://example.test/pull/42"));
 		Assert.That(parsed.QuerySelector(".ln-bookmark-title").TextContent, Is.EqualTo("Fix the widget"));
@@ -116,27 +115,27 @@ public class BlockKindRenderingTests {
 	/// <param name="mode">The mode rendered in.</param>
 	[Test]
 	public void AGroupIsATransparentContainer([Values] RenderMode mode) {
-		VisualNode[] children = [
-			new ParagraphBlock { Metadata = new Metadata { Anchor = "first" }, Text = [new TextInline { Text = "First" }] },
-			new ParagraphBlock { Metadata = new Metadata { Anchor = "second" }, Text = [new TextInline { Text = "Second" }] }
+		Block[] children = [
+			new Paragraph { Id = "first", Content = ["First"] },
+			new Paragraph { Id = "second", Content = ["Second"] }
 		];
 		var options = RendererTestData.CreateOptions() with { Mode = mode };
-		var grouped = new HtmlRenderer().Render(new DocumentBlock { RenderFrame = false, Children = [new GroupBlock { Children = children }] }, options).Html;
-		var ungrouped = new HtmlRenderer().Render(new DocumentBlock { RenderFrame = false, Children = children }, options).Html;
+		var grouped = new HtmlRenderer().Render(new Page { Frame = false, Children = [new Group { Children = children }] }, options).Html;
+		var ungrouped = new HtmlRenderer().Render(new Page { Frame = false, Children = children }, options).Html;
 		Assert.That(grouped, Is.EqualTo(ungrouped));
 
 		// The same holds for a group inside a group, and for the text of the document.
-		var nested = new DocumentBlock { RenderFrame = false, Children = [new GroupBlock { Children = [new GroupBlock { Children = children }] }] };
+		var nested = new Page { Frame = false, Children = [new Group { Children = [new Group { Children = children }] }] };
 		Assert.That(new HtmlRenderer().Render(nested, options).Html, Is.EqualTo(ungrouped));
-		Assert.That(new TextRenderer().Render(nested), Is.EqualTo(new TextRenderer().Render(new DocumentBlock { RenderFrame = false, Children = children })));
+		Assert.That(new TextRenderer().Render(nested), Is.EqualTo(new TextRenderer().Render(new Page { Frame = false, Children = children })));
 	}
 
 	/// <summary>Checks that a reader sees only the fallback text of a block of an unknown kind, and that its diagnostic stays in the page out of sight.</summary>
 	[Test]
 	public void AnUnknownBlockIsUnobtrusiveForAReader() {
-		var parsed = Render(new UnsupportedBlock {
-			Metadata = new Metadata { Anchor = "unknown" },
-			Type = "seating_chart",
+		var parsed = Render(new Unsupported {
+			Id = "unknown",
+			Kind = "seating_chart",
 			FallbackText = "A seating chart",
 			Diagnostic = "{\"type\":\"seating_chart\",\"seats\":[1,2]}"
 		});
@@ -155,7 +154,7 @@ public class BlockKindRenderingTests {
 	/// <summary>Checks that an unknown block without fallback text shows a reader nothing at all.</summary>
 	[Test]
 	public void AnUnknownBlockWithoutFallbackTextShowsNothing() {
-		var block = Render(new UnsupportedBlock { Type = "hologram", Diagnostic = "{}" }).QuerySelector(".ln-unsupported");
+		var block = Render(new Unsupported { Kind = "hologram", Diagnostic = "{}" }).QuerySelector(".ln-unsupported");
 		Assert.That(block.QuerySelector(".ln-unsupported-text").TextContent, Is.Empty);
 		Assert.That(block.Children.Where(child => !child.HasAttribute("hidden")).Select(child => child.TextContent), Is.All.Empty);
 
@@ -168,7 +167,7 @@ public class BlockKindRenderingTests {
 	[Test]
 	public void AnEditorSeesTheDiagnosticOfAnUnknownBlock() {
 		var html = new HtmlRenderer().Render(
-			new DocumentBlock { RenderFrame = false, Children = [new UnsupportedBlock { Type = "hologram", Diagnostic = "{\"type\":\"hologram\"}" }] },
+			new Page { Frame = false, Children = [new Unsupported { Kind = "hologram", Diagnostic = "{\"type\":\"hologram\"}" }] },
 			RendererTestData.CreateOptions() with { Mode = RenderMode.Editable }
 		).Html;
 		Assert.That(
@@ -199,10 +198,10 @@ public class BlockKindRenderingTests {
 	/// <summary>Renders a visual on its own and parses the result.</summary>
 	/// <param name="node">The visual.</param>
 	/// <param name="environment">The environment rendered for.</param>
-	private static IDocument Render(VisualNode node, RenderEnvironment environment = RenderEnvironment.Offline)
+	private static IDocument Render(Block node, RenderEnvironment environment = RenderEnvironment.Offline)
 		=> new HtmlParser().ParseDocument(
 			new HtmlRenderer().Render(
-				new DocumentBlock { RenderFrame = false, Children = [node] },
+				new Page { Frame = false, Children = [node] },
 				RendererTestData.CreateOptions() with { Environment = environment }
 			).Html
 		);
@@ -210,5 +209,5 @@ public class BlockKindRenderingTests {
 	/// <summary>Renders a value as the one cell of a database without views, and returns the cell.</summary>
 	/// <param name="value">The value.</param>
 	private static IElement RenderValue(VisualValue value)
-		=> Render(new DatabaseBlock { Columns = [new DatabaseColumn { Label = "Value" }], Rows = [new DatabaseRow { Cells = [value] }] }).QuerySelector("tbody td");
+		=> Render(new Database { Properties = [new Property { Label = "Value" }], Records = [new Record { Values = [value] }] }).QuerySelector("tbody td");
 }

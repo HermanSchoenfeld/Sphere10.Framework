@@ -19,7 +19,8 @@ public class PageHeaderRenderingTests {
 	[TestCase("", true)]
 	[TestCase("#section", true)]
 	public void InlineLinkPreservesAnExplicitEmptyDestination(string url, bool expectedLink) {
-		var document = new DocumentBlock { Children = [new ParagraphBlock { Text = [new TextInline { Text = "Link text", Url = url }] }] };
+		// Text without an address is no link; a link with an empty address names the current document.
+		var document = new Page { Children = [new Paragraph { Content = [url is null ? (object)"Link text" : new Link { Url = url, Content = ["Link text"] }] }] };
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var link = new HtmlParser().ParseDocument(html).QuerySelector(".ln-page-children a");
 		Assert.That(link != null, Is.EqualTo(expectedLink));
@@ -46,25 +47,25 @@ public class PageHeaderRenderingTests {
 	[TestCase("data:text/html,<script>alert(1)</script>", false)]
 	public void ALinkIsWrittenOnlyForAnAddressThatNavigates(string url, bool expectedLink) {
 		// Styled text in a paragraph and in a heading, references inline and as a block, and a link value of a database row carry the address.
-		var database = new DatabaseBlock {
-			Columns = [new DatabaseColumn { Key = "title", Label = "title", Type = "title" }, new DatabaseColumn { Key = "link", Label = "link", Type = "text" }],
-			Rows = [
-				new DatabaseRow {
-					Key = "row", Title = "Row", Cells = [new TextValue { Text = [new TextInline { Text = "Row" }] }, new LinkValue { Url = url, Label = "Value text" }]
+		var database = new Database {
+			Properties = [new Property { Key = "title", Label = "title", Type = "title" }, new Property { Key = "link", Label = "link", Type = "text" }],
+			Records = [
+				new Record {
+					Key = "row", Title = "Row", Values = [new TextValue { Content = ["Row"] }, new LinkValue { Url = url, Label = "Value text" }]
 				}
 			],
-			Views = [new DatabaseView { Layout = DatabaseViewLayout.Gallery }]
+			Views = [new View { Layout = ViewLayout.Gallery }]
 		};
-		var document = new DocumentBlock {
+		var document = new Page {
 			Children = [
-				new ParagraphBlock {
-					Text = [
-						new TextInline { Text = "Link text", Url = url, Style = new TextStyle { Bold = true } },
-						new ReferenceInline { Reference = new Reference { Label = "Inline reference", Url = url } }
+				new Paragraph {
+					Content = [
+						new Link { Url = url, Content = [new Bold { Content = ["Link text"] }] },
+						new Reference { Label = "Inline reference", Url = url }
 					]
 				},
-				new HeadingBlock { Level = 2, Text = [new TextInline { Text = "Heading text", Url = url }] },
-				new ReferenceBlock { Reference = new Reference { Label = "Block reference", Url = url } },
+				new Heading { Level = 2, Content = [new Link { Url = url, Content = ["Heading text"] }] },
+				new ReferenceBlock { Label = "Block reference", Url = url },
 				database
 			]
 		};
@@ -84,7 +85,7 @@ public class PageHeaderRenderingTests {
 
 	[Test]
 	public void SubtitleUsesLegacyDescriptionToken() {
-		var document = new DocumentBlock { Subtitle = [new TextInline { Text = "Database description & details" }] };
+		var document = new Page { Subtitle = new RichText { Content = ["Database description & details"] } };
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var parsed = new HtmlParser().ParseDocument(html);
 		Assert.That(parsed.QuerySelector(".mt-n3").TextContent, Is.EqualTo("Database description & details"));
@@ -94,7 +95,7 @@ public class PageHeaderRenderingTests {
 	[Test]
 	public void DocumentMetadataPreservesSourceIdentifier() {
 		const string sourceId = "017f1a97-ddeb-82a5-8100-0111870b1e75";
-		var document = new DocumentBlock { Metadata = new Metadata { SourceId = sourceId } };
+		var document = new Page { SourceId = sourceId };
 		var html = new PageIdentifierRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		Assert.That(html, Does.Contain("ID: " + sourceId + "; Object ID: " + sourceId));
 	}
@@ -106,9 +107,9 @@ public class PageHeaderRenderingTests {
 	[TestCase("", true, false)]
 	[TestCase("https://example.test/cover.png", true, true)]
 	public void ThumbnailPositionMatchesActualCoverPresence(string coverUrl, bool imageIcon, bool hasCover) {
-		var document = new DocumentBlock {
-			CoverUrl = coverUrl,
-			Icon = imageIcon ? new Icon { Url = "https://example.test/icon.png" } : new Icon { Emoji = "📚" }
+		var document = new Page {
+			Cover = coverUrl,
+			Icon = imageIcon ? "https://example.test/icon.png" : "📚"
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var parsed = new HtmlParser().ParseDocument(html);

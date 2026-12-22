@@ -18,10 +18,10 @@ public class BookmarkRenderingTests {
 
 	[Test]
 	public void CardEncodesMetadataAndKeepsCaptionOutsideTheLink() {
-		var block = new BookmarkBlock {
+		var block = new Bookmark {
 			Url = "https://example.test/?q=a&b=c", Title = "<script>literal</script>", Description = "A & B",
-			ImageUrl = "https://example.test/preview.webp", IconUrl = "https://example.test/icon.png",
-			Caption = [new TextInline { Text = "Authored caption" }]
+			Image = "https://example.test/preview.webp", Icon = "https://example.test/icon.png",
+			Caption = new RichText { Content = ["Authored caption"] }
 		};
 		var result = new HtmlRenderer().RenderSnippet(block, new RenderOptions { Themes = ["default"] });
 		var document = new HtmlParser().ParseDocument(result.Html);
@@ -29,14 +29,14 @@ public class BookmarkRenderingTests {
 		Assert.That(document.QuerySelector(".ln-bookmark-title").TextContent, Is.EqualTo(block.Title));
 		Assert.That(document.QuerySelector(".ln-bookmark-description").TextContent, Is.EqualTo(block.Description));
 		Assert.That(document.QuerySelector(".ln-bookmark").GetAttribute("href"), Is.EqualTo(block.Url));
-		Assert.That(document.QuerySelector(".ln-bookmark-image img").GetAttribute("src"), Is.EqualTo(block.ImageUrl));
+		Assert.That(document.QuerySelector(".ln-bookmark-image img").GetAttribute("src"), Is.EqualTo(block.Image));
 		Assert.That(document.QuerySelector(".ln-bookmark-block > figcaption").TextContent, Is.EqualTo("Authored caption"));
 		Assert.That(document.QuerySelectorAll(".ln-bookmark-block script"), Is.Empty);
 	}
 
 	[Test]
 	public void MissingMetadataDoesNotEmitBrokenImagesAndUnsafeUrlsAreRejected() {
-		var result = new HtmlRenderer().RenderSnippet(new BookmarkBlock { Url = "https://example.test/", ImageUrl = "javascript:alert(1)", IconUrl = "data:text/html,bad" });
+		var result = new HtmlRenderer().RenderSnippet(new Bookmark { Url = "https://example.test/", Image = "javascript:alert(1)", Icon = "data:text/html,bad" });
 		var document = new HtmlParser().ParseDocument(result.Html);
 		Assert.That(document.QuerySelectorAll(".ln-bookmark img"), Is.Empty);
 		Assert.That(document.QuerySelector(".ln-bookmark-title").TextContent, Is.EqualTo("https://example.test/"));
@@ -46,7 +46,7 @@ public class BookmarkRenderingTests {
 	[Test]
 	public void StoredPreviewFilesAreShownByTheirPath() {
 		// The paths lead from the page to the host's files.
-		var block = new BookmarkBlock { Url = "https://example.test/", ImageUrl = "../files/one/preview image.png", IconUrl = "files/two/icon.ico" };
+		var block = new Bookmark { Url = "https://example.test/", Image = "../files/one/preview image.png", Icon = "files/two/icon.ico" };
 		var document = new HtmlParser().ParseDocument(new HtmlRenderer().RenderSnippet(block).Html);
 
 		// Both are images of the card.
@@ -64,7 +64,7 @@ public class BookmarkRenderingTests {
 	[TestCase("vbscript:msgbox")]
 	public void OtherAddressesAreNotShown(string address) {
 		// The same address as preview and as icon.
-		var block = new BookmarkBlock { Url = "https://example.test/", ImageUrl = address, IconUrl = address };
+		var block = new Bookmark { Url = "https://example.test/", Image = address, Icon = address };
 		var document = new HtmlParser().ParseDocument(new HtmlRenderer().RenderSnippet(block).Html);
 
 		// The card has no image.

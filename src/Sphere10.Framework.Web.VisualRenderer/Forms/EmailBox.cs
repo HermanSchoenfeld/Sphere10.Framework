@@ -6,14 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for one email address.</summary>
-public class FormEmailBox : FormField {
-
-	/// <inheritdoc />
-	public override bool IsWellFormed(string value) => Tools.Mail.IsValidEmail(value);
-
-	/// <inheritdoc />
-	public override string GetInvalidMessage(FormMessages messages) => messages.InvalidEmail;
-}
+/// <summary>A field of one email address.</summary>
+public sealed record EmailBox : Field;

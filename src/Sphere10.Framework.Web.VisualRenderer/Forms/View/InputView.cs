@@ -6,10 +6,10 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A typed input of a form, whose <see cref="Kind"/> decides its control, in the way a <see cref="MediaBlock"/> carries a type.</summary>
-public sealed record FormInputBlock : FormFieldBlock {
+/// <summary>A typed input of a form, whose <see cref="Kind"/> decides its control, in the way a <see cref="Media"/> carries a type.</summary>
+public sealed record InputView : FieldView {
 	/// <summary>The kind of input.</summary>
 	public FormInputKind Kind { get; init; }
 

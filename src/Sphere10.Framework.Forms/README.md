@@ -1,55 +1,61 @@
 # Forms
 
-Forms that are declared as data. An author writes a form once, in XML or in JSON, and the module reads it into a model, binds it with values and options, validates a submission on the server and stores it. Nothing here draws a form. A renderer draws the bound model, so the same definition serves a web page and any native user interface.
+The processing of forms that are declared as data. An author writes a form once, in the visual markup or in JSON, and this library binds it with values and options, checks it, prepares it for drawing, validates a submission on the server, stores the submission and writes the success message from its answers. The form itself is part of the visual model: `<Form>`, its sections, its fields and `<Success>` are records of `Sphere10.Framework.Web.VisualRenderer.Forms`, written in the same markup as a page, so a form stands on its own or as a block of a `<Page>`. This library holds everything that acts on them.
 
-The module is light. A form definition is a plain object graph, a data source is any `IDataSource<FormOption>`, a store is an `IRepository`, and a host swaps each of them by registering its own. A host that does not call `AddFormServices` carries none of it.
+The library is light. A form is a plain, immutable record tree, a data source is any `IDataSource<Option>`, a store is an `IRepository`, and a host swaps each of them by registering its own. A host that does not call `AddFormServices` carries none of it.
+
+Code that uses a form names three namespaces: `Sphere10.Framework.Forms` (this library), `Sphere10.Framework.Web.VisualRenderer.Forms` (the form's records and `FormMarkup`) and `Sphere10.Framework.Web.VisualRenderer` (the blocks, the markup reader and the renderers). The form's `Section` has the same name as the page's `Section`, so code that names both uses an alias (`using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;`).
 
 ```mermaid
 flowchart LR
-    D[FormDefinition<br/>XML or JSON] --> B[FormBinder]
+    D[Form<br/>markup or JSON] --> I[FormInspector]
+    D --> B[FormBinder]
     S[(data sources)] --> B
     V[values and tokens] --> B
-    B --> F[bound form]
-    F --> R[renderer]
+    B --> F[bound Form]
+    F --> P[FormPreparer]
+    P --> R[FormView, drawn by<br/>HtmlRenderer or TextRenderer]
     F --> X[FormValidator]
-    X --> P[FormProcessor]
-    P --> T[(submission store<br/>and file store)]
+    X --> Q[FormProcessor]
+    Q --> T[(submission store<br/>and file store)]
+    F --> W[FormContentWriter<br/>success message, email]
 ```
 
-## A form in XML and in JSON
+## A form in markup and in JSON
 
-The two syntaxes share one vocabulary. An XML element is a JSON object whose `type` is the element's name in camel case, and an XML attribute is the JSON property of the same name. The one exception is the attribute `datasource`, which keeps the spelling of the older definitions and is `dataSource` in JSON. A top-level section needs no `type`. `FormDefinition.Read` takes either syntax and tells them apart by the first character.
+The markup is the visual markup of `Sphere10.Framework.Web.VisualRenderer`, in which an element is the class of the same name and a plain property is an attribute in camel case. A form's sections hold their fields and blocks directly, and any block of the markup may stand among the fields, such as a `Paragraph` with inline `Bold` or `Link` text.
 
 ```xml
-<?xml version="1.0" encoding="utf-8"?>
-<Form name="services-enquiry">
-  <Title>Services Enquiry</Title>
-  <DataSource name="Countries" />
+<Form name="services-enquiry" title="Services Enquiry">
+  <DataSources>
+    <DataSource name="Countries" />
+  </DataSources>
   <Section title="About you">
-    <Fields>
-      <Columns>
-        <TextBox id="FirstName" label="First name" required="true" />
-        <TextBox id="LastName" label="Last name" required="true" />
-      </Columns>
-      <Columns>
-        <PhoneBox id="Phone" label="Phone number" required="true" />
-        <EmailBox id="Email" label="Email" required="true" />
-      </Columns>
-      <DropDownList id="Country" label="Country" required="true" datasource="Countries" />
-    </Fields>
+    <Paragraph>We reply within <Bold>one working day</Bold>.</Paragraph>
+    <Columns>
+      <TextBox id="FirstName" label="First name" required="true" />
+      <TextBox id="LastName" label="Last name" required="true" />
+    </Columns>
+    <Columns>
+      <PhoneBox id="Phone" label="Phone number" required="true" />
+      <EmailBox id="Email" label="Email" required="true" />
+    </Columns>
+    <DropDownList id="Country" label="Country" required="true" dataSource="Countries" />
   </Section>
   <Section title="Your project">
-    <Fields>
-      <DropDownList id="Budget" label="Estimated Budget" required="true">
-        <Option value="under-10k">Under $10,000</Option>
-        <Option value="10k-50k">$10,000 to $50,000</Option>
-        <Option value="over-50k">Over $50,000</Option>
-      </DropDownList>
-      <TextBox id="Question" label="Your question" multiline="true" required="true" />
-      <HiddenField id="Page" value="{PageUrl}" />
-    </Fields>
+    <DropDownList id="Budget" label="Estimated Budget" required="true">
+      <Option value="under-10k">Under $10,000</Option>
+      <Option value="10k-50k">$10,000 to $50,000</Option>
+      <Option value="over-50k">Over $50,000</Option>
+    </DropDownList>
+    <TextBox id="Question" label="Your question" multiline="true" required="true" />
+    <HiddenField id="Page" value="{PageUrl}" />
   </Section>
   <Submit text="Submit" message="Thank you. We will be in touch." />
+  <Success>
+    <Heading level="2">Thank you, {FirstName}</Heading>
+    <Paragraph>We will reply to <Bold>{Email}</Bold> within one working day.</Paragraph>
+  </Success>
 </Form>
 ```
 
@@ -61,7 +67,8 @@ The same form in JSON:
   "title": "Services Enquiry",
   "dataSources": [ { "name": "Countries" } ],
   "sections": [
-    { "title": "About you", "fields": [
+    { "type": "section", "title": "About you", "fields": [
+      { "type": "paragraph", "content": [ "We reply within ", { "type": "bold", "content": [ "one working day" ] }, "." ] },
       { "type": "columns", "fields": [
         { "type": "textBox", "id": "FirstName", "label": "First name", "required": true },
         { "type": "textBox", "id": "LastName", "label": "Last name", "required": true } ] },
@@ -69,84 +76,104 @@ The same form in JSON:
         { "type": "phoneBox", "id": "Phone", "label": "Phone number", "required": true },
         { "type": "emailBox", "id": "Email", "label": "Email", "required": true } ] },
       { "type": "dropDownList", "id": "Country", "label": "Country", "required": true, "dataSource": "Countries" } ] },
-    { "title": "Your project", "fields": [
+    { "type": "section", "title": "Your project", "fields": [
       { "type": "dropDownList", "id": "Budget", "label": "Estimated Budget", "required": true, "options": [
         { "value": "under-10k", "text": "Under $10,000" },
         { "value": "10k-50k", "text": "$10,000 to $50,000" },
         { "value": "over-50k", "text": "Over $50,000" } ] },
-      { "type": "textBox", "id": "Question", "label": "Your question", "multiline": true, "required": true },
+      { "type": "textBox", "id": "Question", "label": "Your question", "required": true, "multiline": true },
       { "type": "hiddenField", "id": "Page", "value": "{PageUrl}" } ] }
   ],
-  "submit": { "text": "Submit", "message": "Thank you. We will be in touch." }
+  "submit": { "text": "Submit", "message": "Thank you. We will be in touch." },
+  "success": { "type": "success", "fields": [
+    { "type": "heading", "level": 2, "content": [ "Thank you, {FirstName}" ] },
+    { "type": "paragraph", "content": [ "We will reply to ", { "type": "bold", "content": [ "{Email}" ] }, " within one working day." ] } ] }
 }
 ```
 
-[form-definition.schema.json](form-definition.schema.json) is the JSON Schema of the JSON syntax, for an editor that completes and checks a definition while it is written. XML reading is lenient, so an element or attribute the module does not know is ignored. `FormDefinition.Validate` names what an author has to fix, such as a field without an `id`, an `id` used twice, a row of more than twelve cells or a pattern rule without a message.
+The two syntaxes share one vocabulary. An element is a JSON object whose `type` is the element's name in camel case, and an attribute is the JSON property of the same name. A container's blocks, in a section, a row, a cell, a repeater and `<Success>`, are its `fields` array, and text with inline elements is a `content` array of strings and inline objects. A section in `sections` may leave out its `type`. JSON carries the form's own elements and the text blocks that may stand among its fields or in its success message (`paragraph`, `heading`, `quote`, `divider`, `image`, `columns`, `column`, `bulletedList`, `numberedList` and `listItem`, with the inline `bold`, `italic`, `underline`, `strikethrough`, `code`, `highlight`, `link` and `break`). Other blocks are written in markup only.
+
+`FormMarkup.Read` takes either syntax and tells them apart by the first character. `FormMarkup.ReadXml`, `ReadJson`, `WriteXml` and `WriteJson` read and write one syntax. [form-definition.schema.json](../Sphere10.Framework.Web.VisualRenderer/Forms/form-definition.schema.json) is the JSON Schema of the JSON syntax, for an editor that completes and checks a form while it is written.
+
+Forms written in the older shape still read, and reading turns them into the current one, so the writers write only current elements:
+
+- `<Title>`, `<Description>` and `<Summary>` as elements, which are now attributes of `<Form>`;
+- `<Fields>` wrappers in a section or a repeater, whose blocks are now its content;
+- `<DataSource>` directly under `<Form>`, now inside `<DataSources>`, and `datasource` written in lower case;
+- `<Label>text</Label>`, which becomes a `Paragraph`, and `<HtmlBox text url>`, which becomes a paragraph holding a `Link`. One marked `hidden` is left out, and one marked `hiddenWhenEmpty` is put in an untitled section with that policy;
+- `<Image file>`, which becomes an image of that address.
+
+JSON written before reads the same way (`label`, `htmlBox`, an image's `file`).
 
 ### Checking what an author typed
 
-`FormDefinition.Inspect` takes the text of a definition, in either syntax, and returns the definition with every problem and its place in that text. It never throws for text it cannot read, so an editor calls it on every change and lists what it returns.
+`FormInspector.Inspect` takes the text of a form, in either syntax, and returns the form with every problem and its place in that text. It never throws for text it cannot read, so an editor calls it on every change and lists what it returns. Text written by strangers is read with `VisualMarkupOptions.Safe`, which leaves out raw HTML, templates, databases and embeds, refuses tokens and embedded pages, and lets a link go only to `http`, `https`, `mailto` or an anchor of the page.
 
 ```csharp
-var inspection = FormDefinition.Inspect(text);
+var inspection = FormInspector.Inspect(text, VisualMarkupOptions.Safe);
 foreach (var problem in inspection.Problems)
-	Console.WriteLine($"{problem.Severity} at line {problem.Line}, column {problem.Column} ({problem.ControlID}): {problem.Message}");
+	Console.WriteLine($"{problem.Severity} at line {problem.Line}, column {problem.Column} ({problem.BlockId}): {problem.Message}");
 if (!inspection.HasErrors)
-	Console.WriteLine($"{inspection.Definition.Name} can be bound");
+	Console.WriteLine($"{inspection.Form.Name} can be bound");
 ```
 
-`FormDefinitionInspection.Definition` is null when the text could not be read, and `HasErrors` says whether any problem is an error. A `FormDefinitionProblem` holds the following.
+`FormInspection.Form` is the form with its old shapes turned into current ones, or null when the text could not be read, and `HasErrors` says whether any problem is an error. A `FormProblem` holds the following.
 
 | Member | Meaning |
 |---|---|
-| `Severity` | `LogLevel.Error` for a definition that cannot be read or bound, `LogLevel.Warning` for something in the text that is not read |
+| `Severity` | `LogLevel.Error` for a form that cannot be read or bound, `LogLevel.Warning` for something in the text that is not read |
 | `Message` | The problem in words an author can act on |
-| `ControlID` | The `id` of the control it concerns, or the name of the data source or the set of validation rules. A problem with a rule names the field or the set that holds the rule. Null when it concerns none of these |
+| `BlockId` | The `id` of the block it concerns, or the name of the data source or the set of validation rules. A problem with a rule names the field or the set that holds the rule. Null when it concerns none of these |
 | `Line`, `Column` | The place in the text as it was typed, counted from one, or zero when it is not known. An element or a JSON object is placed at its opening bracket, and an attribute or a JSON property at its name |
 
-What is reported depends on what was found.
+What is reported depends on what was found. The problems come in the order of the text, and those without a place come last.
 
 | Found | Reported as |
 |---|---|
-| XML that is not well formed, or that holds a document type declaration | One error where the parser stopped, and no definition |
-| A value that cannot be read, such as `required="maybe"`, or a root element other than `Form` | One error where the reader stopped, and no definition |
-| A mistake `Validate` names | An error at the line of the control, the rule or the declaration to fix. A duplicate `id` or name stands at the second use |
-| An element or an attribute the vocabulary does not know | A warning at its own line |
-| A single element written twice, such as a second `Title`, or a second `Fields` or `Rules` list | A warning at the one that is not read |
-| Text in an element that reads none | A warning at the text |
-| JSON that cannot be read, or an object whose `type` is missing or not known | One error where the reader stopped, and no definition |
+| Markup that is not well formed, or that holds a document type declaration | One error where the parser stopped, and no form |
+| A value that cannot be read, such as `required="maybe"` or `display="sometimes"` | One error where the reader stopped, and no form |
+| A root other than one `<Form>` | An error at the start, beside what the reader found there, and no form |
+| An element or attribute in a namespace | An error at its place, and no form. A schema location attribute is left alone |
+| An element the safe vocabulary leaves out, read with `VisualMarkupOptions.Safe` | An error at its place, and the form is read without it |
+| A link or picture address, a token or an embedded page that safe markup refuses | An error at its place |
+| A mistake `FormChecker` names | An error at the line of the block, the rule or the declaration to fix. A duplicate `id` or name stands at the second use |
+| An element or attribute the vocabulary does not know, such as a misspelt attribute or a second `<Title>` | A warning at its place, and the form is read without it |
+| Text in an element that holds none | A warning at the text |
+| JSON that cannot be read, or an object whose `type` is missing or not known | One error where the reader stopped, and no form |
 | A JSON property the vocabulary does not know | A warning at its name |
 | A JSON property written twice | A warning at the one that is not read, which is the first |
-| Text after the end of a JSON definition | A warning at the text |
+| Text after the end of a JSON form | A warning at the text |
 
-An unknown control is a warning in XML, whose reader passes over it, and an error in JSON, whose reader cannot tell what to create. An attribute in a namespace, such as a schema location, is left alone.
+An unknown element is a warning in markup, whose reader passes over it, and an error in JSON, whose reader cannot tell what to create. The markup reader itself reports an unknown element or attribute as an error marked `VisualMarkupProblem.LeftOut`; the inspector reports those as warnings, because forms have always been read leniently and one written before is still used as it was.
 
-`FormDefinition.GetProblems` gives the same errors for a definition that is already an object, each with its `ControlID` and without a place, and `Validate` returns their messages as a `Result`. Text from a source that is not trusted goes through `Inspect`, which refuses a document type declaration and with it any entity a document could declare.
+`FormChecker.GetProblems`, also the extension `form.GetProblems()`, gives the same errors for a form that is already an object, each with its `BlockId` and without a place, and `FormChecker.Validate` (`form.Validate()`) returns their messages as a `Result`. The checks name a field without an `id`, an `id` used twice, a data source or a rule set without a name or with a name used twice, a row of more than twelve cells, a row inside a row, a column outside a row, a repeater without a data source, a form inside a form, a field in the success message, and a rule whose parameters make no sense, such as a pattern rule without a message.
 
-The `submit` options name the button, the message shown once a submission is accepted and an address to go to instead. `keepDraft` asks a web page to keep the visitor's answers in the browser until the form is sent. `FormDefinition.GetHash` is the SHA-256 of the definition's JSON, which a page posts with its answers so that a host can tell which edition of a form they were given against.
+The `submit` options name the button, the one-line message shown once a submission is accepted and an address to go to instead. `keepDraft` asks a web page to keep the visitor's answers in the browser until the form is sent. `<Success>` holds the blocks shown once the form is sent (see [The success message](#the-success-message)). `form.GetHash()` is the SHA-256 of the form's JSON, which a page posts with its answers so that a host can tell which edition of a form they were given against.
 
 ## Using it
 
-`AddFormServices` registers what reading, binding, checking and drawing a form need, which are the messages, the binder, the validator and the `list`, `host` and `url` providers. It asks the host for nothing. A host that also accepts submissions registers its stores and calls `AddFormProcessor` instead, which registers the same and the shared `FormProcessor`.
+`AddFormServices` registers what reading, binding, checking, preparing and drawing a form need: the messages, the binder, the validator, the `FormPreparer` (also as an `IVisualNodePreparer`), the `VisualPagePreparer`, the `FormContentWriter` and the `list`, `host` and `url` providers. It asks the host for nothing. A host that also accepts submissions registers its stores and calls `AddFormProcessor` instead, which registers the same and the shared `FormProcessor`.
 
 ```csharp
 using Microsoft.Extensions.DependencyInjection;
 using Sphere10.Framework;
-using Sphere10.Framework.Application;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 var services = new ServiceCollection();
 services.AddSingleton<IFormDefinitionStore>(new FileFormDefinitionStore("forms"));
 services.AddSingleton<IFormSubmissionStore>(new FileFormSubmissionStore("submissions"));
 services.AddSingleton<IFileStore<Guid>>(new GuidFileStore("uploads"));
-services.AddFormDataSource("Countries", _ => new ListDataSource<FormOption>([new FormOption("au", "Australia"), new FormOption("nz", "New Zealand")]));
+services.AddFormDataSource("Countries", _ => new ListDataSource<Option>([new Option("au", "Australia"), new Option("nz", "New Zealand")]));
 services.AddFormProcessor();
 using var provider = services.BuildServiceProvider();
 ```
 
 A host built with `Sphere10FrameworkBuilder` calls `UseFormServices()` or `UseFormProcessor()` on the builder instead. Each registration is made with `TryAdd`, so a service the host registered first is kept, its own `FormProcessor` subclass included. A host that only draws forms, or that keeps its submissions in some other way, calls `AddFormServices` and has no processor, so a container that checks its registrations when it is built is never asked for a store the host does not have.
 
-To draw a form, bind its definition and give the result to a renderer. The bound form is a `FormDefinition` of its own that needs nothing further. Its repeaters are expanded, its choice fields hold their options, its fields hold their values and rules, and every message is written out.
+To bind a form, give the binder the form and a context. The bound form is a `Form` of its own that needs nothing further: its repeaters are expanded, its choice fields hold their options, its fields hold their values and rules, and every message is written out. The form passed in is never changed.
 
 ```csharp
 var definitions = provider.GetRequiredService<IFormDefinitionStore>();
@@ -156,6 +183,25 @@ if (!definitions.TryGet("services-enquiry", out var definition))
 var binder = provider.GetRequiredService<FormBinder>();
 var context = new FormBindContext { Tokens = { ["PageUrl"] = "https://example.com/contact" } };
 var form = await binder.BindAsync(definition, context);
+```
+
+To draw a form on its own, prepare it and render the `FormView` as a snippet. `FormPreparer` binds the form and builds the view, with the hash of the form as it was written. `FormViewOptions` holds what only the host knows, such as the address the form posts to.
+
+```csharp
+var preparer = provider.GetRequiredService<FormPreparer>();
+var view = await preparer.PrepareAsync(definition, context, new FormViewOptions { Action = "https://example.com/api/forms/services-enquiry" });
+var formHtml = new HtmlRenderer().RenderSnippet(view).Html;
+```
+
+A form inside a page is prepared with the page. `VisualPagePreparer` replaces every `<Form>` with its view, reading the bind context and the view options from the `VisualPrepareContext`.
+
+```csharp
+var read = VisualMarkup.Read(pageMarkup, VisualMarkupOptions.Safe);
+var prepareContext = VisualPrepareContext.Empty
+	.With(new FormBindContext { Tokens = { ["PageUrl"] = "https://example.com/contact" } })
+	.With(new FormViewOptions { Action = "https://example.com/api/forms/services-enquiry" });
+var page = await provider.GetRequiredService<VisualPagePreparer>().PrepareAsync((Page)read.Root, prepareContext);
+var pageHtml = new HtmlRenderer().Render(page).Html;
 ```
 
 To accept a submission, give the processor the form's name, the values by field `id` and the uploaded files. It binds, validates, keeps the files, stores the submission and raises `Submitted`.
@@ -176,19 +222,140 @@ if (!result.IsAccepted)
 
 A product that sends an email, calls a webhook or applies a check of its own derives from `FormProcessor` and overrides `Validate`, `StoreFilesAsync`, `CreateSubmission` or `OnSubmitted`, or subscribes to `Submitted`.
 
+## Contents
+
+The library's types, by folder. The form's records are in the Visual Renderer, listed after them.
+
+### Root
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`FormServicesExtensions`](FormServicesExtensions.cs) | static class | `UseFormServices`, `UseFormProcessor`, `AddFormServices`, `AddFormProcessor`, `AddFormDataSource` and `AddFormValidationRules` |
+| [`FormExtensions`](FormExtensions.cs) | static class | `Validate`, `GetProblems` and `GetHash` on a `Form` |
+
+### Inspection
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`FormInspector`](Inspection/FormInspector.cs) | static class | `Inspect` reads the text of a form in either syntax and names every problem at its place |
+| [`FormInspection`](Inspection/FormInspection.cs) | record | What `Inspect` found: the form, its problems and `HasErrors` |
+| [`FormProblem`](Inspection/FormProblem.cs) | record | Something to fix or look at in a form, with its severity, its block and its line and column |
+
+### Checking
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`FormChecker`](Checking/FormChecker.cs) | static class | `GetProblems` and `Validate`: everything an author has to fix before a form can be bound, and `MaxCells` |
+| [`IFieldChecker`](Checking/IFieldChecker.cs) | interface | What a kind of field decides about its values |
+| [`FieldCheckerBase<TField>`](Checking/FieldCheckerBase.cs) | abstract class | `IsWellFormed`, `GetInvalidMessage`, `TryGetComparable` and `FormatForReading` of one kind of field |
+| [`FieldCheckers`](Checking/FieldCheckers.cs) | static class | `For` finds the checker of a field's kind |
+| [`PlainFieldChecker`](Checking/PlainFieldChecker.cs) | class | The checker of a kind that implies nothing, such as a text box |
+| [`EmailBoxChecker`](Checking/EmailBoxChecker.cs) | class | One email address |
+| [`PhoneBoxChecker`](Checking/PhoneBoxChecker.cs) | class | A phone number |
+| [`UrlBoxChecker`](Checking/UrlBoxChecker.cs) | class | An absolute `http` or `https` address |
+| [`NumberBoxChecker`](Checking/NumberBoxChecker.cs) | class | A number with a point as its decimal separator |
+| [`TemporalFieldCheckerBase<TField>`](Checking/TemporalFieldCheckerBase.cs) | abstract class | What the date, time and date-and-time checkers share: the value formats and the format a reader sees |
+| [`DateBoxChecker`](Checking/DateBoxChecker.cs) | class | A calendar date |
+| [`TimeBoxChecker`](Checking/TimeBoxChecker.cs) | class | A time of day |
+| [`DateTimeBoxChecker`](Checking/DateTimeBoxChecker.cs) | class | A date with a time of day |
+| [`ChoiceFieldChecker`](Checking/ChoiceFieldChecker.cs) | class | One of a drop-down's or radio list's options |
+| [`CheckListChecker`](Checking/CheckListChecker.cs) | class | Any number of a check list's options |
+| [`CheckBoxChecker`](Checking/CheckBoxChecker.cs) | class | `1` or `0`, and `GetDisplayText`, the words of the box's convention |
+| [`FileFieldChecker`](Checking/FileFieldChecker.cs) | class | The key of an uploaded file, and `GetAccept`, the types a file field accepts |
+| [`IRuleChecker`](Checking/IRuleChecker.cs) | interface | What a kind of rule decides |
+| [`RuleCheckerBase<TRule>`](Checking/RuleCheckerBase.cs) | abstract class | `IsSatisfiedBy`, `GetDefaultMessage`, `ResolveToken` and `GetDefinitionError` of one kind of rule |
+| [`RuleCheckers`](Checking/RuleCheckers.cs) | static class | `For` finds the checker of a rule's kind, and `GetMessage` writes a rule's message |
+| [`LengthRuleChecker`](Checking/LengthRuleChecker.cs) | class | The number of characters |
+| [`PatternRuleChecker`](Checking/PatternRuleChecker.cs) | class | A whole match of a regular expression, with `IsWholeMatch` and `MatchTimeout` |
+| [`RangeRuleChecker`](Checking/RangeRuleChecker.cs) | class | A number, date or time within limits |
+| [`CountRuleChecker`](Checking/CountRuleChecker.cs) | class | How many options of a check list are chosen |
+| [`EqualToRuleChecker`](Checking/EqualToRuleChecker.cs) | class | The value of another field |
+| [`FileRuleChecker`](Checking/FileRuleChecker.cs) | class | An upload's type and size, with `TryParseSize` and `DescribeAccept` |
+| [`CustomRuleChecker`](Checking/CustomRuleChecker.cs) | class | Asks the `IFormRuleEvaluator` registered under the rule's name |
+
+### Processing
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`FormBinder`](Processing/FormBinder.cs) | class | Turns a form into a bound form, with `Bind`, `BindAsync` and `MaxRepeaterDepth` |
+| [`FormBindContext`](Processing/FormBindContext.cs) | class | The values, the mode, the host's tokens and `ResolveAllSources` of a bind |
+| [`FormValues`](Processing/FormValues.cs) | class | Values by field identifier, with `SplitList` and `JoinList` for a check list |
+| [`FormContentWriter`](Processing/FormContentWriter.cs) | class | Fills the `{Field}` tokens of a success message or other content from the answers and writes it as HTML or text |
+| [`FormProcessor`](Processing/FormProcessor.cs) | class | Accepts a submission of a stored form and raises `Submitted` |
+| [`FormSubmitRequest`](Processing/FormSubmitRequest.cs) | class | The form's name, the values, the uploads and the host's context |
+| [`FormFileUpload`](Processing/FormFileUpload.cs) | class | A file that arrives with a submission |
+| [`FormSubmitResult`](Processing/FormSubmitResult.cs) | class | The stored submission or the messages for the fields that failed |
+| [`FormSubmission`](Processing/FormSubmission.cs) | class | One accepted submission |
+| [`FormSubmissionFile`](Processing/FormSubmissionFile.cs) | class | A file stored with a submission |
+| [`IFormRenderer`](Processing/IFormRenderer.cs) | interface | What a native user interface implements to draw a bound form |
+
+### Preparing
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`FormPreparer`](Preparing/FormPreparer.cs) | class | Binds a form and builds the `FormView` the renderer draws; the `IVisualNodePreparer` of `<Form>` |
+| [`FormViewOptions`](Preparing/FormViewOptions.cs) | record | What only the host knows: the action, the source and file addresses, a submission's files and errors, the captcha and the receiver's state |
+
+### Rules
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`FormValidator`](Rules/FormValidator.cs) | class | Checks the values of a bound form on the server |
+| [`FormMessages`](Rules/FormMessages.cs) | class | The default message texts and `Resolve` |
+| [`FormFieldMessage`](Rules/FormFieldMessage.cs) | record | A validation message for one field |
+| [`FormRuleContext`](Rules/FormRuleContext.cs) | class | The field, its value, the form and the upload a rule is checked against |
+| [`IFormRuleEvaluator`](Rules/IFormRuleEvaluator.cs) | interface | A product's own check behind a custom rule |
+
+### DataSources
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`IFormDataSourceProvider`](DataSources/IFormDataSourceProvider.cs) | interface | Supplies the rows of the sources that name it as their provider |
+| [`ListFormDataSourceProvider`](DataSources/ListFormDataSourceProvider.cs) | class | The `list` provider |
+| [`HostFormDataSourceProvider`](DataSources/HostFormDataSourceProvider.cs) | class | The `host` provider |
+| [`UrlFormDataSourceProvider`](DataSources/UrlFormDataSourceProvider.cs) | class | The `url` provider |
+| [`UrlFormOptionDataSource`](DataSources/UrlFormOptionDataSource.cs) | class | The options an address returns as a JSON array, with `DownloadAsync` to override |
+
+### Storage
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`IFormDefinitionStore`](Storage/IFormDefinitionStore.cs) | interface | A repository of forms by name, with `GetDefinitions` |
+| [`IFormSubmissionStore`](Storage/IFormSubmissionStore.cs) | interface | A repository of submissions by identity, with `GetSubmissions` |
+| [`MemoryFormDefinitionStore`](Storage/MemoryFormDefinitionStore.cs) | class | Forms in memory |
+| [`MemoryFormSubmissionStore`](Storage/MemoryFormSubmissionStore.cs) | class | Submissions in memory |
+| [`FileFormDefinitionStore`](Storage/FileFormDefinitionStore.cs) | class | Forms as `.xml` and `.json` files of a folder |
+| [`FileFormSubmissionStore`](Storage/FileFormSubmissionStore.cs) | class | Submissions as JSON files of a folder |
+
+### The form's records (Visual Renderer)
+
+These live in [`Sphere10.Framework.Web.VisualRenderer/Forms`](../Sphere10.Framework.Web.VisualRenderer/Forms) and are plain data.
+
+| Type | Purpose |
+|---|---|
+| [`Form`](../Sphere10.Framework.Web.VisualRenderer/Forms/Form.cs) | A form as its author writes it, with `GetAllBlocks` and `GetAllFields` |
+| [`FormMarkup`](../Sphere10.Framework.Web.VisualRenderer/Forms/FormMarkup.cs) | `Read`, `ReadXml`, `ReadJson`, `WriteXml`, `WriteJson` and `Upgrade` |
+| [`FormTree`](../Sphere10.Framework.Web.VisualRenderer/Forms/FormTree.cs) | Walks and rebuilds the blocks of a form |
+| [`Section`](../Sphere10.Framework.Web.VisualRenderer/Forms/Section.cs), [`FieldRepeater`](../Sphere10.Framework.Web.VisualRenderer/Forms/FieldRepeater.cs), [`Success`](../Sphere10.Framework.Web.VisualRenderer/Forms/Success.cs) | The form's containers |
+| [`Field`](../Sphere10.Framework.Web.VisualRenderer/Forms/Field.cs), [`ChoiceField`](../Sphere10.Framework.Web.VisualRenderer/Forms/ChoiceField.cs), [`FileField`](../Sphere10.Framework.Web.VisualRenderer/Forms/FileField.cs), [`TemporalField`](../Sphere10.Framework.Web.VisualRenderer/Forms/TemporalField.cs) | The bases of the fields |
+| `TextBox`, `EmailBox`, `PhoneBox`, `UrlBox`, `NumberBox`, `HiddenField`, `DateBox`, `TimeBox`, `DateTimeBox`, `CheckBox`, `DropDownList`, `RadioList`, `CheckList`, `PhotoBox`, `VideoBox`, `AttachmentBox` | The fields, one file each, named after the class |
+| [`Option`](../Sphere10.Framework.Web.VisualRenderer/Forms/Option.cs), [`DataSource`](../Sphere10.Framework.Web.VisualRenderer/Forms/DataSource.cs), [`ValidationRules`](../Sphere10.Framework.Web.VisualRenderer/Forms/ValidationRules.cs), [`Submit`](../Sphere10.Framework.Web.VisualRenderer/Forms/Submit.cs) | An option or row, a data source declaration, a shared rule set and the submit options |
+| [`Rule`](../Sphere10.Framework.Web.VisualRenderer/Forms/Rules/Rule.cs) and `LengthRule`, `PatternRule`, `RangeRule`, `CountRule`, `EqualToRule`, `FileRule`, `CustomRule` in [`Rules`](../Sphere10.Framework.Web.VisualRenderer/Forms/Rules) | The validation rules |
+| `FormMode`, `FormDisplayPolicy`, `FormDataSourceResolve`, `FormCheckBoxDisplayConvention` | The enumerations |
+| [`View`](../Sphere10.Framework.Web.VisualRenderer/Forms/View) | `FormView` and its parts, which `FormPreparer` builds and the renderers draw |
+
 ## Controls
 
-Every control takes `id` and `display` (`always`, `hidden` or `hiddenWhenEmpty`). Every field also takes `label`, `required`, `value`, `placeholder`, `help`, `validation`, `requiredMessage` and `invalidMessage`, and may hold rules. A field's value is always text in one invariant format, whatever drew the form.
+Every block takes `id`. Sections, repeaters and fields also take `display` (`always`, `hidden` or `hiddenWhenEmpty`). Every field also takes `label`, `required`, `value`, `placeholder`, `help`, `validation`, `requiredMessage` and `invalidMessage`, and may hold rules. A field's value is always text in one invariant format, whatever drew the form.
 
-| XML element | JSON `type` | Own attributes | Value |
+| Element | JSON `type` | Own attributes | Value |
 |---|---|---|---|
 | `Section` | `section` | `title`, `description` | Container. A section may hold sections |
-| `Columns` | `columns` | | Container. One row of up to twelve cells that sit side by side on a wide page and stack on a narrow one |
-| `Column` | `column` | `width` | Container. A cell of a row that holds several controls or has a relative width |
-| `FieldRepeater` | `fieldRepeater` | `datasource` | Container. A template repeated for every row of a data source |
-| `Label` | `label` | text content (`text` in JSON) | None |
-| `Image` | `image` | `url`, `file`, `alt` | None |
-| `HtmlBox` | `htmlBox` | `text`, `url` | None. A link |
+| `FieldRepeater` | `fieldRepeater` | `dataSource` | Container. A template repeated for every row of a data source |
+| `Columns` | `columns` | | Container. One row of up to twelve cells that sit side by side on a wide page and stack on a narrow one. A block in it that is not a `Column` is a cell of its own |
+| `Column` | `column` | `width` | Container. A cell of a row that holds several blocks or has a relative width |
+| `Paragraph`, `Heading`, `Quote`, `BulletedList`, `NumberedList`, `Divider` and the other blocks | `paragraph`, `heading`, ... | Their own, such as `level` on a heading | None. Static text with inline elements |
+| `Image` | `image` | `url`, `alt` | None |
 | `TextBox` | `textBox` | `multiline` | Any text |
 | `EmailBox` | `emailBox` | | One email address |
 | `PhoneBox` | `phoneBox` | | Digits, spaces, brackets, dots and hyphens with an optional leading plus |
@@ -199,29 +366,29 @@ Every control takes `id` and `display` (`always`, `hidden` or `hiddenWhenEmpty`)
 | `TimeBox` | `timeBox` | `format` | `HH:mm` or `HH:mm:ss` |
 | `DateTimeBox` | `dateTimeBox` | `format` | `yyyy-MM-ddTHH:mm` or `yyyy-MM-ddTHH:mm:ss` |
 | `CheckBox` | `checkBox` | `convention` | `1` when ticked, `0` or nothing when not. A required check box has to be ticked |
-| `DropDownList` | `dropDownList` | `datasource`, options | The value of one option |
-| `RadioList` | `radioList` | `datasource`, options | The value of one option |
-| `CheckList` | `checkList` | `datasource`, options | The values of the chosen options, one per line (`FormValues.JoinList` and `SplitList`) |
+| `DropDownList` | `dropDownList` | `dataSource`, options | The value of one option |
+| `RadioList` | `radioList` | `dataSource`, options | The value of one option |
+| `CheckList` | `checkList` | `dataSource`, options | The values of the chosen options, one per line (`FormValues.JoinList` and `SplitList`) |
 | `PhotoBox` | `photoBox` | `accept`, `maxSize` | The key of the uploaded file. Accepts `image/*` unless `accept` says otherwise |
 | `VideoBox` | `videoBox` | `accept`, `maxSize` | The key of the uploaded file. Accepts `video/*` unless `accept` says otherwise |
 | `AttachmentBox` | `attachmentBox` | `accept`, `maxSize` | The key of the uploaded file |
 
-In XML a `Section` and a `FieldRepeater` hold their controls in a `Fields` element, while `Columns` and `Column` hold theirs directly. A field holds its options directly and its rules in a `Rules` element. In JSON every container has a `fields` array, and a field has `options` and `rules` arrays.
+A container holds its blocks directly. A field holds its options directly and its rules in a `<Rules>` element. In JSON every container has a `fields` array, and a field has `options` and `rules` arrays. `<Label>` and `<HtmlBox>` read as paragraphs, as [above](#a-form-in-markup-and-in-json).
 
 `format` is a .NET date and time format for a read-only view. `convention` names the pair of words a read-only view shows for a check box (`yesNo`, `trueFalse`, `openClosed`, `enabledDisabled`, `onOff`, `oneZero` or `activatedDeactivated`). An option written without a `value` has its text as its value.
 
 ### Display policies and modes
 
-`FormBindContext.Mode` says what the bound form is for. In `New` and `Edit` a control marked `hidden` is left out, except that a hidden field keeps its value as a `HiddenField`, and `hiddenWhenEmpty` has no effect. In `View` a control marked `hidden` is left out, and so are a hidden field and a control marked `hiddenWhenEmpty` that holds no value anywhere inside it. The bound form carries no policies, so a renderer draws everything it is given.
+`FormBindContext.Mode` says what the bound form is for. In `New` and `Edit` a block marked `hidden` is left out, except that a hidden field keeps its value as a `HiddenField`, and `hiddenWhenEmpty` has no effect. In `View` a block marked `hidden` is left out, and so are a hidden field and a block marked `hiddenWhenEmpty` that holds no value anywhere inside it. The bound form carries no policies, so a renderer draws everything it is given.
 
 ## Data sources
 
-A choice field or a repeater names a data source. A source is declared in the form as a `DataSource` with a `provider`, or left undeclared, in which case it is a `host` source of that name.
+A choice field or a repeater names a data source. A source is declared in the form's `<DataSources>` as a `DataSource` with a `provider`, or left undeclared, in which case it is a `host` source of that name.
 
 | Provider | Rows come from | Declaration |
 |---|---|---|
 | `list` | The options written inside the declaration | `<DataSource name="Sizes"><Option value="s">Small</Option></DataSource>` |
-| `host` | The `IDataSource<FormOption>` the host registered with `AddFormDataSource`, under the source's name or under `source` | `<DataSource name="Countries" />` |
+| `host` | The `IDataSource<Option>` the host registered with `AddFormDataSource`, under the source's name or under `source` | `<DataSource name="Countries" />` |
 | `url` | The JSON array of objects an address returns | `<DataSource name="States" provider="url" source="https://example.com/states?country={Country}" valueField="code" textField="name" resolve="load" />` |
 
 A declaration with options and no `provider` is a `list` source. A `{FieldID}` token in a `url` source is replaced by that field's value, encoded, and the source has no rows until the field has a value. `resolve="load"` leaves a source to the page, which fetches it when it loads or when the field it depends on changes. The binder then fetches it only when `FormBindContext.ResolveAllSources` is set, which the processor does so that a submitted choice is checked against the rows. A choice field that ends up with no options at all accepts any value.
@@ -231,61 +398,94 @@ A product adds a provider under a name of its own. The provider returns a data s
 ```csharp
 public class EditionsFormDataSourceProvider : IFormDataSourceProvider {
 
-	public IDataSource<FormOption> CreateDataSource(FormDataSource declaration, FormValues values)
-		=> new ListDataSource<FormOption>([new FormOption("std", "Standard"), new FormOption("pro", "Professional")]);
+	public IDataSource<Option> CreateDataSource(DataSource declaration, FormValues values)
+		=> new ListDataSource<Option>([new Option("std", "Standard"), new Option("pro", "Professional")]);
 }
 
 services.AddNamedSingleton<IFormDataSourceProvider>("editions", _ => new EditionsFormDataSourceProvider());
 ```
 
 ```xml
-<DataSource name="Editions" provider="editions" />
+<DataSources>
+  <DataSource name="Editions" provider="editions" />
+</DataSources>
 ```
 
 ### Repeaters
 
-A `FieldRepeater` holds a template that the binder copies once for every row of its source. In each copy the row's tokens are replaced in every `id`, `label`, `datasource`, and section `title` and `description`.
+A `FieldRepeater` holds a template that the binder copies once for every row of its source. In each copy the row's tokens are replaced in every `id`, field `label`, `dataSource`, and section `title` and `description`.
 
 | Token | Replaced by |
 |---|---|
 | `{@}` | The row's index, from zero |
 | `{Value}` | The row's value |
 | `{Text}` | The row's text |
-| `{Column}` | A further column of the row, from `FormOption.Data` |
+| `{Column}` | A further column of the row, from `Option.Data` |
 
 ```xml
-<FieldRepeater datasource="Trucks">
-  <Fields>
-    <Section title="{Text}" description="{{{Name} Operator}}">
-      <Fields>
-        <TextBox id="{Name} Operator" label="Operator of {Name}" />
-        <CheckBox id="Ready{@}" label="Ready" />
-      </Fields>
-    </Section>
-  </Fields>
+<FieldRepeater dataSource="Trucks">
+  <Section title="{Text}" description="{{{Name} Operator}}">
+    <TextBox id="{Name} Operator" label="Operator of {Name}" />
+    <CheckBox id="Ready{@}" label="Ready" />
+  </Section>
 </FieldRepeater>
 ```
 
-Doubled braces write a brace, so `{{{Name} Operator}}` becomes the token `{DT01 Operator}` for the row whose `Name` is `DT01`, which the section description then resolves to that field's value. A repeater inside a template is expanded in a later pass, so its own row tokens are written with doubled braces (`{{@}}`, `{{Value}}`), and its `datasource` may use the outer row (`Members-{Value}`). Repeaters nest up to `FormBinder.MaxRepeaterDepth` deep.
+Doubled braces write a brace, so `{{{Name} Operator}}` becomes the token `{DT01 Operator}` for the row whose `Name` is `DT01`, which the section description then resolves to that field's value. A repeater inside a template is expanded in a later pass, so its own row tokens are written with doubled braces (`{{@}}`, `{{Value}}`), and its `dataSource` may use the outer row (`Members-{Value}`). Repeaters nest up to `FormBinder.MaxRepeaterDepth` deep.
 
 ## Tokens
 
-All replacement goes through `StringFormatter.FormatEx`. A token nobody knows stays as it is written, and a replaced value is never read again for tokens, so text a visitor typed cannot become one.
+The binder replaces tokens through `StringFormatter.FormatEx`. A token nobody knows stays as it is written, and a replaced value is never read again for tokens, so text a visitor typed cannot become one.
 
 | Where | Tokens |
 |---|---|
 | A field's default `value` | The host's tokens from `FormBindContext.Tokens`, such as `{PageUrl}` |
 | A section's `description` | `{FieldID}` for a field's value (`?` when it has none) and `{SectionID}` for the description of a section inside it |
-| A form's `Summary` | `{FieldID}` for a submitted value. The result is stored as `FormSubmission.Summary` |
+| A form's `summary` | `{FieldID}` for a submitted value. The result is stored as `FormSubmission.Summary` |
 | A validation message | `{Label}` and the rule's own tokens |
 | A `url` source | `{FieldID}` for a field's value |
 | A repeater's template | The row tokens above |
+| `<Success>`, and content written with `FormContentWriter` | `{FieldID}` for a field's answer as the form shows it when read, and whatever the host adds to the answers, such as `{FormName}` or `{PageUrl}`. The registered token resolvers are not asked |
+
+## The success message
+
+`<Success>` holds the blocks a visitor sees once the form is sent, with `{Field}` tokens in their text and links. It stands over `Submit message`, which stays as the one-line form, and `Submit redirect` wins over both. It may hold text and pictures, and no field, repeater or form.
+
+The receiver fills it on the server. `FormContentWriter` takes the bound form, fills each token with that field's answer as the form shows it when read (a choice by its option's text, a check box by the words of its convention, a date in its reading format) and draws the result. An answer always goes in as text, so what a visitor typed is never read as markup, and in a link it is escaped as a part of the address. A token that names no answer stays as written. The registered token resolvers are never asked, because the content is often written by strangers, who must not read the host's values, such as its folders, through a token like `{StartPath}`.
+
+```csharp
+var writer = provider.GetRequiredService<FormContentWriter>();
+var bound = await binder.BindAsync(definition, new FormBindContext { Values = values });
+var successHtml = writer.WriteSuccessHtml(bound);   // null when the form has no <Success>
+var successText = writer.WriteSuccessText(bound);
+```
+
+A web receiver returns the HTML as `successHtml` in its reply, and the forms runtime puts it into the form's success panel in place of the one-line message.
+
+The same writer draws any content that speaks of a submission, such as the body of the email a submission sends. That content is written in the markup without a root and read with `VisualMarkupOptions.Safe` into an implicit page, and its HTML and text parts are both drawn from it. Table cells, list items, captions and media addresses are filled too. A host adds its own tokens to the answers before it writes.
+
+```csharp
+var body = VisualMarkup.Read("""
+	<Heading level="2">New enquiry from {FirstName}</Heading>
+	<Table header="Column">
+	  <TableRow><TableCell>Email</TableCell><TableCell>{Email}</TableCell></TableRow>
+	</Table>
+	<Paragraph>Sent from {PageUrl}</Paragraph>
+	""", VisualMarkupOptions.Safe);
+var answers = writer.GetAnswers(bound).ToDictionary(pair => pair.Key, pair => pair.Value);
+answers["PageUrl"] = "https://example.com/contact";
+var content = ((Page)body.Root).Children;
+var html = writer.WriteHtml(content, answers);
+var text = writer.WriteText(content, answers);
+```
+
+`Fill` returns the filled blocks without drawing them, and `DrawHtml` and `DrawText` draw blocks that are already filled, for a host that puts blocks of its own among them. `GetAnswers`, `GetAnswer`, `FillText` and the renderer factories are virtual.
 
 ## Validation
 
 Rules are declared with the form and enforced twice. `FormValidator` decides on the server, and the bound form carries the same rules with their parameters and resolved messages, so a page applies them in the browser before it submits. A field yields at most one message, from the first check that fails. `required` comes first, then what the kind of field implies (an email address, a number, a date, one of the options), then the field's rules in order.
 
-| XML element | JSON `type` | Attributes | Checks |
+| Element | JSON `type` | Attributes | Checks |
 |---|---|---|---|
 | `Length` | `length` | `min`, `max` | The number of characters, counting a line break once |
 | `Pattern` | `pattern` | `value` | The whole value against a regular expression, in the subset .NET and JavaScript share. It has to carry a `message` |
@@ -295,9 +495,9 @@ Rules are declared with the form and enforced twice. `FormValidator` decides on 
 | `File` | `file` | `accept`, `maxSize` | An upload's type (`.pdf`, `image/*` or `image/png`) and size (`500KB`, `5MB`, `1.5GB`) |
 | `Custom` | `custom` | `name`, `argument` | Whatever the `IFormRuleEvaluator` registered under `name` decides. The server alone applies it |
 
-A pattern is matched for at most `FormPatternRule.MatchTimeout`, which is 250 milliseconds. Some patterns take time that grows without bound on some values, and a match that runs out of time fails the value like any other mismatch, so a costly pattern cannot hold up a submission. The phone number check runs under the same limit, and `FormPatternRule.IsWholeMatch` is the check both use.
+A pattern is matched for at most `PatternRuleChecker.MatchTimeout`, which is 250 milliseconds. Some patterns take time that grows without bound on some values, and a match that runs out of time fails the value like any other mismatch, so a costly pattern cannot hold up a submission. The phone number check runs under the same limit, and `PatternRuleChecker.IsWholeMatch` is the check both use.
 
-Every rule takes a `message` of its own. A rule is written inside a field, or once in a named set that fields refer to by their `validation` attribute. A field may name several sets, separated by spaces. Its shared rules are checked before its own.
+Every rule takes a `message` of its own. A rule is written inside a field, or once in a named set that fields refer to by their `validation` attribute. A field may name several sets, separated by spaces. Its shared rules are checked before its own. A `<ValidationRules>` set stands directly under `<Form>`.
 
 ```xml
 <Form name="membership">
@@ -306,14 +506,12 @@ Every rule takes a `message` of its own. A rule is written inside a field, or on
     <Pattern value="^[A-Za-z '\-]+$" message="{Label} may contain letters, spaces, hyphens and apostrophes only" />
   </ValidationRules>
   <Section title="About you">
-    <Fields>
-      <TextBox id="FirstName" label="First name" required="true" validation="PersonName" />
-      <TextBox id="Nickname" label="Nickname" validation="PersonName">
-        <Rules>
-          <Length max="20" />
-        </Rules>
-      </TextBox>
-    </Fields>
+    <TextBox id="FirstName" label="First name" required="true" validation="PersonName" />
+    <TextBox id="Nickname" label="Nickname" validation="PersonName">
+      <Rules>
+        <Length max="20" />
+      </Rules>
+    </TextBox>
   </Section>
 </Form>
 ```
@@ -321,9 +519,9 @@ Every rule takes a `message` of its own. A rule is written inside a field, or on
 A host shares a set between all its forms by registering it. A form's own set wins over a host's set of the same name.
 
 ```csharp
-services.AddFormValidationRules(new FormValidationRules {
+services.AddFormValidationRules(new ValidationRules {
 	Name = "Postcode",
-	Rules = [new FormPatternRule { Value = @"\d{4}", Message = "{Label} must be four digits" }]
+	Rules = [new PatternRule { Value = @"\d{4}", Message = "{Label} must be four digits" }]
 });
 ```
 
@@ -332,7 +530,7 @@ A check that no declarative rule covers is a custom rule, decided by an evaluato
 ```csharp
 public class CompanyDomainEvaluator : IFormRuleEvaluator {
 
-	public bool IsSatisfiedBy(FormCustomRule rule, FormRuleContext context) => context.Value.EndsWith("@" + rule.Argument);
+	public bool IsSatisfiedBy(CustomRule rule, FormRuleContext context) => context.Value.EndsWith("@" + rule.Argument);
 }
 
 services.AddNamedSingleton<IFormRuleEvaluator>("company-domain", _ => new CompanyDomainEvaluator());
@@ -345,6 +543,8 @@ services.AddNamedSingleton<IFormRuleEvaluator>("company-domain", _ => new Compan
   </Rules>
 </EmailBox>
 ```
+
+What a kind of field accepts and what a kind of rule checks is decided by its checker (`FieldCheckers.For`, `RuleCheckers.For`), not by the validator, so a new kind of field or rule brings its own checker.
 
 ### Messages
 
@@ -361,7 +561,7 @@ A message is the rule's own `message`, or else the host's text for that rule fro
 | `Custom` | `{Label} is not valid` |
 | Kind of field | `Enter a valid email address`, `Enter a valid web address`, `Enter a valid phone number`, `Enter a valid number`, `Enter a valid date`, `Enter a valid time`, `Enter a valid date and time`, `Choose one of the options`, `Upload the file again` |
 
-A host rewords the texts, or gives them in another language, by registering its own `FormMessages` before `AddFormServices`.
+`FormMessages` also holds the texts of the form itself: `NeedsAttention` above a form with failing fields, `Submitted` when the form writes no message of its own, and `SubmitFailed`. A host rewords the texts, or gives them in another language, by registering its own `FormMessages` before `AddFormServices`.
 
 ```csharp
 services.AddSingleton(new FormMessages { Required = "Please fill in {Label}" });
@@ -374,123 +574,15 @@ services.AddSingleton(new FormMessages { Required = "Please fill in {Label}" });
 | Store | Kept in | For |
 |---|---|---|
 | `MemoryFormDefinitionStore`, `MemoryFormSubmissionStore` | Memory | Tests, and a host that declares its forms in code |
-| `FileFormDefinitionStore` | A folder of `.xml` and `.json` files, each named after its form | A small host whose author edits the forms with a text editor |
+| `FileFormDefinitionStore` | A folder of `.xml` and `.json` files, each named after its form. A new form is written as markup, and a changed one keeps the syntax of its file | A small host whose author edits the forms with a text editor |
 | `FileFormSubmissionStore` | A folder with one JSON file for each submission | A small host with few submissions |
 
 A product with a database implements `IFormDefinitionStore` and `IFormSubmissionStore` over it. Both are repositories, so single records are read and written through `IRepository`, and listing goes through a data source.
 
 ## Web rendering
 
-`Sphere10.Framework.Web.VisualRenderer` draws a bound form on a web page, checks it in the browser with these rules and messages, and draws a submission's answers. See [forms in the visual renderer](../../../docs/visual-renderer/forms.md).
+`FormPreparer` turns a bound form into a `FormView`, which `Sphere10.Framework.Web.VisualRenderer` draws on a web page with a runtime that checks it in the browser with these rules and messages, and which it draws read-only as a submission's answers. A paragraph, a picture or a row of columns among the fields stays the block it is. See [forms in the visual renderer](../../docs/visual-renderer/forms.md).
 
 ## Native renderers
 
-`IFormRenderer` is the contract a native user interface implements to draw a bound form (`SetModel`) and to read back what the user entered (`GetUserInput`). The module ships no implementation.
-
-## Contents
-
-### Root
-
-| Type | Kind | Purpose |
-|---|---|---|
-| [`FormServicesExtensions`](FormServicesExtensions.cs) | static class | `UseFormServices`, `UseFormProcessor`, `AddFormServices`, `AddFormProcessor`, `AddFormDataSource` and `AddFormValidationRules` |
-| [form-definition.schema.json](form-definition.schema.json) | JSON Schema | The JSON syntax of a definition, for editors |
-
-### Model
-
-| Type | Kind | Purpose |
-|---|---|---|
-| [`FormDefinition`](Model/FormDefinition.cs) | class | A form as its author writes it, with `Read`, `ReadXml`, `ReadJson`, `Inspect`, `WriteXml`, `WriteJson`, `GetAllControls`, `GetAllFields`, `Validate`, `GetProblems` and `GetHash` |
-| [`FormDefinitionInspection`](Model/FormDefinitionInspection.cs) | record | What `Inspect` found in a text, which is the definition and its problems |
-| [`FormDefinitionProblem`](Model/FormDefinitionProblem.cs) | record | Something to fix or look at in a definition, with its severity, its control and its line and column |
-| [`FormControl`](Model/FormControl.cs) | abstract class | Anything a section holds, with `ID`, `DisplayPolicy` and `SelfAndDescendants` |
-| [`FormField`](Model/FormField.cs) | abstract class | A control that holds a value, with its label, messages and rules |
-| [`IFormContainer`](Model/IFormContainer.cs) | interface | A control that holds other controls |
-| [`FormSection`](Model/FormSection.cs) | class | A titled group of controls |
-| [`FormColumns`](Model/FormColumns.cs) | class | A row of cells that sit side by side on a wide page |
-| [`FormColumn`](Model/FormColumn.cs) | class | A cell of a row that holds several controls or has a width |
-| [`FormFieldRepeater`](Model/FormFieldRepeater.cs) | class | A template repeated for every row of a data source |
-| [`FormLabel`](Model/FormLabel.cs) | class | A line of static text |
-| [`FormImage`](Model/FormImage.cs) | class | A static picture from an address or the host's file store |
-| [`FormHtmlLink`](Model/FormHtmlLink.cs) | class | A static link, written as `HtmlBox` |
-| [`FormTextBox`](Model/FormTextBox.cs) | class | Free text on one line or several |
-| [`FormEmailBox`](Model/FormEmailBox.cs) | class | One email address |
-| [`FormPhoneBox`](Model/FormPhoneBox.cs) | class | A phone number |
-| [`FormUrlBox`](Model/FormUrlBox.cs) | class | An absolute web address |
-| [`FormNumberBox`](Model/FormNumberBox.cs) | class | One number |
-| [`FormHiddenField`](Model/FormHiddenField.cs) | class | A value the visitor never sees |
-| [`FormTemporalField`](Model/FormTemporalField.cs) | abstract class | What the date, time and date-and-time fields share |
-| [`FormDateBox`](Model/FormDateBox.cs) | class | A calendar date |
-| [`FormTimeBox`](Model/FormTimeBox.cs) | class | A time of day |
-| [`FormDateTimeBox`](Model/FormDateTimeBox.cs) | class | A date with a time of day |
-| [`FormCheckBox`](Model/FormCheckBox.cs) | class | A single yes or no |
-| [`FormChoiceField`](Model/FormChoiceField.cs) | abstract class | What the drop-down, the radio list and the check list share |
-| [`FormDropDownList`](Model/FormDropDownList.cs) | class | One of its options, as a list that drops down |
-| [`FormRadioList`](Model/FormRadioList.cs) | class | One of its options, as radio buttons |
-| [`FormCheckList`](Model/FormCheckList.cs) | class | Any number of its options, as check boxes |
-| [`FormFileField`](Model/FormFileField.cs) | abstract class | What the photo, video and attachment fields share |
-| [`FormPhotoBox`](Model/FormPhotoBox.cs) | class | One picture |
-| [`FormVideoBox`](Model/FormVideoBox.cs) | class | One video |
-| [`FormAttachmentBox`](Model/FormAttachmentBox.cs) | class | One file of any kind |
-| [`FormOption`](Model/FormOption.cs) | class | One choice of a list and one row of a data source, with further columns in `Data` |
-| [`FormDataSource`](Model/FormDataSource.cs) | class | The declaration of where the rows of a named option list come from |
-| [`FormSubmitOptions`](Model/FormSubmitOptions.cs) | class | The submit button's text, the message afterwards, an address to go to and whether a page keeps a draft |
-| [`FormDisplayPolicy`](Model/FormDisplayPolicy.cs) | enum | `Always`, `Hidden` or `HiddenWhenEmpty` |
-| [`FormCheckBoxDisplayConvention`](Model/FormCheckBoxDisplayConvention.cs) | enum | The pair of words a read-only view shows for a check box |
-| [`FormDataSourceResolve`](Model/FormDataSourceResolve.cs) | enum | `Render` when the binder fetches a source, `Load` when the page does |
-| [`FormMode`](Model/FormMode.cs) | enum | `New`, `Edit` or `View` |
-
-### Rules
-
-| Type | Kind | Purpose |
-|---|---|---|
-| [`FormRule`](Rules/FormRule.cs) | abstract class | A declarative check on a field's value, with an optional message |
-| [`FormLengthRule`](Rules/FormLengthRule.cs) | class | Limits the number of characters |
-| [`FormPatternRule`](Rules/FormPatternRule.cs) | class | Requires the whole value to match a regular expression, within `MatchTimeout` |
-| [`FormRangeRule`](Rules/FormRangeRule.cs) | class | Limits a number, date or time to a range |
-| [`FormCountRule`](Rules/FormCountRule.cs) | class | Limits how many options of a check list are chosen |
-| [`FormEqualToRule`](Rules/FormEqualToRule.cs) | class | Requires the value of another field |
-| [`FormFileRule`](Rules/FormFileRule.cs) | class | Limits an upload by type and size, with `TryParseSize` |
-| [`FormCustomRule`](Rules/FormCustomRule.cs) | class | A rule decided by a named `IFormRuleEvaluator` |
-| [`IFormRuleEvaluator`](Rules/IFormRuleEvaluator.cs) | interface | A product's own check behind a custom rule |
-| [`FormValidationRules`](Rules/FormValidationRules.cs) | class | A named set of rules that fields share |
-| [`FormRuleContext`](Rules/FormRuleContext.cs) | class | The field, its value, the form and the upload a rule is checked against |
-| [`FormMessages`](Rules/FormMessages.cs) | class | The default message texts and `Resolve` |
-| [`FormFieldMessage`](Rules/FormFieldMessage.cs) | record | A validation message for one field |
-| [`FormValidator`](Rules/FormValidator.cs) | class | Checks the values of a bound form on the server |
-
-### Processing
-
-| Type | Kind | Purpose |
-|---|---|---|
-| [`FormBinder`](Processing/FormBinder.cs) | class | Turns a definition into a bound form |
-| [`FormBindContext`](Processing/FormBindContext.cs) | class | The values, the mode and the host's tokens of a bind |
-| [`FormValues`](Processing/FormValues.cs) | class | Values by field identifier, with `SplitList` and `JoinList` for a check list |
-| [`FormProcessor`](Processing/FormProcessor.cs) | class | Accepts a submission of a stored form and raises `Submitted` |
-| [`FormSubmitRequest`](Processing/FormSubmitRequest.cs) | class | The form's name, the values, the uploads and the host's context |
-| [`FormFileUpload`](Processing/FormFileUpload.cs) | class | A file that arrives with a submission |
-| [`FormSubmitResult`](Processing/FormSubmitResult.cs) | class | The stored submission or the messages for the fields that failed |
-| [`FormSubmission`](Processing/FormSubmission.cs) | class | One accepted submission |
-| [`FormSubmissionFile`](Processing/FormSubmissionFile.cs) | class | A file stored with a submission |
-| [`IFormRenderer`](Processing/IFormRenderer.cs) | interface | What a native user interface implements to draw a bound form |
-
-### DataSources
-
-| Type | Kind | Purpose |
-|---|---|---|
-| [`IFormDataSourceProvider`](DataSources/IFormDataSourceProvider.cs) | interface | Supplies the rows of the sources that name it as their provider |
-| [`ListFormDataSourceProvider`](DataSources/ListFormDataSourceProvider.cs) | class | The `list` provider |
-| [`HostFormDataSourceProvider`](DataSources/HostFormDataSourceProvider.cs) | class | The `host` provider |
-| [`UrlFormDataSourceProvider`](DataSources/UrlFormDataSourceProvider.cs) | class | The `url` provider |
-| [`UrlFormOptionDataSource`](DataSources/UrlFormOptionDataSource.cs) | class | The options an address returns as a JSON array, with `DownloadAsync` to override |
-
-### Storage
-
-| Type | Kind | Purpose |
-|---|---|---|
-| [`IFormDefinitionStore`](Storage/IFormDefinitionStore.cs) | interface | A repository of definitions by name, with `GetDefinitions` |
-| [`IFormSubmissionStore`](Storage/IFormSubmissionStore.cs) | interface | A repository of submissions by identity, with `GetSubmissions` |
-| [`MemoryFormDefinitionStore`](Storage/MemoryFormDefinitionStore.cs) | class | Definitions in memory |
-| [`MemoryFormSubmissionStore`](Storage/MemoryFormSubmissionStore.cs) | class | Submissions in memory |
-| [`FileFormDefinitionStore`](Storage/FileFormDefinitionStore.cs) | class | Definitions as `.xml` and `.json` files of a folder |
-| [`FileFormSubmissionStore`](Storage/FileFormSubmissionStore.cs) | class | Submissions as JSON files of a folder |
+`IFormRenderer` is the contract a native user interface implements to draw a bound form (`SetModel`) and to read back what the user entered (`GetUserInput`). The library ships no implementation.

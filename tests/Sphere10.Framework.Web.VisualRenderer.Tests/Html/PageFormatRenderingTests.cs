@@ -31,7 +31,7 @@ public class PageFormatRenderingTests {
 	/// <summary>Checks that a page without a format has the classes it always had, with no space more between them.</summary>
 	[Test]
 	public void APageWithoutAFormatRendersAsBefore() {
-		var content = RenderContent(new DocumentBlock { Title = "Plain" });
+		var content = RenderContent(new Page { Title = "Plain" });
 		Assert.That(content.ClassList.Intersect(FormatClasses), Is.Empty);
 
 		// The template's own classes are followed directly by its colour includes, the first of which is empty in the default theme.
@@ -52,7 +52,7 @@ public class PageFormatRenderingTests {
 	[TestCase(true, true, PageFont.Serif, new[] { "ln-page-full-width", "ln-page-small-text", "ln-page-font-serif" })]
 	public void APageHasItsAuthoredFormat(bool? fullWidth, bool smallText, PageFont font, string[] expected) {
 		foreach (var mode in new[] { RenderMode.ReadOnly, RenderMode.Editable }) {
-			var content = RenderContent(new DocumentBlock { Title = "Formatted", FullWidth = fullWidth, SmallText = smallText, Font = font }, mode: mode);
+			var content = RenderContent(new Page { Title = "Formatted", Width = Width(fullWidth), SmallText = smallText, Font = font }, mode: mode);
 			Assert.That(content.ClassList.Intersect(FormatClasses), Is.EqualTo(expected), mode.ToString());
 
 			// The classes follow the ones the template wrote, each after one space.
@@ -66,12 +66,12 @@ public class PageFormatRenderingTests {
 		// A theme that holds nothing but the token.
 		const string configuration = """{ "type": "html", "tokens": { "page_full_width": { "offline": "off", "online": "off" } } }""";
 		var chain = new TokenThemeProvider(new BuiltInThemeProvider(), "one_width", configuration);
-		var page = new DocumentBlock { Title = "Wide in its source", FullWidth = true, SmallText = true, Font = PageFont.Mono, Themes = ["default", "one_width"] };
+		var page = new Page { Title = "Wide in its source", Width = PageWidth.Full, SmallText = true, Font = PageFont.Mono, Themes = ["default", "one_width"] };
 		var content = RenderContent(page, new ThemeCatalog(chain));
 		Assert.That(content.ClassList.Intersect(FormatClasses), Is.EqualTo(new[] { "ln-page-small-text", "ln-page-font-mono" }));
 
 		// A page that is known to be a document is left alone as well.
-		Assert.That(RenderContent(page with { FullWidth = false }, new ThemeCatalog(chain)).ClassList, Does.Not.Contain("ln-page-normal-width"));
+		Assert.That(RenderContent(page with { Width = PageWidth.Normal }, new ThemeCatalog(chain)).ClassList, Does.Not.Contain("ln-page-normal-width"));
 
 		// The same page is as wide as the window without that theme.
 		Assert.That(RenderContent(page with { Themes = ["default"] }, new ThemeCatalog(chain)).ClassList, Does.Contain("ln-page-full-width"));
@@ -88,8 +88,15 @@ public class PageFormatRenderingTests {
 		Assert.That(styles, Does.Contain(".ln-page-font-serif { font-family:").And.Contain(".ln-page-font-mono { font-family:"));
 	}
 
+	// The width of a page whose source says it is as wide as the window, as a document, or nothing (null).
+	private static PageWidth Width(bool? fullWidth) => fullWidth switch {
+		true => PageWidth.Full,
+		false => PageWidth.Normal,
+		null => PageWidth.Default
+	};
+
 	// The element that holds the content of a rendered page.
-	private static IElement RenderContent(DocumentBlock page, ThemeCatalog catalog = null, RenderMode mode = RenderMode.ReadOnly) {
+	private static IElement RenderContent(Page page, ThemeCatalog catalog = null, RenderMode mode = RenderMode.ReadOnly) {
 		var renderer = catalog == null ? new HtmlRenderer() : new HtmlRenderer(catalog);
 		var html = renderer.Render(page, RendererTestData.CreateOptions() with { Mode = mode }).Html;
 		return new HtmlParser().ParseDocument(html).QuerySelector(".ln-page-content");

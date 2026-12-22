@@ -9,8 +9,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// Checks the values of a bound form on the server. Each field yields at most one message, from the first check that fails, in the
@@ -36,28 +37,30 @@ public class FormValidator {
 	/// <param name="form">The bound form, whose fields hold the submitted values.</param>
 	/// <param name="uploads">The files that arrive with the submission, which file rules are checked against, or null for none.</param>
 	/// <returns>A result that fails when any field does, whose value holds one message for each failing field.</returns>
-	public Result<FormFieldMessage[]> Validate(FormDefinition form, IEnumerable<FormFileUpload> uploads = null) {
+	public Result<FormFieldMessage[]> Validate(Form form, IEnumerable<FormFileUpload> uploads = null) {
 		Guard.ArgumentNotNull(form, nameof(form));
 		var files = uploads?.ToArray() ?? Array.Empty<FormFileUpload>();
 		var failures = new List<FormFieldMessage>();
 
 		// Check each field on its own, and report the first thing wrong with it.
 		foreach (var field in form.GetAllFields()) {
-			var context = new FormRuleContext(form, field, _messages, _services, files.FirstOrDefault(upload => upload.FieldName == field.ID));
+			var context = new FormRuleContext(form, field, _messages, _services, files.FirstOrDefault(upload => upload.FieldName == field.Id));
 			var value = context.Value;
 
 			// A file that arrives with the submission is the field's value to be, and an unticked check box has none.
 			var hasUpload = context.Upload != null;
-			var isEmpty = !hasUpload && (string.IsNullOrWhiteSpace(value) || field is FormCheckBox && value == FormCheckBox.FalseValue);
+			var isEmpty = !hasUpload && (string.IsNullOrWhiteSpace(value) || field is CheckBox && value == CheckBox.FalseValue);
 			string message;
 			if (isEmpty && field.Required)
 				message = _messages.Resolve(field.RequiredMessage ?? _messages.Required, field);
-			else if (!isEmpty && !hasUpload && !field.IsWellFormed(value))
-				message = _messages.Resolve(field.InvalidMessage ?? field.GetInvalidMessage(_messages) ?? _messages.Invalid, field);
+			else if (!isEmpty && !hasUpload && !FieldCheckers.For(field).IsWellFormed(field, value))
+				message = _messages.Resolve(field.InvalidMessage ?? FieldCheckers.For(field).GetInvalidMessage(field, _messages) ?? _messages.Invalid, field);
 			else
-				message = field.Rules.FirstOrDefault(rule => (!isEmpty || rule.AppliesToEmpty) && !rule.IsSatisfiedBy(context))?.GetMessage(context);
+				message = (field.Rules ?? []).FirstOrDefault(rule => (!isEmpty || RuleCheckers.For(rule).AppliesToEmpty) && !RuleCheckers.For(rule).IsSatisfiedBy(rule, context)) is { } failed
+					? RuleCheckers.GetMessage(failed, context)
+					: null;
 			if (message != null)
-				failures.Add(new FormFieldMessage(field.ID, message));
+				failures.Add(new FormFieldMessage(field.Id, message));
 		}
 
 		// The result fails with the same messages it carries per field.

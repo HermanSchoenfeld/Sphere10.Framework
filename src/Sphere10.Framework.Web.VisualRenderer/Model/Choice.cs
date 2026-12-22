@@ -6,10 +6,19 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>One option of a select, a multi-select or a status. Its text is the option's label.</summary>
 public sealed record Choice {
+
+	/// <summary>The label.</summary>
+	[XmlText]
 	public string Label { get; init; } = "";
 
+	/// <summary>The option's colour.</summary>
+	[XmlAttribute("color"), DefaultValue(Color.Default)]
 	public Color Color { get; init; }
 }

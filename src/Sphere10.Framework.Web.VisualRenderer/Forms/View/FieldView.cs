@@ -8,10 +8,10 @@
 
 using System;
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>What every field of a form shares. A field is submitted under its <see cref="Name"/> with its value as text.</summary>
-public abstract record FormFieldBlock : VisualNode {
+public abstract record FieldView : Block {
 	/// <summary>The identifier the field is submitted and stored under.</summary>
 	public string Name { get; init; } = "";
 

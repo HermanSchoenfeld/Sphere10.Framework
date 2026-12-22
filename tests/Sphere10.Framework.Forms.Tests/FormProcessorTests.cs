@@ -14,8 +14,13 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using File = System.IO.File;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application.Tests;
+namespace Sphere10.Framework.Forms.Tests;
 
 /// <summary>
 /// <see cref="FormProcessor"/> accepts a submission of a stored form. It binds and validates the values, keeps the uploads,
@@ -120,7 +125,7 @@ public class FormProcessorTests {
 		// Submit a state for a country whose only state is Queensland.
 		var folder = Tools.FileSystem.GetTempEmptyDirectory();
 		using var cleanup = Tools.Scope.DeleteDirOnDispose(folder);
-		var states = new RecordingFormDataSourceProvider(new FormOption("qld", "Queensland"));
+		var states = new RecordingFormDataSourceProvider(new Option("qld", "Queensland"));
 		using var services = CreateHost(folder, states);
 		var request = new FormSubmitRequest { FormName = "enquiry", Values = new FormValues { ["Name"] = "Ada", ["Country"] = "au", ["State"] = state } };
 		var result = await services.GetRequiredService<FormProcessor>().SubmitAsync(request);
@@ -221,13 +226,13 @@ public class FormProcessorTests {
 	private static ServiceProvider CreateHost(string folder, IFormDataSourceProvider urlProvider = null) {
 		// The host registers its stores and its sources, and the module adds the rest.
 		var definitions = new MemoryFormDefinitionStore();
-		definitions.Create(FormDefinition.ReadJson(Enquiry));
+		definitions.Create(FormMarkup.ReadJson(Enquiry));
 		return FormFixtures.CreateServices(collection => {
 			collection.AddSingleton<IFormDefinitionStore>(definitions);
 			collection.AddSingleton<IFormSubmissionStore, MemoryFormSubmissionStore>();
 			collection.AddSingleton<IFileStore<Guid>>(new GuidFileStore(folder));
-			collection.AddFormDataSource("Countries", _ => new ListDataSource<FormOption>([new FormOption("au", "Australia"), new FormOption("nz", "New Zealand")]));
-			collection.AddNamedSingleton(FormDataSource.UrlProvider, _ => urlProvider ?? new RecordingFormDataSourceProvider());
+			collection.AddFormDataSource("Countries", _ => new ListDataSource<Option>([new Option("au", "Australia"), new Option("nz", "New Zealand")]));
+			collection.AddNamedSingleton(DataSource.UrlProvider, _ => urlProvider ?? new RecordingFormDataSourceProvider());
 			collection.AddFormProcessor();
 		});
 	}
@@ -264,7 +269,7 @@ public class FormProcessorTests {
 		/// <summary>Adds the product's own check to the messages of the base.</summary>
 		/// <param name="form">The bound form.</param>
 		/// <param name="request">The submission as it arrived.</param>
-		protected override FormFieldMessage[] Validate(FormDefinition form, FormSubmitRequest request)
+		protected override FormFieldMessage[] Validate(Form form, FormSubmitRequest request)
 			=> form.Field("Name").Value == "Spam"
 				? base.Validate(form, request).Append(new FormFieldMessage("Name", "We do not take enquiries from Spam")).ToArray()
 				: base.Validate(form, request);

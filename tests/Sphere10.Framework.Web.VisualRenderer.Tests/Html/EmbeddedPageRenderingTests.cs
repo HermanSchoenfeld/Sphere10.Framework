@@ -20,13 +20,13 @@ public class EmbeddedPageRenderingTests {
 	[TestCase(RenderMode.Editable, RenderEnvironment.Online)]
 	public void DefaultEmbeddedReferencePreservesExistingMarkup(RenderMode mode, RenderEnvironment environment) {
 		var reference = new ReferenceBlock {
-			Reference = new Reference { Url = "/manual#chapter", Label = "Manual", Icon = new Icon { Emoji = "📚" }, ShowIndicator = true }
+			Url = "/manual#chapter", Label = "Manual", Icon = "📚", Indicator = true
 		};
-		var document = new DocumentBlock { Children = [reference] };
+		var document = new Page { Children = [reference] };
 		var options = new RenderOptions { Mode = mode, Environment = environment, AssetBaseUrl = "/render-assets" };
 		var renderer = new HtmlRenderer();
 		var original = renderer.Render(document, options).Html;
-		var embedded = renderer.Render(document with { Children = [reference with { IsEmbeddedPage = true }] }, options).Html;
+		var embedded = renderer.Render(document with { Children = [reference with { Embedded = true }] }, options).Html;
 		Assert.That(embedded, Is.EqualTo(original), "The default embedded-page slot must retain the existing reference HTML byte for byte.");
 	}
 
@@ -35,20 +35,20 @@ public class EmbeddedPageRenderingTests {
 	[TestCase(RenderMode.Editable, RenderEnvironment.Offline)]
 	[TestCase(RenderMode.Editable, RenderEnvironment.Online)]
 	public void DocumentControlHidesOnlyContainedPageReferences(RenderMode mode, RenderEnvironment environment) {
-		var document = new DocumentBlock {
+		var document = new Page {
 			HideEmbeddedPages = true,
 			Children = [
-				new ReferenceBlock { IsEmbeddedPage = true, Reference = new Reference { Url = "/contained", Label = "Contained page" } },
-				new ReferenceBlock { Reference = new Reference { Url = "/ordinary", Label = "Ordinary reference" } },
-				new ParagraphBlock { Text = [
-					new TextInline { Text = "Authored menu", Url = "/contained#offering" },
-					new ReferenceInline { Reference = new Reference { Url = "/inline", Label = "Inline reference" } }
+				new ReferenceBlock { Embedded = true, Url = "/contained", Label = "Contained page" },
+				new ReferenceBlock { Url = "/ordinary", Label = "Ordinary reference" },
+				new Paragraph { Content = [
+					new Link { Url = "/contained#offering", Content = ["Authored menu"] },
+					new Reference { Url = "/inline", Label = "Inline reference" }
 				] },
-				new ColumnListBlock { Columns = [new ColumnBlock { Children = [
-					new ReferenceBlock { IsEmbeddedPage = true, Reference = new Reference { Url = "/nested", Label = "Nested contained page" } },
-					new ParagraphBlock { Text = [new TextInline { Text = "Keep column content" }] }
+				new Columns { Children = [new Column { Children = [
+					new ReferenceBlock { Embedded = true, Url = "/nested", Label = "Nested contained page" },
+					new Paragraph { Content = ["Keep column content"] }
 				] }] },
-				new MediaBlock { Type = MediaType.Image, Url = "https://example.test/illustration.svg", AltText = "Keep image" }
+				new Image { Url = "https://example.test/illustration.svg", Alt = "Keep image" }
 			]
 		};
 		var html = new HtmlRenderer().Render(document, new RenderOptions { Mode = mode, Environment = environment, AssetBaseUrl = "/render-assets" }).Html;
@@ -63,12 +63,12 @@ public class EmbeddedPageRenderingTests {
 
 	[Test]
 	public void DocumentControlDoesNotHideAnIndependentDestinationDocument() {
-		var document = new DocumentBlock {
+		var document = new Page {
 			Title = "Independent destination",
 			HideEmbeddedPages = true,
 			Children = [
-				new HeadingBlock { Metadata = new Metadata { Anchor = "offering" }, Level = 1, Text = [new TextInline { Text = "Offering details" }] },
-				new ParagraphBlock { Text = [new TextInline { Text = "Preserve the complete article body." }] }
+				new Heading { Id = "offering", Level = 1, Content = ["Offering details"] },
+				new Paragraph { Content = ["Preserve the complete article body."] }
 			]
 		};
 		var parsed = new HtmlParser().ParseDocument(new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html);
@@ -82,15 +82,15 @@ public class EmbeddedPageRenderingTests {
 	[TestCase(true, false)]
 	[TestCase(true, true)]
 	public void NearestDocumentOwnsSuppressionIndependentlyOfThemeSelection(bool hideParent, bool hideNested) {
-		var document = new DocumentBlock {
+		// A page is not a block, so the nested page is a part of the page: the nearest page content owns the suppression.
+		var document = new Page {
 			HideEmbeddedPages = hideParent,
 			Children = [
-				new DocumentBlock {
-					RenderFrame = false,
+				new Section {
 					HideEmbeddedPages = hideNested,
-					Children = [new ReferenceBlock { IsEmbeddedPage = true, Reference = new Reference { Url = "/nested-visible", Label = "Nested visible page" } }]
+					Children = [new ReferenceBlock { Embedded = true, Url = "/nested-visible", Label = "Nested visible page" }]
 				},
-				new ReferenceBlock { IsEmbeddedPage = true, Reference = new Reference { Url = "/parent-hidden", Label = "Parent hidden page" } }
+				new ReferenceBlock { Embedded = true, Url = "/parent-hidden", Label = "Parent hidden page" }
 			]
 		};
 		var parsed = new HtmlParser().ParseDocument(new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html);
@@ -100,10 +100,10 @@ public class EmbeddedPageRenderingTests {
 
 	[Test]
 	public void DocumentControlDoesNotChangePlainText() {
-		var document = new DocumentBlock {
+		var document = new Page {
 			Children = [
-				new ReferenceBlock { IsEmbeddedPage = true, Reference = new Reference { Url = "/contained", Label = "Contained page" } },
-				new ReferenceBlock { Reference = new Reference { Url = "/ordinary", Label = "Ordinary reference" } }
+				new ReferenceBlock { Embedded = true, Url = "/contained", Label = "Contained page" },
+				new ReferenceBlock { Url = "/ordinary", Label = "Ordinary reference" }
 			]
 		};
 		var renderer = new TextRenderer();

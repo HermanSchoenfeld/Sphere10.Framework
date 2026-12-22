@@ -9,8 +9,11 @@
 using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Sphere10.Framework.Application;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// Registers the forms module with an application. The module is opt-in. A host that uses forms calls
@@ -35,8 +38,9 @@ public static class FormServicesExtensions {
 	}
 
 	/// <summary>
-	/// Registers the message texts, the binder, the validator and the <c>list</c>, <c>host</c> and <c>url</c> data source providers,
-	/// each unless the host registered its own. That is all a host needs to read, bind, check and draw forms. It registers no
+	/// Registers the message texts, the binder, the validator, the form preparer (also as an <see cref="IVisualNodePreparer"/>), the <see cref="FormContentWriter"/>, the
+	/// <see cref="VisualPagePreparer"/> and the <c>list</c>, <c>host</c> and <c>url</c> data source providers, each unless the host
+	/// registered its own. That is all a host needs to read, bind, check, prepare and draw forms. It registers no
 	/// <see cref="FormProcessor"/>, which <see cref="AddFormProcessor"/> adds for a host that has the stores a processor needs.
 	/// </summary>
 	/// <param name="services">The service collection.</param>
@@ -47,14 +51,18 @@ public static class FormServicesExtensions {
 		services.TryAddSingleton<FormMessages>();
 		services.TryAddSingleton<FormBinder>();
 		services.TryAddSingleton<FormValidator>();
+		services.TryAddSingleton<FormPreparer>();
+		services.TryAddSingleton<FormContentWriter>();
+		services.TryAddEnumerable(ServiceDescriptor.Singleton<IVisualNodePreparer, FormPreparer>(provider => provider.GetRequiredService<FormPreparer>()));
+		services.TryAddSingleton(provider => new VisualPagePreparer(provider.GetServices<IVisualNodePreparer>()));
 
 		// The providers every form may name. A product adds its own under further names.
-		if (!services.HasNamedImplementationFor<IFormDataSourceProvider>(FormDataSource.ListProvider))
-			services.AddNamedSingleton<IFormDataSourceProvider>(FormDataSource.ListProvider, _ => new ListFormDataSourceProvider());
-		if (!services.HasNamedImplementationFor<IFormDataSourceProvider>(FormDataSource.HostProvider))
-			services.AddNamedSingleton<IFormDataSourceProvider>(FormDataSource.HostProvider, provider => new HostFormDataSourceProvider(provider));
-		if (!services.HasNamedImplementationFor<IFormDataSourceProvider>(FormDataSource.UrlProvider))
-			services.AddNamedSingleton<IFormDataSourceProvider>(FormDataSource.UrlProvider, _ => new UrlFormDataSourceProvider());
+		if (!services.HasNamedImplementationFor<IFormDataSourceProvider>(DataSource.ListProvider))
+			services.AddNamedSingleton<IFormDataSourceProvider>(DataSource.ListProvider, _ => new ListFormDataSourceProvider());
+		if (!services.HasNamedImplementationFor<IFormDataSourceProvider>(DataSource.HostProvider))
+			services.AddNamedSingleton<IFormDataSourceProvider>(DataSource.HostProvider, provider => new HostFormDataSourceProvider(provider));
+		if (!services.HasNamedImplementationFor<IFormDataSourceProvider>(DataSource.UrlProvider))
+			services.AddNamedSingleton<IFormDataSourceProvider>(DataSource.UrlProvider, _ => new UrlFormDataSourceProvider());
 		return services;
 	}
 
@@ -77,7 +85,7 @@ public static class FormServicesExtensions {
 	/// <param name="services">The service collection.</param>
 	/// <param name="name">The name forms refer to the source by.</param>
 	/// <param name="factory">Creates the source the first time a form needs it.</param>
-	public static IServiceCollection AddFormDataSource(this IServiceCollection services, string name, Func<IServiceProvider, IDataSource<FormOption>> factory) {
+	public static IServiceCollection AddFormDataSource(this IServiceCollection services, string name, Func<IServiceProvider, IDataSource<Option>> factory) {
 		Guard.ArgumentNotNull(services, nameof(services));
 		Guard.ArgumentNotNull(factory, nameof(factory));
 		services.AddNamedSingleton(name, factory);
@@ -87,10 +95,10 @@ public static class FormServicesExtensions {
 	/// <summary>Registers a set of validation rules that the fields of any form may name in their <c>validation</c> attribute.</summary>
 	/// <param name="services">The service collection.</param>
 	/// <param name="rules">The set, registered under its own name.</param>
-	public static IServiceCollection AddFormValidationRules(this IServiceCollection services, FormValidationRules rules) {
+	public static IServiceCollection AddFormValidationRules(this IServiceCollection services, ValidationRules rules) {
 		Guard.ArgumentNotNull(services, nameof(services));
 		Guard.ArgumentNotNull(rules, nameof(rules));
-		services.AddNamedSingleton<FormValidationRules>(rules.Name, _ => rules);
+		services.AddNamedSingleton<ValidationRules>(rules.Name, _ => rules);
 		return services;
 	}
 }

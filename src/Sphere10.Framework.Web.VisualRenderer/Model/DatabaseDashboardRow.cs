@@ -7,15 +7,18 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
-/// <summary>One row of a dashboard: views side by side.</summary>
+/// <summary>One row of a dashboard.</summary>
 public sealed record DatabaseDashboardRow {
 
-	/// <summary>The views in the row, from left to right.</summary>
-	public DatabaseDashboardWidget[] Widgets { get; init; } = Array.Empty<DatabaseDashboardWidget>();
+	/// <summary>The widgets, from the left.</summary>
+	[XmlElement("Widget")]
+	public DatabaseDashboardWidget[] Widgets { get; init; } = [];
 
-	/// <summary>The height of the row in CSS pixels, or null to fit its views.</summary>
-	public int? Height { get; init; }
+	/// <summary>The row's height, in CSS pixels. 0 leaves it to its widgets.</summary>
+	[XmlAttribute("height"), DefaultValue(0)]
+	public int Height { get; init; }
 }

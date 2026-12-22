@@ -7,10 +7,13 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
+/// <summary>Several values shown together, such as the values a rollup collects.</summary>
 public sealed record CompoundValue : VisualValue {
-	public VisualValue[] Values { get; init; } = Array.Empty<VisualValue>();
+
+	/// <summary>The values, in order. Their elements are the values of <see cref="VisualMarkup"/>.</summary>
+	public VisualValue[] Values { get; init; } = [];
 }

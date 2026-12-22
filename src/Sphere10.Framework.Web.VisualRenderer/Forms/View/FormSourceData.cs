@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
 /// Where the page fetches the options of a choice field from. The address returns a JSON array of rows. A <c>{FieldID}</c> token in it

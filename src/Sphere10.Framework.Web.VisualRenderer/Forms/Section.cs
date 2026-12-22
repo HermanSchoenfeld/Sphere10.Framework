@@ -6,55 +6,43 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using System;
+using System.ComponentModel;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
+using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
-/// A titled group of controls. A form is a list of sections, and a section may hold further sections. Its description may name
-/// fields as <c>{FieldID}</c> tokens, which the binder replaces with their values.
+/// A section of a form, with a heading and the fields and blocks it holds, which may include sections of their own. Its blocks are its
+/// content: <c>&lt;Section title="About you"&gt;&lt;TextBox id="Name" /&gt;&lt;/Section&gt;</c>.
 /// </summary>
-public class FormSection : FormControl, IFormContainer {
+/// <remarks>Its XML type name is <c>FormSection</c>, so that it never meets the page's <see cref="VisualRenderer.Section"/> in a serializer.</remarks>
+[XmlType("FormSection")]
+public sealed record Section : Container {
 
 	/// <summary>The heading of the section.</summary>
 	[XmlAttribute("title")]
 	[JsonProperty("title", Order = -18, NullValueHandling = NullValueHandling.Ignore)]
-	public string Title { get; set; }
+	public string Title { get; init; }
 
-	/// <summary>Text under the heading, which may hold <c>{FieldID}</c> tokens.</summary>
+	/// <summary>Text under the heading, whose <c>{ID}</c> tokens name a field, whose value they show, or a section, whose description they show.</summary>
 	[XmlAttribute("description")]
 	[JsonProperty("description", Order = -17, NullValueHandling = NullValueHandling.Ignore)]
-	public string Description { get; set; }
+	public string Description { get; init; }
 
-	/// <inheritdoc />
-	[XmlArray("Fields")]
-	[XmlArrayItem("Section", typeof(FormSection))]
-	[XmlArrayItem("Columns", typeof(FormColumns))]
-	[XmlArrayItem("FieldRepeater", typeof(FormFieldRepeater))]
-	[XmlArrayItem("Label", typeof(FormLabel))]
-	[XmlArrayItem("Image", typeof(FormImage))]
-	[XmlArrayItem("HtmlBox", typeof(FormHtmlLink))]
-	[XmlArrayItem("TextBox", typeof(FormTextBox))]
-	[XmlArrayItem("EmailBox", typeof(FormEmailBox))]
-	[XmlArrayItem("PhoneBox", typeof(FormPhoneBox))]
-	[XmlArrayItem("UrlBox", typeof(FormUrlBox))]
-	[XmlArrayItem("NumberBox", typeof(FormNumberBox))]
-	[XmlArrayItem("HiddenField", typeof(FormHiddenField))]
-	[XmlArrayItem("DateBox", typeof(FormDateBox))]
-	[XmlArrayItem("TimeBox", typeof(FormTimeBox))]
-	[XmlArrayItem("DateTimeBox", typeof(FormDateTimeBox))]
-	[XmlArrayItem("CheckBox", typeof(FormCheckBox))]
-	[XmlArrayItem("DropDownList", typeof(FormDropDownList))]
-	[XmlArrayItem("RadioList", typeof(FormRadioList))]
-	[XmlArrayItem("CheckList", typeof(FormCheckList))]
-	[XmlArrayItem("PhotoBox", typeof(FormPhotoBox))]
-	[XmlArrayItem("VideoBox", typeof(FormVideoBox))]
-	[XmlArrayItem("AttachmentBox", typeof(FormAttachmentBox))]
-	[JsonProperty("fields", Order = 95)]
-	public FormControl[] Fields { get; set => field = value ?? Array.Empty<FormControl>(); } = Array.Empty<FormControl>();
+	/// <summary>When the section is shown.</summary>
+	[XmlIgnore]
+	[JsonProperty("display", Order = -19, DefaultValueHandling = DefaultValueHandling.Ignore)]
+	[JsonConverter(typeof(StringEnumConverter), typeof(CamelCaseNamingStrategy))]
+	public FormDisplayPolicy Display { get; init; }
 
-	/// <summary>Whether <see cref="Fields"/> is written, which both serializers ask by this method's name.</summary>
-	public bool ShouldSerializeFields() => Fields.Length > 0;
+	/// <summary>The <c>display</c> attribute, which carries <see cref="Display"/> as text.</summary>
+	[XmlAttribute("display")]
+	public string DisplayText { get => FormEnumText.Write(Display); init => Display = FormEnumText.Read<FormDisplayPolicy>(value); }
+
+	/// <summary>The blocks written inside a <c>&lt;Fields&gt;</c> element, as sections were written before their blocks became their content.</summary>
+	[XmlArray("Fields"), EditorBrowsable(EditorBrowsableState.Never)]
+	public Block[] FieldsElement { get => null; init => WrappedChildren = [.. WrappedChildren ?? [], .. value ?? []]; }
 }

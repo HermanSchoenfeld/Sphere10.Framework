@@ -1,7 +1,7 @@
 # Web bookmarks
 
-`BookmarkBlock` represents a prepared website preview. It supplies `Url`, `Title`,
-`Description`, `ImageUrl`, `IconUrl` and rich-text `Caption`. The renderer makes no
+`Bookmark` represents a prepared website preview. It supplies `Url`, `Title`,
+`Description`, `Image`, `Icon` and rich-text `Caption`. The renderer makes no
 network requests and owns no metadata cache. Source adapters supply these values.
 
 The built-in `default/bookmark.html` template produces one linked card with a
@@ -11,14 +11,20 @@ are omitted; missing titles fall back to the URL. Text is encoded and image/link
 destinations accept HTTP and HTTPS. Styling lives in the shared `ln.css` bundle.
 
 ```csharp
-var bookmark = new BookmarkBlock {
+var bookmark = new Bookmark {
     Url = "https://example.com/documentation",
     Title = "Documentation",
     Description = "Installation and usage reference",
-    ImageUrl = "https://example.com/preview.webp",
-    IconUrl = "https://example.com/favicon.ico"
+    Image = "https://example.com/preview.webp",
+    Icon = "https://example.com/favicon.ico"
 };
 var result = new HtmlRenderer().RenderSnippet(bookmark);
+```
+
+The same block in markup:
+
+```xml
+<Bookmark url="https://example.com/documentation" title="Documentation" description="Installation and usage reference" image="https://example.com/preview.webp" icon="https://example.com/favicon.ico" />
 ```
 
 LocalNotion uses HtmlAgilityPack in `WebBookmarkBuilder` during pull. It prefers
@@ -33,7 +39,7 @@ authored bookmark destination with `og:url`.
 One pull deduplicates destination requests by URL. The next pull fetches again,
 including when the Notion page itself is unchanged. The resulting static fields
 are persisted in `LocalNotionBookmark` on the page resource. Rendering a reopened
-repository maps that object into `BookmarkBlock` without refetching. Image and icon
+repository maps that object into `Bookmark` without refetching. Image and icon
 URLs still point to their destination servers; persisting metadata does not imply
 that remote images are available offline.
 

@@ -13,117 +13,114 @@ using System.Reflection;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Serialization;
+using Sphere10.Framework.Web.VisualRenderer;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
-/// Pairs the objects of a graph that .NET's XML serializer read with the elements of the document they were read from, so that a
-/// problem with an object can be shown at its line. It follows the serialization attributes of the objects' own types, which are
-/// what the serializer reads a document by, and so holds no element or attribute name of its own.
+/// Pairs the objects of a form that the markup reader read with the elements they were read from, so that a problem with an object can be
+/// shown at its line. It follows the serialization attributes of the objects' types and, for a list of blocks or inline elements, the classes
+/// of the vocabulary, which is how the reader reads markup. What the markup holds that is not read the reader reports itself.
 /// </summary>
-/// <remarks>
-/// What no member claims is collected as unread. That is an element or an attribute the types do not know, a single
-/// element or a list written a second time, and text where none is read. The serializer passes over each of these without a word.
-/// An attribute in a namespace, such as a schema location, is left alone.
-/// </remarks>
-internal sealed class FormDefinitionXmlMap : FormDefinitionMapBase {
+internal sealed class FormXmlMap : FormMapBase {
+	private readonly VisualMarkupVocabulary _vocabulary;
+	private readonly XElement _root;
+	private readonly Dictionary<XElement, object> _objects = new(ReferenceEqualityComparer.Instance);
 
-	/// <summary>Maps an object graph to the document it was read from.</summary>
-	/// <param name="root">The object the serializer returned.</param>
-	/// <param name="element">The root element of the document, parsed with its line information.</param>
-	public FormDefinitionXmlMap(object root, XElement element) {
+	/// <summary>Maps a form to the markup it was read from.</summary>
+	/// <param name="root">The form as it was read, with its old shapes kept.</param>
+	/// <param name="element">The form's element, parsed with its line information.</param>
+	/// <param name="vocabulary">The vocabulary it was read with.</param>
+	public FormXmlMap(object root, XElement element, VisualMarkupVocabulary vocabulary) {
 		Guard.ArgumentNotNull(root, nameof(root));
 		Guard.ArgumentNotNull(element, nameof(element));
+		Guard.ArgumentNotNull(vocabulary, nameof(vocabulary));
+		_vocabulary = vocabulary;
+		_root = element;
 		Map(root, element);
 	}
 
-	/// <summary>Pairs an object with its element and the objects of its members with the elements inside, and collects what no member reads.</summary>
-	/// <param name="value">The object.</param>
-	/// <param name="element">The element it was read from.</param>
 	private void Map(object value, XElement element) {
 		// The object was read from this element, and whatever is found below stands inside it.
 		using var scope = EnterObject(value, GetPlace(element));
-		var attributes = new HashSet<string>(StringComparer.Ordinal);
-		var claimed = new HashSet<XElement>();
-		var readsText = false;
+		_objects[element] = value;
+		var properties = value.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+			.Where(property => property.GetMethod is { IsPublic: true } && property.SetMethod is { IsPublic: true } && property.GetIndexParameters().Length == 0)
+			.Where(property => !property.IsDefined(typeof(XmlIgnoreAttribute), true) && !property.IsDefined(typeof(XmlAttributeAttribute), true) && !property.IsDefined(typeof(XmlTextAttribute), true))
+			.Where(property => IsMapped(ItemType(property)))
+			.Select(property => (Property: property, Value: property.GetValue(value), Elements: FindElements(property, element)))
+			.ToArray();
 
-		// Each member the serializer reads claims the attribute, the text or the elements it is read from.
-		foreach (var property in value.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)) {
-			if (property.GetMethod is not { IsPublic: true } || property.SetMethod is not { IsPublic: true } || property.GetIndexParameters().Length > 0)
+		foreach (var (property, held, own) in properties) {
+			// A member that reads as nothing adds what an old shape wrote to a list of the same items, which pairs its elements instead.
+			if (held == null)
 				continue;
-			if (property.IsDefined(typeof(XmlIgnoreAttribute), true))
-				continue;
-			if (property.GetCustomAttribute<XmlAttributeAttribute>(true) is { } attribute) {
-				attributes.Add(string.IsNullOrEmpty(attribute.AttributeName) ? property.Name : attribute.AttributeName);
-				continue;
-			}
-			if (property.IsDefined(typeof(XmlTextAttribute), true)) {
-				readsText = true;
-				continue;
-			}
-
-			// A list may stand inside an element of its own. The serializer keeps the last such element and drops one written before it.
-			var holder = element;
-			var list = property.GetCustomAttribute<XmlArrayAttribute>(true);
-			if (list != null) {
-				var holders = element.Elements(string.IsNullOrEmpty(list.ElementName) ? property.Name : list.ElementName).ToArray();
-				claimed.UnionWith(holders);
-				foreach (var dropped in holders.SkipLast(1))
-					AddUnread($"The element '{dropped.Name.LocalName}' is written more than once inside '{element.Name.LocalName}', and only the last is read", GetPlace(dropped));
-				if (holders.Length == 0)
-					continue;
-				holder = holders[^1];
-			}
-
-			// The member's attributes name the elements it is read from and the type each becomes. Without any it is its own name.
-			var itemType = property.PropertyType.IsArray ? property.PropertyType.GetElementType() : property.PropertyType;
-			var declared = list != null
-				? property.GetCustomAttributes<XmlArrayItemAttribute>(true).Select(item => (Name: item.ElementName, Type: item.Type ?? itemType))
-				: property.GetCustomAttributes<XmlElementAttribute>(true).Select(item => (Name: item.ElementName, Type: item.Type ?? itemType));
-			var kinds = declared.DefaultIfEmpty((Name: string.Empty, Type: itemType)).ToDictionary(
-				kind => !string.IsNullOrEmpty(kind.Name) ? kind.Name : list != null ? kind.Type.Name : property.Name,
-				kind => kind.Type,
-				StringComparer.Ordinal
-			);
-			var written = holder.Elements().Where(child => child.Name.Namespace == XNamespace.None && kinds.ContainsKey(child.Name.LocalName)).ToArray();
-
-			// Inside a list's own element anything else is unknown. A member that is no list is read from the first element alone.
-			claimed.UnionWith(written);
-			if (list != null)
-				foreach (var unknown in holder.Elements().Except(written))
-					AddUnread($"The element '{unknown.Name.LocalName}' is not known inside '{holder.Name.LocalName}' and is not read", GetPlace(unknown));
-			if (!property.PropertyType.IsArray && written.Length > 1) {
-				foreach (var repeated in written.Skip(1))
-					AddUnread($"The element '{repeated.Name.LocalName}' is written more than once inside '{element.Name.LocalName}', and only the first is read", GetPlace(repeated));
-				written = [written[0]];
-			}
+			var itemType = ItemType(property);
+			var children = own
+				.Concat(properties.Where(other => other.Value == null && other.Property != property && ItemType(other.Property) == itemType).SelectMany(other => other.Elements))
+				.ToArray();
+			if (!property.PropertyType.IsArray)
+				children = children.Take(1).ToArray();
 
 			// The objects of the member pair with the elements in their order, as long as both agree on how many there are and on each kind.
-			object[] values = property.GetValue(value) switch {
-				Array items => items.Cast<object>().ToArray(),
-				null => [],
-				var single => [single]
-			};
-			if (values.Length != written.Length)
+			var values = held is Array items ? items.Cast<object>().ToArray() : [held];
+			if (values.Length != children.Length)
 				continue;
 			for (var index = 0; index < values.Length; index++)
-				if (values[index] is { } item and not string && item.GetType().IsClass && item.GetType() == kinds[written[index].Name.LocalName])
-					Map(item, written[index]);
+				if (values[index] is { } item && children[index].Types.Contains(item.GetType()))
+					Map(item, children[index].Element);
 		}
-
-		// What is left belongs to no member, so the serializer passed over it.
-		var plain = element.Attributes().Where(node => !node.IsNamespaceDeclaration && node.Name.Namespace == XNamespace.None);
-		foreach (var unknown in plain.Where(node => !attributes.Contains(node.Name.LocalName)))
-			AddUnread($"The attribute '{unknown.Name.LocalName}' is not known on '{element.Name.LocalName}' and is not read", GetPlace(unknown));
-		foreach (var unknown in element.Elements().Where(child => !claimed.Contains(child)))
-			AddUnread($"The element '{unknown.Name.LocalName}' is not known inside '{element.Name.LocalName}' and is not read", GetPlace(unknown));
-		if (!readsText)
-			foreach (var text in element.Nodes().OfType<XText>().Where(node => !string.IsNullOrWhiteSpace(node.Value)))
-				AddUnread($"The text inside '{element.Name.LocalName}' is not read", GetPlace(text));
 	}
 
+	// The elements a member is read from, each with the types it may become, in the order of the document. The member's attributes name
+	// them; a list of an abstract kind takes the classes of the vocabulary that it admits, by their names. A list may stand inside an element
+	// of its own, of which the serializer keeps the last.
+	private (XElement Element, HashSet<Type> Types)[] FindElements(PropertyInfo property, XElement element) {
+		var holder = element;
+		var list = property.GetCustomAttribute<XmlArrayAttribute>(true);
+		if (list != null) {
+			holder = element.Elements(string.IsNullOrEmpty(list.ElementName) ? property.Name : list.ElementName).LastOrDefault();
+			if (holder == null)
+				return [];
+		}
+		var itemType = ItemType(property);
+		var declared = (list != null
+				? property.GetCustomAttributes<XmlArrayItemAttribute>(true).Select(item => (Name: item.ElementName, Type: item.Type ?? itemType))
+				: property.GetCustomAttributes<XmlElementAttribute>(true).Select(item => (Name: item.ElementName, Type: item.Type ?? itemType)))
+			.Select(kind => (Name: !string.IsNullOrEmpty(kind.Name) ? kind.Name : list != null ? kind.Type.Name : property.Name, kind.Type))
+			.ToArray();
+		var kinds = (declared.Length > 0
+				? declared
+				: itemType.IsAbstract
+					? _vocabulary.Types.Where(itemType.IsAssignableFrom).Select(type => (type.Name, Type: type)).ToArray()
+					: [(property.PropertyType.IsArray ? itemType.Name : property.Name, itemType)])
+			.GroupBy(kind => kind.Name, StringComparer.Ordinal)
+			.ToDictionary(group => group.Key, group => group.Select(kind => kind.Type).ToHashSet(), StringComparer.Ordinal);
+		return holder.Elements()
+			.Where(child => child.Name.Namespace == XNamespace.None && kinds.ContainsKey(child.Name.LocalName))
+			.Select(child => (child, kinds[child.Name.LocalName]))
+			.ToArray();
+	}
+
+	/// <inheritdoc />
+	public override object[] OwnersAt((int Line, int Column) place) {
+		// An unknown element stands inside its parent; an attribute or text inside the element that has it.
+		var nodes = _root.DescendantsAndSelf().ToArray();
+		var start = nodes.FirstOrDefault(node => NameAt(node) == place)?.Parent
+			?? nodes.FirstOrDefault(node => node.Attributes().Any(attribute => NameAt(attribute) == place))
+			?? _root.DescendantNodes().OfType<XText>().FirstOrDefault(text => NameAt(text) == place)?.Parent;
+		return start?.AncestorsAndSelf().Select(node => _objects.GetValueOrDefault(node)).Where(owner => owner != null).ToArray() ?? [];
+	}
+
+	// The place a parser gives a node: an element's or attribute's name, or the start of text.
+	private static (int Line, int Column) NameAt(XObject node) => node is IXmlLineInfo place && place.HasLineInfo() ? (place.LineNumber, place.LinePosition) : (0, 0);
+
+	private static Type ItemType(PropertyInfo property) => property.PropertyType.IsArray ? property.PropertyType.GetElementType() : property.PropertyType;
+
+	// Only the objects of the form are mapped: text, numbers, flags and the mixed content of text are not.
+	private static bool IsMapped(Type type) => type.IsClass && type != typeof(string) && type != typeof(object);
 	/// <summary>The place of a node of the document, counted from one, or zeros when the document was parsed without line information.</summary>
-	/// <param name="node">The element, the attribute or the text.</param>
+	/// <param name="node">The element.</param>
 	private static (int Line, int Column) GetPlace(XObject node) {
 		// A parser places an element at its name, which stands one after its opening bracket.
 		IXmlLineInfo place = node;

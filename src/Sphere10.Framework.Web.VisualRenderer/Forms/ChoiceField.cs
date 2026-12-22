@@ -6,35 +6,29 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using System;
-using System.Linq;
+using System.ComponentModel;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>
-/// What the drop-down, the radio list and the check list share. The choices are the options written in the field followed by the
-/// rows of its data source, which the binder adds. A value has to be one of them whenever the field has any.
-/// </summary>
-public abstract class FormChoiceField : FormField {
+/// <summary>A field whose value is chosen from options, written in it or read from a data source when the form is bound.</summary>
+public abstract record ChoiceField : Field {
 
-	/// <summary>The name of the data source that supplies further options, or null for none.</summary>
-	[XmlAttribute("datasource")]
+	/// <summary>The name of the data source whose rows become options after those written in the field.</summary>
+	[XmlAttribute("dataSource")]
 	[JsonProperty("dataSource", NullValueHandling = NullValueHandling.Ignore)]
-	public string DataSource { get; set; }
+	public string DataSource { get; init; }
 
-	/// <summary>The choices. In a definition they are the ones written in the field, and in a bound form the data source's rows follow them.</summary>
+	/// <summary>The options written in the field.</summary>
 	[XmlElement("Option")]
 	[JsonProperty("options", Order = 91)]
-	public FormOption[] Options { get; set => field = value ?? Array.Empty<FormOption>(); } = Array.Empty<FormOption>();
+	public Option[] Options { get; init; } = [];
+
+	/// <summary>The data source written in lower case, as choice fields were written before.</summary>
+	[XmlAttribute("datasource"), EditorBrowsable(EditorBrowsableState.Never)]
+	public string DataSourceAttribute { get => null; init => DataSource = value; }
 
 	/// <summary>Whether <see cref="Options"/> is written, which both serializers ask by this method's name.</summary>
-	public bool ShouldSerializeOptions() => Options.Length > 0;
-
-	/// <inheritdoc />
-	public override bool IsWellFormed(string value) => Options.Length == 0 || Options.Any(option => option.Value == value);
-
-	/// <inheritdoc />
-	public override string GetInvalidMessage(FormMessages messages) => messages.InvalidOption;
+	public bool ShouldSerializeOptions() => Options is { Length: > 0 };
 }

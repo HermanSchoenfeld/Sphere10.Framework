@@ -1,34 +1,34 @@
 # Forms
 
-The renderer draws a form declared with the [forms module](../../src/Sphere10.Framework.Application/Forms/README.md) of `Sphere10.Framework.Application`. A visitor fills it in on a web page, a host edits stored answers in it, and an administrator reads a submission as answers under their labels. The page checks values with the same rules and the same messages as the server, so a visitor sees a problem as soon as they leave a field, and the server still checks every submission.
+The renderer draws a form written in the visual markup, `<Form>` with its sections, fields and `<Success>`, whose records are in `Sphere10.Framework.Web.VisualRenderer.Forms`. The [forms library](../../src/Sphere10.Framework.Forms/README.md), `Sphere10.Framework.Forms`, binds and prepares a form for drawing and processes its submissions; the renderer holds no forms processing. A visitor fills a form in on a web page, a host edits stored answers in it, and an administrator reads a submission as answers under their labels. The page checks values with the same rules and the same messages as the server, so a visitor sees a problem as soon as they leave a field, and the server still checks every submission.
 
 ```mermaid
 flowchart LR
-    Definition["FormDefinition<br/>XML or JSON"] --> Binder["FormBinder<br/>sources, rules, messages"]
-    Binder --> Builder["FormVisualBuilder"]
-    Builder --> Block["FormBlock"]
-    Block --> Html["HtmlRenderer<br/>form, specification, runtime"]
-    Block --> Text["TextRenderer<br/>labels or answers"]
-    Html -- "POST values" --> Service["Forms service<br/>FormProcessor"]
+    Definition["Form<br/>markup or JSON"] --> Preparer["FormPreparer<br/>(Sphere10.Framework.Forms)"]
+    Preparer --> Binder["FormBinder<br/>sources, rules, messages"]
+    Preparer --> View["FormView"]
+    View --> Html["HtmlRenderer<br/>form, specification, runtime"]
+    View --> Text["TextRenderer<br/>labels or answers"]
+    Html -- "POST values" --> Service["Forms service<br/>FormProcessor, FormContentWriter"]
 ```
 
 ## Drawing a form
 
-`FormVisualBuilder` binds a definition and builds its visual block. The block goes into a document like any other block.
+`FormPreparer` binds a form and builds its `FormView`, which is drawn like any other block. A form inside a page is prepared with the page by `VisualPagePreparer`, with the `FormBindContext` and `FormViewOptions` given in the `VisualPrepareContext`.
 
 ```csharp
 var services = new ServiceCollection().AddFormServices().BuildServiceProvider();
-var binder = services.GetRequiredService<FormBinder>();
-var definition = FormDefinition.Read(File.ReadAllText("enquiry.json"));
+var preparer = services.GetRequiredService<FormPreparer>();
+var form = FormMarkup.Read(File.ReadAllText("enquiry.xml"), VisualMarkupOptions.Safe);
 
-var form = await new FormVisualBuilder(binder.Messages).BuildAsync(definition, binder, null, new FormVisualOptions {
+var view = await preparer.PrepareAsync(form, new FormBindContext(), new FormViewOptions {
 	Action = "https://forms.example.com/api/forms/v1/enquiry/submissions",
 	SourceUrl = "https://forms.example.com/api/forms/v1/enquiry/sources/{Name}"
 });
-var result = new HtmlRenderer().Render(new DocumentBlock { Title = "Contact us", Children = [form] });
+var result = new HtmlRenderer().Render(new Page { Title = "Contact us", Children = [view] });
 ```
 
-`FormBindContext` chooses the mode and supplies values. `FormMode.New` draws an empty form to fill in, `FormMode.Edit` draws it with the values given, and `FormMode.View` draws the answers. `FormVisualOptions` supplies what only the host knows.
+`FormBindContext` chooses the mode and supplies values. `FormMode.New` draws an empty form to fill in, `FormMode.Edit` draws it with the values given, and `FormMode.View` draws the answers. `FormViewOptions` supplies what only the host knows.
 
 | Member | Meaning |
 |--------|---------|
@@ -41,29 +41,29 @@ var result = new HtmlRenderer().Render(new DocumentBlock { Title = "Contact us",
 | `CaptchaFrameUrl` | The address of a page of the receiver that shows the captcha, for a form drawn in the pages of other sites. The form shows that page in a frame and takes the captcha's token from it. Null shows the captcha in the page itself, and when both are given the frame is used. |
 | `ReceiverState` | A text of the receiver's own that the page posts back unchanged with the values. A receiver that keeps nothing between drawing a form and reading its answers puts here what it has to know again. Visitors can read and change it, so seal it with `ItemSealer<TItem>`. |
 
-The builder's protected virtual methods (`BuildControl`, `BuildSection`, `BuildColumns`, `BuildField`, `BuildChoice`, `BuildSource`, `BuildFile`, `BuildRule`) let a host change how one kind of control becomes a visual.
+The preparer's protected virtual methods (`BuildBlock`, `BuildSection`, `BuildColumns`, `BuildField`, `BuildChoice`, `BuildSource`, `BuildFile`, `BuildRule`) let a host change how one kind of block becomes a view.
 
-## The visual model
+## The view records
 
-The records live in `Model/Forms` and belong to the root namespace like every other visual.
+A `<Form>` is markup and plain data; what the renderer draws is the view that preparing it makes. The view records live in `Forms/View`, in the `Sphere10.Framework.Web.VisualRenderer.Forms` namespace, and are not markup.
 
 | Type | Base | Purpose |
 |------|------|---------|
-| `FormBlock` | `ContainerVisual` | The form. `Name`, `Version` and `Hash` name its definition, `Mode` chooses how it is drawn, `Action`, the submit text and the messages of the outcome configure the page, and `Errors` holds messages of the whole form. |
-| `FormSectionBlock` | `ContainerVisual` | A titled group of fields. |
-| `FormFieldBlock` | `VisualNode` | The base of every field: `Name`, `Label`, `Help`, `Placeholder`, `Required`, the resolved messages, `Value`, `Rules` and the server's `Error`. |
-| `FormInputBlock` | `FormFieldBlock` | Text, multiline, email, phone, web address, number, date, time, date and time, or hidden, chosen by `FormInputKind`. |
-| `FormChoiceBlock` | `FormFieldBlock` | A drop-down, radio list or check list, chosen by `FormChoiceKind`, with `Options` and an optional `Source` the page fetches. |
-| `FormCheckBoxBlock` | `FormFieldBlock` | One box to tick. |
-| `FormFileBlock` | `FormFieldBlock` | An attachment, photo or video, chosen by `FormFileKind`, with `Accept`. |
+| `FormView` | `Container` | The form. `Name`, `Version` and `Hash` name it, `Mode` chooses how it is drawn, `Action`, the submit text and the messages of the outcome configure the page, and `Errors` holds messages of the whole form. |
+| `FormSectionView` | `Container` | A titled group of fields and blocks. |
+| `FieldView` | `Block` | The base of every field: `Name`, `Label`, `Help`, `Placeholder`, `Required`, the resolved messages, `Value`, `Rules` and the server's `Error`. |
+| `InputView` | `FieldView` | Text, multiline, email, phone, web address, number, date, time, date and time, or hidden, chosen by `FormInputKind`. |
+| `ChoiceView` | `FieldView` | A drop-down, radio list or check list, chosen by `FormChoiceKind`, with `Options` and an optional `Source` the page fetches. |
+| `CheckBoxView` | `FieldView` | One box to tick. |
+| `FileView` | `FieldView` | An attachment, photo or video, chosen by `FormFileKind`, with `Accept`. |
 
-Columns are the renderer's own `ColumnListBlock` and `ColumnBlock`, so a form's widths behave exactly as a page's. A label becomes a `ParagraphBlock`, a link a paragraph with a link, and an image a `MediaBlock`. Records can also be built by hand, without a definition, for a form the host composes itself.
+Columns are the renderer's own `Columns` and `Column`, so a form's widths behave exactly as a page's. A `Paragraph`, a `Heading`, an `Image` or any other block among the fields stays the block it is and is drawn in its place. The older `<Label>` and `<HtmlBox>` are read as paragraphs. View records can also be built by hand, without a form, for a form the host composes itself.
 
 ## What the page holds
 
 A form to fill in is a real `<form>` that posts to its action, `multipart/form-data` when it has a file field. Each control has its native type and constraints (`required`, `minlength`, `maxlength`, `min`, `max`, `pattern`, `accept`, `inputmode`, `autocomplete`), a label tied to it, and its help and message slot named by `aria-describedby`. A radio or check list is a group named by its label.
 
-Each field also carries `data-ln-form-spec`, a JSON specification of its kind, its required and invalid messages, its rules with their resolved messages, and the values of its options. The runtime checks values with these, so the page holds no rule or message table of its own. The form carries its name, version and the definition's hash (`FormDefinition.GetHash()`, the SHA-256 of its JSON) so that the service can tell which definition a submission was filled in against.
+Each field also carries `data-ln-form-spec`, a JSON specification of its kind, its required and invalid messages, its rules with their resolved messages, and the values of its options. The runtime checks values with these, so the page holds no rule or message table of its own. The form carries its name, version and the form's hash (`GetHash()` of `Sphere10.Framework.Forms`, the SHA-256 of its JSON) so that the service can tell which edition of the form a submission was filled in against.
 
 A form sent back with the server's messages shows them without any script. The failing fields are marked `is-invalid` with their message under them, and a summary at the top links to each one.
 
@@ -78,10 +78,10 @@ The runtime makes each form behave as follows.
 - A field is checked when the visitor leaves it, a choice or a chosen file as soon as it is made, and a message goes as soon as its value is valid. A field compared with another is checked again when the other changes.
 - On submit every field is checked. When any fails, the summary lists the failures and the first failing field takes the focus.
 - A list that depends on another field (`{Country}` in its source's address) is fetched again whenever that field changes, and at load when its fields already have values.
-- With `keepDraft` in the definition's submit options, answers are kept in the browser's storage until the form is sent, and come back when the page is opened again.
+- With `keepDraft` in the form's submit options, answers are kept in the browser's storage until the form is sent, and come back when the page is opened again.
 - A hidden field written as `{PageUrl}`, `{Referrer}` or `{Query:name}` takes that value from the page, and an empty hidden field takes the query parameter of its own name.
 - A hidden `ln-trap` input catches simple bots. A captcha is drawn in the page when the form has a site key, or in a frame of the receiver when it has a frame address.
-- The values are posted as JSON, or as multipart with a `payload` part and one part per file, named by the field. The reply decides whether the form shows its thank-you message, follows a redirect or shows the server's messages.
+- The values are posted as JSON, or as multipart with a `payload` part and one part per file, named by the field. The reply decides whether the form shows its thank-you message, follows a redirect or shows the server's messages. A reply with `successHtml` shows that HTML in the success panel in place of the message; a receiver writes it from the form's `<Success>` with `FormContentWriter.WriteSuccessHtml`, which fills each `{Field}` token with the answer as text.
 
 The container's `data-ln-form-state` is `ready`, `submitting`, `submitted` or `error`, for a theme to style.
 
@@ -89,7 +89,7 @@ The rule engine is also exposed as `window.Sphere10Forms.validate(spec, value, v
 
 ### A captcha in a frame of the receiver
 
-A Turnstile site key works only on the host names it was issued for, so a form drawn in the pages of other sites cannot show the widget itself. With `FormVisualOptions.CaptchaFrameUrl` the captcha holder carries the address as `data-frame`, and the runtime draws an `<iframe class="ln-form-captcha-frame">` of that address inside the holder instead of loading Turnstile. The address is a page of the receiver, which shows the captcha on the receiver's own host name and tells the form the token.
+A Turnstile site key works only on the host names it was issued for, so a form drawn in the pages of other sites cannot show the widget itself. With `FormViewOptions.CaptchaFrameUrl` the captcha holder carries the address as `data-frame`, and the runtime draws an `<iframe class="ln-form-captcha-frame">` of that address inside the holder instead of loading Turnstile. The address is a page of the receiver, which shows the captcha on the receiver's own host name and tells the form the token.
 
 ```js
 window.parent.postMessage({ type: "ln-form-captcha", token: token, height: 70 }, "*");
@@ -107,7 +107,7 @@ The runtime takes a message only when it comes from the frame's own window and f
 
 | Request | Body or query | Reply |
 |---------|---------------|-------|
-| `POST {Action}` | `{ values, version, hash, page, elapsed, trap, captcha }`, and `receiverState` when the form was drawn with one | `{ accepted, message, redirect, errors: [{ field, message }] }`, status 200 whether accepted or refused |
+| `POST {Action}` | `{ values, version, hash, page, elapsed, trap, captcha }`, and `receiverState` when the form was drawn with one | `{ accepted, message, successHtml, redirect, errors: [{ field, message }] }`, status 200 whether accepted or refused. `successHtml` is optional |
 | `GET {SourceUrl}` | the values of the fields the list depends on | `[{ value, text }]`, or the fields the source names |
 
 ## Text output

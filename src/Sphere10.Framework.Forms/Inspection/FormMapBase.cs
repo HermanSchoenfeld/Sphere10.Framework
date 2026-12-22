@@ -8,15 +8,16 @@
 
 using System;
 using System.Collections.Generic;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// Pairs the objects of a definition with their places in the text they were read from, and collects what the text holds that was
 /// not read. A subclass walks the text of one syntax, calling <see cref="EnterObject"/> for each object it pairs and
 /// <see cref="AddUnread"/> for whatever no member of that object claims.
 /// </summary>
-internal abstract class FormDefinitionMapBase {
+internal abstract class FormMapBase {
 	private readonly Dictionary<object, (int Line, int Column)> _places = new(ReferenceEqualityComparer.Instance);
 	private readonly List<UnreadNode> _unread = new();
 	private readonly Stack<object> _path = new();
@@ -42,6 +43,10 @@ internal abstract class FormDefinitionMapBase {
 	/// <param name="message">What it is and why it is not read.</param>
 	/// <param name="place">Its place.</param>
 	protected void AddUnread(string message, (int Line, int Column) place) => _unread.Add(new UnreadNode(message, place.Line, place.Column, _path.ToArray()));
+
+	/// <summary>The paired objects that what stands at a place of the text stands inside, the nearest first, or none when the map cannot tell.</summary>
+	/// <param name="place">The place of an element's or attribute's name, or of text, counted from one.</param>
+	public virtual object[] OwnersAt((int Line, int Column) place) => [];
 
 	#region Inner Types
 

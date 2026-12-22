@@ -6,11 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for one picture.</summary>
-public class FormPhotoBox : FormFileField {
-
-	/// <inheritdoc />
-	public override string DefaultAccept => "image/*";
-}
+/// <summary>A field of a photograph, which accepts images unless it says otherwise.</summary>
+public sealed record PhotoBox : FileField;

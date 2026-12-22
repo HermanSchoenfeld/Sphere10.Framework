@@ -6,6 +6,10 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-public sealed record DividerBlock : VisualNode;
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A horizontal rule.</summary>
+public sealed record Divider : Block;

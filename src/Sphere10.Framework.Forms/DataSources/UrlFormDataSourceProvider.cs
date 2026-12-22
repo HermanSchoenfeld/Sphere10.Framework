@@ -7,8 +7,9 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// The <c>url</c> provider, whose rows are the objects of the JSON array an address returns. The declaration's <c>valueField</c>
@@ -18,7 +19,7 @@ namespace Sphere10.Framework.Application;
 public class UrlFormDataSourceProvider : IFormDataSourceProvider {
 
 	/// <inheritdoc />
-	public IDataSource<FormOption> CreateDataSource(FormDataSource declaration, FormValues values) {
+	public IDataSource<Option> CreateDataSource(DataSource declaration, FormValues values) {
 		// Put the values into the address encoded, so that a value can never change what the address means.
 		var address = StringFormatter.FormatEx(
 			declaration.Source ?? string.Empty,

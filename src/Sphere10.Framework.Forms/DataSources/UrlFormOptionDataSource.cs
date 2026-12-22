@@ -11,14 +11,16 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using Sphere10.Framework.Application;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// The options an address returns as a JSON array of objects. Two named members of each object become the option's value and
 /// text, and every member becomes a column of the row that a repeater's template may use.
 /// </summary>
-public class UrlFormOptionDataSource : AsyncListDataSource<FormOption> {
+public class UrlFormOptionDataSource : AsyncListDataSource<Option> {
 
 	/// <summary>The member read as an option's value when the declaration names none.</summary>
 	public const string DefaultValueField = "value";
@@ -48,12 +50,12 @@ public class UrlFormOptionDataSource : AsyncListDataSource<FormOption> {
 
 	/// <summary>Downloads the rows and reads each as an option.</summary>
 	/// <param name="cancellationToken">Cancels the download.</param>
-	protected override async Task<IEnumerable<FormOption>> FetchAsync(CancellationToken cancellationToken) {
+	protected override async Task<IEnumerable<Option>> FetchAsync(CancellationToken cancellationToken) {
 		// Anything in the array that is not an object is not a row.
 		var rows = await DownloadAsync(cancellationToken);
 		return rows
 			.OfType<JObject>()
-			.Select(row => new FormOption((string)row[ValueField], (string)row[TextField]) {
+			.Select(row => new Option((string)row[ValueField], (string)row[TextField]) {
 				Data = row.Properties().ToDictionary(member => member.Name, member => member.Value.Type == JTokenType.Null ? null : member.Value.ToString())
 			})
 			.ToArray();

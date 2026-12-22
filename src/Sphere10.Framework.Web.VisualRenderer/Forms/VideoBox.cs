@@ -6,11 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for one video.</summary>
-public class FormVideoBox : FormFileField {
-
-	/// <inheritdoc />
-	public override string DefaultAccept => "video/*";
-}
+/// <summary>A field of a video, which accepts videos unless it says otherwise.</summary>
+public sealed record VideoBox : FileField;

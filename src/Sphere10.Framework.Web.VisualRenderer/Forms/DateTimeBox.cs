@@ -6,17 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for a date with a time of day, stored as <c>yyyy-MM-ddTHH:mm:ss</c> or, as a browser posts it, without seconds.</summary>
-public class FormDateTimeBox : FormTemporalField {
-
-	/// <inheritdoc />
-	public override string[] ValueFormats => ["yyyy-MM-ddTHH:mm:ss", "yyyy-MM-ddTHH:mm", "yyyy-MM-ddTHH:mm:ss.fff", "yyyy-MM-dd HH:mm:ss"];
-
-	/// <inheritdoc />
-	public override string DefaultFormat => "d MMMM yyyy h:mm tt";
-
-	/// <inheritdoc />
-	public override string GetInvalidMessage(FormMessages messages) => messages.InvalidDateTime;
-}
+/// <summary>A field of a date and a time of day, written <c>yyyy-MM-ddTHH:mm</c>.</summary>
+public sealed record DateTimeBox : TemporalField;

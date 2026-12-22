@@ -6,17 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for a calendar date, stored as <c>yyyy-MM-dd</c>.</summary>
-public class FormDateBox : FormTemporalField {
-
-	/// <inheritdoc />
-	public override string[] ValueFormats => ["yyyy-MM-dd"];
-
-	/// <inheritdoc />
-	public override string DefaultFormat => "d MMMM yyyy";
-
-	/// <inheritdoc />
-	public override string GetInvalidMessage(FormMessages messages) => messages.InvalidDate;
-}
+/// <summary>A field of a date, written <c>yyyy-MM-dd</c>.</summary>
+public sealed record DateBox : TemporalField;

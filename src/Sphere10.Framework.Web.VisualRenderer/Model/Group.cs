@@ -6,6 +6,10 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-public sealed record GroupBlock : ContainerVisual;
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>Blocks kept together, with no look of their own.</summary>
+public sealed record Group : Container;

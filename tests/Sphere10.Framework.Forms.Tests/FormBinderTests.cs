@@ -13,8 +13,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using File = System.IO.File;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application.Tests;
+namespace Sphere10.Framework.Forms.Tests;
 
 /// <summary>
 /// <see cref="FormBinder"/> turns a definition into a form a renderer can draw without asking for anything. It fills in values,
@@ -46,13 +51,13 @@ public class FormBinderTests {
 		// Bind a form whose binding changes nearly everything.
 		using var services = CreateServices();
 		var definition = FormFixtures.Read("Everything.xml");
-		var before = definition.WriteJson();
+		var before = FormMarkup.WriteJson(definition);
 		var bound = await services.GetRequiredService<FormBinder>().BindAsync(definition, new FormBindContext { Values = new FormValues { ["FullName"] = "Ada" } });
 
 		// The bound form is another object that differs, and the definition still writes as before.
 		Assert.That(bound, Is.Not.SameAs(definition));
-		Assert.That(bound.WriteJson(), Is.Not.EqualTo(before));
-		Assert.That(definition.WriteJson(), Is.EqualTo(before));
+		Assert.That(FormMarkup.WriteJson(bound), Is.Not.EqualTo(before));
+		Assert.That(FormMarkup.WriteJson(definition), Is.EqualTo(before));
 	}
 
 	/// <summary>A submitted value replaces a default, and a default may use the host's tokens.</summary>
@@ -96,7 +101,7 @@ public class FormBinderTests {
 	public async Task AHostSourceIsFoundByName() {
 		// One declared source that points at the host's country list, and one field that names the list itself.
 		using var services = CreateServices();
-		var definition = FormDefinition.ReadJson("""
+		var definition = FormMarkup.ReadJson("""
 			{ "dataSources": [ { "name": "Nations", "source": "Countries" } ],
 			  "sections": [ { "fields": [
 				{ "type": "dropDownList", "id": "A", "dataSource": "Countries" },
@@ -113,7 +118,7 @@ public class FormBinderTests {
 	[Test]
 	public async Task ASourceThePageLoadsIsFetchedOnlyWhenAllAreAsked() {
 		// The states come from an address that names the country field.
-		var provider = new RecordingFormDataSourceProvider(new FormOption("qld", "Queensland"));
+		var provider = new RecordingFormDataSourceProvider(new Option("qld", "Queensland"));
 		using var services = CreateServices(provider);
 		var binder = services.GetRequiredService<FormBinder>();
 		var withCountry = new FormValues { ["Country"] = "au" };
@@ -139,9 +144,9 @@ public class FormBinderTests {
 	[Test]
 	public async Task ASourceIsFetchedOnceHoweverManyControlsNameIt() {
 		// Two choice fields and a repeater whose template holds a third all name one source.
-		var provider = new RecordingFormDataSourceProvider(new FormOption("a", "Alpha"), new FormOption("b", "Beta"));
+		var provider = new RecordingFormDataSourceProvider(new Option("a", "Alpha"), new Option("b", "Beta"));
 		using var services = FormFixtures.CreateServices(collection => collection.AddNamedSingleton<IFormDataSourceProvider>("counting", _ => provider));
-		var definition = FormDefinition.ReadJson("""
+		var definition = FormMarkup.ReadJson("""
 			{ "dataSources": [ { "name": "Rows", "provider": "counting" } ],
 			  "sections": [ { "fields": [
 				{ "type": "dropDownList", "id": "A", "dataSource": "Rows" },
@@ -152,9 +157,9 @@ public class FormBinderTests {
 
 		// The provider was asked once, every field has the rows, and no two fields share an option object.
 		Assert.That(provider.Declarations, Has.Count.EqualTo(1));
-		Assert.That(bound.GetAllFields().Select(field => field.ID), Is.EqualTo(new[] { "A", "B", "C0", "C1" }));
-		Assert.That(bound.GetAllFields().Select(field => ListOptions(bound, field.ID)), Is.All.EqualTo(new[] { "a=Alpha", "b=Beta" }));
-		Assert.That(((FormChoiceField)bound.Field("A")).Options[0], Is.Not.SameAs(((FormChoiceField)bound.Field("B")).Options[0]));
+		Assert.That(bound.GetAllFields().Select(field => field.Id), Is.EqualTo(new[] { "A", "B", "C0", "C1" }));
+		Assert.That(bound.GetAllFields().Select(field => ListOptions(bound, field.Id)), Is.All.EqualTo(new[] { "a=Alpha", "b=Beta" }));
+		Assert.That(((ChoiceField)bound.Field("A")).Options[0], Is.Not.SameAs(((ChoiceField)bound.Field("B")).Options[0]));
 	}
 
 	/// <summary>A source nobody supplies is reported by its name.</summary>
@@ -164,7 +169,7 @@ public class FormBinderTests {
 	public async Task ASourceNobodySuppliesIsReported(string declaration, string expected) {
 		// A form whose only field names the source.
 		using var services = CreateServices();
-		var definition = FormDefinition.ReadJson($$"""
+		var definition = FormMarkup.ReadJson($$"""
 			{ "dataSources": [ {{declaration}} ], "sections": [ { "fields": [ { "type": "dropDownList", "id": "A", "dataSource": "Rows" } ] } ] }
 			""");
 
@@ -177,11 +182,11 @@ public class FormBinderTests {
 	[Test]
 	public async Task ARepeaterRepeatsItsTemplateForEachRowInPlace() {
 		// Two trucks, each a row with columns of its own. The second has no bay.
-		using var services = FormFixtures.CreateServices(collection => collection.AddFormDataSource("Trucks", _ => new ListDataSource<FormOption>([
-			new FormOption("t1", "Truck One") { Data = new Dictionary<string, string> { ["Name"] = "DT01", ["Bay"] = "North" } },
-			new FormOption("t2", "Truck Two") { Data = new Dictionary<string, string> { ["Name"] = "DT02", ["Bay"] = null } }
+		using var services = FormFixtures.CreateServices(collection => collection.AddFormDataSource("Trucks", _ => new ListDataSource<Option>([
+			new Option("t1", "Truck One") { Data = new Dictionary<string, string> { ["Name"] = "DT01", ["Bay"] = "North" } },
+			new Option("t2", "Truck Two") { Data = new Dictionary<string, string> { ["Name"] = "DT02", ["Bay"] = null } }
 		])));
-		var definition = FormDefinition.ReadJson("""
+		var definition = FormMarkup.ReadJson("""
 			{ "sections": [ { "id": "Top", "fields": [
 				{ "type": "textBox", "id": "Before" },
 				{ "type": "fieldRepeater", "id": "Trucks", "dataSource": "Trucks", "fields": [
@@ -191,11 +196,11 @@ public class FormBinderTests {
 				{ "type": "textBox", "id": "After" } ] } ] }
 			""");
 		var bound = await services.GetRequiredService<FormBinder>().BindAsync(definition, new FormBindContext { Values = new FormValues { ["DT01 Operator"] = "Ann" } });
-		var sections = bound.GetAllControls().OfType<FormSection>().Skip(1).ToArray();
+		var sections = bound.GetAllBlocks().OfType<Section>().Skip(1).ToArray();
 
 		// The copies stand between the neighbours of the repeater, in row order, and the repeater is gone.
 		Assert.That(
-			bound.GetAllControls().Select(control => control.ID),
+			bound.GetAllBlocks().Select(control => control.Id),
 			Is.EqualTo(new[] { "Top", "Before", "DT01 Section", "DT01 Operator", "Ready0", "DT02 Section", "DT02 Operator", "Ready1", "After" })
 		);
 
@@ -212,11 +217,11 @@ public class FormBinderTests {
 	public async Task ARepeaterInsideATemplateIsRepeatedForItsOwnRows() {
 		// Two crews, each with members of its own. The inner tokens are written with doubled braces, so that the outer pass leaves them.
 		using var services = FormFixtures.CreateServices(collection => {
-			collection.AddFormDataSource("Crews", _ => new ListDataSource<FormOption>([new FormOption("red", "Red"), new FormOption("blue", "Blue")]));
-			collection.AddFormDataSource("Members-red", _ => new ListDataSource<FormOption>([new FormOption("ann", "Ann"), new FormOption("bob", "Bob")]));
-			collection.AddFormDataSource("Members-blue", _ => new ListDataSource<FormOption>([new FormOption("cy", "Cy")]));
+			collection.AddFormDataSource("Crews", _ => new ListDataSource<Option>([new Option("red", "Red"), new Option("blue", "Blue")]));
+			collection.AddFormDataSource("Members-red", _ => new ListDataSource<Option>([new Option("ann", "Ann"), new Option("bob", "Bob")]));
+			collection.AddFormDataSource("Members-blue", _ => new ListDataSource<Option>([new Option("cy", "Cy")]));
 		});
-		var definition = FormDefinition.ReadJson("""
+		var definition = FormMarkup.ReadJson("""
 			{ "sections": [ { "fields": [
 				{ "type": "fieldRepeater", "dataSource": "Crews", "fields": [
 					{ "type": "dropDownList", "id": "Lead-{Value}", "label": "Lead of {Text}", "dataSource": "Members-{Value}" },
@@ -227,14 +232,14 @@ public class FormBinderTests {
 
 		// Each crew has a lead to choose among its own members, and each member a field that names its crew and itself.
 		Assert.That(
-			bound.GetAllFields().Select(field => $"{field.ID}: {field.Label}"),
+			bound.GetAllFields().Select(field => $"{field.Id}: {field.Label}"),
 			Is.EqualTo(new[] {
 				"Lead-red: Lead of Red", "Role-red-ann: Ann of Red", "Role-red-bob: Bob of Red", "Lead-blue: Lead of Blue", "Role-blue-cy: Cy of Blue"
 			})
 		);
 		Assert.That(ListOptions(bound, "Lead-red"), Is.EqualTo(new[] { "ann=Ann", "bob=Bob" }));
 		Assert.That(ListOptions(bound, "Lead-blue"), Is.EqualTo(new[] { "cy=Cy" }));
-		Assert.That(bound.GetAllControls().OfType<FormFieldRepeater>(), Is.Empty);
+		Assert.That(bound.GetAllBlocks().OfType<FieldRepeater>(), Is.Empty);
 	}
 
 	/// <summary>Repeaters nest as deep as <see cref="FormBinder.MaxRepeaterDepth"/> and no deeper.</summary>
@@ -242,17 +247,17 @@ public class FormBinderTests {
 	[TestCase(FormBinder.MaxRepeaterDepth + 1, false)]
 	public async Task RepeatersNestToALimit(int depth, bool binds) {
 		// Wrap one text box in that many repeaters over a source of one row.
-		var one = new ListDataSource<FormOption>([new FormOption("1", "One")]);
+		var one = new ListDataSource<Option>([new Option("1", "One")]);
 		using var services = FormFixtures.CreateServices(collection => collection.AddFormDataSource("One", _ => one));
-		FormControl control = new FormTextBox { ID = "Innermost" };
+		Block control = new TextBox { Id = "Innermost" };
 		for (var level = 0; level < depth; level++)
-			control = new FormFieldRepeater { DataSource = "One", Fields = [control] };
+			control = new FieldRepeater { DataSource = "One", Children = [control] };
 		var definition = FormFixtures.Form(control);
 		var binder = services.GetRequiredService<FormBinder>();
 
 		// The limit binds, and one more is refused.
 		if (binds)
-			Assert.That((await binder.BindAsync(definition)).GetAllControls().Select(bound => bound.ID), Is.EqualTo(new[] { null, "Innermost" }));
+			Assert.That((await binder.BindAsync(definition)).GetAllBlocks().Select(bound => bound.Id), Is.EqualTo(new[] { null, "Innermost" }));
 		else
 			await Assert.ThatAsync(async () => await binder.BindAsync(definition), Throws.InvalidOperationException.With.Message.Contains("nested more than 8 deep"));
 	}
@@ -262,12 +267,12 @@ public class FormBinderTests {
 	public async Task CopiesThatShareAnIdentifierAreRefused() {
 		// A template whose identifier takes nothing from the row.
 		using var services = CreateServices();
-		var definition = FormFixtures.Form(new FormFieldRepeater { DataSource = "Countries", Fields = [new FormTextBox { ID = "Same" }] });
+		var definition = FormFixtures.Form(new FieldRepeater { DataSource = "Countries", Children = [new TextBox { Id = "Same" }] });
 
 		// Two rows make two controls of that identifier.
 		await Assert.ThatAsync(
 			async () => await services.GetRequiredService<FormBinder>().BindAsync(definition),
-			Throws.InvalidOperationException.With.Message.Contains("The id 'Same' is used by 2 controls")
+			Throws.InvalidOperationException.With.Message.Contains("The id 'Same' is used by 2 blocks")
 		);
 	}
 
@@ -303,12 +308,12 @@ public class FormBinderTests {
 	[Test]
 	public async Task ASetTheFormDoesNotDeclareIsTheHosts() {
 		// The host has two sets, one of which the form declares itself.
-		var hostOnly = new FormValidationRules { Name = "HostOnly", Rules = [new FormLengthRule { Min = 2 }] };
+		var hostOnly = new ValidationRules { Name = "HostOnly", Rules = [new LengthRule { Min = 2 }] };
 		using var services = FormFixtures.CreateServices(collection => {
 			collection.AddFormValidationRules(hostOnly);
-			collection.AddFormValidationRules(new FormValidationRules { Name = "Shared", Rules = [new FormLengthRule { Max = 9 }] });
+			collection.AddFormValidationRules(new ValidationRules { Name = "Shared", Rules = [new LengthRule { Max = 9 }] });
 		});
-		var definition = FormDefinition.ReadJson("""
+		var definition = FormMarkup.ReadJson("""
 			{ "validationRules": [ { "name": "Shared", "rules": [ { "type": "length", "max": 5 } ] } ],
 			  "sections": [ { "fields": [
 				{ "type": "textBox", "id": "A", "label": "A", "validation": "Shared" },
@@ -327,7 +332,7 @@ public class FormBinderTests {
 	public async Task ASetNobodyDeclaresIsReported() {
 		// A field that names a set nobody has.
 		using var services = CreateServices();
-		var definition = FormFixtures.Form(new FormTextBox { ID = "A", Validation = "Missing" });
+		var definition = FormFixtures.Form(new TextBox { Id = "A", Validation = "Missing" });
 
 		// Binding says which field and which name.
 		await Assert.ThatAsync(
@@ -342,8 +347,8 @@ public class FormBinderTests {
 		// Bind the form with a photo box, a video box and an attachment box.
 		using var services = CreateServices();
 		var bound = await services.GetRequiredService<FormBinder>().BindAsync(FormFixtures.Read("Everything.xml"));
-		var photo = (FormFileRule)bound.Field("Photo").Rules.Single();
-		var resume = bound.Field("Resume").Rules.Cast<FormFileRule>().ToArray();
+		var photo = (FileRule)bound.Field("Photo").Rules.Single();
+		var resume = bound.Field("Resume").Rules.Cast<FileRule>().ToArray();
 
 		// The photo box takes pictures up to its size. The attachment box has the rule of its attributes and then its written one.
 		Assert.That(photo.Accept + " " + photo.MaxSize, Is.EqualTo("image/* 5MB"));
@@ -356,7 +361,7 @@ public class FormBinderTests {
 	public async Task AFileFieldThatAcceptsAnythingGetsNoRule() {
 		// An attachment box without attributes.
 		using var services = CreateServices();
-		var bound = await services.GetRequiredService<FormBinder>().BindAsync(FormFixtures.Form(new FormAttachmentBox { ID = "Any" }));
+		var bound = await services.GetRequiredService<FormBinder>().BindAsync(FormFixtures.Form(new AttachmentBox { Id = "Any" }));
 
 		// It has no rules.
 		Assert.That(bound.Field("Any").Rules, Is.Empty);
@@ -387,7 +392,7 @@ public class FormBinderTests {
 		// A host that words two messages its own way.
 		var messages = new FormMessages { Required = "{Label} fehlt", LengthMax = "{Label}: höchstens {Max} Zeichen" };
 		using var services = FormFixtures.CreateServices(collection => collection.AddSingleton(messages));
-		var definition = FormFixtures.Form(new FormTextBox { ID = "A", Label = "Name", Required = true, Rules = [new FormLengthRule { Max = 3 }] });
+		var definition = FormFixtures.Form(new TextBox { Id = "A", Label = "Name", Required = true, Rules = [new LengthRule { Max = 3 }] });
 		var bound = await services.GetRequiredService<FormBinder>().BindAsync(definition);
 
 		// The bound form carries the host's wording.
@@ -401,7 +406,7 @@ public class FormBinderTests {
 		// An outer section that quotes an inner one, which quotes two fields and something the form does not have.
 		using var services = CreateServices();
 		var binder = services.GetRequiredService<FormBinder>();
-		var definition = FormDefinition.ReadJson("""
+		var definition = FormMarkup.ReadJson("""
 			{ "sections": [ { "id": "Outer", "description": "Trucks: {Inner}", "fields": [
 				{ "type": "section", "id": "Inner", "description": "{Truck} - {Operator} @ {Missing}", "fields": [
 					{ "type": "textBox", "id": "Truck" },
@@ -411,7 +416,7 @@ public class FormBinderTests {
 		var withBraces = await binder.BindAsync(definition, new FormBindContext { Values = new FormValues { ["Truck"] = "{Operator}", ["Operator"] = "Ann" } });
 
 		// A field without a value reads as a question mark, an unknown token stays, and a quoted value is not read for tokens again.
-		Assert.That(bound.Sections[0].Fields[0], Has.Property(nameof(FormSection.Description)).EqualTo("DT01 - ? @ {Missing}"));
+		Assert.That(bound.Sections[0].Children[0], Has.Property(nameof(Section.Description)).EqualTo("DT01 - ? @ {Missing}"));
 		Assert.That(bound.Sections[0].Description, Is.EqualTo("Trucks: DT01 - ? @ {Missing}"));
 		Assert.That(withBraces.Sections[0].Description, Is.EqualTo("Trucks: {Operator} - Ann @ {Missing}"));
 	}
@@ -423,20 +428,20 @@ public class FormBinderTests {
 		// Bind the form of display policies for filling in.
 		using var services = CreateServices();
 		var context = new FormBindContext { Mode = mode, Values = new FormValues { ["Filled"] = "f", ["InFilled"] = "x" } };
-		var bound = await services.GetRequiredService<FormBinder>().BindAsync(FormDefinition.ReadJson(DisplayForm), context);
+		var bound = await services.GetRequiredService<FormBinder>().BindAsync(FormMarkup.ReadJson(DisplayForm), context);
 		var secret = bound.Field("Secret");
 
 		// The hidden label and section are gone, the hidden text box is a hidden field with its value, and what hides when empty stays to be filled in.
 		Assert.That(
-			bound.GetAllControls().Select(control => control.ID),
+			bound.GetAllBlocks().Select(control => control.Id),
 			Is.EqualTo(new[] {
 				"Shown", "Secret", "Optional", "Filled", "Page", "EmptyGroup", "InEmpty", "FilledGroup", "Row", "InFilled", "EmptySection", "InEmptySection"
 			})
 		);
-		Assert.That(secret, Is.TypeOf<FormHiddenField>());
+		Assert.That(secret, Is.TypeOf<HiddenField>());
 		Assert.That(secret.Value, Is.EqualTo("s3"));
-		Assert.That(bound.Field("Page"), Is.TypeOf<FormHiddenField>());
-		Assert.That(bound.GetAllControls().Select(control => control.DisplayPolicy), Is.All.EqualTo(FormDisplayPolicy.Always));
+		Assert.That(bound.Field("Page"), Is.TypeOf<HiddenField>());
+		Assert.That(bound.GetAllBlocks().Select(DisplayOf), Is.All.EqualTo(FormDisplayPolicy.Always));
 	}
 
 	/// <summary>A read-only view leaves out what is hidden and what hides when it has no value.</summary>
@@ -445,24 +450,23 @@ public class FormBinderTests {
 		// Bind the form of display policies for reading.
 		using var services = CreateServices();
 		var context = new FormBindContext { Mode = FormMode.View, Values = new FormValues { ["Filled"] = "f", ["InFilled"] = "x" } };
-		var bound = await services.GetRequiredService<FormBinder>().BindAsync(FormDefinition.ReadJson(DisplayForm), context);
+		var bound = await services.GetRequiredService<FormBinder>().BindAsync(FormMarkup.ReadJson(DisplayForm), context);
 
 		// Only what has something to show is left. A section stays for a value anywhere inside it.
-		Assert.That(bound.GetAllControls().Select(control => control.ID), Is.EqualTo(new[] { "Shown", "Filled", "FilledGroup", "Row", "InFilled" }));
-		Assert.That(bound.GetAllControls().Select(control => control.DisplayPolicy), Is.All.EqualTo(FormDisplayPolicy.Always));
+		Assert.That(bound.GetAllBlocks().Select(control => control.Id), Is.EqualTo(new[] { "Shown", "Filled", "FilledGroup", "Row", "InFilled" }));
+		Assert.That(bound.GetAllBlocks().Select(DisplayOf), Is.All.EqualTo(FormDisplayPolicy.Always));
 	}
 
 	/// <summary>A definition with a mistake is not bound, and the mistake is named before any source is asked for its rows.</summary>
 	[Test]
 	public async Task ADefinitionWithAMistakeIsNotBound() {
 		// A field without an identifier, beside a repeater whose source would be fetched first.
-		var provider = new RecordingFormDataSourceProvider(new FormOption("a", "Alpha"));
+		var provider = new RecordingFormDataSourceProvider(new Option("a", "Alpha"));
 		using var services = FormFixtures.CreateServices(collection => collection.AddNamedSingleton<IFormDataSourceProvider>("counting", _ => provider));
 		var definition = FormFixtures.Form(
-			new FormFieldRepeater { DataSource = "Rows", Fields = [new FormTextBox { ID = "Row{@}" }] },
-			new FormTextBox { Label = "Name" }
-		);
-		definition.DataSources = [new FormDataSource { Name = "Rows", Provider = "counting" }];
+			new FieldRepeater { DataSource = "Rows", Children = [new TextBox { Id = "Row{@}" }] },
+			new TextBox { Label = "Name" }
+		) with { DataSources = [new DataSource { Name = "Rows", Provider = "counting" }] };
 
 		// Binding names the mistake and fetches nothing.
 		await Assert.ThatAsync(async () => await services.GetRequiredService<FormBinder>().BindAsync(definition),
@@ -489,13 +493,13 @@ public class FormBinderTests {
 	[Test]
 	public async Task BindingSynchronouslyGivesTheSameForm() {
 		using var services = FormFixtures.CreateServices(collection => {
-			collection.AddFormDataSource("Crews", _ => new ListDataSource<FormOption>([new FormOption("red", "Red"), new FormOption("blue", "Blue")]));
-			collection.AddFormDataSource("Members-red", _ => new ListDataSource<FormOption>([new FormOption("ann", "Ann"), new FormOption("bob", "Bob")]));
-			collection.AddFormDataSource("Members-blue", _ => new ListDataSource<FormOption>([new FormOption("cy", "Cy")]));
-			collection.AddFormDataSource("Countries", _ => new ListDataSource<FormOption>([new FormOption("AU", "Australia")]));
+			collection.AddFormDataSource("Crews", _ => new ListDataSource<Option>([new Option("red", "Red"), new Option("blue", "Blue")]));
+			collection.AddFormDataSource("Members-red", _ => new ListDataSource<Option>([new Option("ann", "Ann"), new Option("bob", "Bob")]));
+			collection.AddFormDataSource("Members-blue", _ => new ListDataSource<Option>([new Option("cy", "Cy")]));
+			collection.AddFormDataSource("Countries", _ => new ListDataSource<Option>([new Option("AU", "Australia")]));
 		});
 		var binder = services.GetRequiredService<FormBinder>();
-		var repeaters = FormDefinition.ReadJson("""
+		var repeaters = FormMarkup.ReadJson("""
 			{ "sections": [ { "fields": [
 				{ "type": "fieldRepeater", "dataSource": "Crews", "fields": [
 					{ "type": "dropDownList", "id": "Lead-{Value}", "label": "Lead of {Text}", "dataSource": "Members-{Value}" },
@@ -507,7 +511,7 @@ public class FormBinderTests {
 		foreach (var definition in FormFixtures.PairedForms.Select(name => FormFixtures.Read(name + ".json")).Append(repeaters))
 			foreach (var mode in new[] { FormMode.New, FormMode.Edit, FormMode.View }) {
 				var context = new FormBindContext { Mode = mode, Values = new FormValues { ["FullName"] = "Ada" } };
-				Assert.That(binder.Bind(definition, context).WriteJson(), Is.EqualTo((await binder.BindAsync(definition, context)).WriteJson()));
+				Assert.That(FormMarkup.WriteJson(binder.Bind(definition, context)), Is.EqualTo(FormMarkup.WriteJson(await binder.BindAsync(definition, context))));
 			}
 	}
 
@@ -520,11 +524,11 @@ public class FormBinderTests {
 		var filled = await binder.BindAsync(FormFixtures.Read(name));
 
 		// For filling in, every repeater is expanded, every source has delivered its rows and the result is a sound form.
-		Assert.That(filled.GetAllControls().OfType<FormFieldRepeater>(), Is.Empty);
+		Assert.That(filled.GetAllBlocks().OfType<FieldRepeater>(), Is.Empty);
 		Assert.That(filled.Validate().ErrorMessages, Is.Empty);
-		Assert.That(filled.GetAllFields().OfType<FormChoiceField>().Where(choice => choice.DataSource != null).Select(choice => choice.Options.Length),
+		Assert.That(filled.GetAllFields().OfType<ChoiceField>().Where(choice => choice.DataSource != null).Select(choice => choice.Options.Length),
 			Is.All.GreaterThanOrEqualTo(2));
-		Assert.That(filled.GetAllFields().OfType<FormChoiceField>().SelectMany(choice => choice.Options).Select(option => option.Value), Is.All.Not.Null);
+		Assert.That(filled.GetAllFields().OfType<ChoiceField>().SelectMany(choice => choice.Options).Select(option => option.Value), Is.All.Not.Null);
 
 		// The other modes bind as well.
 		foreach (var mode in new[] { FormMode.Edit, FormMode.View })
@@ -534,22 +538,22 @@ public class FormBinderTests {
 	// The services of a host that has the country list the fixtures name, and optionally its own way of fetching an address.
 	private static ServiceProvider CreateServices(IFormDataSourceProvider urlProvider = null)
 		=> FormFixtures.CreateServices(collection => {
-			collection.AddFormDataSource("Countries", _ => new ListDataSource<FormOption>([new FormOption("au", "Australia"), new FormOption("nz", "New Zealand")]));
+			collection.AddFormDataSource("Countries", _ => new ListDataSource<Option>([new Option("au", "Australia"), new Option("nz", "New Zealand")]));
 			if (urlProvider != null)
-				collection.AddNamedSingleton(FormDataSource.UrlProvider, _ => urlProvider);
+				collection.AddNamedSingleton(DataSource.UrlProvider, _ => urlProvider);
 		});
 
 	// The options of a choice field as lines of value and text.
-	private static string[] ListOptions(FormDefinition form, string id)
-		=> ((FormChoiceField)form.Field(id)).Options.Select(option => $"{option.Value}={option.Text}").ToArray();
+	private static string[] ListOptions(Form form, string id)
+		=> ((ChoiceField)form.Field(id)).Options.Select(option => $"{option.Value}={option.Text}").ToArray();
 
 	#region Inner Types
 
 	/// <summary>A binder that answers every data source with the same rows, as a host without named registrations would by overriding.</summary>
 	private sealed class AnySourceFormBinder : FormBinder {
 		private readonly RecordingFormDataSourceProvider _provider = new(
-			new FormOption("a", "Alpha") { Data = new Dictionary<string, string> { ["Name"] = "Alpha", ["Display"] = "Alpha Display" } },
-			new FormOption("b", "Beta") { Data = new Dictionary<string, string> { ["Name"] = "Beta", ["Display"] = "Beta Display" } }
+			new Option("a", "Alpha") { Data = new Dictionary<string, string> { ["Name"] = "Alpha", ["Display"] = "Alpha Display" } },
+			new Option("b", "Beta") { Data = new Dictionary<string, string> { ["Name"] = "Beta", ["Display"] = "Beta Display" } }
 		);
 
 		/// <summary>Creates the binder.</summary>
@@ -564,4 +568,15 @@ public class FormBinderTests {
 	}
 
 	#endregion
+
+	// The display of a block that has one, and Always for one that has none.
+	private static FormDisplayPolicy DisplayOf(Block block)
+		=> block switch {
+			Field field => field.Display,
+			Section section => section.Display,
+			FieldRepeater repeater => repeater.Display,
+			Label label => label.Display,
+			HtmlBox link => link.Display,
+			_ => FormDisplayPolicy.Always
+		};
 }

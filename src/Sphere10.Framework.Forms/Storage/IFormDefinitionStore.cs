@@ -6,15 +6,17 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// Where form definitions are kept by name. Single definitions are read and written through the repository members, and listing
 /// goes through a data source, because a repository has no query of its own. A host chooses the implementation, which is memory
 /// for tests, a folder of files for a small host, or the product's database.
 /// </summary>
-public interface IFormDefinitionStore : IRepository<FormDefinition, string> {
+public interface IFormDefinitionStore : IRepository<Form, string> {
 
 	/// <summary>A data source over the definitions the store holds when it is called.</summary>
-	IDataSource<FormDefinition> GetDefinitions();
+	IDataSource<Form> GetDefinitions();
 }

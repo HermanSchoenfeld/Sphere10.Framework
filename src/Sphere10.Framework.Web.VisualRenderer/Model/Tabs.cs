@@ -6,7 +6,10 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-/// <summary>A collection of tab panels, readable sequentially without scripting.</summary>
-public sealed record TabsBlock : ContainerVisual;
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>Tabs, of which one shows at a time. Each <see cref="Tab"/> inside is one tab.</summary>
+public sealed record Tabs : Container;

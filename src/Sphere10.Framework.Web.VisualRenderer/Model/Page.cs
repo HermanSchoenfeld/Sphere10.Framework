@@ -7,68 +7,46 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>One page: the blocks of a Notion page, under its title, icon and cover. A website's page is the same page with a navigation bar, header and footer.</summary>
+public sealed record Page : PageBase, IPageContent {
 
-/// <summary>A materialized page, or fragment when RenderFrame is false. ShowPageHeader=false renders children directly.</summary>
-public sealed record DocumentBlock : VisualNode {
-	public string Title { get; init; } = "";
-
-	public string Name { get; init; } = "";
-
-	public string Description { get; init; } = "";
-
-	public VisualInline[] Subtitle { get; init; } = Array.Empty<VisualInline>();
-
-	public string[] Keywords { get; init; } = Array.Empty<string>();
-
-	public string Author { get; init; } = "";
-
-	public DateTimeOffset? CreatedTime { get; init; }
-
-	public DateTimeOffset? UpdatedTime { get; init; }
-
-	public Icon Icon { get; init; }
-
-	public string CoverUrl { get; init; }
-
-	/// <summary>
-	/// The part of the cover image to keep in view when the banner is less tall than the image: 0 keeps its top, 1 its bottom and 0.5
-	/// its middle. Null leaves it to the theme.
-	/// </summary>
-	public double? CoverPosition { get; init; }
-
-	public bool TitleOnCover { get; init; }
-
-	/// <summary>
-	/// Whether the author made the page as wide as the window (true) or left it the narrow column of a document (false). Null, when the
-	/// source does not say, leaves the width to the theme. The <c>default</c> theme draws both, and a theme that keeps one width for every
-	/// page sets its <c>page_full_width</c> token to <c>off</c>.
-	/// </summary>
-	public bool? FullWidth { get; init; }
-
-	/// <summary>Whether the author made the text of the page small.</summary>
-	public bool SmallText { get; init; }
-
-	/// <summary>The font that the author gave the whole page.</summary>
+	/// <summary>The font the author gave the whole page.</summary>
+	[XmlAttribute("font"), DefaultValue(PageFont.Default)]
 	public PageFont Font { get; init; }
 
-	public string PageStyle { get; init; } = "wide";
+	/// <summary>
+	/// How wide the author made the page. The <c>default</c> theme draws both widths, and a theme that keeps one width for every page sets its
+	/// <c>page_full_width</c> token to <c>off</c>.
+	/// </summary>
+	[XmlAttribute("width"), DefaultValue(PageWidth.Default)]
+	public PageWidth Width { get; init; }
 
-	public bool RenderFrame { get; init; } = true;
+	/// <summary>Whether the author made the page's text small.</summary>
+	[XmlAttribute("smallText"), DefaultValue(false)]
+	public bool SmallText { get; init; }
 
-	public bool ShowPageHeader { get; init; } = true;
+	/// <summary>Whether the title is written on the cover.</summary>
+	[XmlAttribute("titleOnCover"), DefaultValue(false)]
+	public bool TitleOnCover { get; init; }
 
-	/// <summary>Omit automatic references to contained pages from HTML within this document's scope.</summary>
+	/// <summary>Whether the title, icon and cover are drawn above the blocks.</summary>
+	[XmlAttribute("showTitle"), DefaultValue(true)]
+	public bool ShowTitle { get; init; } = true;
+
+	/// <summary>Whether the automatic references to the pages that this page holds are left out.</summary>
+	[XmlAttribute("hideEmbeddedPages"), DefaultValue(false)]
 	public bool HideEmbeddedPages { get; init; }
 
-	public VisualNode[] Children { get; init; } = Array.Empty<VisualNode>();
+	/// <summary>The text under the title, such as a database's description.</summary>
+	[XmlElement("Subtitle")]
+	public RichText Subtitle { get; init; } = new();
 
-	public string[] Themes { get; init; } = Array.Empty<string>();
+	/// <summary>The blocks, in order. Their elements are the block vocabulary of <see cref="VisualMarkup"/>.</summary>
+	public Block[] Children { get; init; } = [];
 
-	/// <summary>Trusted scalar presentation values, never source objects or service callbacks.</summary>
-	public IReadOnlyDictionary<string, string> Tokens { get; init; } = new Dictionary<string, string>();
-
-	public IReadOnlyDictionary<string, VisualNode> Slots { get; init; } = new Dictionary<string, VisualNode>();
+	public bool ShouldSerializeSubtitle() => Subtitle is { IsEmpty: false };
 }

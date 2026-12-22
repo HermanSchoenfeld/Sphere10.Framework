@@ -6,8 +6,15 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A date or a range of dates.</summary>
 public sealed record DateValue : VisualValue {
-	public Date Date { get; init; }
+
+	/// <summary>The date.</summary>
+	[XmlElement("Date")]
+	public Date Date { get; init; } = new();
 }

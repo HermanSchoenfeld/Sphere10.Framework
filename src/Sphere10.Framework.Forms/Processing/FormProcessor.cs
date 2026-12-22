@@ -12,8 +12,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Forms;
 
 /// <summary>
 /// Accepts a submission of a stored form. It binds the submitted values, validates them, keeps the uploaded files, records the
@@ -71,8 +72,7 @@ public class FormProcessor {
 		var form = await _binder.BindAsync(definition, context, cancellationToken);
 
 		// A new submission brings its files as uploads, so a value that names a file already in the store is not taken from it.
-		foreach (var fileField in form.GetAllFields().OfType<FormFileField>())
-			fileField.Value = null;
+		form = FormTree.Rewrite(form, block => [block is FileField file ? file with { Value = null } : block]);
 
 		// Reject a submission that fails validation, with the messages for its fields.
 		var messages = Validate(form, request);
@@ -91,25 +91,24 @@ public class FormProcessor {
 	/// <param name="form">The bound form, whose fields hold the submitted values.</param>
 	/// <param name="request">The submission as it arrived.</param>
 	/// <returns>One message for each field that failed, or none to accept the submission.</returns>
-	protected virtual FormFieldMessage[] Validate(FormDefinition form, FormSubmitRequest request) => _validator.Validate(form, request.Files).Value;
+	protected virtual FormFieldMessage[] Validate(Form form, FormSubmitRequest request) => _validator.Validate(form, request.Files).Value;
 
 	/// <summary>Keeps each uploaded file in the file store and makes its key the value of its field.</summary>
-	/// <param name="form">The bound form, whose file fields receive the keys.</param>
+	/// <param name="form">The bound form, whose file fields are kept.</param>
 	/// <param name="request">The submission with its uploads.</param>
 	/// <param name="cancellationToken">Cancels the copying.</param>
-	/// <returns>A record of each file kept.</returns>
-	protected virtual async Task<FormSubmissionFile[]> StoreFilesAsync(FormDefinition form, FormSubmitRequest request, CancellationToken cancellationToken) {
+	/// <returns>A record of each file kept, whose key becomes the value of its field.</returns>
+	protected virtual async Task<FormSubmissionFile[]> StoreFilesAsync(Form form, FormSubmitRequest request, CancellationToken cancellationToken) {
 		// Only an upload for a file field of the form is kept. Each becomes a new file of the store.
 		var kept = new List<FormSubmissionFile>();
-		foreach (var field in form.GetAllFields().OfType<FormFileField>()) {
-			var upload = request.Files.FirstOrDefault(candidate => candidate.FieldName == field.ID);
+		foreach (var field in form.GetAllFields().OfType<FileField>()) {
+			var upload = request.Files.FirstOrDefault(candidate => candidate.FieldName == field.Id);
 			if (upload == null)
 				continue;
 			var key = _files.NewFile();
 			await using (var target = _files.OpenWrite(key))
 				await upload.Content.CopyToAsync(target, cancellationToken);
-			field.Value = key.ToString();
-			kept.Add(new FormSubmissionFile { Field = field.ID, Key = key, FileName = upload.FileName, ContentType = upload.ContentType, Length = upload.Length });
+			kept.Add(new FormSubmissionFile { Field = field.Id, Key = key, FileName = upload.FileName, ContentType = upload.ContentType, Length = upload.Length });
 		}
 		return kept.ToArray();
 	}
@@ -118,11 +117,13 @@ public class FormProcessor {
 	/// <param name="form">The bound form, whose fields hold the accepted values.</param>
 	/// <param name="request">The submission as it arrived.</param>
 	/// <param name="files">The files kept for it.</param>
-	protected virtual FormSubmission CreateSubmission(FormDefinition form, FormSubmitRequest request, FormSubmissionFile[] files) {
+	protected virtual FormSubmission CreateSubmission(Form form, FormSubmitRequest request, FormSubmissionFile[] files) {
 		// The values are those of the form's own fields, so nothing the form does not ask for is stored.
 		var values = new FormValues();
 		foreach (var field in form.GetAllFields().Where(field => field.Value != null))
-			values[field.ID] = field.Value;
+			values[field.Id] = field.Value;
+		foreach (var file in files)
+			values[file.Field] = file.Key.ToString();
 
 		// The summary quotes the values as they are, and a value is never read again for tokens.
 		var summary = string.IsNullOrEmpty(form.Summary)

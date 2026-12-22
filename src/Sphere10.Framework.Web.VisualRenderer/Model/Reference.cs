@@ -6,18 +6,31 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-public sealed record Reference {
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A mention of a page or a database, drawn with its icon and title. A whole line that refers to a page is a <see cref="ReferenceBlock"/>.</summary>
+public sealed record Reference : Inline {
+
+	/// <summary>The address of the page. Null when it cannot be linked.</summary>
+	[XmlAttribute("url")]
 	public string Url { get; init; }
 
+	/// <summary>The title shown.</summary>
+	[XmlAttribute("label"), DefaultValue("")]
 	public string Label { get; init; } = "";
 
-	public Icon Icon { get; init; }
+	/// <summary>The page's icon: an emoji or the address of a picture.</summary>
+	[XmlAttribute("icon")]
+	public string Icon { get; init; }
 
-	public bool ShowIndicator { get; init; }
+	/// <summary>Whether the icon is shown as the mark of a link to a page.</summary>
+	[XmlAttribute("indicator"), DefaultValue(false)]
+	public bool Indicator { get; init; }
 
-	public bool IsAvailable { get; init; } = true;
-
-	public string PlainTextOverride { get; init; }
+	/// <summary>Whether the page can be reached. An unavailable page is shown without a link.</summary>
+	[XmlAttribute("available"), DefaultValue(true)]
+	public bool Available { get; init; } = true;
 }

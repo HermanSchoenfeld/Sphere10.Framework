@@ -12,8 +12,13 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using File = System.IO.File;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application.Tests;
+namespace Sphere10.Framework.Forms.Tests;
 
 /// <summary>
 /// The stores of definitions and submissions that ship with the forms module. The memory and the folder implementations answer
@@ -38,7 +43,7 @@ public class FormStoreTests {
 
 		// Each is found by its name with everything it had, and another name is not found.
 		Assert.That(store.TryGet("membership", out var found), Is.True);
-		Assert.That(found.WriteJson(), Is.EqualTo(membership.WriteJson()));
+		Assert.That(FormMarkup.WriteJson(found), Is.EqualTo(FormMarkup.WriteJson(membership)));
 		Assert.That(store.Contains("services-enquiry"), Is.True);
 		Assert.That(store.TryGet("unknown", out var missing), Is.False);
 		Assert.That(missing, Is.Null);
@@ -46,8 +51,7 @@ public class FormStoreTests {
 			Is.EquivalentTo(new[] { "membership", "services-enquiry" }));
 
 		// A changed form replaces the stored one.
-		membership.Title = "Join us";
-		store.Update(membership);
+		store.Update(membership with { Title = "Join us" });
 		Assert.That(store.TryGet("membership", out var changed), Is.True);
 		Assert.That(changed.Title, Is.EqualTo("Join us"));
 
@@ -116,15 +120,13 @@ public class FormStoreTests {
 		Assert.That(contact.Name, Is.EqualTo("contact"));
 
 		// A change is written back in the syntax the file has, and a new form is written as XML.
-		contact.Title = "Contact us";
-		store.Update(contact);
+		store.Update(contact with { Title = "Contact us" });
 		store.TryGet("membership", out var membership);
-		membership.Title = "Join us";
-		store.Update(membership);
-		store.Create(new FormDefinition { Name = "fresh", Title = "Fresh" });
-		Assert.That(File.ReadAllText(Path.Combine(folder, "contact.xml")), Does.StartWith("<").And.Contain("Contact us").And.Contain("encoding=\"utf-8\""));
+		store.Update(membership with { Title = "Join us" });
+		store.Create(new Form { Name = "fresh", Title = "Fresh" });
+		Assert.That(File.ReadAllText(Path.Combine(folder, "contact.xml")), Does.StartWith("<Form").And.Contain("Contact us"));
 		Assert.That(File.ReadAllText(Path.Combine(folder, "membership.json")), Does.StartWith("{").And.Contain("Join us"));
-		Assert.That(File.ReadAllText(Path.Combine(folder, "fresh.xml")), Does.Contain("<Title>Fresh</Title>"));
+		Assert.That(File.ReadAllText(Path.Combine(folder, "fresh.xml")), Does.Contain("title=\"Fresh\""));
 
 		// Clearing deletes the forms and leaves the note.
 		store.Clear();
@@ -138,11 +140,11 @@ public class FormStoreTests {
 		var folder = Tools.FileSystem.GetTempEmptyDirectory();
 		using var cleanup = Tools.Scope.DeleteDirOnDispose(folder);
 		using var store = new FileFormDefinitionStore(folder);
-		store.Create(new FormDefinition { Name = "one" });
+		store.Create(new Form { Name = "one" });
 
 		// A second form of that name, a change or deletion of a form it does not hold, and a name that reaches outside the folder.
-		Assert.That(() => store.Create(new FormDefinition { Name = "one" }), Throws.InvalidOperationException.With.Message.Contains("'one' already exists"));
-		Assert.That(() => store.Update(new FormDefinition { Name = "two" }), Throws.InvalidOperationException.With.Message.Contains("no form named 'two'"));
+		Assert.That(() => store.Create(new Form { Name = "one" }), Throws.InvalidOperationException.With.Message.Contains("'one' already exists"));
+		Assert.That(() => store.Update(new Form { Name = "two" }), Throws.InvalidOperationException.With.Message.Contains("no form named 'two'"));
 		Assert.That(() => store.Delete("two"), Throws.InvalidOperationException.With.Message.Contains("no form named 'two'"));
 		Assert.That(() => store.TryGet("../one", out _), Throws.ArgumentException);
 		Assert.That(Directory.GetFiles(folder).Select(Path.GetFileName), Is.EqualTo(new[] { "one.xml" }));
@@ -188,7 +190,7 @@ public class FormStoreTests {
 		store.Cleared += () => raised.Add("cleared");
 
 		// Make one change of each kind.
-		var form = new FormDefinition { Name = "one" };
+		var form = new Form { Name = "one" };
 		store.Create(form);
 		store.Update(form);
 		store.Delete("one");

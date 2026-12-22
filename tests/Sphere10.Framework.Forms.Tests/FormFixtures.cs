@@ -11,8 +11,13 @@ using System.IO;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using File = System.IO.File;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application.Tests;
+namespace Sphere10.Framework.Forms.Tests;
 
 /// <summary>
 /// What the forms fixtures share, which is the definition files under <c>Forms/Fixtures</c> and the services a host of the forms
@@ -24,7 +29,7 @@ internal static class FormFixtures {
 	public static readonly string[] PairedForms = ["ServicesEnquiry", "Membership", "Everything"];
 
 	/// <summary>The folder the definition files are copied to beside the test assembly.</summary>
-	public static string Folder => Path.Combine(TestContext.CurrentContext.TestDirectory, "Forms", "Fixtures");
+	public static string Folder => Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures");
 
 	/// <summary>The SH2 definitions, converted to the module's vocabulary, as paths under <see cref="Folder"/>.</summary>
 	public static string[] LegacyForms
@@ -36,16 +41,16 @@ internal static class FormFixtures {
 
 	/// <summary>The definition a fixture file holds, in whichever syntax it is written.</summary>
 	/// <param name="name">The file's path under <see cref="Folder"/>.</param>
-	public static FormDefinition Read(string name) => FormDefinition.Read(ReadText(name));
+	public static Form Read(string name) => FormMarkup.Read(ReadText(name));
 
 	/// <summary>A form of one section that holds the given controls.</summary>
 	/// <param name="fields">The controls of the section.</param>
-	public static FormDefinition Form(params FormControl[] fields) => new() { Name = "test", Sections = [new FormSection { Fields = fields }] };
+	public static Form Form(params Block[] fields) => new() { Name = "test", Sections = [new Section { Children = fields }] };
 
 	/// <summary>The field of a form with the given identifier.</summary>
 	/// <param name="form">The form.</param>
 	/// <param name="id">The identifier.</param>
-	public static FormField Field(this FormDefinition form, string id) => form.GetAllFields().Single(field => field.ID == id);
+	public static Field Field(this Form form, string id) => form.GetAllFields().Single(field => field.Id == id);
 
 	/// <summary>The services of a host that uses the forms module. The host registers its own services first, as a product does.</summary>
 	/// <param name="configure">Registers what the host itself supplies, or null for a host that supplies nothing.</param>

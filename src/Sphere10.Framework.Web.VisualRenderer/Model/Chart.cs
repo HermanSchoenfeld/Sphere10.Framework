@@ -7,56 +7,76 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
-/// <summary>
-/// What a chart view draws. The figures are counted and summed by whoever builds the model, so a renderer only draws them.
-/// </summary>
-public sealed record DatabaseChart {
+/// <summary>The chart of a chart view.</summary>
+public sealed record Chart {
 
 	/// <summary>The kind of chart.</summary>
-	public DatabaseChartType Type { get; init; }
+	[XmlAttribute("type"), DefaultValue(ChartType.Column)]
+	public ChartType Type { get; init; }
 
-	/// <summary>The labels along the category axis, or of the slices of a donut, in order.</summary>
-	public string[] Categories { get; init; } = Array.Empty<string>();
+	/// <summary>The categories along the chart, in order.</summary>
+	[XmlArray("Categories"), XmlArrayItem("Category")]
+	public string[] Categories { get; init; } = [];
 
-	/// <summary>The series drawn, each with one figure per category. A chart that is not stacked or split has one.</summary>
-	public DatabaseChartSeries[] Series { get; init; } = Array.Empty<DatabaseChartSeries>();
+	public bool ShouldSerializeCategories() => Categories is { Length: > 0 };
 
-	/// <summary>The single figure of a <see cref="DatabaseChartType.Number"/> chart, as it is to be shown.</summary>
+	/// <summary>The series, in order.</summary>
+	[XmlElement("Series")]
+	public Series[] Series { get; init; } = [];
+
+	/// <summary>The figure a number chart shows.</summary>
+	[XmlAttribute("figure"), DefaultValue("")]
 	public string Figure { get; init; } = "";
 
-	/// <summary>The text under the chart, or null.</summary>
+	/// <summary>The chart's caption, or null.</summary>
+	[XmlAttribute("caption")]
 	public string Caption { get; init; }
 
-	/// <summary>The title of the category axis, or null to show none.</summary>
+	/// <summary>The title of the category axis, or null.</summary>
+	[XmlAttribute("categoryAxisTitle")]
 	public string CategoryAxisTitle { get; init; }
 
-	/// <summary>The title of the value axis, or null to show none.</summary>
+	/// <summary>The title of the value axis, or null.</summary>
+	[XmlAttribute("valueAxisTitle")]
 	public string ValueAxisTitle { get; init; }
 
-	/// <summary>Whether several series are stacked on each other instead of standing side by side.</summary>
+	/// <summary>Whether the series are stacked.</summary>
+	[XmlAttribute("stacked"), DefaultValue(false)]
 	public bool Stacked { get; init; }
 
-	/// <summary>Whether a line is drawn as a curve.</summary>
+	/// <summary>Whether lines are smooth.</summary>
+	[XmlAttribute("smooth"), DefaultValue(false)]
 	public bool Smooth { get; init; }
 
 	/// <summary>Whether the area under a line is filled.</summary>
+	[XmlAttribute("fillArea"), DefaultValue(false)]
 	public bool FillArea { get; init; }
 
-	/// <summary>Whether each figure is written at its bar, point or slice.</summary>
+	/// <summary>Whether values are written on the chart.</summary>
+	[XmlAttribute("showDataLabels"), DefaultValue(false)]
 	public bool ShowDataLabels { get; init; }
 
 	/// <summary>Whether the legend is shown.</summary>
+	[XmlAttribute("showLegend"), DefaultValue(false)]
 	public bool ShowLegend { get; init; }
 
-	/// <summary>The lowest value of the value axis, or null to let the chart decide.</summary>
-	public double? ValueAxisMinimum { get; init; }
+	/// <summary>The lowest value of the value axis. <see cref="double.NaN"/> leaves it to the chart.</summary>
+	[XmlAttribute("valueAxisMinimum")]
+	public double ValueAxisMinimum { get; init; } = double.NaN;
 
-	/// <summary>The highest value of the value axis, or null to let the chart decide.</summary>
-	public double? ValueAxisMaximum { get; init; }
+	/// <summary>The highest value of the value axis. <see cref="double.NaN"/> leaves it to the chart.</summary>
+	[XmlAttribute("valueAxisMaximum")]
+	public double ValueAxisMaximum { get; init; } = double.NaN;
 
-	/// <summary>The height of the chart in CSS pixels, or null for the theme's own.</summary>
-	public int? Height { get; init; }
+	/// <summary>The chart's height, in CSS pixels. 0 leaves it to the theme.</summary>
+	[XmlAttribute("height"), DefaultValue(0)]
+	public int Height { get; init; }
+
+	public bool ShouldSerializeValueAxisMinimum() => !double.IsNaN(ValueAxisMinimum);
+
+	public bool ShouldSerializeValueAxisMaximum() => !double.IsNaN(ValueAxisMaximum);
 }

@@ -11,56 +11,31 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>
-/// A single yes or no. Its value is <see cref="TrueValue"/> when ticked and <see cref="FalseValue"/> or nothing when not, and a
-/// required check box has to be ticked, which is how a form asks for consent.
-/// </summary>
-public class FormCheckBox : FormField {
+/// <summary>A field that is ticked or not, whose value is <see cref="TrueValue"/> or <see cref="FalseValue"/>.</summary>
+public sealed record CheckBox : Field {
 
-	/// <summary>The stored value of a ticked check box.</summary>
+	/// <summary>The value of a ticked check box.</summary>
 	public const string TrueValue = "1";
 
-	/// <summary>The stored value of an unticked check box.</summary>
+	/// <summary>The value of a check box that is not ticked.</summary>
 	public const string FalseValue = "0";
 
-	/// <summary>The pair of words a read-only view shows for the value.</summary>
+	/// <summary>The pair of words a form drawn as answers shows for the value.</summary>
 	[XmlIgnore]
 	[JsonProperty("convention", DefaultValueHandling = DefaultValueHandling.Ignore)]
 	[JsonConverter(typeof(StringEnumConverter), typeof(CamelCaseNamingStrategy))]
-	public FormCheckBoxDisplayConvention Convention { get; set; }
+	public FormCheckBoxDisplayConvention Convention { get; init; }
 
-	/// <summary>The <c>convention</c> attribute of the XML syntax, which carries <see cref="Convention"/> as text.</summary>
+	/// <summary>The <c>convention</c> attribute, which carries <see cref="Convention"/> as text.</summary>
 	[XmlAttribute("convention")]
 	public string ConventionText {
 		get => FormEnumText.Write(Convention);
-		set => Convention = FormEnumText.Read<FormCheckBoxDisplayConvention>(value);
+		init => Convention = FormEnumText.Read<FormCheckBoxDisplayConvention>(value);
 	}
 
-	/// <summary>Whether the check box is ticked.</summary>
+	/// <summary>Whether the value is <see cref="TrueValue"/>.</summary>
 	[XmlIgnore]
-	public bool Checked {
-		get => Value == TrueValue;
-		set => Value = value ? TrueValue : FalseValue;
-	}
-
-	/// <summary>The word a read-only view shows for the value, by <see cref="Convention"/>.</summary>
-	[XmlIgnore]
-	public string DisplayText
-		=> Convention switch {
-			FormCheckBoxDisplayConvention.TrueFalse => Checked ? "True" : "False",
-			FormCheckBoxDisplayConvention.OpenClosed => Checked ? "Open" : "Closed",
-			FormCheckBoxDisplayConvention.EnabledDisabled => Checked ? "Enabled" : "Disabled",
-			FormCheckBoxDisplayConvention.OnOff => Checked ? "On" : "Off",
-			FormCheckBoxDisplayConvention.OneZero => Checked ? "One" : "Zero",
-			FormCheckBoxDisplayConvention.ActivatedDeactivated => Checked ? "Activated" : "Deactivated",
-			_ => Checked ? "Yes" : "No"
-		};
-
-	/// <inheritdoc />
-	public override bool IsWellFormed(string value) => value is TrueValue or FalseValue;
-
-	/// <inheritdoc />
-	public override string GetInvalidMessage(FormMessages messages) => messages.InvalidOption;
+	public bool Checked => Value == TrueValue;
 }

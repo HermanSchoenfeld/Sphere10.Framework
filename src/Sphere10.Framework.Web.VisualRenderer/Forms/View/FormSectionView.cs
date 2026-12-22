@@ -6,10 +6,10 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>A group of a form's controls under an optional heading. Its children are the controls, rows of columns among them.</summary>
-public sealed record FormSectionBlock : ContainerVisual {
+public sealed record FormSectionView : Container {
 	/// <summary>The heading, or null for a section without one.</summary>
 	public string Title { get; init; }
 

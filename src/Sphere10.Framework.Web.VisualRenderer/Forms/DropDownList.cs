@@ -6,8 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field that takes one of its options, shown as a list that drops down.</summary>
-public class FormDropDownList : FormChoiceField {
-}
+/// <summary>A field whose value is chosen from a list that drops down.</summary>
+public sealed record DropDownList : ChoiceField;

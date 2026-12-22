@@ -6,10 +6,19 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-public sealed record BadgeInline : VisualInline {
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A small coloured label inside text.</summary>
+public sealed record Badge : Inline {
+
+	/// <summary>The label.</summary>
+	[XmlText]
 	public string Text { get; init; } = "";
 
+	/// <summary>The badge's colour.</summary>
+	[XmlAttribute("color"), DefaultValue(Color.Default)]
 	public Color Color { get; init; }
 }

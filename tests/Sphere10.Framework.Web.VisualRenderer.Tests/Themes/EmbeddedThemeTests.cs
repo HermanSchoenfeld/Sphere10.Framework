@@ -138,8 +138,8 @@ public class EmbeddedThemeTests {
 		try {
 			var destination = Path.Combine(outputDirectory, asset.RelativePath);
 			Directory.CreateDirectory(Path.GetDirectoryName(destination));
-			File.WriteAllBytes(destination, asset.Content.ToArray());
-			Assert.That(File.ReadAllBytes(destination), Is.EqualTo(asset.Content.ToArray()));
+			System.IO.File.WriteAllBytes(destination, asset.Content.ToArray());
+			Assert.That(System.IO.File.ReadAllBytes(destination), Is.EqualTo(asset.Content.ToArray()));
 		} finally {
 			if (Directory.Exists(outputDirectory))
 				Directory.Delete(outputDirectory, recursive: true);
@@ -170,13 +170,13 @@ public class EmbeddedThemeTests {
 		}
 	}
 
-	private static DocumentBlock CreateDemo() => new() {
+	private static Page CreateDemo() => new() {
 		Title = "Standalone embedded renderer",
 		Children = [
-			new ParagraphBlock { Text = [new TextInline { Text = "A page served entirely from memory." }] },
+			new Paragraph { Content = ["A page served entirely from memory."] },
 			new CodeBlock { Language = CodeLanguage.CSharp, Code = "Console.WriteLine(42);" },
 			new EquationBlock { Expression = "x^2 + y^2 = z^2" },
-			new ListBlock { Type = ListType.Numbered, Start = 7, Items = [new ListItemBlock { Text = [new TextInline { Text = "Seventh item" }] }] }
+			new NumberedList { Start = 7, Items = [new ListItem { Content = ["Seventh item"] }] }
 		]
 	};
 }

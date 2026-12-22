@@ -657,3 +657,12 @@ figure.ln-media-full-width { width: var(--ln-viewport-width, 100%); max-width: n
 /* A page rendered for viewing from disk has no search: it would hand the query to a web search of an address the page does not have. */
 .ln-offline .ln-articles-search, .ln-offline .ln-library-search { display: none; }
 /* End offline pages */
+
+/* Carousels */
+/* A slide's picture fills it behind its blocks, and a carousel of one slide has nothing to move to. */
+.ln-carousel { margin-block: 1rem; }
+.ln-slide { min-height: 12rem; }
+.ln-slide-background { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ln-slide-content { position: relative; padding: 3rem 4.5rem; }
+.ln-carousel[data-ln-slides="1"] > .carousel-control-prev, .ln-carousel[data-ln-slides="1"] > .carousel-control-next { display: none; }
+/* End carousels */

@@ -9,7 +9,7 @@
 namespace Sphere10.Framework.Web.VisualRenderer;
 
 /// <summary>How a view of a database lays its rows out.</summary>
-public enum DatabaseViewLayout {
+public enum ViewLayout {
 
 	/// <summary>A grid with a row per record and a column per property.</summary>
 	Table,

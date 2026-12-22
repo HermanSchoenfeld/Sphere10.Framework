@@ -6,14 +6,19 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-/// <summary>A view placed in a row of a dashboard.</summary>
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>One widget of a dashboard row, which shows a view.</summary>
 public sealed record DatabaseDashboardWidget {
 
-	/// <summary>The key of the <see cref="DatabaseView"/> shown, a view of the same database.</summary>
+	/// <summary>The key of the view it shows.</summary>
+	[XmlAttribute("view"), DefaultValue("")]
 	public string View { get; init; } = "";
 
-	/// <summary>How many of the row's twelve columns the view takes, or null to share the row evenly.</summary>
-	public int? Width { get; init; }
+	/// <summary>Its share of the row, in twelfths. 0 shares the row equally.</summary>
+	[XmlAttribute("width"), DefaultValue(0)]
+	public int Width { get; init; }
 }

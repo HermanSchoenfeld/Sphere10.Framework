@@ -15,8 +15,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+using File = System.IO.File;
+using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Application.Tests;
+namespace Sphere10.Framework.Forms.Tests;
 
 /// <summary>
 /// The forms module is registered by one call, keeps what the host registered before it and finds its providers, sources and
@@ -36,9 +41,9 @@ public class FormServicesTests {
 		Assert.That(services.GetService<FormMessages>(), Is.Not.Null.And.SameAs(services.GetService<FormMessages>()));
 		Assert.That(services.GetService<FormBinder>().Messages, Is.SameAs(services.GetService<FormMessages>()));
 		Assert.That(services.GetService<FormValidator>(), Is.Not.Null);
-		Assert.That(services.GetNamedService<IFormDataSourceProvider>(FormDataSource.ListProvider), Is.InstanceOf<ListFormDataSourceProvider>());
-		Assert.That(services.GetNamedService<IFormDataSourceProvider>(FormDataSource.HostProvider), Is.InstanceOf<HostFormDataSourceProvider>());
-		Assert.That(services.GetNamedService<IFormDataSourceProvider>(FormDataSource.UrlProvider), Is.InstanceOf<UrlFormDataSourceProvider>());
+		Assert.That(services.GetNamedService<IFormDataSourceProvider>(DataSource.ListProvider), Is.InstanceOf<ListFormDataSourceProvider>());
+		Assert.That(services.GetNamedService<IFormDataSourceProvider>(DataSource.HostProvider), Is.InstanceOf<HostFormDataSourceProvider>());
+		Assert.That(services.GetNamedService<IFormDataSourceProvider>(DataSource.UrlProvider), Is.InstanceOf<UrlFormDataSourceProvider>());
 		Assert.That(services.GetNamedService<IFormDataSourceProvider>("notion"), Is.Null);
 	}
 
@@ -71,7 +76,7 @@ public class FormServicesTests {
 		// The first has the module and its processor, and the second has its own processor once.
 		Assert.That(asked.GetService<FormProcessor>(), Is.Not.Null.And.SameAs(asked.GetService<FormProcessor>()));
 		Assert.That(asked.GetService<FormValidator>(), Is.Not.Null);
-		Assert.That(asked.GetNamedService<IFormDataSourceProvider>(FormDataSource.ListProvider), Is.InstanceOf<ListFormDataSourceProvider>());
+		Assert.That(asked.GetNamedService<IFormDataSourceProvider>(DataSource.ListProvider), Is.InstanceOf<ListFormDataSourceProvider>());
 		Assert.That(own.GetServices<FormProcessor>().Single(), Is.InstanceOf<OwnProcessor>());
 	}
 
@@ -83,15 +88,15 @@ public class FormServicesTests {
 		var provider = new RecordingFormDataSourceProvider();
 		using var services = FormFixtures.CreateServices(collection => {
 			collection.AddSingleton(messages);
-			collection.AddNamedSingleton<IFormDataSourceProvider>(FormDataSource.UrlProvider, _ => provider);
+			collection.AddNamedSingleton<IFormDataSourceProvider>(DataSource.UrlProvider, _ => provider);
 			collection.AddFormServices();
 		});
 
 		// Both are what the module uses.
 		Assert.That(services.GetService<FormBinder>().Messages, Is.SameAs(messages));
 		Assert.That(services.GetServices<FormMessages>().Count(), Is.EqualTo(1));
-		Assert.That(services.GetNamedService<IFormDataSourceProvider>(FormDataSource.UrlProvider), Is.SameAs(provider));
-		Assert.That(services.GetNamedService<IFormDataSourceProvider>(FormDataSource.ListProvider), Is.InstanceOf<ListFormDataSourceProvider>());
+		Assert.That(services.GetNamedService<IFormDataSourceProvider>(DataSource.UrlProvider), Is.SameAs(provider));
+		Assert.That(services.GetNamedService<IFormDataSourceProvider>(DataSource.ListProvider), Is.InstanceOf<ListFormDataSourceProvider>());
 	}
 
 	/// <summary>A host names its data sources and shared rules, and gets the processor it asked for once it has registered its stores.</summary>
@@ -101,11 +106,11 @@ public class FormServicesTests {
 		var folder = Tools.FileSystem.GetTempEmptyDirectory();
 		using var cleanup = Tools.Scope.DeleteDirOnDispose(folder);
 		var created = 0;
-		var rules = new FormValidationRules { Name = "Postcode", Rules = [new FormLengthRule { Min = 4, Max = 4 }] };
+		var rules = new ValidationRules { Name = "Postcode", Rules = [new LengthRule { Min = 4, Max = 4 }] };
 		using var services = FormFixtures.CreateServices(collection => {
 			collection.AddFormDataSource("Countries", _ => {
 				created++;
-				return new ListDataSource<FormOption>([new FormOption("au", "Australia"), new FormOption("nz", "New Zealand")]);
+				return new ListDataSource<Option>([new Option("au", "Australia"), new Option("nz", "New Zealand")]);
 			});
 			collection.AddFormValidationRules(rules);
 			collection.AddSingleton<IFormDefinitionStore, MemoryFormDefinitionStore>();
@@ -116,9 +121,9 @@ public class FormServicesTests {
 
 		// The source is created when it is first asked for and then kept, and the rules and the processor resolve.
 		Assert.That(created, Is.Zero);
-		Assert.That(services.GetNamedService<IDataSource<FormOption>>("Countries"), Is.SameAs(services.GetNamedService<IDataSource<FormOption>>("Countries")));
+		Assert.That(services.GetNamedService<IDataSource<Option>>("Countries"), Is.SameAs(services.GetNamedService<IDataSource<Option>>("Countries")));
 		Assert.That(created, Is.EqualTo(1));
-		Assert.That(services.GetNamedService<FormValidationRules>("Postcode"), Is.SameAs(rules));
+		Assert.That(services.GetNamedService<ValidationRules>("Postcode"), Is.SameAs(rules));
 		Assert.That(services.GetService<FormProcessor>(), Is.Not.Null);
 	}
 
@@ -126,7 +131,7 @@ public class FormServicesTests {
 	[Test]
 	public async Task TheListProviderAnswersWithTheWrittenOptions() {
 		// A declaration with two options.
-		var declaration = new FormDataSource { Name = "Sizes", Options = [new FormOption("s", "Small"), new FormOption("l", "Large")] };
+		var declaration = new DataSource { Name = "Sizes", Options = [new Option("s", "Small"), new Option("l", "Large")] };
 		var rows = await Tools.DataSources.ReadAllAsync(new ListFormDataSourceProvider().CreateDataSource(declaration, new FormValues()));
 
 		// The rows are those options.
@@ -137,7 +142,7 @@ public class FormServicesTests {
 	[Test]
 	public void TheUrlProviderEncodesTheValuesItPutsIntoTheAddress() {
 		// A locator that names a field the form has a value for and one it has not.
-		var declaration = new FormDataSource {
+		var declaration = new DataSource {
 			Name = "States", Source = "https://example.test/states?country={Country}&q={Missing}", ValueField = "code", TextField = "name"
 		};
 		var source = (UrlFormOptionDataSource)new UrlFormDataSourceProvider().CreateDataSource(declaration, new FormValues { ["Country"] = "a b&c=d/é" });

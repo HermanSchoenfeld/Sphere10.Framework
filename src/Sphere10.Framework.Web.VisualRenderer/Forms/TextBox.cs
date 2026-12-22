@@ -10,14 +10,13 @@ using System.ComponentModel;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Application;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
-/// <summary>A field for free text, on one line or several.</summary>
-public class FormTextBox : FormField {
+/// <summary>A field of free text, on one line or several.</summary>
+public sealed record TextBox : Field {
 
 	/// <summary>Whether the text may run over several lines.</summary>
-	[XmlAttribute("multiline")]
-	[DefaultValue(false)]
+	[XmlAttribute("multiline"), DefaultValue(false)]
 	[JsonProperty("multiline", DefaultValueHandling = DefaultValueHandling.Ignore)]
-	public bool Multiline { get; set; }
+	public bool Multiline { get; init; }
 }

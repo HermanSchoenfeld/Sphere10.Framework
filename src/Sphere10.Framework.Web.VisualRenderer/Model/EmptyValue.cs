@@ -6,6 +6,10 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>No value.</summary>
 public sealed record EmptyValue : VisualValue;

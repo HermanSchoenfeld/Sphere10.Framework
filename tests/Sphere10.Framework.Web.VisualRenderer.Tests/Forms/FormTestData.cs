@@ -8,7 +8,8 @@
 
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
-using Sphere10.Framework.Application;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 
@@ -106,60 +107,58 @@ internal static class FormTestData {
 	/// <summary>Creates the services a form is bound with.</summary>
 	public static ServiceProvider CreateServices() => new ServiceCollection().AddFormServices().BuildServiceProvider();
 
-	/// <summary>Binds a definition and builds its visual block.</summary>
-	/// <param name="json">The definition.</param>
+	/// <summary>Binds a form and prepares its view.</summary>
+	/// <param name="json">The form.</param>
 	/// <param name="context">The values and the mode, or null for an empty form to fill in.</param>
 	/// <param name="options">The page and receiver details, or null for the gallery's action.</param>
-	public static async Task<FormBlock> BuildAsync(string json, FormBindContext context = null, FormVisualOptions options = null) {
+	public static async Task<FormView> BuildAsync(string json, FormBindContext context = null, FormViewOptions options = null) {
 		using var services = CreateServices();
-		var binder = services.GetRequiredService<FormBinder>();
-		return await new FormVisualBuilder(binder.Messages)
-			.BuildAsync(FormDefinition.ReadJson(json), binder, context, options ?? new FormVisualOptions { Action = Action });
+		return await services.GetRequiredService<FormPreparer>().PrepareAsync(FormMarkup.ReadJson(json), context, options ?? new FormViewOptions { Action = Action });
 	}
 
 	/// <summary>
 	/// Creates, from the visual records alone, a form to fill in and a form drawn as answers. Between them they ask for every form template,
 	/// the summary of a failed submission and the captcha among them.
 	/// </summary>
-	public static FormBlock[] CreateVisualForms() {
+	public static FormView[] CreateVisualForms() {
 		FormRuleData[] required = [new FormRuleData { Type = "length", Min = "2", Message = "Name must be at least 2 characters" }];
-		VisualNode[] fields = [
-			new FormInputBlock { Name = "Name", Label = "Name", Required = true, RequiredMessage = "Name is required", Help = "Your full name",
+		Block[] fields = [
+			new InputView { Name = "Name", Label = "Name", Required = true, RequiredMessage = "Name is required", Help = "Your full name",
 				Rules = required, Error = "Name is required" },
-			new FormInputBlock { Name = "Notes", Label = "Notes", Kind = FormInputKind.Multiline },
-			new FormInputBlock { Name = "Source", Kind = FormInputKind.Hidden, Value = "page" },
-			new FormChoiceBlock {
+			new InputView { Name = "Notes", Label = "Notes", Kind = FormInputKind.Multiline },
+			new InputView { Name = "Source", Kind = FormInputKind.Hidden, Value = "page" },
+			new ChoiceView {
 				Name = "Size",
 				Label = "Size",
 				Placeholder = "Choose",
 				Options = [new FormOptionData { Value = "s", Text = "Small" }, new FormOptionData { Value = "l", Text = "Large" }],
 				Value = "l"
 			},
-			new FormChoiceBlock { Name = "Tone", Label = "Tone", Kind = FormChoiceKind.Radio, Options = [new FormOptionData { Value = "a", Text = "A" }] },
-			new FormChoiceBlock { Name = "Topics", Label = "Topics", Kind = FormChoiceKind.Check, Options = [new FormOptionData { Value = "x", Text = "X" }] },
-			new FormCheckBoxBlock { Name = "Agree", Label = "Agree", Required = true },
-			new FormFileBlock { Name = "File", Label = "File", Accept = ".pdf" }
+			new ChoiceView { Name = "Tone", Label = "Tone", Kind = FormChoiceKind.Radio, Options = [new FormOptionData { Value = "a", Text = "A" }] },
+			new ChoiceView { Name = "Topics", Label = "Topics", Kind = FormChoiceKind.Check, Options = [new FormOptionData { Value = "x", Text = "X" }] },
+			new CheckBoxView { Name = "Agree", Label = "Agree", Required = true },
+			new FileView { Name = "File", Label = "File", Accept = ".pdf" }
 		];
 		return [
-			new FormBlock {
-				Metadata = new Metadata { Anchor = "editable-form" },
+			new FormView {
+				Id = "editable-form",
 				Name = "editable",
 				Title = "Editable form",
 				Description = "A form in an editable page.",
 				Action = Action,
 				CaptchaSiteKey = "site-key",
 				Errors = ["The form is closed"],
-				Children = [new FormSectionBlock { Title = "Section", Description = "About the section", Children = fields }]
+				Children = [new FormSectionView { Title = "Section", Description = "About the section", Children = fields }]
 			},
-			new FormBlock {
-				Metadata = new Metadata { Anchor = "editable-answers" },
+			new FormView {
+				Id = "editable-answers",
 				Name = "answers",
 				Title = "Answers",
 				Mode = FormMode.View,
 				Children = [
-					new FormInputBlock { Name = "Name", Label = "Name", Value = "Ada" },
-					new FormInputBlock { Name = "Empty", Label = "Empty" },
-					new FormFileBlock { Name = "File", Label = "File", Value = "1d1c2b8e-6b7a-4c41-9d0e-2a2f0b8f5c11", FileName = "brief.pdf",
+					new InputView { Name = "Name", Label = "Name", Value = "Ada" },
+					new InputView { Name = "Empty", Label = "Empty" },
+					new FileView { Name = "File", Label = "File", Value = "1d1c2b8e-6b7a-4c41-9d0e-2a2f0b8f5c11", FileName = "brief.pdf",
 						FileUrl = "https://example.test/brief.pdf" }
 				]
 			}
@@ -168,6 +167,6 @@ internal static class FormTestData {
 
 	/// <summary>Places a form on a page of its own.</summary>
 	/// <param name="form">The form.</param>
-	public static DocumentBlock CreatePage(FormBlock form)
-		=> new() { Metadata = new Metadata { SourceId = "form-page", ObjectType = "page", Type = "page" }, Title = "Form", Name = "form", Children = [form] };
+	public static Page CreatePage(FormView form)
+		=> new() { SourceId = "form-page", ObjectType = "page", SourceType = "page", Title = "Form", Name = "form", Children = [form] };
 }
