@@ -1562,6 +1562,7 @@ public static partial class WinAPI {
 		public const int WM_WINDOWPOSCHANGED = 0x0047;
 		public const int WM_PAINT = 0x000F;
 		public const int WM_NCPAINT = 0x0085;
+		public const int WM_NCDESTROY = 0x0082;
 		public const int WM_ERASEBKGND = 0x0014;
 		public const int WM_PRINT = 0x0317;
 		public const int WM_PRINTCLIENT = 0x0318;

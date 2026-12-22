@@ -76,6 +76,27 @@ public static partial class WinAPI {
 		[DllImport("comctl32.dll", SetLastError = true)]
 		public static extern int DllGetVersion(ref DLLVERSIONINFO pdvi);
 
+		/// <summary>A window procedure in a window's subclass list. It answers the messages it handles and passes the rest to
+		/// <see cref="DefSubclassProc"/>.</summary>
+		[UnmanagedFunctionPointer(CallingConvention.Winapi)]
+		public delegate IntPtr SubclassProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr referenceData);
+
+		/// <summary>Adds a procedure to a window's subclass list, on the window's own thread. The list's members are removed in any order,
+		/// unlike a chain of replaced window procedures, and the common controls (a tool tip, for one) join the same list.</summary>
+		[DllImport("comctl32.dll", ExactSpelling = true)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		public static extern bool SetWindowSubclass(HandleRef window, SubclassProc procedure, UIntPtr id, UIntPtr referenceData);
+
+		/// <summary>Removes the procedure that <see cref="SetWindowSubclass"/> added under the same <paramref name="id"/>.</summary>
+		[DllImport("comctl32.dll", ExactSpelling = true)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		public static extern bool RemoveWindowSubclass(HandleRef window, SubclassProc procedure, UIntPtr id);
+
+		/// <summary>Passes a message from a <see cref="SubclassProc"/> to the next procedure in the window's subclass list, and after the
+		/// last one to the window's own procedure.</summary>
+		[DllImport("comctl32.dll", ExactSpelling = true)]
+		public static extern IntPtr DefSubclassProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
 	}
 
 }

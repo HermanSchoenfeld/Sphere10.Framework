@@ -317,7 +317,24 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 	// Answers a window's paint requests without painting, so it keeps its last frame and its native visibility and input, and records the area
 	// each request covered. A request to paint the window's frame (a border) is held too, because a window shown during the hold draws its
 	// frame over the held picture.
-	private sealed class PaintHold : NativeWindow {
+	//
+	// The hold joins the window's subclass list (SetWindowSubclass) and is not a NativeWindow. A tool tip registers its control in the same
+	// list, and members of the list leave in any order. A NativeWindow assigned to the handle replaces the window procedure instead, and
+	// one released after a tool tip had registered the control left the window with the default procedure, so the control neither painted
+	// nor took input again. One released over a tool tip registered earlier took the tool tip's procedure off the window with it.
+	private sealed class PaintHold {
+		// Identifies the hold among the procedures in a window's subclass list.
+		private const nuint SubclassId = 1;
+
+		// The list holds the native entry point of this delegate, so the hold keeps it alive for as long as it is in a list.
+		private readonly WinAPI.COMCTL32.SubclassProc _procedure;
+
+		// Prepares the procedure the hold adds to a window's subclass list.
+		public PaintHold() => _procedure = HoldPaintRequests;
+
+		// The window whose paint requests are held, or zero.
+		public IntPtr Handle { get; private set; }
+
 		// The union of the areas the held requests covered, in client coordinates.
 		public Rectangle Held { get; private set; }
 
@@ -327,27 +344,44 @@ public class ControlRenderingScope : WinFormsSyncDisposableBase, IScope {
 		// Whether the window was created during the hold, so it has never been painted.
 		public bool Created { get; set; }
 
+		// Starts holding a window's paint requests. A window that refuses the subclass keeps painting as it would without a hold.
+		public void AssignHandle(IntPtr handle)
+			=> Handle = WinAPI.COMCTL32.SetWindowSubclass(new HandleRef(this, handle), _procedure, SubclassId, UIntPtr.Zero) ? handle : IntPtr.Zero;
+
+		// Stops holding the window's paint requests and leaves the other members of its subclass list in place.
+		public void ReleaseHandle() {
+			// A hold without a window has no list to leave
+			if (Handle == IntPtr.Zero)
+				return;
+
+			// A window that is already gone has dropped its list, which leaves nothing to remove
+			var handle = Handle;
+			Handle = IntPtr.Zero;
+			WinAPI.COMCTL32.RemoveWindowSubclass(new HandleRef(this, handle), _procedure, SubclassId);
+		}
+
 		// Validates a paint request after recording its area, and answers an erase as done.
-		protected override void WndProc(ref Message message) {
-			switch (message.Msg) {
+		private IntPtr HoldPaintRequests(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr referenceData) {
+			switch ((int)message) {
 				case WinAPI.USER32.WM_PAINT:
-					var handle = new HandleRef(this, Handle);
+					var handle = new HandleRef(this, window);
 					if (WinAPI.USER32.GetUpdateRect(handle, out var update, false)) {
 						var area = Rectangle.FromLTRB(update.Left, update.Top, update.Right, update.Bottom);
 						Held = Held.IsEmpty ? area : Rectangle.Union(Held, area);
 					}
 					WinAPI.USER32.ValidateRect(handle, IntPtr.Zero);
-					message.Result = IntPtr.Zero;
-					return;
+					return IntPtr.Zero;
 				case WinAPI.USER32.WM_ERASEBKGND:
-					message.Result = (IntPtr)1;
-					return;
+					return (IntPtr)1;
 				case WinAPI.USER32.WM_NCPAINT:
 					HeldFrame = true;
-					message.Result = IntPtr.Zero;
-					return;
+					return IntPtr.Zero;
+				case WinAPI.USER32.WM_NCDESTROY:
+					// The window leaves the hold before it is destroyed, as a NativeWindow released its handle
+					ReleaseHandle();
+					break;
 			}
-			base.WndProc(ref message);
+			return WinAPI.COMCTL32.DefSubclassProc(window, message, wParam, lParam);
 		}
 	}
 

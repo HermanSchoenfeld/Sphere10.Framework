@@ -23,6 +23,11 @@ namespace Sphere10.Framework.Windows.Forms.Tests;
 [NonParallelizable]
 [Apartment(ApartmentState.STA)]
 public class ControlRenderingScopeTests {
+	// BM_CLICK, which a button's window procedure answers with a click.
+	private const uint ButtonClickMessage = 0x00F5;
+	// GWLP_WNDPROC, the index of a window's current window procedure.
+	private const int WindowProcedureIndex = -4;
+
 	[TestCase(false, false)]
 	[TestCase(true, false)]
 	[TestCase(false, true)]
@@ -486,6 +491,96 @@ public class ControlRenderingScopeTests {
 		Assert.That(panel.LastUpdateRegion, Is.EqualTo(panel.ClientRectangle));
 	});
 
+	/// <summary>A tool tip registers its control with the native tool tip window, which subclasses the control's window. A control registered
+	/// while its paint is held must keep its own window procedure when the scope ends, so it still paints and takes a click. SystemExpert's
+	/// SMTP Mailer showed a blank, dead Send button whenever its tool tip was first set inside a screen transition.</summary>
+	[Test]
+	public void AControlGivenAToolTipWhileItsPaintIsHeldStillPaintsAndTakesAClickAfterTheScope() {
+		// A shown button with nothing left to paint
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000), Size = new Size(300, 200) };
+		using var button = new CountingButton { Bounds = new Rectangle(10, 10, 120, 30), Text = "Send" };
+		using var tips = new ToolTip();
+		form.Controls.Add(button);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+
+		// The tool tip registers the button inside the scope
+		using (form.EnterRenderingScope(RenderingSuppression.Paint))
+			tips.SetToolTip(button, "Send this email.");
+		System.Windows.Forms.Application.DoEvents();
+		button.ResetCounts();
+
+		// The button answers a paint request and a native click, which paints it again
+		button.Invalidate();
+		button.Update();
+		var painted = button.NativePaintCount;
+		WinAPI.USER32.SendMessage(new HandleRef(button, button.Handle), ButtonClickMessage, IntPtr.Zero, IntPtr.Zero);
+		Assert.Multiple(() => {
+			Assert.That(painted, Is.EqualTo(1), "The button's own window procedure must still paint it.");
+			Assert.That(button.ClickCount, Is.EqualTo(1), "The button's own window procedure must still take a click.");
+		});
+	}
+
+	/// <summary>A control whose tool tip was registered before its paint is held keeps the tool tip's native subclass after the scope, so
+	/// the tool tip still sees the mouse over the control.</summary>
+	[Test]
+	public void AHeldControlKeepsTheWindowProcedureItsToolTipInstalled() {
+		// A shown button registered with a tool tip, which installs the native subclass as the window procedure
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000), Size = new Size(300, 200) };
+		using var button = new CountingButton { Bounds = new Rectangle(10, 10, 120, 30), Text = "Send" };
+		using var tips = new ToolTip();
+		form.Controls.Add(button);
+		form.Show();
+		var unregistered = WinAPI.USER32.GetWindowLong(button.Handle, WindowProcedureIndex);
+		tips.SetToolTip(button, "Send this email.");
+		System.Windows.Forms.Application.DoEvents();
+		var registered = WinAPI.USER32.GetWindowLong(button.Handle, WindowProcedureIndex);
+		Assert.That(registered, Is.Not.EqualTo(unregistered), "The fixture needs a tool tip that subclasses its control.");
+		button.ResetCounts();
+
+		// A paint held and released while the message loop runs
+		using (form.EnterRenderingScope(RenderingSuppression.Paint)) {
+			button.Invalidate();
+			System.Windows.Forms.Application.DoEvents();
+			Assert.That(button.NativePaintCount, Is.Zero, "The held request must not reach the button.");
+		}
+		System.Windows.Forms.Application.DoEvents();
+		Assert.Multiple(() => {
+			Assert.That(WinAPI.USER32.GetWindowLong(button.Handle, WindowProcedureIndex), Is.EqualTo(registered), "The scope must not take the tool tip's subclass off the button.");
+			Assert.That(button.NativePaintCount, Is.EqualTo(1), "The held area is painted once the scope ends.");
+		});
+	}
+
+	/// <summary>A window replaced while its paint is held takes its hold with it when it is destroyed. The control's new window is held in
+	/// its place and painted when the scope ends.</summary>
+	[Test]
+	public void AWindowRecreatedWhileItsPaintIsHeldIsPaintedWhenTheScopeEnds() {
+		// A shown panel and child with nothing left to paint
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000), ClientSize = new Size(300, 200) };
+		using var parent = new CountingPanel { Dock = DockStyle.Fill };
+		using var child = new CountingPanel { Bounds = new Rectangle(10, 10, 120, 60) };
+		form.Controls.Add(parent);
+		parent.Controls.Add(child);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+		var original = child.Handle;
+		child.ResetCounts();
+
+		// The child's window is replaced inside the scope, and the message loop runs
+		using (parent.EnterRenderingScope(RenderingSuppression.Paint)) {
+			child.ReplaceWindow();
+			for (var pump = 0; pump < 5; pump++)
+				System.Windows.Forms.Application.DoEvents();
+			Assert.Multiple(() => {
+				Assert.That(child.Handle, Is.Not.EqualTo(original));
+				Assert.That(child.NativePaintCount, Is.Zero, "The new window must not paint over the held picture.");
+			});
+		}
+
+		// The end of the scope paints the new window
+		Assert.That(child.NativePaintCount, Is.EqualTo(1));
+	}
+
 	/// <summary>An inner paint scope under an outer redraw scope leaves the release to the outer one, which repaints the whole tree once.</summary>
 	[Test]
 	public void OuterRedrawScopeRepaintsTheWholeTreeOverAnInnerPaintScope() {
@@ -702,6 +797,27 @@ public class ControlRenderingScopeTests {
 		}
 	}
 
+	// A button that counts the paint requests and the clicks its own window procedure receives.
+	private sealed class CountingButton : Button {
+		public int NativePaintCount { get; private set; }
+
+		public int ClickCount { get; private set; }
+
+		public void ResetCounts() => NativePaintCount = ClickCount = 0;
+
+		protected override void WndProc(ref Message message) {
+			// A double-buffered control skips OnPaint when its window is off screen, so the native message is counted
+			if (message.Msg == WinAPI.USER32.WM_PAINT)
+				NativePaintCount++;
+			base.WndProc(ref message);
+		}
+
+		protected override void OnClick(EventArgs args) {
+			ClickCount++;
+			base.OnClick(args);
+		}
+	}
+
 	private class CountingPanel : Panel {
 		public int DisableRedrawCount { get; private set; }
 		public int EnableRedrawCount { get; private set; }
@@ -717,6 +833,9 @@ public class ControlRenderingScopeTests {
 			DisableRedrawCount = EnableRedrawCount = LayoutCount = PaintCount = NativePaintCount = PrintClientCount = EraseCount = FramePaintCount = 0;
 			LastUpdateRegion = Rectangle.Empty;
 		}
+
+		// Destroys the control's window and creates another, as a style change does.
+		public void ReplaceWindow() => RecreateHandle();
 
 		protected override void WndProc(ref Message message) {
 			if (message.Msg == WinAPI.USER32.WM_ERASEBKGND)
