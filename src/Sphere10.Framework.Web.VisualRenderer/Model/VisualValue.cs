@@ -6,6 +6,17 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System.Xml.Serialization;
+
 namespace Sphere10.Framework.Web.VisualRenderer;
 
-public abstract record VisualValue;
+/// <summary>
+/// The value of one property of a database record. A value names its property by key; a record whose values name none holds them in the
+/// order of its database's properties.
+/// </summary>
+public abstract record VisualValue {
+
+	/// <summary>The key of the property the value belongs to, or null when the record's values follow the order of the properties.</summary>
+	[XmlAttribute("property")]
+	public string Property { get; init; }
+}

@@ -41,10 +41,10 @@ public class HtmlRenderingTests {
 	[TestCase("<DIV DATA-original = 'unchanged'><INPUT checked>\r\n\t<span>  exact spacing  </span></DIV>")]
 	[TestCase("<TABLE><TR><TD>Keep original table markup</TD></TR></TABLE>")]
 	public void RawHtmlRetainsOriginalMarkupWithoutDocumentNormalization(string markup) {
-		var document = new DocumentBlock {
+		var document = new Page {
 			Title = "Raw markup preservation",
-			RenderFrame = true,
-			Children = [new RawHtmlBlock { Html = markup }]
+			Frame = true,
+			Children = [new Html { Markup = markup }]
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		Assert.That(html, Does.Contain(markup), "Rendering must preserve raw markup, attribute spelling, quotes and whitespace without reparsing the document.");
@@ -111,7 +111,7 @@ public class HtmlRenderingTests {
 	[Test]
 	public void OnlyAnOfflinePageIsMarkedOffline() {
 		// Render the same page for both environments.
-		var document = new DocumentBlock { Title = "Marked", RenderFrame = true, Children = [] };
+		var document = new Page { Title = "Marked", Frame = true, Children = [] };
 		string Body(RenderEnvironment environment)
 			=> new HtmlParser().ParseDocument(new HtmlRenderer().Render(document, new RenderOptions { Themes = ["default"], Environment = environment }).Html).Body.ClassName;
 
@@ -130,14 +130,13 @@ public class HtmlRenderingTests {
 	[TestCase(EmbedProvider.Twitter, "https://twitter.com/example/status/1")]
 	public void AnOfflinePageLinksToAnEmbed(EmbedProvider provider, string address) {
 		// Render one embed with a caption in the default, offline environment.
-		var block = new MediaBlock {
-			Type = MediaType.Embed,
+		var block = new Embed {
 			Provider = provider,
 			ProviderId = "abc-123",
 			Url = "https://twitter.com/example/status/1",
-			Caption = [new TextInline { Text = "Embed caption" }]
+			Caption = new RichText { Content = ["Embed caption"] }
 		};
-		var html = new HtmlRenderer().Render(new DocumentBlock { Title = "Offline embed", RenderFrame = true, Children = [block] }, RendererTestData.CreateOptions()).Html;
+		var html = new HtmlRenderer().Render(new Page { Title = "Offline embed", Frame = true, Children = [block] }, RendererTestData.CreateOptions()).Html;
 		var document = new HtmlParser().ParseDocument(html);
 
 		// The link names the address, and no frame or widget is left.
@@ -161,7 +160,7 @@ public class HtmlRenderingTests {
 
 	[Test]
 	public void CoverUrlEscapesCssStringDelimitersWithoutDoubleEncodingPercentSequences() {
-		DocumentBlock document = new DocumentBlock { CoverUrl = "https://example.test/cover%20existing.png?caption=x');color:red;/*\\\r\n\f" };
+		Page document = new Page { Cover = "https://example.test/cover%20existing.png?caption=x');color:red;/*\\\r\n\f" };
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var parsed = new HtmlParser().ParseDocument(html);
 		Assert.That(parsed.QuerySelector(".ln-cover").GetAttribute("style"),

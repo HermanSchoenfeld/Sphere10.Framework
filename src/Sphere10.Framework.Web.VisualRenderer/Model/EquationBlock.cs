@@ -6,8 +6,15 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-public sealed record EquationBlock : VisualNode {
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>An equation on its own line, in TeX. An equation inside a line is an <see cref="Equation"/>.</summary>
+public sealed record EquationBlock : Block {
+
+	/// <summary>The expression.</summary>
+	[XmlText]
 	public string Expression { get; init; } = "";
 }

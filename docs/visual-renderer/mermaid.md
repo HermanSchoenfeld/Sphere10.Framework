@@ -3,17 +3,29 @@
 Set a `CodeBlock`'s language to `CodeLanguage.Mermaid` to render its source as a diagram in HTML. Other code languages retain their ordinary code presentation. Plain-text rendering returns the original Mermaid source.
 
 ```csharp
-var document = new DocumentBlock {
+var page = new Page {
 	Title = "Deployment flow",
 	Children = [
 		new CodeBlock {
 			Language = CodeLanguage.Mermaid,
 			Code = "flowchart LR\n    Author --> Build\n    Build --> Website",
-			Caption = [new TextInline { Text = "Authoring and publication" }]
+			Caption = new RichText { Content = ["Authoring and publication"] }
 		}
 	]
 };
-var result = new HtmlRenderer().Render(document);
+var result = new HtmlRenderer().Render(page);
+```
+
+The same page in markup:
+
+```xml
+<Page title="Deployment flow">
+  <CodeBlock language="Mermaid"><Caption>Authoring and publication</Caption>
+    flowchart LR
+        Author --&gt; Build
+        Build --&gt; Website
+  </CodeBlock>
+</Page>
 ```
 
 The figure contains an SVG display area, an optional caption and hidden encoded source for the runtime. The **Diagram source** disclosure remains commented out in `default/mermaid.html`; uncomment it to restore the optional control. Invalid definitions show an explanatory message while other diagrams continue rendering.

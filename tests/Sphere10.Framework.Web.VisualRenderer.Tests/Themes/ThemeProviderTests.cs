@@ -68,7 +68,7 @@ public class ThemeProviderTests {
 		// The given link overrides a built-in template.
 		var chain = new ExampleThemeProvider(new BuiltInThemeProvider(), ("example", ".config.json", """{"type":"html"}"""), ("example", "paragraph.html", "<p class=\"example\">{text}</p>"));
 		var html = new HtmlRenderer(new ThemeCatalog(chain)).RenderSnippet(
-			new ParagraphBlock { Text = [new TextInline { Text = "Given chain" }] },
+			new Paragraph { Content = ["Given chain"] },
 			new RenderOptions { Themes = ["default", "example"] }
 		).Html;
 		Assert.That(html, Does.Contain("<p class=\"example\">"));

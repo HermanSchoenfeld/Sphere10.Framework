@@ -14,73 +14,76 @@ namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 internal static class RendererTestData {
 	public static RenderOptions CreateOptions() => new() { AssetBaseUrl = "/render-assets" };
 
-	public static DocumentBlock CreateDocument() => new() {
-		Metadata = new Metadata { SourceId = "source-object", Anchor = "explicit-anchor", ObjectType = "page", Type = "page" },
+	public static Page CreateDocument() => new() {
+		Id = "explicit-anchor",
+		SourceId = "source-object",
+		ObjectType = "page",
+		SourceType = "page",
 		Title = "Standalone <renderer>",
 		Name = "manual-page",
 		Description = "An independent renderer fixture",
 		Author = "Another application",
 		Keywords = ["render", "independent"],
-		CoverUrl = "https://example.test/cover.png",
-		Icon = new Icon { Emoji = "⭐" },
+		Cover = "https://example.test/cover.png",
+		Icon = "⭐",
 		TitleOnCover = true,
-		CreatedTime = new DateTimeOffset(2026, 1, 2, 3, 4, 0, TimeSpan.Zero),
-		Subtitle = [new TextInline { Text = "A subtitle" }],
+		Created = new DateTimeOffset(2026, 1, 2, 3, 4, 0, TimeSpan.Zero),
+		Subtitle = new RichText { Content = ["A subtitle"] },
 		Children = [
-			new HeadingBlock {
-				Level = 2, IsToggleable = true, Text = [new TextInline { Text = "Heading link", Url = "https://example.test/page#destination" }],
-				Children = [new ParagraphBlock { Text = [new TextInline { Text = "Inside the heading" }] }]
+			new Heading {
+				Level = 2, Toggleable = true, Content = [new Link { Url = "https://example.test/page#destination", Content = ["Heading link"] }],
+				Children = [new Paragraph { Content = ["Inside the heading"] }]
 			},
-			new ParagraphBlock {
-				Text = [
-					new TextInline { Text = "Literal {title} & <markup>", Style = new TextStyle { Bold = true, Italic = true, Underline = true, StrikeThrough = true, Color = Color.BlueBackground } },
-					new TextInline { Text = "Link label", Url = "https://example.test/resolved", PlainTextOverride = "https://example.test/original" },
-					new EquationInline { Expression = "x^{2}" },
-					new PersonInline { Person = new Person { Name = "Example user", Email = "person@example.test" } },
-					new DateInline { Date = new Date { Start = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero), IncludeTime = false } },
-					new ReferenceInline { Reference = new Reference { Label = "A reference", Url = "https://example.test/page#destination", Icon = new Icon { Emoji = "📄" }, ShowIndicator = true } }
+			new Paragraph {
+				Content = [
+					new Bold { Content = [new Italic { Content = [new Strikethrough { Content = [new Underline { Content = [new Highlight { Color = Color.BlueBackground, Content = ["Literal {title} & <markup>"] }] }] }] }] },
+					new Link { Url = "https://example.test/resolved", PlainText = "https://example.test/original", Content = ["Link label"] },
+					new Equation { Expression = "x^{2}" },
+					new Person { Name = "Example user", Email = "person@example.test" },
+					new Date { Start = new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero), Time = false },
+					new Reference { Label = "A reference", Url = "https://example.test/page#destination", Icon = "📄", Indicator = true }
 				]
 			},
-			new ListBlock { Type = ListType.Numbered, Start = 4, Items = [
-				new ListItemBlock { Text = [new TextInline { Text = "Numbered" }], Children = [
-					new ListBlock { Items = [new ListItemBlock { Text = [new TextInline { Text = "Nested bullet" }] }] }
+			new NumberedList { Start = 4, Items = [
+				new ListItem { Content = ["Numbered"], Children = [
+					new BulletedList { Items = [new ListItem { Content = ["Nested bullet"] }] }
 				] },
-				new ListItemBlock { Text = [new TextInline { Text = "Next numbered" }] }
+				new ListItem { Content = ["Next numbered"] }
 			] },
-			new ColumnListBlock { Columns = [
-				new ColumnBlock { Children = [new QuoteBlock { Text = [new TextInline { Text = "Quoted" }] }] },
-				new ColumnBlock { Children = [new CalloutBlock { Text = [new TextInline { Text = "Callout" }], Icon = new Icon { Url = "https://example.test/icon.png" } }] }
+			new Columns { Children = [
+				new Column { Children = [new Quote { Content = ["Quoted"] }] },
+				new Column { Children = [new Callout { Content = ["Callout"], Icon = "https://example.test/icon.png" }] }
 			] },
-			new TableBlock { ColumnCount = 2, FirstRowIsHeader = true, FirstColumnIsHeader = true, Rows = [
-				new TableRowBlock { Cells = [new TableCellBlock { Text = [new TextInline { Text = "Header A" }] }, new TableCellBlock { Text = [new TextInline { Text = "Header B" }] }] },
-				new TableRowBlock { Cells = [new TableCellBlock { Text = [new TextInline { Text = "Row header" }] }, new TableCellBlock { Text = [new TextInline { Text = "Data cell" }] }] }
+			new Table { ColumnCount = 2, Header = TableHeader.Both, Rows = [
+				new TableRow { Cells = [new TableCell { Content = ["Header A"] }, new TableCell { Content = ["Header B"] }] },
+				new TableRow { Cells = [new TableCell { Content = ["Row header"] }, new TableCell { Content = ["Data cell"] }] }
 			] },
-			new DatabaseBlock {
-				Columns = [new DatabaseColumn { Label = "Title" }, new DatabaseColumn { Label = "Checked" }, new DatabaseColumn { Label = "Computed" }, new DatabaseColumn { Label = "Unknown" }, new DatabaseColumn { Label = "Missing" }],
-				Rows = [new DatabaseRow { Cells = [
-					new ReferenceValue { IsBlock = true, References = [new Reference { Label = "Row page", Url = "https://example.test/row" }] },
-					new BooleanValue { Boolean = true },
-					new ComputedValue { Value = new CompoundValue { Values = [new NumberValue { Number = 42 }, new TextValue { Text = [new TextInline { Text = "Nested value" }] }] } },
+			new Database {
+				Properties = [new Property { Label = "Title" }, new Property { Label = "Checked" }, new Property { Label = "Computed" }, new Property { Label = "Unknown" }, new Property { Label = "Missing" }],
+				Records = [new Record { Values = [
+					new ReferenceValue { Block = true, References = [new Reference { Label = "Row page", Url = "https://example.test/row" }] },
+					new BooleanValue { Value = true },
+					new ComputedValue { Value = new CompoundValue { Values = [new NumberValue { Number = 42 }, new TextValue { Content = ["Nested value"] }] } },
 					new UnsupportedValue { Diagnostic = "Unknown property diagnostic" }
 				] }]
 			},
-			new ToDoBlock { Text = [new TextInline { Text = "Done" }], IsChecked = true },
-			new ToggleBlock { Text = [new TextInline { Text = "Toggle" }], IsOpen = true, Children = [new DividerBlock()] },
+			new ToDo { Content = ["Done"], Checked = true },
+			new Toggle { Summary = new RichText { Content = ["Toggle"] }, Open = true, Children = [new Divider()] },
 			new CodeBlock { Code = "<script>alert('literal')</script>\n{title}", Language = CodeLanguage.Html },
 			new EquationBlock { Expression = "a_{1} + b_{2}" },
-			new MediaBlock { Type = MediaType.Image, Url = "https://example.test/image.png", AltText = "An image" },
-			new MediaBlock { Type = MediaType.Audio, Url = "https://example.test/audio.mp3" },
-			new MediaBlock { Type = MediaType.Video, Provider = EmbedProvider.YouTube, ProviderId = "video-123", Url = "https://example.test/video", Caption = [new TextInline { Text = "Video caption" }] },
-			new MediaBlock { Type = MediaType.Pdf, Url = "https://example.test/document.pdf" },
-			new MediaBlock { Type = MediaType.File, Url = "https://example.test/file.bin", FileName = "file.bin" },
-			new MediaBlock { Type = MediaType.Embed, Provider = EmbedProvider.Twitter, Url = "https://twitter.com/example/status/1" },
-			new ReferenceBlock { Reference = new Reference { Label = "Missing reference", IsAvailable = false } },
-			new ReferenceBlock { Reference = new Reference { Label = "Self reference", Url = "" } },
-			new BreadcrumbBlock { Items = [new BreadcrumbItem { Reference = new Reference { Label = "Home", Url = "https://example.test" } }, new BreadcrumbItem { IsCurrent = true, Reference = new Reference { Label = "Current" } }] },
-			new TableOfContentsBlock { Entries = [new TocEntry { Reference = new Reference { Label = "Contents entry", Url = "#explicit-anchor" } }] },
-			new UnsupportedBlock { Type = "unknown", FallbackText = "Unknown visual", Diagnostic = "{\"type\":\"unknown\"}" },
-			new RawHtmlBlock { Html = "<b id=\"trusted-content\">Trusted</b>", Text = "code text fallback" },
-			new ParagraphBlock { Text = [new TextInline { Text = "Ignored HTML-only content" }], PlainTextOverride = "" }
+			new Image { Url = "https://example.test/image.png", Alt = "An image" },
+			new Audio { Url = "https://example.test/audio.mp3" },
+			new Video { Provider = EmbedProvider.YouTube, ProviderId = "video-123", Url = "https://example.test/video", Caption = new RichText { Content = ["Video caption"] } },
+			new Pdf { Url = "https://example.test/document.pdf" },
+			new File { Url = "https://example.test/file.bin", FileName = "file.bin" },
+			new Embed { Provider = EmbedProvider.Twitter, Url = "https://twitter.com/example/status/1" },
+			new ReferenceBlock { Label = "Missing reference", Available = false },
+			new ReferenceBlock { Label = "Self reference", Url = "" },
+			new Breadcrumb { Items = [new BreadcrumbItem { Label = "Home", Url = "https://example.test" }, new BreadcrumbItem { Current = true, Label = "Current" }] },
+			new TableOfContents { Entries = [new TableOfContentsEntry { Label = "Contents entry", Url = "#explicit-anchor" }] },
+			new Unsupported { Kind = "unknown", FallbackText = "Unknown visual", Diagnostic = "{\"type\":\"unknown\"}" },
+			new Html { Markup = "<b id=\"trusted-content\">Trusted</b>", PlainText = "code text fallback" + Environment.NewLine },
+			new Paragraph { Content = ["Ignored HTML-only content"], PlainText = "" }
 		]
 	};
 }

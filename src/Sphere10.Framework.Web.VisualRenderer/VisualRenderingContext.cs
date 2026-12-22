@@ -23,44 +23,44 @@ public sealed class VisualRenderingContext {
 
 	private readonly Stack<int> _indices = new();
 
-	private readonly Dictionary<VisualNode, string> _anchors = new(ReferenceEqualityComparer.Instance);
+	private readonly Dictionary<Node, string> _anchors = new(ReferenceEqualityComparer.Instance);
 
 	private readonly HashSet<VisualValue> _values = new(ReferenceEqualityComparer.Instance);
 
 	private int _nextAnchor;
 
-	public VisualRenderingContext(DocumentBlock document, RenderOptions options) {
-		this.Document = document;
+	public VisualRenderingContext(PageBase page, RenderOptions options) {
+		this.Page = page;
 		this.Options = options;
 	}
 
-	public DocumentBlock Document { get; }
+	public PageBase Page { get; }
 
 	public RenderOptions Options { get; }
 
-	public IReadOnlyList<VisualNode> RenderingStack => _traversal.Ancestors;
+	public IReadOnlyList<Node> RenderingStack => _traversal.Ancestors;
 
-	public VisualNode CurrentRenderingNode => RenderingStack[^1];
+	public Node CurrentRenderingNode => RenderingStack[^1];
 
 	public int CurrentIndex => _indices.Peek();
 
-	public VisualNode GetParentRenderingNode()
+	public Node GetParentRenderingNode()
 		=> RenderingStack.Count > 1 ? RenderingStack[^2] : null;
 
-	public string GetAnchor(VisualNode node) {
+	public string GetAnchor(Node node) {
 		if (_anchors.TryGetValue(node, out var anchor))
 			return anchor;
-		anchor = node.Metadata.Anchor ?? node.Metadata.SourceId ?? "visual_" + ++_nextAnchor;
+		anchor = node.Id ?? node.SourceId ?? "visual_" + ++_nextAnchor;
 		_anchors.Add(node, anchor);
 		return anchor;
 	}
 
-	internal void Enter(VisualNode node, int index) {
+	internal void Enter(Node node, int index) {
 		_traversal.Enter(node);
 		_indices.Push(index);
 	}
 
-	internal void Leave(VisualNode node) {
+	internal void Leave(Node node) {
 		_indices.Pop();
 		_traversal.Leave(node);
 	}

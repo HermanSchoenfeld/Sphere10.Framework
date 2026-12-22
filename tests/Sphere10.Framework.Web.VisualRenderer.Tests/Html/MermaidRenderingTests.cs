@@ -23,7 +23,7 @@ public class MermaidRenderingTests {
 	[Test]
 	public void MermaidRendersEncodedSourceWithItsOwnRuntime([Values] RenderEnvironment environment, [Values] RenderMode mode, [Values] bool snippet) {
 		const string source = "flowchart LR\n    A[\"<script>alert('literal')</script> & {title}\"] --> B{Ready?}";
-		var document = new DocumentBlock { Children = [new CodeBlock { Language = CodeLanguage.Mermaid, Code = source }] };
+		var document = new Page { Children = [new CodeBlock { Language = CodeLanguage.Mermaid, Code = source }] };
 		var options = new RenderOptions { Themes = ["default"], Environment = environment, Mode = mode, AssetBaseUrl = "/render-assets" };
 		var renderer = new HtmlRenderer(_themes);
 		var result = snippet ? renderer.RenderSnippet(document, options) : renderer.Render(document, options);
@@ -55,9 +55,10 @@ public class MermaidRenderingTests {
 
 	[Test]
 	public void MultipleAndNestedMermaidBlocksLoadTheRuntimeOnce() {
-		var document = new DocumentBlock { Children = [
+		// A page is not a block, so the nested page is a part of the page with its own themes.
+		var document = new Page { Children = [
 			new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nA --> B" },
-			new DocumentBlock { RenderFrame = false, Themes = ["default", "shadows_all"], Children = [
+			new Section { Themes = ["default", "shadows_all"], Children = [
 				new CodeBlock { Language = CodeLanguage.Mermaid, Code = "sequenceDiagram\nAlice->>Bob: Hello" }
 			] }
 		] };
@@ -72,16 +73,18 @@ public class MermaidRenderingTests {
 	[Test]
 	public void OnlySurvivingDocumentOrTemplateSlotsRequestTheRuntime([Values] bool templateOwner, [Values] bool visibleDiagram) {
 		var unused = new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nUnused --> Discarded" };
-		VisualNode[] visible = visibleDiagram ? [new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nVisible --> Diagram" }] : [];
-		VisualNode owner = templateOwner ? new TemplateBlock {
-			Template = "page_content",
-			Tokens = new Dictionary<string, string> {
-				["page_cover"] = string.Empty, ["page_name"] = string.Empty, ["thumbnail"] = string.Empty,
-				["page_title"] = string.Empty, ["page_subtitle"] = string.Empty
-			},
-			Slots = new Dictionary<string, VisualNode> { ["unused"] = unused, ["children"] = new GroupBlock { Children = visible } }
-		} : new DocumentBlock {
-			Slots = new Dictionary<string, VisualNode> { ["unused"] = unused },
+		Block[] visible = visibleDiagram ? [new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nVisible --> Diagram" }] : [];
+		// A page has no slot of any name, so its unused content is a footer, which a page drawn without its frame does not place.
+		Node owner = templateOwner ? new Template {
+			Name = "page_content",
+			Tokens = [
+				new Token { Name = "page_cover", Value = string.Empty }, new Token { Name = "page_name", Value = string.Empty },
+				new Token { Name = "thumbnail", Value = string.Empty }, new Token { Name = "page_title", Value = string.Empty },
+				new Token { Name = "page_subtitle", Value = string.Empty }
+			],
+			Slots = [new Slot { Name = "unused", Children = [unused] }, new Slot { Name = "children", Children = [new Group { Children = visible }] }]
+		} : new Page {
+			Footer = new Footer { ShowTitle = false, Children = [unused] },
 			Children = visible
 		};
 		var result = new HtmlRenderer(_themes).RenderSnippet(owner, new RenderOptions { Environment = RenderEnvironment.Online });
@@ -122,7 +125,7 @@ public class MermaidRenderingTests {
 		var result = new HtmlRenderer(_themes).RenderSnippet(new CodeBlock {
 			Language = CodeLanguage.Mermaid,
 			Code = "flowchart LR\nA --> B",
-			Caption = [new TextInline { Text = "Diagram <caption>", Style = new TextStyle { Bold = true } }]
+			Caption = new RichText { Content = [new Bold { Content = ["Diagram <caption>"] }] }
 		});
 		var parsed = new HtmlParser().ParseDocument(result.Html);
 		Assert.That(parsed.QuerySelector("figure > figcaption b").TextContent, Is.EqualTo("Diagram <caption>"));
@@ -148,7 +151,7 @@ public class MermaidRenderingTests {
 	[Test]
 	public void ReusedRendererResetsMermaidRuntimePerInvocation() {
 		var renderer = new HtmlRenderer(_themes);
-		var document = new DocumentBlock { Children = [new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nA --> B" }] };
+		var document = new Page { Children = [new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nA --> B" }] };
 		var first = renderer.Render(document);
 		var ordinary = renderer.RenderSnippet(new CodeBlock { Language = CodeLanguage.Text, Code = "ordinary" }, new RenderOptions { Environment = RenderEnvironment.Online });
 		var second = renderer.Render(document);

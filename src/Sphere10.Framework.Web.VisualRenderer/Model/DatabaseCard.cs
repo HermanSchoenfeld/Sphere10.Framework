@@ -6,23 +6,31 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
-/// <summary>How the cards of a gallery or board look.</summary>
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>How a board or a gallery draws its cards.</summary>
 public sealed record DatabaseCard {
 
-	/// <summary>Where the image at the top of a card comes from.</summary>
+	/// <summary>What the card shows as its cover.</summary>
+	[XmlAttribute("cover"), DefaultValue(DatabaseCardCover.None)]
 	public DatabaseCardCover Cover { get; init; }
 
-	/// <summary>The key of the files column whose first image is the cover, when <see cref="Cover"/> is <see cref="DatabaseCardCover.Column"/>.</summary>
+	/// <summary>The property whose files are the cover, for a cover taken from a property.</summary>
+	[XmlAttribute("coverColumn")]
 	public string CoverColumn { get; init; }
 
-	/// <summary>How large the cards are.</summary>
+	/// <summary>The card's size.</summary>
+	[XmlAttribute("size"), DefaultValue(DatabaseCardSize.Medium)]
 	public DatabaseCardSize Size { get; init; } = DatabaseCardSize.Medium;
 
-	/// <summary>Whether the cover shows the whole image inside the card instead of filling the card and cropping the image.</summary>
+	/// <summary>Whether the whole cover fits the card rather than filling it.</summary>
+	[XmlAttribute("fitCover"), DefaultValue(false)]
 	public bool FitCover { get; init; }
 
-	/// <summary>Whether the properties of a card run on in one line instead of each taking a line.</summary>
+	/// <summary>Whether the card leaves out the names of its properties.</summary>
+	[XmlAttribute("compact"), DefaultValue(false)]
 	public bool Compact { get; init; }
 }

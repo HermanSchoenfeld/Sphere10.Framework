@@ -12,7 +12,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using Sphere10.Framework.Application;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 
@@ -34,12 +35,14 @@ public class DemonstrationPageTests {
 	/// <param name="environment">The environment rendered for. An online page is written to a folder of its own, and draws the map.</param>
 	[Test]
 	public void WriteTheDatabasePage([Values] RenderEnvironment environment) {
-		var document = new DocumentBlock {
-			Metadata = new Metadata { SourceId = "database-demo", ObjectType = "page", Type = "page" },
+		var document = new Page {
+			SourceId = "database-demo",
+			ObjectType = "page",
+			SourceType = "page",
 			Title = "Database views",
 			Name = "database-views",
 			Description = "One database shown through a view of every layout.",
-			Icon = new Icon { Emoji = "🗂️" },
+			Icon = "🗂️",
 			Children = [
 				CreateParagraph(
 					"One database of twenty-five projects, shown through a view of every layout. Each tab is a view. " +
@@ -48,20 +51,22 @@ public class DemonstrationPageTests {
 				DatabaseViewTestData.CreateDatabase(),
 				CreateHeading(2, "A single view under a title"),
 				DatabaseViewTestData.CreateDatabase() with {
-					Metadata = new Metadata { SourceId = "single", Anchor = "single" },
+					Id = "single",
+					SourceId = "single",
 					Views = DatabaseViewTestData.CreateDatabase().Views.Where(view => view.Key == "board").ToArray()
 				},
 				CreateHeading(2, "A database without views"),
 				CreateParagraph("A database that has no views renders as the one sortable table it always has."),
 				DatabaseViewTestData.CreateDatabase() with {
-					Metadata = new Metadata { SourceId = "legacy", Anchor = "legacy" },
-					Columns = DatabaseViewTestData.CreateDatabase().Columns.Take(4).ToArray(),
+					Id = "legacy",
+					SourceId = "legacy",
+					Properties = DatabaseViewTestData.CreateDatabase().Properties.Take(4).ToArray(),
 					Views = []
 				}
 			]
 		};
 		var path = Write(GetFolderName("database", environment), "index.html", document, environment);
-		Assert.That(File.Exists(path), Is.True);
+		Assert.That(System.IO.File.Exists(path), Is.True);
 		TestContext.Out.WriteLine(path);
 	}
 
@@ -78,40 +83,44 @@ public class DemonstrationPageTests {
 			("cover-unset.html", "Cover without a position", null)
 		];
 		foreach (var cover in covers)
-			Write(folder, cover.File, new DocumentBlock {
-				Metadata = new Metadata { SourceId = cover.File, ObjectType = "page", Type = "page" },
+			Write(folder, cover.File, new Page {
+				SourceId = cover.File,
+				ObjectType = "page",
+				SourceType = "page",
 				Title = cover.Title,
 				Name = cover.File,
-				CoverUrl = "https://picsum.photos/seed/cover/1200/1800",
-				CoverPosition = cover.Position,
+				Cover = "https://picsum.photos/seed/cover/1200/1800",
+				CoverPosition = cover.Position ?? double.NaN,
 				TitleOnCover = true,
 				Children = [
 					CreateParagraph(
 						"The cover is a tall photograph, positioned at " + (cover.Position?.ToString("0.#", CultureInfo.InvariantCulture) ?? "nothing") +
 						" between its top (0) and its bottom (1)."
 					),
-					new ParagraphBlock { Text = [new TextInline { Text = "Back to the media page", Url = "index.html" }] }
+					new Paragraph { Content = [new Link { Url = "index.html", Content = ["Back to the media page"] }] }
 				]
 			}, environment);
 
 		// The media page itself shows each size beside the same content without one.
-		var path = Write(folder, "index.html", new DocumentBlock {
-			Metadata = new Metadata { SourceId = "media-demo", ObjectType = "page", Type = "page" },
+		var path = Write(folder, "index.html", new Page {
+			SourceId = "media-demo",
+			ObjectType = "page",
+			SourceType = "page",
 			Title = "Authored sizes",
 			Name = "authored-sizes",
 			Description = "Media, columns and tables that keep the sizes they were given.",
-			Icon = new Icon { Emoji = "📐" },
+			Icon = "📐",
 			Children = [
 				CreateHeading(1, "Covers"),
-				new ListBlock {
-					Items = covers.Select(cover => new ListItemBlock { Text = [new TextInline { Text = cover.Title, Url = cover.File }] }).ToArray()
+				new BulletedList {
+					Items = covers.Select(cover => new ListItem { Content = [new Link { Url = cover.File, Content = [cover.Title] }] }).ToArray()
 				},
 				CreateHeading(1, "Images"),
 				CreateImage("No size: the image is as the theme shows every image.", 11),
 				CreateImage("Width 320.", 12) with { Width = 320 },
-				CreateImage("Width 320, aligned left.", 13) with { Width = 320, Alignment = MediaAlignment.Left },
-				CreateImage("Width 320, aligned centre.", 14) with { Width = 320, Alignment = MediaAlignment.Center },
-				CreateImage("Width 320, aligned right.", 15) with { Width = 320, Alignment = MediaAlignment.Right },
+				CreateImage("Width 320, aligned left.", 13) with { Width = 320, Align = MediaAlignment.Left },
+				CreateImage("Width 320, aligned centre.", 14) with { Width = 320, Align = MediaAlignment.Center },
+				CreateImage("Width 320, aligned right.", 15) with { Width = 320, Align = MediaAlignment.Right },
 				CreateImage("Width 480 and height 160: the picture fills the authored box.", 16) with { Width = 480, Height = 160 },
 				CreateImage("Width 400 with a height of half the width.", 17) with { Width = 400, AspectRatio = 0.5 },
 				CreateImage("Height 140 only.", 18) with { Height = 140 },
@@ -119,32 +128,28 @@ public class DemonstrationPageTests {
 				CreateImage("Page width.", 20) with { Span = MediaSpan.PageWidth, Height = 220 },
 				CreateImage("Full width of the window, 200 high.", 21) with { Span = MediaSpan.FullWidth, Height = 200 },
 				CreateHeading(1, "Frames"),
-				new MediaBlock {
-					Type = MediaType.Video,
+				new Video {
 					Url = "https://example.test/video.mp4",
 					Caption = CreateText("A video without a size keeps the proportions of the theme.")
 				},
-				new MediaBlock {
-					Type = MediaType.Video,
+				new Video {
 					Url = "https://example.test/video.mp4",
 					Width = 480,
 					Height = 360,
-					Alignment = MediaAlignment.Center,
+					Align = MediaAlignment.Center,
 					Caption = CreateText("A video 480 wide and 360 high, centred.")
 				},
-				new MediaBlock { Type = MediaType.Pdf, Url = "https://example.test/document.pdf", Height = 240, Caption = CreateText("A document 240 high.") },
-				new MediaBlock {
-					Type = MediaType.Embed,
+				new Pdf { Url = "https://example.test/document.pdf", Height = 240, Caption = CreateText("A document 240 high.") },
+				new Embed {
 					Url = "https://example.org/",
 					Height = 320,
 					Caption = CreateText("An embedded page 320 high. A page that works without the web shows its link instead.")
 				},
-				new MediaBlock {
-					Type = MediaType.Embed,
+				new Embed {
 					Url = "https://example.org/",
 					Width = 400,
 					AspectRatio = 1,
-					Alignment = MediaAlignment.Right,
+					Align = MediaAlignment.Right,
 					Caption = CreateText("An embedded page 400 wide and as high, aligned right.")
 				},
 				CreateHeading(1, "Columns"),
@@ -167,33 +172,33 @@ public class DemonstrationPageTests {
 				CreateHeading(2, "A heading of the second level"),
 				CreateHeading(3, "A heading of the third level"),
 				CreateHeading(4, "A heading of the fourth level"),
-				new HeadingBlock {
+				new Heading {
 					Level = 4,
-					Text = CreateText("A heading of the fourth level that opens"),
-					IsToggleable = true,
+					Content = ["A heading of the fourth level that opens"],
+					Toggleable = true,
 					Children = [CreateParagraph("The content under the heading.")]
 				},
-				new GroupBlock { Children = [
+				new Group { Children = [
 					CreateParagraph("A paragraph inside a group, which has no markup of its own."),
 					CreateParagraph("A second paragraph of the same group.")
 				] },
-				new BookmarkBlock {
+				new Bookmark {
 					Url = "https://example.org/",
 					Title = "A link preview",
 					Description = "A link preview is a bookmark: its title, description, image and address.",
-					ImageUrl = DatabaseViewTestData.CreateImageUrl(30)
+					Image = DatabaseViewTestData.CreateImageUrl(30)
 				},
 				CreateParagraph("Below this paragraph is a block of a kind the renderer does not know. A reader sees its fallback text only."),
-				new UnsupportedBlock {
-					Type = "seating_chart",
+				new Unsupported {
+					Kind = "seating_chart",
 					FallbackText = "A seating chart that cannot be shown here.",
 					Diagnostic = "{\"type\":\"seating_chart\",\"seats\":12}"
 				},
 				CreateParagraph("And one without fallback text, which shows nothing."),
-				new UnsupportedBlock { Type = "hologram", Diagnostic = "{\"type\":\"hologram\"}" }
+				new Unsupported { Kind = "hologram", Diagnostic = "{\"type\":\"hologram\"}" }
 			]
 		}, environment);
-		Assert.That(File.Exists(path), Is.True);
+		Assert.That(System.IO.File.Exists(path), Is.True);
 		TestContext.Out.WriteLine(path);
 	}
 
@@ -205,10 +210,10 @@ public class DemonstrationPageTests {
 	[Test]
 	public async Task WriteTheFormPages([Values] RenderEnvironment environment) {
 		var folder = GetFolderName("forms", environment);
-		var options = new FormVisualOptions { Action = "/api/forms/v1/gallery/submissions", FileUrl = "/api/forms/v1/gallery/files/{Value}" };
+		var options = new FormViewOptions { Action = "/api/forms/v1/gallery/submissions", FileUrl = "/api/forms/v1/gallery/files/{Value}" };
 		var values = FormTestData.CreateGalleryValues();
 		values["Brief"] = "1d1c2b8e-6b7a-4c41-9d0e-2a2f0b8f5c11";
-		var pages = new (string File, string Title, FormBindContext Context, FormVisualOptions Options)[] {
+		var pages = new (string File, string Title, FormBindContext Context, FormViewOptions Options)[] {
 			("index.html", "A form to fill in", null, options),
 			(
 				"errors.html",
@@ -232,14 +237,16 @@ public class DemonstrationPageTests {
 		};
 		foreach (var page in pages) {
 			var form = await FormTestData.BuildAsync(FormTestData.GalleryJson, page.Context, page.Options);
-			var path = Write(folder, page.File, new DocumentBlock {
-				Metadata = new Metadata { SourceId = page.File, ObjectType = "page", Type = "page" },
+			var path = Write(folder, page.File, new Page {
+				SourceId = page.File,
+				ObjectType = "page",
+				SourceType = "page",
 				Title = page.Title,
 				Name = Path.GetFileNameWithoutExtension(page.File),
-				Icon = new Icon { Emoji = "📝" },
+				Icon = "📝",
 				Children = [CreateParagraph("The gallery form holds every kind of control a form can have."), form]
 			}, environment);
-			Assert.That(File.Exists(path), Is.True);
+			Assert.That(System.IO.File.Exists(path), Is.True);
 			TestContext.Out.WriteLine(path);
 		}
 	}
@@ -255,7 +262,7 @@ public class DemonstrationPageTests {
 	/// <param name="file">The name of the page's file.</param>
 	/// <param name="document">The document.</param>
 	/// <param name="environment">The environment rendered for.</param>
-	private static string Write(string folder, string file, DocumentBlock document, RenderEnvironment environment) {
+	private static string Write(string folder, string file, Page document, RenderEnvironment environment) {
 		// The page addresses the files of its theme relative to itself, so it works from any folder of any server.
 		var root = Environment.GetEnvironmentVariable("VISUAL_RENDERER_DEMO_DIRECTORY").ToNullWhenWhitespace() ?? Path.Combine(
 			TestContext.CurrentContext.WorkDirectory,
@@ -269,44 +276,44 @@ public class DemonstrationPageTests {
 		foreach (var asset in result.Assets) {
 			var path = Path.Combine(directory, AssetFolder, asset.RelativePath.Replace('/', Path.DirectorySeparatorChar));
 			Directory.CreateDirectory(Path.GetDirectoryName(path));
-			File.WriteAllBytes(path, asset.Content.ToArray());
+			System.IO.File.WriteAllBytes(path, asset.Content.ToArray());
 		}
 		Directory.CreateDirectory(directory);
-		File.WriteAllText(Path.Combine(directory, file), result.Html);
+		System.IO.File.WriteAllText(Path.Combine(directory, file), result.Html);
 		return Path.Combine(directory, file);
 	}
 
 	/// <summary>Creates a run of plain text.</summary>
 	/// <param name="text">The text.</param>
-	private static VisualInline[] CreateText(string text)
-		=> [new TextInline { Text = text }];
+	private static RichText CreateText(string text)
+		=> new() { Content = [text] };
 
 	/// <summary>Creates a paragraph of plain text.</summary>
 	/// <param name="text">The text.</param>
-	private static ParagraphBlock CreateParagraph(string text)
-		=> new() { Text = CreateText(text) };
+	private static Paragraph CreateParagraph(string text)
+		=> new() { Content = [text] };
 
 	/// <summary>Creates a heading of plain text.</summary>
 	/// <param name="level">The level of the heading.</param>
 	/// <param name="text">The text.</param>
-	private static HeadingBlock CreateHeading(int level, string text)
-		=> new() { Level = level, Text = CreateText(text) };
+	private static Heading CreateHeading(int level, string text)
+		=> new() { Level = level, Content = [text] };
 
 	/// <summary>Creates an image with a caption that says how it is sized.</summary>
 	/// <param name="caption">The caption.</param>
 	/// <param name="seed">The number of the photograph.</param>
-	private static MediaBlock CreateImage(string caption, int seed)
-		=> new() { Type = MediaType.Image, Url = DatabaseViewTestData.CreateImageUrl(seed), Caption = CreateText(caption) };
+	private static Image CreateImage(string caption, int seed)
+		=> new() { Url = DatabaseViewTestData.CreateImageUrl(seed), Caption = CreateText(caption) };
 
 	/// <summary>Creates columns with the given ratios, each holding a callout that names its ratio.</summary>
 	/// <param name="widths">The ratio of each column, or null for a column without one.</param>
-	private static ColumnListBlock CreateColumns(params double?[] widths)
+	private static Columns CreateColumns(params double?[] widths)
 		=> new() {
-			Columns = widths.Select(width => new ColumnBlock {
-				Width = width,
-				Children = [new CalloutBlock {
-					Text = CreateText(width == null ? "No ratio" : $"Ratio {width}"),
-					Icon = new Icon { Emoji = "↔️" },
+			Children = widths.Select(width => new Column {
+				Width = width ?? 0,
+				Children = [new Callout {
+					Content = [width == null ? "No ratio" : $"Ratio {width}"],
+					Icon = "↔️",
 					Color = Color.BlueBackground
 				}]
 			}).ToArray()
@@ -314,17 +321,17 @@ public class DemonstrationPageTests {
 
 	/// <summary>Creates a table of three rows whose columns have the given widths, and whose cells name them.</summary>
 	/// <param name="widths">The width of each column, or null for an automatic one. No widths at all makes a table of three automatic columns.</param>
-	private static TableBlock CreateTable(int?[] widths) {
+	private static Table CreateTable(int?[] widths) {
 		var count = widths.Length == 0 ? 3 : widths.Length;
-		return new TableBlock {
+		return new Table {
 			ColumnCount = count,
-			FirstRowIsHeader = true,
-			ColumnWidths = widths,
-			Rows = Enumerable.Range(0, 3).Select(row => new TableRowBlock {
-				Cells = Enumerable.Range(0, count).Select(column => new TableCellBlock {
-					Text = CreateText(row == 0
+			Header = TableHeader.Row,
+			Columns = widths.Select(width => new TableColumn { Width = width ?? 0 }).ToArray(),
+			Rows = Enumerable.Range(0, 3).Select(row => new TableRow {
+				Cells = Enumerable.Range(0, count).Select(column => new TableCell {
+					Content = [row == 0
 						? widths.Length == 0 || widths[column] == null ? "Automatic" : $"{widths[column]} wide"
-						: "A cell with enough text to show how the column wraps it.")
+						: "A cell with enough text to show how the column wraps it."]
 				}).ToArray()
 			}).ToArray()
 		};

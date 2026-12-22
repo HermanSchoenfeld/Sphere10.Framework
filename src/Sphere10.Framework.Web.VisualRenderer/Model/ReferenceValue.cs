@@ -7,12 +7,18 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
+/// <summary>Pages that a relation or a rollup names.</summary>
 public sealed record ReferenceValue : VisualValue {
-	public bool IsBlock { get; init; }
 
-	public Reference[] References { get; init; } = Array.Empty<Reference>();
+	/// <summary>Whether each page is shown on a line of its own.</summary>
+	[XmlAttribute("block"), DefaultValue(false)]
+	public bool Block { get; init; }
+
+	/// <summary>The pages, in order.</summary>
+	[XmlElement("Reference")]
+	public Reference[] References { get; init; } = [];
 }

@@ -8,56 +8,75 @@ Templates and their defaults are packaged into one embedded ZIP at build time. I
 
 ## Object model
 
-The model separates document structure (`VisualNode`), rich-text spans (`VisualInline`) and database cell values (`VisualValue`). Applications construct these records directly or project their source data into them. Ordered arrays describe the content; links, media URLs and reference labels are resolved before rendering.
+The model separates pages and blocks (`Node`), the inline elements of text (`Inline`) and the values of a database record (`VisualValue`). Applications construct these records directly, project their source data into them or read them from [markup](#write-a-page-in-markup). Ordered arrays describe the content; links, media URLs and reference labels are resolved before rendering.
 
 ```mermaid
 classDiagram
     direction TB
-    class VisualNode {
+    class Node {
         <<abstract>>
-        Metadata Metadata
-        string PlainTextOverride
+        string Id
+        string SourceId
+        string PlainText
     }
-    class DocumentBlock {
+    class PageBase {
+        <<abstract>>
         string Title
-        VisualNode[] Children
+        NavBar NavBar
+        Header Header
+        Footer Footer
     }
-    class ContainerVisual {
+    class Page {
+        Block[] Children
+    }
+    class Block {
         <<abstract>>
-        VisualNode[] Children
     }
-    class ParagraphBlock {
-        VisualInline[] Text
-    }
-    class VisualInline {
+    class Container {
         <<abstract>>
-        TextStyle Style
+        Block[] Children
+    }
+    class TextBlock {
+        <<abstract>>
+        object[] Content
+        Color Color
+    }
+    class Inline {
+        <<abstract>>
+        string PlainText
     }
     class VisualValue {
         <<abstract>>
+        string Property
     }
-    VisualNode <|-- DocumentBlock
-    VisualNode <|-- ContainerVisual
-    ContainerVisual <|-- ParagraphBlock
-    VisualNode <|-- BookmarkBlock
-    VisualNode <|-- DatabaseBlock
-    DocumentBlock o-- "0..*" VisualNode : Children and Slots
-    ContainerVisual o-- "0..*" VisualNode : Children
-    ParagraphBlock o-- "0..*" VisualInline : Text
-    VisualInline <|-- TextInline
-    DatabaseBlock o-- "0..*" DatabaseRow : Rows
-    DatabaseRow o-- "0..*" VisualValue : Cells
+    Node <|-- PageBase
+    PageBase <|-- Page
+    Node <|-- Block
+    Block <|-- Container
+    Container <|-- TextBlock
+    TextBlock <|-- Paragraph
+    Block <|-- Bookmark
+    Block <|-- Database
+    Node <|-- Record
+    Page o-- "0..*" Block : Children
+    Container o-- "0..*" Block : Children
+    TextBlock o-- "0..*" Inline : Content, between strings
+    Inline <|-- InlineContainer
+    InlineContainer <|-- Bold
+    InlineContainer <|-- Link
+    Database o-- "0..*" Record : Records
+    Record o-- "0..*" VisualValue : Values
 ```
 
-This overview shows representative types. `DocumentBlock` inherits directly from `VisualNode` and declares its own children and named slots. Lists, tables and columns use their own typed collections. `VisualInline` and `VisualValue` are separate hierarchies, rather than child nodes. The [full object-model reference](../../docs/visual-renderer/object-model.md) documents every model type, its fields and relationships, plus the renderer, theme and output contracts.
+This overview shows representative types. A page derives from `PageBase`, which holds its details, themes and tokens and an optional navigation bar, header and footer; `Page`, `SectionedPage`, `ArticlesPage`, `LibraryPage` and `GalleryPage` are the kinds of page. Every block derives from `Block`, and a block that holds blocks from `Container`. The text of a paragraph, heading, quote, callout, to-do or list item is its `Content`: strings and inline elements in order, where `Bold`, `Italic`, `Underline`, `Strikethrough`, `Code`, `Highlight` and `Link` hold the text they style. Lists, tables and databases use their own typed collections. `Inline` and `VisualValue` are separate hierarchies, rather than child nodes. The [full object-model reference](../../docs/visual-renderer/object-model.md) documents every model type, its fields and relationships, plus the renderer, theme and output contracts.
 
 ## Rendering flow
 
-Both renderers accept the same visual model and `RenderOptions`. `HtmlRenderer` applies themes and returns HTML with any in-memory assets; `TextRenderer` returns a string without applying HTML themes. `RenderSnippet` accepts an individual `VisualNode` instead of a complete document.
+Both renderers accept the same visual model and `RenderOptions`. `HtmlRenderer` applies themes and returns HTML with any in-memory assets; `TextRenderer` returns a string without applying HTML themes. `RenderSnippet` accepts an individual block instead of a complete page.
 
 ```mermaid
 flowchart TB
-    Source["Application or source adapter"] --> Model["DocumentBlock"]
+    Source["Application, source adapter<br/>or VisualMarkup.Read"] --> Model["Page or another PageBase"]
     Model --> Html["HtmlRenderer"]
     Model --> Text["TextRenderer"]
     Themes["ThemeCatalog<br/>theme provider chain and optional overrides"] --> Html
@@ -92,7 +111,7 @@ To build and consume a local package from this repository, see [Pack and publish
 ## Render a visual document to an HTML string
 
 Start the Sphere10 Framework with the renderer's module, which holds the themes, then create the renderer, choose online assets, and build
-the document directly:
+the page directly:
 
 ```csharp
 using Sphere10.Framework.Application;
@@ -105,33 +124,32 @@ var options = new RenderOptions {
 	Mode = RenderMode.ReadOnly,
 	Environment = RenderEnvironment.Online
 };
-var document = new DocumentBlock {
+var page = new Page {
 	Title = "A document built in C#",
 	Description = "Rendered directly from the visual object model.",
-	Icon = new Icon { Emoji = "📄" },
+	Icon = "📄",
 	Children = [
-		new HeadingBlock {
+		new Heading {
 			Level = 1,
-			Text = [new TextInline { Text = "Welcome" }]
+			Content = ["Welcome"]
 		},
-		new ParagraphBlock {
-			Text = [
-				new TextInline { Text = "This page was built from " },
-				new TextInline { Text = "typed C# objects", Style = new TextStyle { Bold = true } },
-				new TextInline { Text = ". Its styles and scripts load from online CDNs." }
+		new Paragraph {
+			Content = [
+				"This page was built from ",
+				new Bold { Content = ["typed C# objects"] },
+				". Its styles and scripts load from online CDNs."
 			]
 		},
-		new ListBlock {
-			Type = ListType.Numbered,
+		new NumberedList {
 			Items = [
-				new ListItemBlock { Text = [new TextInline { Text = "Build a DocumentBlock." }] },
-				new ListItemBlock { Text = [new TextInline { Text = "Render it to an HTML string." }] },
-				new ListItemBlock { Text = [new TextInline { Text = "Display the string in your browser control." }] }
+				new ListItem { Content = ["Build a Page."] },
+				new ListItem { Content = ["Render it to an HTML string."] },
+				new ListItem { Content = ["Display the string in your browser control."] }
 			]
 		},
-		new CalloutBlock {
-			Icon = new Icon { Emoji = "💡" },
-			Text = [new TextInline { Text = "No Notion connection or local theme files are required." }]
+		new Callout {
+			Icon = "💡",
+			Content = ["No Notion connection or local theme files are required."]
 		},
 		new CodeBlock {
 			Language = CodeLanguage.CSharp,
@@ -140,10 +158,29 @@ var document = new DocumentBlock {
 		new EquationBlock { Expression = "x^2 + y^2 = z^2" }
 	]
 };
-var html = renderer.Render(document, options).Html;
+var html = renderer.Render(page, options).Html;
 ```
 
-The actual value of `html` is:
+The same page in markup, read with `VisualMarkup.Read`, gives the same model:
+
+```csharp
+var page = (Page)VisualMarkup.Read("""
+	<Page title="A document built in C#" description="Rendered directly from the visual object model." icon="📄">
+	  <Heading level="1">Welcome</Heading>
+	  <Paragraph>This page was built from <Bold>typed C# objects</Bold>. Its styles and scripts load from online CDNs.</Paragraph>
+	  <NumberedList>
+	    <ListItem>Build a Page.</ListItem>
+	    <ListItem>Render it to an HTML string.</ListItem>
+	    <ListItem>Display the string in your browser control.</ListItem>
+	  </NumberedList>
+	  <Callout icon="💡">No Notion connection or local theme files are required.</Callout>
+	  <CodeBlock language="CSharp">Console.WriteLine("Hello from the visual model!");</CodeBlock>
+	  <EquationBlock>x^2 + y^2 = z^2</EquationBlock>
+	</Page>
+	""", VisualMarkupOptions.Full).Root;
+```
+
+The value of `html` is:
 
 ```html
 <html lang="en">
@@ -179,7 +216,7 @@ The actual value of `html` is:
 </p>
 <ol start="1" id="visual_7" class="ln-color-default ">
     <li id="visual_4" class="mb-1 p-1 ln-color-default">
-    Build a DocumentBlock.
+    Build a Page.
     <div class="ln-block-children ln-numbered-list-item-children">
 
     </div>
@@ -233,12 +270,12 @@ The `Environment = RenderEnvironment.Online` setting is explicit: the default en
 
 ## Add a header and a footer to a page
 
-The renderer writes nothing about the program that called it. `RenderOptions.DocumentHeader` and `RenderOptions.DocumentFooter` are HTML that a rendered page begins and ends with, inserted as given, each on a line of its own. The header goes after the `<!DOCTYPE html>` declaration, which stays first so the browser keeps the page's document mode. A fragment (`RenderFrame = false`) gets neither. Local Notion uses them for a comment that names the program and version that wrote the page, and one that identifies the Notion page it came from.
+The renderer writes nothing about the program that called it. `RenderOptions.DocumentHeader` and `RenderOptions.DocumentFooter` are HTML that a rendered page begins and ends with, inserted as given, each on a line of its own. The header goes after the `<!DOCTYPE html>` declaration, which stays first so the browser keeps the page's document mode. A fragment (a page with `Frame = false`) gets neither. Local Notion uses them for a comment that names the program and version that wrote the page, and one that identifies the Notion page it came from.
 
 ```csharp
-var page = renderer.Render(document, options with {
+var framed = renderer.Render(page, options with {
 	DocumentHeader = "<!-- Generated by My App 1.0 -->",
-	DocumentFooter = $"<!-- Source: {document.Metadata.SourceId} -->"
+	DocumentFooter = $"<!-- Source: {page.SourceId} -->"
 }).Html;
 ```
 
@@ -251,12 +288,14 @@ Use `RenderSnippet` with an individual visual block. These examples reuse `rende
 ### Callout
 
 ```csharp
-var callout = new CalloutBlock {
-	Icon = new Icon { Emoji = "💡" },
-	Text = [new TextInline { Text = "Remember to save your work." }]
+var callout = new Callout {
+	Icon = "💡",
+	Content = ["Remember to save your work."]
 };
 var calloutHtml = renderer.RenderSnippet(callout, options).Html;
 ```
+
+In markup the callout is `<Callout icon="💡">Remember to save your work.</Callout>`.
 
 The actual value of `calloutHtml` is:
 
@@ -275,12 +314,14 @@ The actual value of `calloutHtml` is:
 ### To-do
 
 ```csharp
-var toDo = new ToDoBlock {
-	IsChecked = true,
-	Text = [new TextInline { Text = "Publish the release notes." }]
+var toDo = new ToDo {
+	Checked = true,
+	Content = ["Publish the release notes."]
 };
 var toDoHtml = renderer.RenderSnippet(toDo, options).Html;
 ```
+
+In markup the to-do is `<ToDo checked="true">Publish the release notes.</ToDo>`.
 
 The actual value of `toDoHtml` is:
 
@@ -293,75 +334,118 @@ The actual value of `toDoHtml` is:
 </div>
 ```
 
-Snippets contain only the block markup, including any child blocks. Insert them into a page that already loads the selected theme's stylesheets and scripts, such as the full document above. `RenderSnippet` also accepts a `DocumentBlock` to render its children without its page frame or header. `TextRenderer` exposes the same method for plain-text snippets.
+Snippets contain only the block markup, including any child blocks. Insert them into a page that already loads the selected theme's stylesheets and scripts, such as the full page above. `RenderSnippet` also accepts a `Page`, which it renders without its frame or title, and any other page, which it renders without its frame. `TextRenderer` exposes the same method for plain-text snippets.
 
 ## Show a database through views
 
-A `DatabaseBlock` without views renders as one table. Give it `Views` to show the same rows as a table, a list, a gallery of cards, a board, a calendar, a timeline, a chart, a map, a form or a dashboard of other views. Several views render as a tab strip. The caller prepares which rows each view and group shows and the figures of a chart; the renderer never filters, sorts or counts.
+A `Database` without views renders as one table. Give it `Views` to show the same rows as a table, a list, a gallery of cards, a board, a calendar, a timeline, a chart, a map, a form or a dashboard of other views. Several views render as a tab strip. The caller prepares which rows each view and group shows and the figures of a chart; the renderer never filters, sorts or counts.
 
 ```csharp
-var database = new DatabaseBlock {
+var database = new Database {
 	Title = "Projects",
-	Columns = [
-		new DatabaseColumn { Key = "name", Label = "Name", Type = "title" },
-		new DatabaseColumn { Key = "status", Label = "Status", Type = "status" },
-		new DatabaseColumn { Key = "dates", Label = "Dates", Type = "date" }
+	Properties = [
+		new Property { Key = "name", Label = "Name", Type = "title" },
+		new Property { Key = "status", Label = "Status", Type = "status" },
+		new Property { Key = "dates", Label = "Dates", Type = "date" }
 	],
-	Rows = [
-		new DatabaseRow {
+	Records = [
+		new Record {
 			Key = "bridge",
 			Title = "Harbour bridge inspection",
 			Url = "/projects/bridge",
-			Cells = [
-				new TextValue { Text = [new TextInline { Text = "Harbour bridge inspection" }] },
+			Values = [
+				new TextValue { Content = ["Harbour bridge inspection"] },
 				new ChoiceValue { Choices = [new Choice { Label = "Done", Color = Color.Green }] },
-				new DateValue { Date = new Date { Start = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero), IncludeTime = false } }
+				new DateValue { Date = new Date { Start = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero), Time = false } }
 			]
 		}
 	],
 	Views = [
-		new DatabaseView { Key = "all", Name = "All projects", Layout = DatabaseViewLayout.Table },
-		new DatabaseView {
+		new View { Key = "all", Name = "All projects", Layout = ViewLayout.Table },
+		new View {
 			Key = "board",
 			Name = "Board",
-			Layout = DatabaseViewLayout.Board,
-			Columns = [new DatabaseViewColumn { Key = "name" }, new DatabaseViewColumn { Key = "dates" }],
-			Groups = [new DatabaseViewGroup { Label = "Done", Color = Color.Green, Rows = ["bridge"] }]
+			Layout = ViewLayout.Board,
+			Columns = [new ViewColumn { Key = "name" }, new ViewColumn { Key = "dates" }],
+			Groups = [new ViewGroup { Label = "Done", Color = Color.Green, Rows = ["bridge"] }]
 		},
-		new DatabaseView { Key = "calendar", Name = "Calendar", Layout = DatabaseViewLayout.Calendar, DateColumn = "dates" }
+		new View { Key = "calendar", Name = "Calendar", Layout = ViewLayout.Calendar, DateColumn = "dates" }
 	]
 };
 var databaseHtml = renderer.RenderSnippet(database, options).Html;
 ```
 
+A record's values that name no property follow the order of the properties, as here; a value may instead name its property by key. The same database in markup, where each value names its property:
+
+```xml
+<Database title="Projects">
+  <Properties>
+    <Property key="name" label="Name" type="title" />
+    <Property key="status" label="Status" type="status" />
+    <Property key="dates" label="Dates" type="date" />
+  </Properties>
+  <Record key="bridge" title="Harbour bridge inspection" url="/projects/bridge">
+    <TextValue property="name">Harbour bridge inspection</TextValue>
+    <ChoiceValue property="status"><Choice color="Green">Done</Choice></ChoiceValue>
+    <DateValue property="dates"><Date start="2026-11-06T00:00:00+00:00" time="false" /></DateValue>
+  </Record>
+  <Views>
+    <View key="all" name="All projects" layout="Table" />
+    <View key="board" name="Board" layout="Board">
+      <Columns><Column key="name" /><Column key="dates" /></Columns>
+      <Groups><Group label="Done" color="Green" rows="bridge" /></Groups>
+    </View>
+    <View key="calendar" name="Calendar" layout="Calendar" dateColumn="dates" />
+  </Views>
+</Database>
+```
+
+`Database` is read only with `VisualMarkupOptions.Full`.
+
 Calendars, timelines, charts and maps are drawn in the browser by FullCalendar, Frappe Gantt, Chart.js and Leaflet, which ship in the `default` theme and load only when a view that needs one is shown. Every view also has a readable form that needs no script. See [database views](../../docs/visual-renderer/database-views.md) for each layout, the card template and its tokens, the libraries and the map tile tokens.
+
+## Write a page in markup
+
+The model has a markup in which each element is the class of the same name, each plain property an attribute in camel case, and text holds inline elements in order. `VisualMarkup.Read` reads it into the model and names each problem with its line and column in `VisualMarkupResult.Problems`; `VisualMarkup.Write` and `WriteContent` write a page, or blocks without a root, back. Markup without a page at its root is content, read into a `Page` made for it (`VisualMarkupResult.IsImplicit`).
+
+```csharp
+var read = VisualMarkup.Read("""
+	<Page title="Contact us">
+	  <Heading level="2">Talk to us</Heading>
+	  <Paragraph>We reply within <Bold>one working day</Bold>. See <Link url="https://example.com/faq">the FAQ</Link>.</Paragraph>
+	</Page>
+	""", VisualMarkupOptions.Safe);
+if (!read.HasErrors)
+	html = renderer.Render((Page)read.Root, options).Html;
+```
+
+`VisualMarkupOptions.Full` reads every element, for pages a product builds itself. `VisualMarkupOptions.Safe` is for markup that strangers write: it leaves out `Html`, `Template`, `Database` and `Embed`, refuses tokens and embedded pages, and lets a link go only to `http`, `https`, `mailto` or an anchor of the page. The classes live in [`Markup`](Markup).
 
 ## Draw a form
 
-`FormVisualBuilder` binds a form declared with the [forms module](../Sphere10.Framework.Application/Forms/README.md) and builds a `FormBlock`. The page holds a real form with native constraints, and its runtime checks each field with the server's own rules and messages, keeps a draft and posts to the host's forms service. The same block draws stored answers read-only, and the text renderer writes them as `Label: answer` lines.
+A `<Form>` is a block of the markup, with its sections, fields and `<Success>` in the [`Forms`](Forms) namespace `Sphere10.Framework.Web.VisualRenderer.Forms`. The records are plain data; binding, checking, preparing and processing them belong to the [forms library](../Sphere10.Framework.Forms/README.md), `Sphere10.Framework.Forms`. Its `FormPreparer` binds a form and returns the `FormView` this renderer draws. The page holds a real form with native constraints, and its runtime checks each field with the server's own rules and messages, keeps a draft and posts to the host's forms service. The same view draws stored answers read-only, and the text renderer writes them as `Label: answer` lines.
 
 ```csharp
-var binder = services.GetRequiredService<FormBinder>();
-var form = await new FormVisualBuilder(binder.Messages).BuildAsync(
-	FormDefinition.Read(definitionText),
-	binder,
-	null,
-	new FormVisualOptions { Action = "https://forms.example.com/api/forms/v1/enquiry/submissions" }
+var preparer = services.GetRequiredService<FormPreparer>();
+var view = await preparer.PrepareAsync(
+	FormMarkup.Read(formMarkup, VisualMarkupOptions.Safe),
+	new FormBindContext(),
+	new FormViewOptions { Action = "https://forms.example.com/api/forms/v1/enquiry/submissions" }
 );
-var formHtml = renderer.Render(new DocumentBlock { Title = "Contact us", Children = [form] }, options).Html;
+var formHtml = renderer.RenderSnippet(view, options).Html;
 ```
 
-A page with a form returns the forms runtime as assets in online mode too. See [forms](../../docs/visual-renderer/forms.md) for the modes, the visual records, the runtime and the service contract.
+A form inside a page is prepared with the page by `VisualPagePreparer`, which replaces each node that has a registered `IVisualNodePreparer`. A page with a form returns the forms runtime as assets in online mode too. See [forms](../../docs/visual-renderer/forms.md) for the modes, the view records, the runtime and the service contract.
 
 ## Sizes from the source
 
-Images, videos, PDFs and embedded pages keep an authored `Width`, `Height`, `AspectRatio`, `Alignment` and `Span`; a page cover keeps its `CoverPosition`; layout columns share a row by their `ColumnBlock.Width` ratios; and a simple table keeps its `TableBlock.ColumnWidths`. All of them scale down on a narrow screen, a Theme's own size modifiers still win, and content without these members renders exactly as before. See [authored size and position](../../docs/visual-renderer/object-model.md#authored-size-and-position).
+Images, videos, PDFs and embedded pages keep an authored `Width`, `Height`, `AspectRatio`, `Align` and `Span`; a page cover keeps its `CoverPosition`; layout columns share a row by their `Column.Width` ratios; and a simple table keeps the `Width` of each of its `Table.Columns`. All of them scale down on a narrow screen, a Theme's own size modifiers still win, and content without these members renders exactly as before. See [authored size and position](../../docs/visual-renderer/object-model.md#authored-size-and-position).
 
-A page keeps how its author formatted the whole of it: `DocumentBlock.FullWidth` (as wide as the window, the narrow column of a document, or null for the width of the Theme), `SmallText` and `Font` (`PageFont.Serif` or `Mono`). The `default` Theme draws each, and a Theme that keeps one width for every page sets its `page_full_width` token to `off`. See [page format](../../docs/visual-renderer/renderer-themes.md#page-format).
+A page keeps how its author formatted the whole of it: `Page.Width` (`PageWidth.Full`, as wide as the window; `Normal`, the narrow column of a document; or `Default`, the width of the Theme), `SmallText` and `Font` (`PageFont.Serif` or `Mono`). The `default` Theme draws each, and a Theme that keeps one width for every page sets its `page_full_width` token to `off`. See [page format](../../docs/visual-renderer/renderer-themes.md#page-format).
 
 ## Display it in an embedded browser
 
-Pass the `html` string from the full-document example to your browser. For example, in a WPF application with a WebView2 control named `webView`, call this on the UI thread after the control is loaded:
+Pass the `html` string from the full-page example to your browser. For example, in a WPF application with a WebView2 control named `webView`, call this on the UI thread after the control is loaded:
 
 ```csharp
 await webView.EnsureCoreWebView2Async();
@@ -402,7 +486,7 @@ If a file or the whole directory is absent, its embedded default is used. The re
 
 Set `ThemeHosting = ThemeHosting.Local` when the site serves all of its theme files itself. Online pages then load them from `AssetBaseUrl`, and `result.Assets` holds one bundle per theme, which the pages of the site share. See [hosting theme files with the site](../../docs/visual-renderer/renderer-themes.md#hosting-theme-files-with-the-site).
 
-For offline rendering, use `RenderEnvironment.Offline`. The result contains an in-memory asset bundle in `result.Assets`. Serve each `RenderAsset.Content` at `RenderAsset.RelativePath` under `RenderOptions.AssetBaseUrl`, or export those files with the HTML. Plain text is also available through `new TextRenderer().Render(document)`.
+For offline rendering, use `RenderEnvironment.Offline`. The result contains an in-memory asset bundle in `result.Assets`. Serve each `RenderAsset.Content` at `RenderAsset.RelativePath` under `RenderOptions.AssetBaseUrl`, or export those files with the HTML. Plain text is also available through `new TextRenderer().Render(page)`.
 
 ## Pack and publish the package
 

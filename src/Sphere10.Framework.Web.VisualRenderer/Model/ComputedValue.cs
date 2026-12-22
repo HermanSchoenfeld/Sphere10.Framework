@@ -6,8 +6,14 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>The value of a formula.</summary>
 public sealed record ComputedValue : VisualValue {
+
+	/// <summary>The value. Its element is one of the values of <see cref="VisualMarkup"/>.</summary>
 	public VisualValue Value { get; init; } = new EmptyValue();
 }

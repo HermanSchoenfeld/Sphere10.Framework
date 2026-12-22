@@ -89,7 +89,7 @@ public class ThemeHostingTests {
 	[Test]
 	public void LocallyHostedPageLoadsOnlyEmittedThemeFiles([Values] RenderMode mode) {
 		// Render an online page that hosts its own theme files.
-		var result = Render(new DocumentBlock { Title = "Hosted", Themes = ["default"] }, mode);
+		var result = Render(new Page { Title = "Hosted", Themes = ["default"] }, mode);
 		var urls = ThemeUrls(result.Html);
 
 		// Each address is one of the emitted files.
@@ -125,10 +125,10 @@ public class ThemeHostingTests {
 		WriteSiteTheme();
 		Write("custom/.config.json", """{"type":"html"}""");
 		Write("custom/resources/custom.css", "body { color: rebeccapurple; }");
-		var part = new DocumentBlock {
-			RenderFrame = false, Themes = ["default", "site", "custom"], Children = [new ParagraphBlock { Text = [new TextInline { Text = "Part" }] }]
+		var part = new Section {
+			Themes = ["default", "site", "custom"], Children = [new Paragraph { Content = ["Part"] }]
 		};
-		var document = new DocumentBlock { Title = "Hosted", Themes = ["default", "site"], Children = [part] };
+		var document = new Page { Title = "Hosted", Themes = ["default", "site"], Children = [part] };
 		var result = Render(document);
 
 		// The parts bring one copy of the files they share.
@@ -252,7 +252,7 @@ public class ThemeHostingTests {
 	public void MermaidRuntimeHasOneAddressInBothHostings() {
 		// Render the same diagram for both hostings.
 		var diagram = new CodeBlock { Code = "flowchart LR\n    A --> B", Language = CodeLanguage.Mermaid };
-		var document = new DocumentBlock { Title = "Diagram", Themes = ["default"], Children = [diagram] };
+		var document = new Page { Title = "Diagram", Themes = ["default"], Children = [diagram] };
 		var cdn = new HtmlRenderer(_catalog).Render(document, new RenderOptions { Environment = RenderEnvironment.Online, AssetBaseUrl = BaseUrl });
 		var local = Render(document);
 
@@ -347,7 +347,7 @@ public class ThemeHostingTests {
 		=> _catalog.CreateSession(themes, RenderEnvironment.Online, RenderMode.ReadOnly, BaseUrl, ThemeHosting.Local);
 
 	/// <summary>Renders an online page that hosts its own theme files.</summary>
-	private HtmlRenderResult Render(DocumentBlock document, RenderMode mode = RenderMode.ReadOnly)
+	private HtmlRenderResult Render(Page document, RenderMode mode = RenderMode.ReadOnly)
 		=> new HtmlRenderer(_catalog).Render(
 			document,
 			new RenderOptions { Environment = RenderEnvironment.Online, Mode = mode, AssetBaseUrl = BaseUrl, ThemeHosting = ThemeHosting.Local }
@@ -365,6 +365,6 @@ public class ThemeHostingTests {
 		// Override directories appear with their first file.
 		var fullPath = Path.Combine(_temporaryRoot, path.Replace('/', Path.DirectorySeparatorChar));
 		Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
-		File.WriteAllText(fullPath, contents);
+		System.IO.File.WriteAllText(fullPath, contents);
 	}
 }

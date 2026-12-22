@@ -8,52 +8,53 @@ This inventory maps the reachable branches of the former recursive HTML/text eng
 
 | Source branch | Visual representation | Preparation and rendering behavior |
 | --- | --- | --- |
-| Root page | `DocumentBlock` | Core supplies title/name, summary, keywords, author, timestamps, cover/icon, themes and title-on-cover presentation. The renderer controls page framing and ordered children. |
-| Root database | `DocumentBlock` containing `DatabaseBlock` | Core loads row pages and prepares columns/cells. Database description becomes subtitle/description. Legacy database text omission is an explicit empty text override. |
+| Root page | `Page` | Core supplies title/name, summary, keywords, author, timestamps, cover/icon, themes and title-on-cover presentation. The renderer controls page framing and ordered children. |
+| Root database | `Page` containing `Database` | Core loads record pages and prepares properties/values. Database description becomes subtitle/description. Legacy database text omission is an explicit empty `PlainText`. |
 | Nested page, child-page block | `ReferenceBlock` | Core resolves label, URL, icon and availability. These never recursively expand target pages. Child-page indicators are suppressed. |
-| Nested database | `DatabaseBlock` | Core materializes its own stored graph and row values before rendering. |
-| Paragraph | `ParagraphBlock` | Rich text, color and explicit owned children. |
-| Heading one/two/three | `HeadingBlock` | Level, rich text, color, toggleability and children. Non-toggle HTML headings retain the previous child omission; text retains source children. Heading links select their template from visual ancestry. |
-| Bulleted/numbered list item | `ListBlock` and `ListItemBlock` | Core groups adjacent items separately within each parent; intervening content ends a list. Nested groups belong to their item. The visual list owns `Type` (`ListType`), start and color. |
-| Quote | `QuoteBlock` | HTML renders owned children. Core supplies the legacy text override that omits quote children. |
-| Callout | `CalloutBlock` | Rich text, normalized icon, color and children. |
-| To-do | `ToDoBlock` | Rich text, checked state, color and children. Legacy plain text contains the text without a checkbox prefix. |
-| Toggle | `ToggleBlock` | Rich title, color, open/closed presentation and children; toggle IDs belong to the render invocation. |
+| Nested database | `Database` | Core materializes its own stored graph and record values before rendering. |
+| Paragraph | `Paragraph` | Rich text `Content`, color and explicit owned children. |
+| Heading one/two/three | `Heading` | Level, rich text, color, `Toggleable` and children. Non-toggle HTML headings retain the previous child omission; text retains source children. Heading links select their template from visual ancestry. |
+| Bulleted/numbered list item | `BulletedList` or `NumberedList`, and `ListItem` | Core groups adjacent items separately within each parent; intervening content ends a list. Nested groups belong to their item. The list's class sets its presentation; a numbered list owns its start, and both own their color. |
+| Quote | `Quote` | HTML renders owned children. Core supplies the legacy text override that omits quote children. |
+| Callout | `Callout` | Rich text, normalized icon, color and children. |
+| To-do | `ToDo` | Rich text, `Checked` state, color and children. Legacy plain text contains the text without a checkbox prefix. |
+| Toggle | `Toggle` | Rich `Summary`, color, `Open` presentation and children; toggle IDs belong to the render invocation. |
 | Code | `CodeBlock` | Code, enum language and caption are separate fields; language descriptions supply Prism identifiers and unknown source languages fall back to text. HTML encoding happens inside the renderer. Core preserves source-specific text behavior. |
-| HTML code captioned `{INJECT}` | `RawHtmlBlock` | Core recognizes the existing authoring convention. The renderer only accepts explicit trusted HTML plus a separate text representation. |
+| HTML code captioned `{INJECT}` | `Html` | Core recognizes the existing authoring convention. The renderer only accepts explicit trusted HTML (`Markup`) plus a separate text representation (`PlainText`). |
 | Equation | `EquationBlock` | Raw expression; the HTML renderer encodes it and applies the equation template. |
-| Divider | `DividerBlock` | HTML template and legacy text separator. |
-| Native tab group / its direct paragraph children | `TabsBlock` / `TabBlock` | Rich labels, icons and nested panel content. Static readable fallback, keyboard controls and fragment reveal; all panels retained in text output. See [tabbed content](tabs.md). |
-| Column list/column | `ColumnListBlock` / `ColumnBlock` | Typed ordered columns and children. Existing HTML support remains zero through twelve columns. |
-| Table/table row | `TableBlock`, `TableRowBlock`, `TableCellBlock` | Ordered rich cells and explicit header dimensions. Core maps legacy `HasRowHeader` to first-row headers and `HasColumnHeader` to first-column headers. No source-parent lookup remains in rendering. |
+| Divider | `Divider` | HTML template and legacy text separator. |
+| Native tab group / its direct paragraph children | `Tabs` / `Tab` | Labels (`Title`), icons and nested panel content. Static readable fallback, keyboard controls and fragment reveal; all panels retained in text output. See [tabbed content](tabs.md). |
+| No Notion block of its own | `TypedText` / `Phrase`, `Carousel` / `Slide` | Explicit models of conventions that Notion authors write with themes and toggles. Local Notion turns a heading under an `hN_typed` theme into typed text, split at `\|`, and the toggles of a website header into slides. See [typed text and carousels](object-model.md#typed-text-and-carousels). |
+| Column list/column | `Columns` / `Column` | Typed ordered columns and children. Existing HTML support remains zero through twelve columns. |
+| Table/table row | `Table`, `TableRow`, `TableCell` | Ordered rich cells and an explicit `Header` (`TableHeader.None`, `Row`, `Column` or `Both`). Core maps legacy `HasRowHeader` to a row header and `HasColumnHeader` to a column header. No source-parent lookup remains in rendering. |
 | Link-to-page block | `ReferenceBlock` | Prepared target, icon and indicator; unavailable targets become prepared diagnostic labels. |
-| Breadcrumb | `BreadcrumbBlock` | Core computes ancestry and rebases links from the final output directory; the model supplies enabled/current items and icons. Text omission remains explicit. |
-| Table of contents | `TableOfContentsBlock` | Existing empty navigation template/browser behavior remains. Other callers can supply explicit entries. Core preserves the old text label. |
-| User object | `ParagraphBlock` with `PersonInline` | Display name/email are detached from SDK identity/owner objects. Core preserves the former user text representation. |
-| Bookmark | `BookmarkBlock` | Core fetches destination metadata during pull and persists it on the page resource. Projection supplies prepared title, description, image/icon URLs and caption; HTML renders a linked card and text renders its metadata without network access. |
-| Child-database block, synced block, source template block, link-preview block, unsupported/unknown block | `UnsupportedBlock` | Prepared diagnostic string and explicit text fallback. This extraction does not expand synced sources or implement these unsupported block types. A source template block is unrelated to the renderer's neutral `TemplateBlock` composition extension. |
-| Missing graph object, containment cycle, excessive source depth | `UnsupportedBlock` | Projection terminates and records a neutral diagnostic instead of leaving a renderer lookup or infinite recursion. |
+| Breadcrumb | `Breadcrumb` | Core computes ancestry and rebases links from the final output directory; the model supplies available/current items and icons. Text omission remains explicit. |
+| Table of contents | `TableOfContents` | Existing empty navigation template/browser behavior remains. Other callers can supply explicit entries. Core preserves the old text label. |
+| User object | `Paragraph` with a `Person` inline | Display name/email are detached from SDK identity/owner objects. Core preserves the former user text representation. |
+| Bookmark | `Bookmark` | Core fetches destination metadata during pull and persists it on the page resource. Projection supplies prepared title, description, image/icon URLs and caption; HTML renders a linked card and text renders its metadata without network access. |
+| Child-database block, synced block, source template block, link-preview block, unsupported/unknown block | `Unsupported` | Prepared diagnostic string and explicit text fallback. This extraction does not expand synced sources or implement these unsupported block types. A source template block is unrelated to the renderer's neutral `Template` composition extension. |
+| Missing graph object, containment cycle, excessive source depth | `Unsupported` | Projection terminates and records a neutral diagnostic instead of leaving a renderer lookup or infinite recursion. |
 
 ## Rich text, icons and media
 
 | Source family | Visual representation | Behavior |
 | --- | --- | --- |
-| Text rich span | `TextInline`, `TextStyle` | Content and resolved URL; bold, italic, underline, strike-through, code and named colors. Original linked-text URLs can be retained explicitly for keyword extraction. |
-| Equation rich span | `EquationInline` | Raw expression remains independent of the SDK. |
-| Page/database mention | `ReferenceInline` | Resolved title/URL/icon/indicator. The Core text projection preserves the legacy reference omission. An available empty URL is a valid current-document link. |
-| User/date mention | `PersonInline` / `DateInline` | Name/email or date range. Core retains legacy date text while HTML can honor date-only precision. |
-| Unknown mention, custom emoji mention, link mention/preview, template mention, known mention with missing payload | `TextInline` fallback | Preserves source plain text; an entirely absent mention payload remains empty. |
-| Emoji icon | `Icon.Emoji` | Used by page thumbnails, references and callouts. |
-| Uploaded/external/custom-emoji/built-in image icon | `Icon.Url` | Core supplies the final URL; no uploaded-file handle or SDK icon object crosses the boundary. |
-| Image/audio/PDF/file block | `MediaBlock` | Final URL, caption, file label and optional alt text. Uploaded file labels use the resolved path. Source text quirks remain explicit overrides. |
-| Uploaded/external video | `MediaBlock` | Native video URL or a prepared provider and video ID for YouTube, Rumble, BitChute or Vimeo. |
-| X/Twitter embed | `MediaBlock` with Twitter provider | Core prepares the compatible URL and caption. Text retains the original source URL. |
-| Video-provider embed | `MediaBlock` with provider | Core prepares provider/ID/caption; legacy text omission is explicit. |
-| Blank/unsupported embed or video payload | `UnsupportedBlock` | Preserves the old tolerant blank/fallback behavior without invoking URL helpers on empty data. |
+| Text rich span | A string in `Content`, inside `Bold`, `Italic`, `Underline`, `Strikethrough`, `Code` or `Highlight` containers and a `Link` for its resolved URL | Bold, italic, underline, strike-through, code and named colors nest as elements. Original linked-text URLs can be retained explicitly for keyword extraction. |
+| Equation rich span | `Equation` | Raw expression remains independent of the SDK. |
+| Page/database mention | `Reference` | Resolved label/URL/icon/indicator. The Core text projection preserves the legacy reference omission. An available empty URL is a valid current-document link. |
+| User/date mention | `Person` / `Date` | Name/email or date range. Core retains legacy date text while HTML can honor date-only precision. |
+| Unknown mention, custom emoji mention, link mention/preview, template mention, known mention with missing payload | Plain string fallback | Preserves source plain text; an entirely absent mention payload remains empty. |
+| Emoji icon | An `Icon` string holding the emoji | Used by page thumbnails, references and callouts. |
+| Uploaded/external/custom-emoji/built-in image icon | An `Icon` string holding the URL | Core supplies the final URL; no uploaded-file handle or SDK icon object crosses the boundary. |
+| Image/audio/PDF/file block | `Image`, `Audio`, `Pdf` or `File` | Final URL, caption, file label and optional alt text. Uploaded file labels use the resolved path. Source text quirks remain explicit overrides. |
+| Uploaded/external video | `Video` | Native video URL or a prepared provider and video ID for YouTube, Rumble, BitChute or Vimeo. |
+| X/Twitter embed | `Embed` with the Twitter provider | Core prepares the compatible URL and caption. Text retains the original source URL. |
+| Video-provider embed | `Video` or `Embed` with a provider | Core prepares provider/ID/caption; legacy text omission is explicit. |
+| Blank/unsupported embed or video payload | `Unsupported` | Preserves the old tolerant blank/fallback behavior without invoking URL helpers on empty data. |
 
 ## Database values
 
-Columns are materialized once as an ordered union of row keys; every row aligns its values to those columns. Missing cells become `EmptyValue`. Source database schema/request/response classes are not part of the renderer model.
+Properties are materialized once as an ordered union of record keys; every record aligns its values to those properties, by `VisualValue.Property` or by position. Missing values become `EmptyValue`. Source database schema/request/response classes are not part of the renderer model.
 
 | Source property values | Visual value |
 | --- | --- |
@@ -66,7 +67,7 @@ Columns are materialized once as an ordered union of row keys; every row aligns 
 | Created/edited by, people | `PeopleValue` |
 | Email and URL | `LinkValue` |
 | Phone | `TextValue` |
-| Files | `FilesValue` containing detached `MediaBlock` values |
+| Files | `FilesValue` containing detached `Media` values |
 | Select, multi-select and status | `ChoiceValue` with labels/colors |
 | Relation | `ReferenceValue` containing prepared target labels/URLs |
 | Formula | `ComputedValue` containing evaluated string, number, boolean or date values; the existing array-string fallback remains |
@@ -82,19 +83,19 @@ The visual model expresses more than the source branches above use. A source ada
 
 | Content | Visual representation | Rendering |
 | --- | --- | --- |
-| Heading of the fourth level | `HeadingBlock` with `Level = 4` | `heading_4`, and the toggle templates when it is toggleable. |
-| Embedded page of any web address | `MediaBlock` of `MediaType.Embed` with no provider | `embed_generic`: a sandboxed frame online, a link offline, with the caption and the authored size. An address that is not an absolute web address stays unsupported. |
-| Link preview | `BookmarkBlock` | The bookmark card; a preview needs no type of its own. |
-| Transparent group | `GroupBlock` | Its children, with no markup of its own in HTML or text. |
+| Heading of the fourth level | `Heading` with `Level = 4` | `heading_4`, and the toggle templates when it is toggleable. |
+| Embedded page of any web address | `Embed` with no provider | `embed_generic`: a sandboxed frame online, a link offline, with the caption and the authored size. An address that is not an absolute web address stays unsupported. |
+| Link preview | `Bookmark` | The bookmark card; a preview needs no type of its own. |
+| Transparent group | `Group` | Its children, with no markup of its own in HTML or text. |
 | Place | `PlaceValue` | `place`: name, address and coordinates as data. |
-| Form | `FormBlock`, `FormSectionBlock` and the `FormFieldBlock` kinds, built by `FormVisualBuilder` from a bound `FormDefinition` | A form to fill in or edit with its runtime, or its answers read-only, and labels or answers in text. See [forms](forms.md). |
-| Unknown block or value | `UnsupportedBlock`, `UnsupportedValue` | The fallback text for a reader, the diagnostic hidden in the page and shown in Editable mode. |
-| Views of a database | `DatabaseBlock.Views` and `Sources` | Table, list, gallery, board, calendar, timeline, chart, map, form and dashboard. See [database views](database-views.md). |
-| Authored sizes | `MediaBlock.Width`, `Height`, `AspectRatio`, `Alignment`, `Span`; `DocumentBlock.CoverPosition`; `ColumnBlock.Width`; `TableBlock.ColumnWidths`; `DatabaseViewColumn.Width` | Kept in place of the theme's fixed sizes, scaling down on a narrow screen. Content without them renders as before. See the [object model](object-model.md#authored-size-and-position). |
+| Form | `FormView`, `FormSectionView` and the `FieldView` kinds, built by `FormPreparer` (`Sphere10.Framework.Forms`) from a bound `Form` | A form to fill in or edit with its runtime, or its answers read-only, and labels or answers in text. See [forms](forms.md). |
+| Unknown block or value | `Unsupported`, `UnsupportedValue` | The fallback text for a reader, the diagnostic hidden in the page and shown in Editable mode. |
+| Views of a database | `Database.Views` and `Sources` | Table, list, gallery, board, calendar, timeline, chart, map, form and dashboard. See [database views](database-views.md). |
+| Authored sizes | `Media.Width`, `Height`, `AspectRatio`, `Align`, `Span`; `PageBase.CoverPosition`; `Column.Width`; `TableColumn.Width` in `Table.Columns`; `ViewColumn.Width` | Kept in place of the theme's fixed sizes, scaling down on a narrow screen. Content without them renders as before. See the [object model](object-model.md#authored-size-and-position). |
 
 ## Composition, themes and state
 
-`TemplateBlock` combines trusted scalar presentation tokens and typed node slots. `GroupBlock` groups slot children. Nested `DocumentBlock` values can choose their own themes, retain the page-content wrapper, render only their children, or omit the outer document frame. CMS selection and link preparation stay in Core. The CMS builder HTML-encodes source titles, summaries and attribute values before inserting scalar tokens; explicit internal code stays trusted. Cover and article-feature URLs also escape CSS string delimiters.
+`Template` combines trusted scalar presentation tokens and typed `Slot` children. `Group` groups children without markup of its own. Nested `Page` values can choose their own themes, retain the page-content wrapper, render only their children (`ShowTitle = false`), or omit the outer document frame (`Frame = false`). A website page's frame is its typed `NavBar`, `Header` and `Footer`. CMS selection and link preparation stay in Core. The CMS builder HTML-encodes source titles, summaries and attribute values before inserting scalar tokens; explicit internal code stays trusted. Cover and article-feature URLs also escape CSS string delimiters.
 
 The HTML renderer creates one theme catalog snapshot per call, shares it across nested scopes, and restores ambient tokens/themes when each scope exits. Traversal ancestors, generated anchors, toggle numbering and assets belong to that call. Source identity and occurrence anchors are distinct model fields. Theme assets are returned as immutable in-memory content with collision-safe addresses.
 

@@ -84,6 +84,14 @@ public sealed class ThemeCatalog {
 		return new ThemeCatalog(_themes, _directory);
 	}
 
+	/// <summary>Whether a theme of this name is in the override directory or a theme provider.</summary>
+	/// <param name="name">The theme's name.</param>
+	public bool Contains(string name) {
+		if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(['/', '\\', ':', '\0']) >= 0)
+			return false;
+		return Snapshot(name).Count > 0;
+	}
+
 	/// <summary>Reads the selected themes, in their order, for the pages of one environment, mode and hosting.</summary>
 	public ThemeSession CreateSession(
 		IReadOnlyList<string> themes,
@@ -242,7 +250,7 @@ public sealed class ThemeCatalog {
 		if (folder is null || !Directory.Exists(folder))
 			return files;
 		foreach (var fileValue in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
-			files[Path.GetRelativePath(folder, fileValue).Replace('\\', '/')] = File.ReadAllBytes(fileValue);
+			files[Path.GetRelativePath(folder, fileValue).Replace('\\', '/')] = System.IO.File.ReadAllBytes(fileValue);
 		return files;
 	}
 

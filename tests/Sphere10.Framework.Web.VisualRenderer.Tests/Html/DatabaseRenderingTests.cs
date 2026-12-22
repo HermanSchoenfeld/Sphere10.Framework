@@ -38,8 +38,8 @@ public class DatabaseRenderingTests {
 	[Test]
 	public void TitleReferencesDoNotInheritTheDatabaseAnchor() {
 		var parsed = RenderDatabase([
-			new ReferenceValue { IsBlock = true, References = [new Reference { Label = "First", Url = "/first" }] },
-			new ReferenceValue { IsBlock = true, References = [new Reference { Label = "Second", Url = "/second" }] }
+			new ReferenceValue { Block = true, References = [new Reference { Label = "First", Url = "/first" }] },
+			new ReferenceValue { Block = true, References = [new Reference { Label = "Second", Url = "/second" }] }
 		], 2);
 		var paragraphs = parsed.QuerySelectorAll("tbody td p[class]");
 		Assert.That(paragraphs.Length, Is.EqualTo(2));
@@ -53,11 +53,13 @@ public class DatabaseRenderingTests {
 
 	[Test]
 	public void BlockReferencesRetainLegacyParagraphTokens() {
-		var document = new DocumentBlock {
-			RenderFrame = false,
+		var document = new Page {
+			Frame = false,
 			Children = [new ReferenceBlock {
-				Metadata = new Metadata { SourceId = "reference-source", Anchor = "reference-anchor" },
-				Reference = new Reference { Label = "Destination", Url = "/destination" }
+				Id = "reference-anchor",
+				SourceId = "reference-source",
+				Label = "Destination",
+				Url = "/destination"
 			}]
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
@@ -90,9 +92,9 @@ public class DatabaseRenderingTests {
 	[TestCase(Color.Green, "green")]
 	[TestCase(Color.Gray, "gray")]
 	public void InlineBadgesRetainLowercaseColorCasing(Color color, string token) {
-		var document = new DocumentBlock {
-			RenderFrame = false,
-			Children = [new ParagraphBlock { Text = [new BadgeInline { Text = "Inline & label", Color = color }] }]
+		var document = new Page {
+			Frame = false,
+			Children = [new Paragraph { Content = [new Badge { Text = "Inline & label", Color = color }] }]
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var badge = new HtmlParser().ParseDocument(html).QuerySelector(".badge");
@@ -109,12 +111,13 @@ public class DatabaseRenderingTests {
 	}
 
 	private static IDocument RenderDatabase(VisualValue[] cells, int columnCount = 1) {
-		var document = new DocumentBlock {
-			RenderFrame = false,
-			Children = [new DatabaseBlock {
-				Metadata = new Metadata { SourceId = "database-source", Anchor = "database-anchor" },
-				Columns = Enumerable.Range(0, columnCount).Select(index => new DatabaseColumn { Label = "Column " + index }).ToArray(),
-				Rows = [new DatabaseRow { Cells = cells }]
+		var document = new Page {
+			Frame = false,
+			Children = [new Database {
+				Id = "database-anchor",
+				SourceId = "database-source",
+				Properties = Enumerable.Range(0, columnCount).Select(index => new Property { Label = "Column " + index }).ToArray(),
+				Records = [new Record { Values = cells }]
 			}]
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;

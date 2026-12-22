@@ -7,10 +7,13 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
+/// <summary>Files and pictures.</summary>
 public sealed record FilesValue : VisualValue {
-	public MediaBlock[] Files { get; init; } = Array.Empty<MediaBlock>();
+
+	/// <summary>The files, in order. Their elements are the media of <see cref="VisualMarkup"/>.</summary>
+	public Media[] Files { get; init; } = [];
 }

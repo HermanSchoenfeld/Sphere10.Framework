@@ -7,10 +7,14 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
+/// <summary>The chosen options of a select, a multi-select or a status.</summary>
 public sealed record ChoiceValue : VisualValue {
-	public Choice[] Choices { get; init; } = Array.Empty<Choice>();
+
+	/// <summary>The options, in order.</summary>
+	[XmlElement("Choice")]
+	public Choice[] Choices { get; init; } = [];
 }

@@ -26,7 +26,7 @@ public class AuthoredSizeRenderingTests {
 	/// <summary>Checks that an image without an authored size or position renders as the template wrote it before those members existed.</summary>
 	[Test]
 	public void AnImageWithoutASizeRendersAsBefore() {
-		var figure = RenderMedia(new MediaBlock { Type = MediaType.Image, Url = "https://example.test/image.png" }).QuerySelector("figure");
+		var figure = RenderMedia(new Image { Url = "https://example.test/image.png" }).QuerySelector("figure");
 		Assert.That(figure.Attributes.Select(attribute => attribute.Name), Is.EqualTo(new[] { "id" }));
 		Assert.That(figure.QuerySelector("img").Attributes.Select(attribute => attribute.Name), Is.EqualTo(new[] { "class", "src", "alt" }));
 		Assert.That(figure.QuerySelector("img").ClassName, Is.EqualTo("img-fluid d-block mx-auto"));
@@ -47,12 +47,12 @@ public class AuthoredSizeRenderingTests {
 	[TestCase(null, null, 0.25, null, null, "aspect-ratio:1 / 0.25;object-fit:cover", TestName = "AnImageWithProportionsOnlyHasThoseProportions")]
 	[TestCase(0, -5, 0d, null, null, null, TestName = "AnImageWithSizesThatAreNotPositiveHasNoSize")]
 	public void AnImageHasItsAuthoredSize(int? width, int? height, double? ratio, string expectedWidth, string expectedHeight, string expectedStyle) {
-		var image = RenderMedia(new MediaBlock {
-			Type = MediaType.Image,
+		// A size that is not set is zero.
+		var image = RenderMedia(new Image {
 			Url = "https://example.test/image.png",
-			Width = width,
-			Height = height,
-			AspectRatio = ratio
+			Width = width ?? 0,
+			Height = height ?? 0,
+			AspectRatio = ratio ?? 0
 		}).QuerySelector("figure > img");
 		Assert.That(image.GetAttribute("width"), Is.EqualTo(expectedWidth));
 		Assert.That(image.GetAttribute("height"), Is.EqualTo(expectedHeight));
@@ -74,7 +74,7 @@ public class AuthoredSizeRenderingTests {
 	[TestCase(MediaAlignment.Right, MediaSpan.FullWidth, "ln-media ln-media-right ln-media-full-width")]
 	public void AMediaHasItsAuthoredAlignmentAndSpan(MediaAlignment alignment, MediaSpan span, string expected) {
 		foreach (var type in new[] { MediaType.Image, MediaType.Video, MediaType.Pdf }) {
-			var figure = RenderMedia(new MediaBlock { Type = type, Url = "https://example.test/media", Alignment = alignment, Span = span }).QuerySelector("figure");
+			var figure = RenderMedia(CreateMedia(type) with { Url = "https://example.test/media", Align = alignment, Span = span }).QuerySelector("figure");
 			Assert.That(figure.GetAttribute("class"), Is.EqualTo(expected), type.ToString());
 			Assert.That(figure.HasAttribute("style"), Is.False);
 		}
@@ -83,8 +83,7 @@ public class AuthoredSizeRenderingTests {
 	/// <summary>Checks that an image that spans the page keeps an authored height and gives up its authored width.</summary>
 	[Test]
 	public void AnImageThatSpansThePageKeepsItsHeight() {
-		var image = RenderMedia(new MediaBlock {
-			Type = MediaType.Image,
+		var image = RenderMedia(new Image {
 			Url = "https://example.test/image.png",
 			Height = 220,
 			Span = MediaSpan.PageWidth
@@ -102,7 +101,7 @@ public class AuthoredSizeRenderingTests {
 	[TestCase("image_height_md", true, false, true)]
 	[TestCase("image_align_left", true, true, false)]
 	public void AThemeModifierOverrulesTheAuthoredSizeOfAnImage(string theme, bool keepsWidth, bool keepsHeight, bool keepsAlignment) {
-		var media = new MediaBlock { Type = MediaType.Image, Url = "https://example.test/image.png", Width = 320, Height = 200, Alignment = MediaAlignment.Right };
+		var media = new Image { Url = "https://example.test/image.png", Width = 320, Height = 200, Align = MediaAlignment.Right };
 		var figure = RenderMedia(media, themes: ["default", theme]).QuerySelector("figure");
 		var image = figure.QuerySelector("img");
 		Assert.That(image.HasAttribute("width"), Is.EqualTo(keepsWidth));
@@ -126,7 +125,7 @@ public class AuthoredSizeRenderingTests {
 	[TestCase(MediaType.Video, EmbedProvider.BitChute)]
 	public void AFrameWithoutASizeKeepsTheProportionsOfTheTheme(MediaType type, EmbedProvider provider) {
 		var figure = RenderMedia(
-			new MediaBlock { Type = type, Provider = provider, ProviderId = "id", Url = "https://example.test/media" },
+			CreateMedia(type) with { Provider = provider, ProviderId = "id", Url = "https://example.test/media" },
 			RenderEnvironment.Online
 		).QuerySelector("figure");
 		Assert.That(figure.Attributes.Select(attribute => attribute.Name), Is.EqualTo(new[] { "id" }));
@@ -146,18 +145,19 @@ public class AuthoredSizeRenderingTests {
 	[TestCase(400, null, 0.5, "max-width:400px", "--bs-aspect-ratio:50%", TestName = "AFrameWithAWidthAndProportionsHasBoth")]
 	public void AFrameHasItsAuthoredSize(int? width, int? height, double? ratio, string expectedFigure, string expectedFrame) {
 		// Every kind of frame takes its size the same way.
-		MediaBlock[] frames = [
-			new() { Type = MediaType.Video, Url = "https://example.test/video.mp4" },
-			new() { Type = MediaType.Pdf, Url = "https://example.test/document.pdf" },
-			new() { Type = MediaType.Embed, Url = "https://example.test/page" },
-			new() { Type = MediaType.Video, Provider = EmbedProvider.YouTube, ProviderId = "id" },
-			new() { Type = MediaType.Video, Provider = EmbedProvider.Vimeo, ProviderId = "id" },
-			new() { Type = MediaType.Video, Provider = EmbedProvider.Rumble, ProviderId = "id" },
-			new() { Type = MediaType.Video, Provider = EmbedProvider.BitChute, ProviderId = "id" }
+		Media[] frames = [
+			new Video { Url = "https://example.test/video.mp4" },
+			new Pdf { Url = "https://example.test/document.pdf" },
+			new Embed { Url = "https://example.test/page" },
+			new Video { Provider = EmbedProvider.YouTube, ProviderId = "id" },
+			new Video { Provider = EmbedProvider.Vimeo, ProviderId = "id" },
+			new Video { Provider = EmbedProvider.Rumble, ProviderId = "id" },
+			new Video { Provider = EmbedProvider.BitChute, ProviderId = "id" }
 		];
 		foreach (var frame in frames) {
-			var figure = RenderMedia(frame with { Width = width, Height = height, AspectRatio = ratio }, RenderEnvironment.Online).QuerySelector("figure");
-			var name = $"{frame.Type} {frame.Provider}";
+			// A size that is not set is zero.
+			var figure = RenderMedia(frame with { Width = width ?? 0, Height = height ?? 0, AspectRatio = ratio ?? 0 }, RenderEnvironment.Online).QuerySelector("figure");
+			var name = $"{frame.GetType().Name} {frame.Provider}";
 			Assert.That(figure.GetAttribute("style"), Is.EqualTo(expectedFigure), name);
 			Assert.That(figure.ClassList.Contains("ln-media-sized"), Is.EqualTo(expectedFigure != null), name);
 
@@ -186,12 +186,13 @@ public class AuthoredSizeRenderingTests {
 		const string image = "background-image:url('https://example.test/cover.png')";
 		foreach (var themes in new[] { new[] { "default" }, ["default", "header_cover"] })
 		foreach (var titleOnCover in new[] { false, true })
-		foreach (var icon in new[] { null, new Icon { Emoji = "⭐" }, new Icon { Url = "https://example.test/icon.png" } })
+		foreach (var icon in new[] { null, "⭐", "https://example.test/icon.png" })
 		foreach (var mode in new[] { RenderMode.ReadOnly, RenderMode.Editable }) {
-			var document = new DocumentBlock {
+			// A position that is not set is -1.
+			var document = new Page {
 				Title = "Covered",
-				CoverUrl = "https://example.test/cover.png",
-				CoverPosition = position,
+				Cover = "https://example.test/cover.png",
+				CoverPosition = position ?? double.NaN,
 				TitleOnCover = titleOnCover,
 				Icon = icon,
 				Themes = themes
@@ -199,7 +200,7 @@ public class AuthoredSizeRenderingTests {
 			var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions() with { Mode = mode }).Html;
 			var cover = new HtmlParser().ParseDocument(html).QuerySelector(".ln-cover");
 			var style = cover.GetAttribute("style");
-			var name = $"{string.Join("+", themes)} title:{titleOnCover} icon:{icon?.Emoji ?? icon?.Url} {mode}";
+			var name = $"{string.Join("+", themes)} title:{titleOnCover} icon:{icon} {mode}";
 			Assert.That(style, expected == null ? Does.EndWith(image) : Does.EndWith(image + ";" + expected), name);
 		}
 	}
@@ -319,10 +320,10 @@ public class AuthoredSizeRenderingTests {
 	/// <param name="node">The visual.</param>
 	/// <param name="environment">The environment rendered for.</param>
 	/// <param name="themes">The themes rendered with, or null for the default theme.</param>
-	private static IDocument Render(VisualNode node, RenderEnvironment environment = RenderEnvironment.Offline, string[] themes = null)
+	private static IDocument Render(Block node, RenderEnvironment environment = RenderEnvironment.Offline, string[] themes = null)
 		=> new HtmlParser().ParseDocument(
 			new HtmlRenderer().Render(
-				new DocumentBlock { RenderFrame = false, Children = [node] },
+				new Page { Frame = false, Children = [node] },
 				RendererTestData.CreateOptions() with { Environment = environment, Themes = themes ?? [] }
 			).Html
 		);
@@ -331,30 +332,55 @@ public class AuthoredSizeRenderingTests {
 	/// <param name="media">The media.</param>
 	/// <param name="environment">The environment rendered for.</param>
 	/// <param name="themes">The themes rendered with, or null for the default theme.</param>
-	private static IDocument RenderMedia(MediaBlock media, RenderEnvironment environment = RenderEnvironment.Offline, string[] themes = null)
+	private static IDocument RenderMedia(Media media, RenderEnvironment environment = RenderEnvironment.Offline, string[] themes = null)
 		=> Render(media, environment, themes);
 
 	/// <summary>Creates columns with the given ratios, each holding a paragraph that names its place.</summary>
 	/// <param name="widths">The ratio of each column, or null for a column without one.</param>
-	private static ColumnListBlock CreateColumns(params double?[] widths)
+	private static Columns CreateColumns(params double?[] widths)
 		=> new() {
-			Columns = widths.Select((width, index) => new ColumnBlock {
-				Width = width,
-				Children = [new ParagraphBlock { Text = [new TextInline { Text = $"Column {index + 1}" }] }]
+			// A column without a ratio has width zero.
+			Children = widths.Select((width, index) => (Block)new Column {
+				Width = width ?? 0,
+				Children = [new Paragraph { Content = [$"Column {index + 1}"] }]
 			}).ToArray()
 		};
 
 	/// <summary>Creates a table of two rows and three columns with the given column widths.</summary>
 	/// <param name="widths">The width of each column, or null for an automatic one.</param>
-	private static TableBlock CreateTable(int?[] widths)
+	private static Table CreateTable(int?[] widths)
 		=> new() {
 			ColumnCount = 3,
-			FirstRowIsHeader = true,
-			ColumnWidths = widths,
-			Rows = Enumerable.Range(1, 2).Select(row => new TableRowBlock {
-				Cells = Enumerable.Range(1, 3).Select(column => new TableCellBlock { Text = [new TextInline { Text = $"R{row}C{column}" }] }).ToArray()
+			Header = TableHeader.Row,
+			// An automatic column has width zero.
+			Columns = widths.Select(width => new TableColumn { Width = width ?? 0 }).ToArray(),
+			Rows = Enumerable.Range(1, 2).Select(row => new TableRow {
+				Cells = Enumerable.Range(1, 3).Select(column => new TableCell { Content = [$"R{row}C{column}"] }).ToArray()
 			}).ToArray()
 		};
+
+	/// <summary>Creates a media of the given kind without an address.</summary>
+	/// <param name="type">The kind of the media.</param>
+	private static Media CreateMedia(MediaType type)
+		=> type switch {
+			MediaType.Image => new Image(),
+			MediaType.Video => new Video(),
+			MediaType.Pdf => new Pdf(),
+			MediaType.Embed => new Embed(),
+			_ => throw new System.ArgumentOutOfRangeException(nameof(type))
+		};
+
+	#endregion
+
+	#region Inner Types
+
+	/// <summary>The kind of a media that a test draws, one for each media class.</summary>
+	public enum MediaType {
+		Image,
+		Video,
+		Pdf,
+		Embed
+	}
 
 	#endregion
 }

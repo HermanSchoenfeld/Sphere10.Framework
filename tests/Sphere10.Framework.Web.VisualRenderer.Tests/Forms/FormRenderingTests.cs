@@ -12,8 +12,10 @@ using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using Sphere10.Framework.Application;
+using Sphere10.Framework.Forms;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 
@@ -38,7 +40,7 @@ public class FormRenderingTests {
 		Assert.That(body.GetAttribute("method"), Is.EqualTo("post"));
 		Assert.That(body.GetAttribute("data-ln-form-name"), Is.EqualTo("gallery"));
 		Assert.That(body.GetAttribute("data-ln-form-version"), Is.EqualTo("1"));
-		Assert.That(body.GetAttribute("data-ln-form-hash"), Is.EqualTo(FormDefinition.ReadJson(FormTestData.GalleryJson).GetHash()).And.Length.EqualTo(64));
+		Assert.That(body.GetAttribute("data-ln-form-hash"), Is.EqualTo(FormMarkup.ReadJson(FormTestData.GalleryJson).GetHash()).And.Length.EqualTo(64));
 		Assert.That(body.HasAttribute("data-ln-form-keep-draft"), Is.True);
 		Assert.That(body.GetAttribute("data-ln-form-submitted-message"), Is.EqualTo("Thank you. We will be in touch."));
 
@@ -59,7 +61,7 @@ public class FormRenderingTests {
 	/// <summary>A form without an action is drawn as a preview, whose submit button is disabled.</summary>
 	[Test]
 	public async Task AFormWithoutAnActionIsAPreview() {
-		var form = await FormTestData.BuildAsync(FormTestData.GalleryJson, options: new FormVisualOptions());
+		var form = await FormTestData.BuildAsync(FormTestData.GalleryJson, options: new FormViewOptions());
 		var body = Render(form).QuerySelector("form.ln-form-body");
 		Assert.That(body.HasAttribute("data-ln-form-preview"), Is.True);
 		Assert.That(body.QuerySelector("button[type=submit]").HasAttribute("disabled"), Is.True);
@@ -83,7 +85,7 @@ public class FormRenderingTests {
 		// The typed inputs take the types of HTML.
 		Assert.That(Control("Email").GetAttribute("type"), Is.EqualTo("email"));
 		Assert.That(Control("Phone").GetAttribute("type"), Is.EqualTo("tel"));
-		Assert.That(Control("Phone").GetAttribute("pattern"), Is.EqualTo(FormPhoneBox.Pattern));
+		Assert.That(Control("Phone").GetAttribute("pattern"), Is.EqualTo(PhoneBox.Pattern));
 		Assert.That(Control("Website").GetAttribute("type"), Is.EqualTo("url"));
 		Assert.That(Control("Website").GetAttribute("placeholder"), Is.EqualTo("https://"));
 		Assert.That(Control("Seats").GetAttribute("type"), Is.EqualTo("number"));
@@ -157,7 +159,7 @@ public class FormRenderingTests {
 
 		// The control's own check has its message, and a choice carries the values of its options.
 		Assert.That((string)Specification("Email")["invalidMessage"], Is.EqualTo("Enter a valid email address"));
-		Assert.That((string)Specification("Phone")["pattern"], Is.EqualTo(FormPhoneBox.Pattern));
+		Assert.That((string)Specification("Phone")["pattern"], Is.EqualTo(PhoneBox.Pattern));
 		Assert.That(Specification("Country")["options"].AsArray().Select(value => (string)value), Is.EqualTo(new[] { "AU", "NZ" }));
 		Assert.That((string)Specification("ConfirmEmail")["rules"][0]["field"], Is.EqualTo("Email"));
 
@@ -190,7 +192,7 @@ public class FormRenderingTests {
 			    { "type": "textBox", "id": "Country", "label": "Country" },
 			    { "type": "dropDownList", "id": "Region", "label": "Region", "dataSource": "Regions" } ] } ] }
 			""";
-		var options = new FormVisualOptions { Action = FormTestData.Action, SourceUrl = "https://forms.example.test/api/forms/v1/f/sources/{Name}" };
+		var options = new FormViewOptions { Action = FormTestData.Action, SourceUrl = "https://forms.example.test/api/forms/v1/f/sources/{Name}" };
 		var page = Render(await FormTestData.BuildAsync(json, options: options));
 		var source = JsonNode.Parse(page.QuerySelector("[data-ln-form-field='Region'] select").GetAttribute("data-ln-form-source"));
 		Assert.That((string)source["url"], Is.EqualTo("https://forms.example.test/api/forms/v1/f/sources/Regions"));
@@ -211,7 +213,7 @@ public class FormRenderingTests {
 	[TestCase("site-key", "https://forms.example.test/captcha")]
 	public async Task ACaptchaIsShownByThePageOrInAFrameOfTheReceiver(string siteKey, string frameUrl) {
 		// Build the form with what the host gave, and draw it to read and to edit.
-		var options = new FormVisualOptions { Action = FormTestData.Action, CaptchaSiteKey = siteKey, CaptchaFrameUrl = frameUrl };
+		var options = new FormViewOptions { Action = FormTestData.Action, CaptchaSiteKey = siteKey, CaptchaFrameUrl = frameUrl };
 		var form = await FormTestData.BuildAsync(FormTestData.GalleryJson, options: options);
 		var page = Render(form);
 		var editing = new RenderOptions { Mode = RenderMode.Editable };
@@ -238,7 +240,7 @@ public class FormRenderingTests {
 	[TestCase("AQGk3v/+Zx0=.\"quoted\" & <more>")]
 	public async Task AFormCarriesTheTextOfItsReceiver(string state) {
 		// Build the form with what the receiver gave, and draw it.
-		var options = new FormVisualOptions { Action = FormTestData.Action, ReceiverState = state };
+		var options = new FormViewOptions { Action = FormTestData.Action, ReceiverState = state };
 		var form = await FormTestData.BuildAsync(FormTestData.GalleryJson, options: options);
 		var body = Render(form).QuerySelector("form.ln-form-body");
 
@@ -251,10 +253,10 @@ public class FormRenderingTests {
 	[Test]
 	public async Task ColumnsAreTheRenderersColumns() {
 		var form = await FormTestData.BuildAsync(FormTestData.GalleryJson);
-		var rows = form.Children.OfType<FormSectionBlock>().First().Children.OfType<ColumnListBlock>().ToArray();
-		Assert.That(rows.Select(row => row.Columns.Length), Is.EqualTo(new[] { 2, 2, 2, 2 }));
-		Assert.That(rows[3].Columns.Select(column => column.Width), Is.EqualTo(new double?[] { 2, 1 }));
-		Assert.That(rows[3].Columns[1].Children.OfType<FormFieldBlock>().Select(field => field.Name), Is.EqualTo(new[] { "State", "Postcode" }));
+		var rows = form.Children.OfType<FormSectionView>().First().Children.OfType<Columns>().ToArray();
+		Assert.That(rows.Select(row => row.Children.Length), Is.EqualTo(new[] { 2, 2, 2, 2 }));
+		Assert.That(rows[3].Children.Cast<Column>().Select(column => column.Width), Is.EqualTo(new double?[] { 2, 1 }));
+		Assert.That(((Column)rows[3].Children[1]).Children.OfType<FieldView>().Select(field => field.Name), Is.EqualTo(new[] { "State", "Postcode" }));
 
 		// The weighted row carries its shares, and an even row leaves the layout to the theme.
 		var page = Render(form);
@@ -267,7 +269,7 @@ public class FormRenderingTests {
 	/// <summary>A form drawn again with the server's messages shows them in their slots and its summary, without any script.</summary>
 	[Test]
 	public async Task TheServersMessagesAreShownWithoutAScript() {
-		var options = new FormVisualOptions {
+		var options = new FormViewOptions {
 			Action = FormTestData.Action,
 			Errors = [new FormFieldMessage("Email", "Enter a valid email address"), new FormFieldMessage(null, "This form is closed")]
 		};
@@ -335,7 +337,7 @@ public class FormRenderingTests {
 	[Test]
 	public async Task APageLoadsTheRuntimeOnce() {
 		var form = await FormTestData.BuildAsync(FormTestData.GalleryJson);
-		var document = FormTestData.CreatePage(form) with { Children = [form, form with { Metadata = new Metadata { Anchor = "second" } }] };
+		var document = FormTestData.CreatePage(form) with { Children = [form, form with { Id = "second" }] };
 		var result = new HtmlRenderer().Render(document, new RenderOptions { Themes = ["default"], AssetBaseUrl = "assets" });
 		var page = new HtmlParser().ParseDocument(result.Html);
 		Assert.That(page.QuerySelectorAll("script[src$='.js']").Count(script => script.GetAttribute("src").Contains("/forms/forms")), Is.EqualTo(1));
@@ -358,7 +360,7 @@ public class FormRenderingTests {
 	public async Task AFormDrawnAsAnswersShowsTheAnswers() {
 		var values = FormTestData.CreateGalleryValues();
 		values["Brief"] = "1d1c2b8e-6b7a-4c41-9d0e-2a2f0b8f5c11";
-		var options = new FormVisualOptions {
+		var options = new FormViewOptions {
 			FileUrl = "https://forms.example.test/files/{Value}",
 			Files = [new FormSubmissionFile { Field = "Brief", Key = Guid.Parse(values["Brief"]), FileName = "brief.pdf" }]
 		};
@@ -415,10 +417,10 @@ public class FormRenderingTests {
 			  { "type": "image", "url": "https://example.test/logo.png", "alt": "Logo" } ] } ] }
 			""";
 		var form = await FormTestData.BuildAsync(json);
-		var children = form.Children.OfType<FormSectionBlock>().Single().Children;
-		Assert.That(children[0], Is.InstanceOf<ParagraphBlock>());
-		Assert.That(((TextInline)((ParagraphBlock)children[1]).Text[0]).Url, Is.EqualTo("https://example.test/terms"));
-		Assert.That(((MediaBlock)children[2]).AltText, Is.EqualTo("Logo"));
+		var children = form.Children.OfType<FormSectionView>().Single().Children;
+		Assert.That(children[0], Is.InstanceOf<Paragraph>());
+		Assert.That(((Link)((Paragraph)children[1]).Content[0]).Url, Is.EqualTo("https://example.test/terms"));
+		Assert.That(((Image)children[2]).Alt, Is.EqualTo("Logo"));
 		var page = Render(form);
 		Assert.That(page.QuerySelector("a[href='https://example.test/terms']").TextContent.Trim(), Is.EqualTo("Terms"));
 		Assert.That(page.QuerySelector("img[src='https://example.test/logo.png']"), Is.Not.Null);
@@ -427,16 +429,17 @@ public class FormRenderingTests {
 	/// <summary>A form that the binder has not bound is refused, because its repeaters are not expanded.</summary>
 	[Test]
 	public void AnUnboundRepeaterIsRefused() {
-		var definition = FormDefinition.ReadJson("""
+		var definition = FormMarkup.ReadJson("""
 			{ "name": "f", "dataSources": [ { "name": "Rows", "options": [ { "value": "1" } ] } ],
 			  "sections": [ { "fields": [ { "type": "fieldRepeater", "id": "R", "dataSource": "Rows", "fields": [ { "type": "textBox", "id": "T{@}" } ] } ] } ] }
 			""");
-		Assert.That(() => new FormVisualBuilder().Build(definition, FormMode.New), Throws.InvalidOperationException.With.Message.Contains("not expanded"));
+		using var services = FormTestData.CreateServices();
+		Assert.That(() => services.GetRequiredService<FormPreparer>().Build(definition, FormMode.New), Throws.InvalidOperationException.With.Message.Contains("not expanded"));
 	}
 
 	/// <summary>Renders a form on a page of its own and parses the page.</summary>
 	/// <param name="form">The form.</param>
-	private static IDocument Render(FormBlock form)
+	private static IDocument Render(FormView form)
 		=> new HtmlParser().ParseDocument(new HtmlRenderer()
 			.Render(FormTestData.CreatePage(form), new RenderOptions { Themes = ["default"], AssetBaseUrl = "assets" }).Html);
 }

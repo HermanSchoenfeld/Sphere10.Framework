@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -22,7 +21,7 @@ public class RenderingIsolationTests {
 	[Test]
 	public void RepeatedRenderingIsDeterministic() {
 		var renderer = new HtmlRenderer();
-		DocumentBlock document = RendererTestData.CreateDocument();
+		Page document = RendererTestData.CreateDocument();
 		var options = RendererTestData.CreateOptions();
 		var first = renderer.Render(document, options).Html;
 		Assert.That(renderer.Render(document, options).Html, Is.EqualTo(first));
@@ -55,27 +54,24 @@ public class RenderingIsolationTests {
 	[Test]
 	public void TypedTemplateSlotsRenderWithoutLeakingThemesOrTokensToNextCall() {
 		var renderer = new HtmlRenderer();
-		DocumentBlock document = RendererTestData.CreateDocument();
+		Page document = RendererTestData.CreateDocument();
 		var options = RendererTestData.CreateOptions();
 		var originalHtml = renderer.Render(document, options).Html;
-		DocumentBlock scoped = new DocumentBlock {
+		Page scoped = new Page {
 			Title = "Composition",
-			ShowPageHeader = false,
-			Slots = new Dictionary<string, VisualNode> {
-				["page_header"] = new DocumentBlock {
-					RenderFrame = false,
-					ShowPageHeader = false,
-					Themes = ["embedded"],
-					Children = [new RawHtmlBlock { Html = "<header>Scoped fragment</header>" }]
-				}
+			ShowTitle = false,
+			Header = new Header {
+				ShowTitle = false,
+				Themes = ["embedded"],
+				Children = [new Html { Markup = "<header>Scoped fragment</header>" }]
 			},
 			Children = [
-				new TemplateBlock {
-					Template = "paragraph",
-					Tokens = new Dictionary<string, string> { ["color"] = "default", ["children"] = "" },
-					Slots = new Dictionary<string, VisualNode> {
-						["contents"] = new GroupBlock { Children = [new ParagraphBlock { Text = [new TextInline { Text = "Typed slot" }] }] }
-					}
+				new Template {
+					Name = "paragraph",
+					Tokens = [new Token { Name = "color", Value = "default" }, new Token { Name = "children", Value = "" }],
+					Slots = [
+						new Slot { Name = "contents", Children = [new Group { Children = [new Paragraph { Content = ["Typed slot"] }] }] }
+					]
 				}
 			]
 		};
@@ -86,7 +82,7 @@ public class RenderingIsolationTests {
 	[Test]
 	public async Task ConcurrentCallsUseIsolatedRenderingState() {
 		var renderer = new HtmlRenderer();
-		DocumentBlock document = RendererTestData.CreateDocument();
+		Page document = RendererTestData.CreateDocument();
 		var options = RendererTestData.CreateOptions();
 		var expectedHtml = renderer.Render(document, options).Html;
 		var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => renderer.Render(document, options).Html)));
@@ -95,10 +91,10 @@ public class RenderingIsolationTests {
 
 	[Test]
 	public void ContainmentCyclesFailClearly([Values(false, true)] bool htmlRenderer) {
-		var children = new VisualNode[1];
-		GroupBlock cycle = new GroupBlock { Children = children };
+		var children = new Block[1];
+		Group cycle = new Group { Children = children };
 		children[0] = cycle;
-		DocumentBlock document = new DocumentBlock { Children = [cycle] };
+		Page document = new Page { Children = [cycle] };
 		Action render = htmlRenderer
 			? () => new HtmlRenderer().Render(document, RendererTestData.CreateOptions())
 			: () => new TextRenderer().Render(document);

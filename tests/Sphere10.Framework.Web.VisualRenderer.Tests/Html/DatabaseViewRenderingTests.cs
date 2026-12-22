@@ -33,20 +33,21 @@ public class DatabaseViewRenderingTests {
 	[Test]
 	public void ADatabaseWithoutViewsRendersAsBefore([Values] RenderEnvironment environment) {
 		// The members that only views read change nothing about the one table.
-		var plain = new DatabaseBlock {
-			Metadata = new Metadata { SourceId = "database", Anchor = "database" },
-			Columns = [new DatabaseColumn { Label = "Name" }, new DatabaseColumn { Label = "Done" }],
-			Rows = [new DatabaseRow { Cells = [new TextValue { Text = [new TextInline { Text = "First" }] }, new BooleanValue { Boolean = true }] }]
+		var plain = new Database {
+			Id = "database",
+			SourceId = "database",
+			Properties = [new Property { Label = "Name" }, new Property { Label = "Done" }],
+			Records = [new Record { Values = [new TextValue { Content = ["First"] }, new BooleanValue { Value = true }] }]
 		};
 		var decorated = plain with {
 			Title = "Titled",
-			Icon = new Icon { Emoji = "⭐" },
+			Icon = "⭐",
 			Sources = [new DatabaseSource { Key = "other" }],
-			Rows = [plain.Rows[0] with { Key = "first", Title = "First", Url = "/first", CoverUrl = "https://example.test/cover.png" }]
+			Records = [plain.Records[0] with { Key = "first", Title = "First", Url = "/first", Cover = "https://example.test/cover.png" }]
 		};
 		var options = RendererTestData.CreateOptions() with { Environment = environment };
-		var html = new HtmlRenderer().Render(new DocumentBlock { RenderFrame = false, Children = [decorated] }, options).Html;
-		Assert.That(html, Is.EqualTo(new HtmlRenderer().Render(new DocumentBlock { RenderFrame = false, Children = [plain] }, options).Html));
+		var html = new HtmlRenderer().Render(new Page { Frame = false, Children = [decorated] }, options).Html;
+		Assert.That(html, Is.EqualTo(new HtmlRenderer().Render(new Page { Frame = false, Children = [plain] }, options).Html));
 
 		// It is the sortable table, with the block form of a checkbox and none of the markup of views.
 		var parsed = new HtmlParser().ParseDocument(html);
@@ -61,9 +62,9 @@ public class DatabaseViewRenderingTests {
 	[Test]
 	public void SeveralViewsAreTheTabsOfOneStrip() {
 		var parsed = Render(CreateDatabase(
-			new DatabaseView { Key = "list", Name = "As a list", Layout = DatabaseViewLayout.List },
-			new DatabaseView { Key = "table", Name = "As a table", Layout = DatabaseViewLayout.Table },
-			new DatabaseView { Key = "widget", Name = "Only on a dashboard", Layout = DatabaseViewLayout.List, IsWidget = true }
+			new View { Key = "list", Name = "As a list", Layout = ViewLayout.List },
+			new View { Key = "table", Name = "As a table", Layout = ViewLayout.Table },
+			new View { Key = "widget", Name = "Only on a dashboard", Layout = ViewLayout.List, Widget = true }
 		));
 
 		// The tabs controller finds the panels and their labels as children of the strip.
@@ -84,35 +85,35 @@ public class DatabaseViewRenderingTests {
 	[Test]
 	public void TheDocumentedExampleRendersItsViews() {
 		// The example is the one in the package README and the database views guide.
-		var database = new DatabaseBlock {
+		var database = new Database {
 			Title = "Projects",
-			Columns = [
-				new DatabaseColumn { Key = "name", Label = "Name", Type = "title", IsTitle = true },
-				new DatabaseColumn { Key = "status", Label = "Status", Type = "status" },
-				new DatabaseColumn { Key = "dates", Label = "Dates", Type = "date" }
+			Properties = [
+				new Property { Key = "name", Label = "Name", Type = "title", Title = true },
+				new Property { Key = "status", Label = "Status", Type = "status" },
+				new Property { Key = "dates", Label = "Dates", Type = "date" }
 			],
-			Rows = [
-				new DatabaseRow {
+			Records = [
+				new Record {
 					Key = "bridge",
 					Title = "Harbour bridge inspection",
 					Url = "/projects/bridge",
-					Cells = [
-						new TextValue { Text = [new TextInline { Text = "Harbour bridge inspection" }] },
+					Values = [
+						new TextValue { Content = ["Harbour bridge inspection"] },
 						new ChoiceValue { Choices = [new Choice { Label = "Done", Color = Color.Green }] },
-						new DateValue { Date = new Date { Start = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero), IncludeTime = false } }
+						new DateValue { Date = new Date { Start = new DateTimeOffset(2026, 11, 6, 0, 0, 0, TimeSpan.Zero), Time = false } }
 					]
 				}
 			],
 			Views = [
-				new DatabaseView { Key = "all", Name = "All projects", Layout = DatabaseViewLayout.Table },
-				new DatabaseView {
+				new View { Key = "all", Name = "All projects", Layout = ViewLayout.Table },
+				new View {
 					Key = "board",
 					Name = "Board",
-					Layout = DatabaseViewLayout.Board,
-					Columns = [new DatabaseViewColumn { Key = "name" }, new DatabaseViewColumn { Key = "dates" }],
-					Groups = [new DatabaseViewGroup { Label = "Done", Color = Color.Green, Rows = ["bridge"] }]
+					Layout = ViewLayout.Board,
+					Columns = [new ViewColumn { Key = "name" }, new ViewColumn { Key = "dates" }],
+					Groups = [new ViewGroup { Label = "Done", Color = Color.Green, Rows = ["bridge"] }]
 				},
-				new DatabaseView { Key = "calendar", Name = "Calendar", Layout = DatabaseViewLayout.Calendar, DateColumn = "dates" }
+				new View { Key = "calendar", Name = "Calendar", Layout = ViewLayout.Calendar, DateColumn = "dates" }
 			]
 		};
 		var parsed = new HtmlParser().ParseDocument(new HtmlRenderer().RenderSnippet(database, RendererTestData.CreateOptions()).Html);
@@ -125,7 +126,7 @@ public class DatabaseViewRenderingTests {
 	/// <param name="hasTitle">Whether the database has a title.</param>
 	[Test]
 	public void ASingleViewHasNoStrip([Values] bool hasTitle) {
-		var database = CreateDatabase(new DatabaseView { Key = "list", Name = "The only view", Layout = DatabaseViewLayout.List });
+		var database = CreateDatabase(new View { Key = "list", Name = "The only view", Layout = ViewLayout.List });
 		var parsed = Render(hasTitle ? database : database with { Title = "", Icon = null });
 		Assert.That(parsed.QuerySelector("[data-ln-tabs]"), Is.Null);
 		Assert.That(parsed.QuerySelectorAll(".ln-database-view"), Has.Length.EqualTo(1));
@@ -136,35 +137,35 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that the title line shows the icon and the name of the database as text.</summary>
 	[Test]
 	public void TheTitleLineShowsTheIconAndTheName() {
-		var parsed = Render(CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.List }) with { Title = "Tasks & <plans>" });
+		var parsed = Render(CreateDatabase(new View { Layout = ViewLayout.List }) with { Title = "Tasks & <plans>" });
 		Assert.That(parsed.QuerySelector(".ln-database-title-text").TextContent, Is.EqualTo("Tasks & <plans>"));
 		Assert.That(parsed.QuerySelector(".ln-database-title").TextContent, Does.Contain("📋"));
 	}
 
 	/// <summary>Checks that a database whose views are all widgets, a view without rows and a view of rows that do not exist show the empty state.</summary>
 	/// <param name="layout">The layout of the view.</param>
-	[TestCase(DatabaseViewLayout.Table)]
-	[TestCase(DatabaseViewLayout.List)]
-	[TestCase(DatabaseViewLayout.Gallery)]
-	[TestCase(DatabaseViewLayout.Board)]
-	[TestCase(DatabaseViewLayout.Calendar)]
-	[TestCase(DatabaseViewLayout.Timeline)]
-	[TestCase(DatabaseViewLayout.Chart)]
-	[TestCase(DatabaseViewLayout.Map)]
-	[TestCase(DatabaseViewLayout.Dashboard)]
-	public void AViewWithNothingToShowShowsTheEmptyState(DatabaseViewLayout layout) {
+	[TestCase(ViewLayout.Table)]
+	[TestCase(ViewLayout.List)]
+	[TestCase(ViewLayout.Gallery)]
+	[TestCase(ViewLayout.Board)]
+	[TestCase(ViewLayout.Calendar)]
+	[TestCase(ViewLayout.Timeline)]
+	[TestCase(ViewLayout.Chart)]
+	[TestCase(ViewLayout.Map)]
+	[TestCase(ViewLayout.Dashboard)]
+	public void AViewWithNothingToShowShowsTheEmptyState(ViewLayout layout) {
 		// Rows that the database does not hold are skipped, which leaves none.
-		var view = new DatabaseView { Layout = layout, Rows = ["missing"], DateColumn = "when", PlaceColumn = "where" };
+		var view = new View { Layout = layout, Rows = ["missing"], DateColumn = "when", PlaceColumn = "where" };
 		Assert.That(Render(CreateDatabase(view)).QuerySelectorAll(".ln-database-view-content > .ln-database-empty"), Has.Length.EqualTo(1));
 
 		// So does a view of a database without rows.
-		Assert.That(Render(CreateDatabase(view with { Rows = null }) with { Rows = [] }).QuerySelectorAll(".ln-database-empty"), Has.Length.EqualTo(1));
+		Assert.That(Render(CreateDatabase(view with { Rows = null }) with { Records = [] }).QuerySelectorAll(".ln-database-empty"), Has.Length.EqualTo(1));
 	}
 
 	/// <summary>Checks that a database whose views are all widgets shows the empty state in place of a panel.</summary>
 	[Test]
 	public void ADatabaseOfWidgetsOnlyShowsTheEmptyState() {
-		var parsed = Render(CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.List, IsWidget = true }));
+		var parsed = Render(CreateDatabase(new View { Layout = ViewLayout.List, Widget = true }));
 		Assert.That(parsed.QuerySelector(".ln-database-view"), Is.Null);
 		Assert.That(parsed.QuerySelectorAll(".ln-database-empty"), Has.Length.EqualTo(1));
 	}
@@ -176,7 +177,7 @@ public class DatabaseViewRenderingTests {
 	public void EveryLayoutRendersWithAllItsTokens([Values] RenderEnvironment environment, [Values] RenderMode mode) {
 		// A token that the renderer does not supply stays in the page as it is written in the template.
 		var html = new HtmlRenderer().Render(
-			new DocumentBlock { RenderFrame = false, Children = [DatabaseViewTestData.CreateDatabase()] },
+			new Page { Frame = false, Children = [DatabaseViewTestData.CreateDatabase()] },
 			RendererTestData.CreateOptions() with { Environment = environment, Mode = mode }
 		).Html;
 		Assert.That(html, Does.Not.Match(@"\{[A-Za-z_]{2,}\}"));
@@ -192,7 +193,7 @@ public class DatabaseViewRenderingTests {
 	public void TheLibrariesOfViewsAreEmittedThemeFiles([Values] RenderEnvironment environment) {
 		// A site that serves its own theme files loads nothing from anywhere else.
 		var result = new HtmlRenderer().Render(
-			new DocumentBlock { Title = "Views", Children = [DatabaseViewTestData.CreateDatabase()] },
+			new Page { Title = "Views", Children = [DatabaseViewTestData.CreateDatabase()] },
 			RendererTestData.CreateOptions() with { Environment = environment, ThemeHosting = ThemeHosting.Local }
 		);
 		var parsed = new HtmlParser().ParseDocument(result.Html);
@@ -222,16 +223,16 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a row without a key is shown by a view of every row, and by no view that names its rows.</summary>
 	[Test]
 	public void ARowWithoutAKeyIsShownOnlyByAViewOfEveryRow() {
-		var database = CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.List });
-		database = database with { Rows = [
-			.. database.Rows,
-			new DatabaseRow { Title = "Unkeyed" },
-			new DatabaseRow { Key = "a", Title = "A second row with the key of the first" }
+		var database = CreateDatabase(new View { Layout = ViewLayout.List });
+		database = database with { Records = [
+			.. database.Records,
+			new Record { Title = "Unkeyed" },
+			new Record { Key = "a", Title = "A second row with the key of the first" }
 		] };
 		Assert.That(Render(database).QuerySelectorAll(".ln-database-list-item"), Has.Length.EqualTo(6));
 
 		// A key names the first row that has it, and an empty key names none.
-		var named = Render(database with { Views = [new DatabaseView { Layout = DatabaseViewLayout.List, Rows = ["a", "", "c"] }] });
+		var named = Render(database with { Views = [new View { Layout = ViewLayout.List, Rows = ["a", "", "c"] }] });
 		Assert.That(named.QuerySelectorAll(".ln-database-list-title a").Select(title => title.TextContent.Trim()), Is.EqualTo(new[] { "Alpha", "Gamma" }));
 	}
 
@@ -239,14 +240,14 @@ public class DatabaseViewRenderingTests {
 	[Test]
 	public void AViewShowsTheRowsOfItsSource() {
 		var database = CreateDatabase(
-			new DatabaseView { Key = "people", Name = "People", Layout = DatabaseViewLayout.Table, Source = "people" },
-			new DatabaseView { Key = "lost", Name = "Lost", Layout = DatabaseViewLayout.Table, Source = "nowhere" }
+			new View { Key = "people", Name = "People", Layout = ViewLayout.Table, Source = "people" },
+			new View { Key = "lost", Name = "Lost", Layout = ViewLayout.Table, Source = "nowhere" }
 		) with {
 			Sources = [
 				new DatabaseSource {
 					Key = "people",
-					Columns = [new DatabaseColumn { Key = "person", Label = "Person", Type = "title", IsTitle = true }],
-					Rows = [new DatabaseRow { Key = "p1", Title = "Ada", Cells = [new TextValue { Text = [new TextInline { Text = "Ada" }] }] }]
+					Properties = [new Property { Key = "person", Label = "Person", Type = "title", Title = true }],
+					Records = [new Record { Key = "p1", Title = "Ada", Values = [new TextValue { Content = ["Ada"] }] }]
 				}
 			]
 		};
@@ -263,7 +264,7 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a table view shows the columns of the view in its order, and leaves out a column the database does not have.</summary>
 	[Test]
 	public void ATableViewShowsItsColumnsInOrder() {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.Table, Columns = [new() { Key = "status" }, new() { Key = "unknown" }, new() { Key = "name" }] };
+		var view = new View { Layout = ViewLayout.Table, Columns = [new() { Key = "status" }, new() { Key = "unknown" }, new() { Key = "name" }] };
 		var parsed = Render(CreateDatabase(view));
 		Assert.That(parsed.QuerySelectorAll("thead th").Select(cell => cell.TextContent.Trim()), Is.EqualTo(new[] { "Status", "Name" }));
 		Assert.That(parsed.QuerySelectorAll("tbody tr").First().QuerySelectorAll("td").Select(cell => cell.TextContent.Trim()), Is.EqualTo(new[] { "Open", "Alpha" }));
@@ -276,8 +277,8 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a column of a table view has its authored width, and that a column without one is left to the table.</summary>
 	[Test]
 	public void ATableViewHonoursTheWidthsOfItsColumns() {
-		var view = new DatabaseView {
-			Layout = DatabaseViewLayout.Table,
+		var view = new View {
+			Layout = ViewLayout.Table,
 			Columns = [new() { Key = "name", Width = 240 }, new() { Key = "status" }, new() { Key = "notes", Width = 300, Wrap = true }]
 		};
 		var parsed = Render(CreateDatabase(view));
@@ -293,7 +294,7 @@ public class DatabaseViewRenderingTests {
 		Assert.That(parsed.QuerySelector("table").HasAttribute("data-ln-nowrap"), Is.True);
 
 		// A view that wraps its cells does not cut them off, and one without widths has no styles at all.
-		var unsized = Render(CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.Table, WrapCells = true }));
+		var unsized = Render(CreateDatabase(new View { Layout = ViewLayout.Table, WrapCells = true }));
 		Assert.That(unsized.QuerySelector("table").HasAttribute("data-ln-nowrap"), Is.False);
 		Assert.That(unsized.QuerySelectorAll("th[style], td[style]"), Is.Empty);
 	}
@@ -301,8 +302,8 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a grouped table is one table with a section for each group, headed by the label, colour and count of the group.</summary>
 	[Test]
 	public void AGroupedTableHasASectionForEachGroup() {
-		var view = new DatabaseView {
-			Layout = DatabaseViewLayout.Table,
+		var view = new View {
+			Layout = ViewLayout.Table,
 			Groups = CreateGroups(),
 			Columns = [new() { Key = "name", Width = 200 }, new() { Key = "status" }]
 		};
@@ -324,7 +325,7 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a list view has a line for each row: its icon and linked title, then the values it has in the other columns.</summary>
 	[Test]
 	public void AListViewHasALineForEachRow() {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.List, Columns = [new() { Key = "name" }, new() { Key = "status" }, new() { Key = "notes" }] };
+		var view = new View { Layout = ViewLayout.List, Columns = [new() { Key = "name" }, new() { Key = "status" }, new() { Key = "notes" }] };
 		var items = Render(CreateDatabase(view)).QuerySelectorAll(".ln-database-list > .ln-database-list-item");
 		Assert.That(items, Has.Length.EqualTo(4));
 		Assert.That(items[0].QuerySelector(".ln-database-list-title a").GetAttribute("href"), Is.EqualTo("/rows/a"));
@@ -341,10 +342,10 @@ public class DatabaseViewRenderingTests {
 
 	/// <summary>Checks that a grouped list, gallery or timeline puts the rows of each group under its heading.</summary>
 	/// <param name="layout">The layout of the view.</param>
-	[TestCase(DatabaseViewLayout.List)]
-	[TestCase(DatabaseViewLayout.Gallery)]
-	public void AGroupedViewPutsItsRowsUnderHeadings(DatabaseViewLayout layout) {
-		var groups = Render(CreateDatabase(new DatabaseView { Layout = layout, Groups = CreateGroups() })).QuerySelectorAll(".ln-database-group");
+	[TestCase(ViewLayout.List)]
+	[TestCase(ViewLayout.Gallery)]
+	public void AGroupedViewPutsItsRowsUnderHeadings(ViewLayout layout) {
+		var groups = Render(CreateDatabase(new View { Layout = layout, Groups = CreateGroups() })).QuerySelectorAll(".ln-database-group");
 		Assert.That(groups.Select(group => group.QuerySelector(".ln-database-group-heading > .badge").TextContent), Is.EqualTo(new[] { "Open", "Closed" }));
 		Assert.That(groups.Select(group => group.QuerySelector(".ln-database-group-count").TextContent), Is.EqualTo(new[] { "3", "1" }));
 		Assert.That(groups.Select(group => group.QuerySelectorAll(".ln-database-list-item, .ln-database-card").Length), Is.EqualTo(new[] { 3, 1 }));
@@ -362,7 +363,7 @@ public class DatabaseViewRenderingTests {
 	[TestCase(DatabaseCardCover.PageContent, "https://example.test/content-a.png")]
 	[TestCase(DatabaseCardCover.Column, "https://example.test/file-a.png")]
 	public void ACardTakesItsCoverFromTheSourceOfTheView(DatabaseCardCover cover, string expected) {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.Gallery, Card = new DatabaseCard { Cover = cover, CoverColumn = "files" } };
+		var view = new View { Layout = ViewLayout.Gallery, Card = new DatabaseCard { Cover = cover, CoverColumn = "files" } };
 		var cards = Render(CreateDatabase(view)).QuerySelectorAll(".ln-database-gallery > .ln-database-card");
 		Assert.That(cards, Has.Length.EqualTo(4));
 		Assert.That(cards[0].QuerySelector(".ln-database-card-cover > img")?.GetAttribute("src"), Is.EqualTo(expected));
@@ -375,8 +376,8 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a card has the size, density and cover fit of the view, the linked title of its row and its properties.</summary>
 	[Test]
 	public void ACardHasTheShapeOfTheView() {
-		var view = new DatabaseView {
-			Layout = DatabaseViewLayout.Gallery,
+		var view = new View {
+			Layout = ViewLayout.Gallery,
 			Columns = [new() { Key = "name" }, new() { Key = "status" }],
 			Card = new DatabaseCard { Cover = DatabaseCardCover.PageCover, Size = DatabaseCardSize.Large, FitCover = true, Compact = true }
 		};
@@ -389,7 +390,7 @@ public class DatabaseViewRenderingTests {
 		Assert.That(card.QuerySelectorAll(".ln-database-property").Select(property => property.TextContent.Trim()), Is.EqualTo(new[] { "Open" }));
 
 		// A view that says nothing about its cards has medium, comfortable cards without covers.
-		var plain = Render(CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.Gallery })).QuerySelector(".ln-database-card");
+		var plain = Render(CreateDatabase(new View { Layout = ViewLayout.Gallery })).QuerySelector(".ln-database-card");
 		Assert.That(plain.ClassList, Does.Contain("ln-database-card-medium").And.Contain("ln-database-card-comfortable"));
 		Assert.That(plain.QuerySelector(".ln-database-card-cover"), Is.Null);
 	}
@@ -398,11 +399,11 @@ public class DatabaseViewRenderingTests {
 	[Test]
 	public void ACardKeepsThePositionOfItsPageCover([Values(DatabaseCardCover.PageCover, DatabaseCardCover.PageContent)] DatabaseCardCover cover) {
 		// The first row says which part of its cover shows, and the third has a cover without a position.
-		var database = CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.Gallery, Card = new DatabaseCard { Cover = cover } });
+		var database = CreateDatabase(new View { Layout = ViewLayout.Gallery, Card = new DatabaseCard { Cover = cover } });
 		database = database with {
-			Rows = database.Rows.Select(row => row.Key switch {
+			Records = database.Records.Select(row => row.Key switch {
 				"a" => row with { CoverPosition = 0.2 },
-				"c" => row with { CoverUrl = "https://example.test/cover-c.png", ContentImageUrl = "https://example.test/content-c.png" },
+				"c" => row with { Cover = "https://example.test/cover-c.png", ContentImage = "https://example.test/content-c.png" },
 				_ => row
 			}).ToArray()
 		};
@@ -415,10 +416,10 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a number shows as its source writes it, and plainly without such a text.</summary>
 	[Test]
 	public void ANumberShowsAsItsSourceWritesIt() {
-		var database = CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.Table, Columns = [new() { Key = "name" }, new() { Key = "amount" }] });
+		var database = CreateDatabase(new View { Layout = ViewLayout.Table, Columns = [new() { Key = "name" }, new() { Key = "amount" }] });
 		var plain = Render(database).QuerySelectorAll("tbody tr")[0].LastElementChild.TextContent.Trim();
 		database = database with {
-			Rows = database.Rows.Select(row => row.Key == "a" ? row with { Cells = row.Cells.Select(cell => cell is NumberValue number ? number with { Text = "$10.00 <b>" } : cell).ToArray() } : row).ToArray()
+			Records = database.Records.Select(row => row.Key == "a" ? row with { Values = row.Values.Select(cell => cell is NumberValue number ? number with { Text = "$10.00 <b>" } : cell).ToArray() } : row).ToArray()
 		};
 		var written = Render(database).QuerySelectorAll("tbody tr")[0].LastElementChild;
 		Assert.That(plain, Is.EqualTo("10"));
@@ -429,7 +430,7 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a board has a column of cards for each group, headed by its label, colour and count.</summary>
 	[Test]
 	public void ABoardHasAColumnForEachGroup() {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.Board, Groups = CreateGroups(), Card = new DatabaseCard { Cover = DatabaseCardCover.PageCover } };
+		var view = new View { Layout = ViewLayout.Board, Groups = CreateGroups(), Card = new DatabaseCard { Cover = DatabaseCardCover.PageCover } };
 		var columns = Render(CreateDatabase(view)).QuerySelectorAll(".ln-database-board > .ln-database-board-column");
 		Assert.That(columns.Select(column => column.QuerySelector(".ln-database-group-heading > .badge").TextContent), Is.EqualTo(new[] { "Open", "Closed" }));
 		Assert.That(columns[1].QuerySelector(".badge").ClassList, Does.Contain("ln-color-green-background"));
@@ -463,25 +464,25 @@ public class DatabaseViewRenderingTests {
 			"place",
 			"unknown"
 		};
-		var database = new DatabaseBlock {
-			Columns = columns.Select(name => new DatabaseColumn { Key = name, Label = name, Type = name == "title" ? "title" : "text" }).ToArray(),
-			Rows = [
-				new DatabaseRow {
+		var database = new Database {
+			Properties = columns.Select(name => new Property { Key = name, Label = name, Type = name == "title" ? "title" : "text" }).ToArray(),
+			Records = [
+				new Record {
 					Key = "row",
 					Title = "Row",
-					Cells = [
-						new TextValue { Text = [new TextInline { Text = "Row" }] },
-						new BooleanValue { Boolean = true },
-						new BooleanValue { Boolean = false },
+					Values = [
+						new TextValue { Content = ["Row"] },
+						new BooleanValue { Value = true },
+						new BooleanValue { Value = false },
 						new PeopleValue { People = [new Person { Name = "Ada" }, new Person { Name = "Grace" }] },
 						new FilesValue {
 							Files = [
-								new MediaBlock { Type = MediaType.Image, Url = "https://example.test/photo.png", AltText = "A photo" },
-								new MediaBlock { Type = MediaType.Pdf, Url = "https://example.test/brief.pdf", FileName = "brief.pdf" }
+								new Image { Url = "https://example.test/photo.png", Alt = "A photo" },
+								new Pdf { Url = "https://example.test/brief.pdf", FileName = "brief.pdf" }
 							]
 						},
 						new ChoiceValue { Choices = [new Choice { Label = "Urgent", Color = Color.Red }] },
-						new DateValue { Date = new Date { Start = _firstDay, End = _firstDay.AddDays(2), IncludeTime = false } },
+						new DateValue { Date = new Date { Start = _firstDay, End = _firstDay.AddDays(2), Time = false } },
 						new NumberValue { Number = 12.5 },
 						new LinkValue { Url = "mailto:ada@example.test", Label = "ada@example.test" },
 						new ReferenceValue { References = [
@@ -490,16 +491,16 @@ public class DatabaseViewRenderingTests {
 						] },
 						new ComputedValue { Value = new NumberValue { Number = 7 } },
 						new CompoundValue { Values = [
-							new TextValue { Text = [new TextInline { Text = "One" }] },
+							new TextValue { Content = ["One"] },
 							new EmptyValue(),
-							new TextValue { Text = [new TextInline { Text = "Two" }] }
+							new TextValue { Content = ["Two"] }
 						] },
 						new PlaceValue { Name = "Town hall", Address = "1 Main Street", Latitude = -33.87, Longitude = 151.21 },
 						new UnsupportedValue { Text = "Shown text", Diagnostic = "{\"kind\":\"unknown\"}" }
 					]
 				}
 			],
-			Views = [new DatabaseView { Layout = DatabaseViewLayout.Gallery }]
+			Views = [new View { Layout = ViewLayout.Gallery }]
 		};
 		var card = Render(database).QuerySelector(".ln-database-card");
 		IElement Find(string name) => card.QuerySelector($".ln-database-property[title='{name}']");
@@ -541,7 +542,7 @@ public class DatabaseViewRenderingTests {
 	/// <param name="week">Whether the view shows a week.</param>
 	[Test]
 	public void ACalendarCarriesItsEventsAsData([Values] bool week) {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.Calendar, DateColumn = "when", WeekCalendar = week, ShowWeekends = !week };
+		var view = new View { Layout = ViewLayout.Calendar, DateColumn = "when", WeekCalendar = week, ShowWeekends = !week };
 		var parsed = Render(CreateDatabase(view));
 		var calendar = parsed.QuerySelector("[data-ln-database-live='calendar']");
 
@@ -574,7 +575,7 @@ public class DatabaseViewRenderingTests {
 	[Test]
 	public void TheDataOfAViewIsNeverExecutableScript() {
 		var html = new HtmlRenderer().Render(
-			new DocumentBlock { RenderFrame = false, Children = [CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.Calendar, DateColumn = "when" })] },
+			new Page { Frame = false, Children = [CreateDatabase(new View { Layout = ViewLayout.Calendar, DateColumn = "when" })] },
 			RendererTestData.CreateOptions()
 		).Html;
 		var scripts = new HtmlParser().ParseDocument(html).QuerySelectorAll("script");
@@ -585,15 +586,15 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a calendar, timeline or map whose column is missing, or that no row has a value for, is a list of its rows.</summary>
 	/// <param name="layout">The layout of the view.</param>
 	/// <param name="column">The column the view names.</param>
-	[TestCase(DatabaseViewLayout.Calendar, null)]
-	[TestCase(DatabaseViewLayout.Calendar, "missing")]
-	[TestCase(DatabaseViewLayout.Calendar, "status")]
-	[TestCase(DatabaseViewLayout.Timeline, null)]
-	[TestCase(DatabaseViewLayout.Timeline, "name")]
-	[TestCase(DatabaseViewLayout.Map, null)]
-	[TestCase(DatabaseViewLayout.Map, "when")]
-	public void AViewWithoutItsColumnIsAList(DatabaseViewLayout layout, string column) {
-		var parsed = Render(CreateDatabase(new DatabaseView { Layout = layout, DateColumn = column, PlaceColumn = column }), RenderEnvironment.Online);
+	[TestCase(ViewLayout.Calendar, null)]
+	[TestCase(ViewLayout.Calendar, "missing")]
+	[TestCase(ViewLayout.Calendar, "status")]
+	[TestCase(ViewLayout.Timeline, null)]
+	[TestCase(ViewLayout.Timeline, "name")]
+	[TestCase(ViewLayout.Map, null)]
+	[TestCase(ViewLayout.Map, "when")]
+	public void AViewWithoutItsColumnIsAList(ViewLayout layout, string column) {
+		var parsed = Render(CreateDatabase(new View { Layout = layout, DateColumn = column, PlaceColumn = column }), RenderEnvironment.Online);
 		Assert.That(parsed.QuerySelector("[data-ln-database-live]"), Is.Null);
 		Assert.That(parsed.QuerySelectorAll(".ln-database-view-content > .ln-database-list > .ln-database-list-item"), Has.Length.EqualTo(4));
 	}
@@ -602,16 +603,16 @@ public class DatabaseViewRenderingTests {
 	/// <param name="scale">The scale of the view.</param>
 	[Test]
 	public void ATimelineCarriesItsBarsAsData(
-		[Values(DatabaseTimelineScale.Hours, DatabaseTimelineScale.Week, DatabaseTimelineScale.Quarter)] DatabaseTimelineScale scale
+		[Values(TimelineScale.Hours, TimelineScale.Week, TimelineScale.Quarter)] TimelineScale scale
 	) {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.Timeline, DateColumn = "when", TimelineScale = scale };
+		var view = new View { Layout = ViewLayout.Timeline, DateColumn = "when", TimelineScale = scale };
 		var timeline = Render(CreateDatabase(view)).QuerySelector("[data-ln-database-live='timeline']");
 		Assert.That(timeline.GetAttribute("data-ln-require-script"), Does.EndWith("/resources/frappe-gantt/frappe-gantt.umd.js"));
 		Assert.That(timeline.GetAttribute("data-ln-require-style"), Does.EndWith("/resources/frappe-gantt/frappe-gantt.css"));
 
 		// Only a scale of hours takes the time of day. A date without an end is a bar of that day.
 		var data = ReadData(timeline);
-		var timed = scale == DatabaseTimelineScale.Hours;
+		var timed = scale == TimelineScale.Hours;
 		Assert.That(data.GetProperty("scale").GetString(), Is.EqualTo(scale.ToString().ToLowerInvariant()));
 		Assert.That(data.GetProperty("timed").GetBoolean(), Is.EqualTo(timed));
 		var tasks = data.GetProperty("tasks").EnumerateArray().ToArray();
@@ -629,7 +630,7 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a timeline with an end column ends each bar there, and that its groups colour the bars and head the readable list.</summary>
 	[Test]
 	public void ATimelineEndsItsBarsAtTheEndColumnAndGroupsThem() {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.Timeline, DateColumn = "when", EndDateColumn = "until", Groups = CreateGroups() };
+		var view = new View { Layout = ViewLayout.Timeline, DateColumn = "when", EndDateColumn = "until", Groups = CreateGroups() };
 		var timeline = Render(CreateDatabase(view)).QuerySelector("[data-ln-database-live='timeline']");
 		var tasks = ReadData(timeline).GetProperty("tasks").EnumerateArray().ToArray();
 
@@ -651,7 +652,7 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that an online map carries the places that have coordinates as data, and lists every place for a reader without the map.</summary>
 	[Test]
 	public void AnOnlineMapCarriesItsPlacesAsData() {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.Map, PlaceColumn = "where" };
+		var view = new View { Layout = ViewLayout.Map, PlaceColumn = "where" };
 		var map = Render(CreateDatabase(view), RenderEnvironment.Online).QuerySelector("[data-ln-database-live='map']");
 		Assert.That(map.GetAttribute("data-ln-require-script"), Does.EndWith("/resources/leaflet/leaflet.js"));
 		Assert.That(map.GetAttribute("data-ln-require-style"), Does.EndWith("/resources/leaflet/leaflet.css"));
@@ -671,7 +672,7 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that an offline map is the list of its places, with nothing that reaches for the web.</summary>
 	[Test]
 	public void AnOfflineMapIsAListOfPlaces() {
-		var view = new DatabaseView { Layout = DatabaseViewLayout.Map, PlaceColumn = "where" };
+		var view = new View { Layout = ViewLayout.Map, PlaceColumn = "where" };
 		var parsed = Render(CreateDatabase(view));
 		Assert.That(parsed.QuerySelector("[data-ln-database-live], [data-ln-require-script], script"), Is.Null);
 		Assert.That(parsed.QuerySelectorAll(".ln-database-map > .ln-database-places .ln-database-list-item"), Has.Length.EqualTo(2));
@@ -685,19 +686,19 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a chart carries its figures as data, names its library through the theme, and keeps them readable as a table.</summary>
 	/// <param name="type">The type of the chart.</param>
 	/// <param name="name">The name of the type in the data.</param>
-	[TestCase(DatabaseChartType.Column, "column")]
-	[TestCase(DatabaseChartType.Bar, "bar")]
-	[TestCase(DatabaseChartType.Line, "line")]
-	[TestCase(DatabaseChartType.Donut, "donut")]
-	public void AChartCarriesItsFiguresAsData(DatabaseChartType type, string name) {
-		var view = new DatabaseView {
-			Layout = DatabaseViewLayout.Chart,
-			Chart = new DatabaseChart {
+	[TestCase(ChartType.Column, "column")]
+	[TestCase(ChartType.Bar, "bar")]
+	[TestCase(ChartType.Line, "line")]
+	[TestCase(ChartType.Donut, "donut")]
+	public void AChartCarriesItsFiguresAsData(ChartType type, string name) {
+		var view = new View {
+			Layout = ViewLayout.Chart,
+			Chart = new Chart {
 				Type = type,
 				Categories = ["North", "South <b>"],
 				Series = [
-					new DatabaseChartSeries { Label = "Sales", Color = Color.Green, Values = [3, null] },
-					new DatabaseChartSeries { Label = "Returns", Values = [1.5] }
+					new Series { Label = "Sales", Color = Color.Green, Values = [3, double.NaN] },
+					new Series { Label = "Returns", Values = [1.5] }
 				],
 				Caption = "Sales & returns",
 				CategoryAxisTitle = "Region",
@@ -741,9 +742,9 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a chart of one figure is plain markup, and that a chart without figures shows the empty state.</summary>
 	[Test]
 	public void AChartOfOneFigureIsPlainMarkup() {
-		var view = new DatabaseView {
-			Layout = DatabaseViewLayout.Chart,
-			Chart = new DatabaseChart { Type = DatabaseChartType.Number, Figure = "1,204", Caption = "Open <orders>" }
+		var view = new View {
+			Layout = ViewLayout.Chart,
+			Chart = new Chart { Type = ChartType.Number, Figure = "1,204", Caption = "Open <orders>" }
 		};
 		var parsed = Render(CreateDatabase(view));
 		Assert.That(parsed.QuerySelector(".ln-database-number-figure").TextContent, Is.EqualTo("1,204"));
@@ -751,7 +752,7 @@ public class DatabaseViewRenderingTests {
 		Assert.That(parsed.QuerySelector("[data-ln-database-live], script"), Is.Null);
 
 		// A chart that was not worked out, or that has no categories or no series, has nothing to draw.
-		DatabaseChart[] charts = [null, new DatabaseChart { Type = DatabaseChartType.Column }, new DatabaseChart { Type = DatabaseChartType.Line, Categories = ["One"] }];
+		Chart[] charts = [null, new Chart { Type = ChartType.Column }, new Chart { Type = ChartType.Line, Categories = ["One"] }];
 		foreach (var chart in charts) {
 			var empty = Render(CreateDatabase(view with { Chart = chart }));
 			Assert.That(empty.QuerySelector(".ln-database-empty"), Is.Not.Null);
@@ -762,8 +763,8 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a form view shows a disabled field for each column, says that it cannot be submitted, and links to where it can.</summary>
 	[Test]
 	public void AFormShowsItsFieldsDisabled() {
-		var view = new DatabaseView {
-			Layout = DatabaseViewLayout.Form,
+		var view = new View {
+			Layout = ViewLayout.Form,
 			Url = "https://example.test/form?a=1&b=2",
 			Columns = [new() { Key = "name" }, new() { Key = "when" }, new() { Key = "amount" }, new() { Key = "done" }]
 		};
@@ -786,10 +787,10 @@ public class DatabaseViewRenderingTests {
 	[Test]
 	public void ADashboardPlacesOtherViewsOfTheDatabase() {
 		var parsed = Render(CreateDatabase(
-			new DatabaseView {
+			new View {
 				Key = "dashboard",
 				Name = "Overview",
-				Layout = DatabaseViewLayout.Dashboard,
+				Layout = ViewLayout.Dashboard,
 				Dashboard = [
 					new DatabaseDashboardRow { Height = 300, Widgets = [new() { View = "count", Width = 4 }, new() { View = "list", Width = 8 }] },
 					new DatabaseDashboardRow { Widgets = [new() { View = "count" }, new() { View = "list" }, new() { View = "table" }] },
@@ -797,20 +798,20 @@ public class DatabaseViewRenderingTests {
 					new DatabaseDashboardRow { Widgets = [new() { View = "table", Width = 40 }] }
 				]
 			},
-			new DatabaseView {
+			new View {
 				Key = "count",
 				Name = "Count",
-				Layout = DatabaseViewLayout.Chart,
-				IsWidget = true,
-				Chart = new DatabaseChart { Type = DatabaseChartType.Number, Figure = "4" }
+				Layout = ViewLayout.Chart,
+				Widget = true,
+				Chart = new Chart { Type = ChartType.Number, Figure = "4" }
 			},
-			new DatabaseView { Key = "list", Name = "List", Layout = DatabaseViewLayout.List, IsWidget = true },
-			new DatabaseView { Key = "table", Name = "Table", Layout = DatabaseViewLayout.Table, IsWidget = true },
-			new DatabaseView {
+			new View { Key = "list", Name = "List", Layout = ViewLayout.List, Widget = true },
+			new View { Key = "table", Name = "Table", Layout = ViewLayout.Table, Widget = true },
+			new View {
 				Key = "other-dashboard",
 				Name = "Nested",
-				Layout = DatabaseViewLayout.Dashboard,
-				IsWidget = true,
+				Layout = ViewLayout.Dashboard,
+				Widget = true,
 				Dashboard = [new DatabaseDashboardRow { Widgets = [new() { View = "dashboard" }] }]
 			}
 		));
@@ -854,16 +855,16 @@ public class DatabaseViewRenderingTests {
 	public void TheWidgetsOfADashboardRowShareItsColumns(int[] widths, int[] expected) {
 		// A width of zero stands for a widget without one.
 		var parsed = Render(CreateDatabase(
-			new DatabaseView {
+			new View {
 				Key = "dashboard",
-				Layout = DatabaseViewLayout.Dashboard,
+				Layout = ViewLayout.Dashboard,
 				Dashboard = [
 					new DatabaseDashboardRow {
-						Widgets = widths.Select(width => new DatabaseDashboardWidget { View = "list", Width = width == 0 ? null : width }).ToArray()
+						Widgets = widths.Select(width => new DatabaseDashboardWidget { View = "list", Width = width }).ToArray()
 					}
 				]
 			},
-			new DatabaseView { Key = "list", Name = "List", Layout = DatabaseViewLayout.List, IsWidget = true }
+			new View { Key = "list", Name = "List", Layout = ViewLayout.List, Widget = true }
 		));
 		Assert.That(
 			parsed.QuerySelectorAll(".ln-database-dashboard-row > .ln-database-widget").Select(widget => widget.GetAttribute("style")),
@@ -875,13 +876,13 @@ public class DatabaseViewRenderingTests {
 	[Test]
 	public void AWidgetThatNamesNoViewIsLeftOut() {
 		var parsed = Render(CreateDatabase(
-			new DatabaseView {
+			new View {
 				Key = "dashboard",
-				Layout = DatabaseViewLayout.Dashboard,
+				Layout = ViewLayout.Dashboard,
 				Dashboard = [new DatabaseDashboardRow { Widgets = [new DatabaseDashboardWidget(), new DatabaseDashboardWidget { View = "list" }] }]
 			},
-			new DatabaseView { Name = "A view without a key", Layout = DatabaseViewLayout.Table, IsWidget = true },
-			new DatabaseView { Key = "list", Name = "List", Layout = DatabaseViewLayout.List, IsWidget = true }
+			new View { Name = "A view without a key", Layout = ViewLayout.Table, Widget = true },
+			new View { Key = "list", Name = "List", Layout = ViewLayout.List, Widget = true }
 		));
 		Assert.That(parsed.QuerySelectorAll(".ln-database-widget-title").Select(title => title.TextContent), Is.EqualTo(new[] { "List" }));
 	}
@@ -898,20 +899,20 @@ public class DatabaseViewRenderingTests {
 	public void AnAddressThatCouldRunScriptIsNotALink(string address) {
 		// Every row, a file and the form carry the address.
 		var database = CreateDatabase(
-			new DatabaseView { Key = "list", Name = "List", Layout = DatabaseViewLayout.List },
-			new DatabaseView { Key = "cards", Name = "Cards", Layout = DatabaseViewLayout.Gallery },
-			new DatabaseView { Key = "calendar", Name = "Calendar", Layout = DatabaseViewLayout.Calendar, DateColumn = "when" },
-			new DatabaseView { Key = "timeline", Name = "Timeline", Layout = DatabaseViewLayout.Timeline, DateColumn = "when" },
-			new DatabaseView { Key = "map", Name = "Map", Layout = DatabaseViewLayout.Map, PlaceColumn = "where" },
-			new DatabaseView { Key = "form", Name = "Form", Layout = DatabaseViewLayout.Form, Url = address }
+			new View { Key = "list", Name = "List", Layout = ViewLayout.List },
+			new View { Key = "cards", Name = "Cards", Layout = ViewLayout.Gallery },
+			new View { Key = "calendar", Name = "Calendar", Layout = ViewLayout.Calendar, DateColumn = "when" },
+			new View { Key = "timeline", Name = "Timeline", Layout = ViewLayout.Timeline, DateColumn = "when" },
+			new View { Key = "map", Name = "Map", Layout = ViewLayout.Map, PlaceColumn = "where" },
+			new View { Key = "form", Name = "Form", Layout = ViewLayout.Form, Url = address }
 		);
 		database = database with {
-			Rows = database.Rows
+			Records = database.Records
 				.Select(row => row with {
 					Url = address,
-					Cells = row.Cells
+					Values = row.Values
 						.Select(cell => cell is FilesValue
-							? new FilesValue { Files = [new MediaBlock { Type = MediaType.Pdf, Url = address, FileName = "brief.pdf" }] } : cell)
+							? new FilesValue { Files = [new Pdf { Url = address, FileName = "brief.pdf" }] } : cell)
 						.ToArray()
 				})
 				.ToArray()
@@ -940,29 +941,29 @@ public class DatabaseViewRenderingTests {
 	[TestCase("https://example.test/rows/a")]
 	[TestCase("mailto:someone@example.test")]
 	public void AnAddressThatNavigatesIsALink(string address) {
-		var database = CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.List });
-		database = database with { Rows = [database.Rows[0] with { Url = address }] };
+		var database = CreateDatabase(new View { Layout = ViewLayout.List });
+		database = database with { Records = [database.Records[0] with { Url = address }] };
 		Assert.That(Render(database).QuerySelector(".ln-database-list-title a").GetAttribute("href"), Is.EqualTo(address));
 	}
 
 	/// <summary>Checks that a figure which is not a finite number is drawn as a missing one, since the data of a view cannot hold it.</summary>
 	[Test]
 	public void AFigureThatIsNotANumberIsMissing() {
-		var chart = new DatabaseChart {
-			Type = DatabaseChartType.Column,
+		var chart = new Chart {
+			Type = ChartType.Column,
 			Categories = ["One", "Two", "Three", "Four"],
-			Series = [new DatabaseChartSeries { Label = "Figures", Values = [1.5, double.NaN, double.PositiveInfinity, null] }],
+			Series = [new Series { Label = "Figures", Values = [1.5, double.NaN, double.PositiveInfinity, double.NaN] }],
 			ValueAxisMinimum = double.NegativeInfinity,
 			ValueAxisMaximum = double.NaN
 		};
 		var database = CreateDatabase(
-			new DatabaseView { Key = "chart", Name = "Chart", Layout = DatabaseViewLayout.Chart, Chart = chart },
-			new DatabaseView { Key = "map", Name = "Map", Layout = DatabaseViewLayout.Map, PlaceColumn = "where" }
+			new View { Key = "chart", Name = "Chart", Layout = ViewLayout.Chart, Chart = chart },
+			new View { Key = "map", Name = "Map", Layout = ViewLayout.Map, PlaceColumn = "where" }
 		);
 		database = database with {
-			Rows = [
-				database.Rows[0],
-				database.Rows[2] with { Cells = database.Rows[0].Cells.Select(cell => cell is PlaceValue place ? place with { Latitude = double.NaN } : cell).ToArray() }
+			Records = [
+				database.Records[0],
+				database.Records[2] with { Values = database.Records[0].Values.Select(cell => cell is PlaceValue place ? place with { Latitude = double.NaN } : cell).ToArray() }
 			]
 		};
 		var parsed = Render(database, RenderEnvironment.Online);
@@ -981,11 +982,11 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Checks that a view or a group which lists a missing key shows the rows it does name.</summary>
 	[Test]
 	public void AMissingRowKeyNamesNoRow() {
-		var listed = Render(CreateDatabase(new DatabaseView { Layout = DatabaseViewLayout.List, Rows = ["c", null, "a"] }));
+		var listed = Render(CreateDatabase(new View { Layout = ViewLayout.List, Rows = ["c", null, "a"] }));
 		Assert.That(listed.QuerySelectorAll(".ln-database-list-title a").Select(title => title.TextContent.Trim()), Is.EqualTo(new[] { "Gamma", "Alpha" }));
-		var grouped = Render(CreateDatabase(new DatabaseView {
-			Layout = DatabaseViewLayout.List,
-			Groups = [new DatabaseViewGroup { Label = "Some", Rows = [null, "b", "c"] }]
+		var grouped = Render(CreateDatabase(new View {
+			Layout = ViewLayout.List,
+			Groups = [new ViewGroup { Label = "Some", Rows = [null, "b", "c"] }]
 		}));
 		Assert.That(grouped.QuerySelectorAll(".ln-database-list-title"), Has.Length.EqualTo(2));
 	}
@@ -997,10 +998,10 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Renders a database on its own and parses the result.</summary>
 	/// <param name="database">The database.</param>
 	/// <param name="environment">The environment rendered for.</param>
-	private static IDocument Render(DatabaseBlock database, RenderEnvironment environment = RenderEnvironment.Offline)
+	private static IDocument Render(Database database, RenderEnvironment environment = RenderEnvironment.Offline)
 		=> new HtmlParser().ParseDocument(
 			new HtmlRenderer().Render(
-				new DocumentBlock { RenderFrame = false, Children = [database] },
+				new Page { Frame = false, Children = [database] },
 				RendererTestData.CreateOptions() with { Environment = environment }
 			).Html
 		);
@@ -1011,10 +1012,10 @@ public class DatabaseViewRenderingTests {
 		=> JsonDocument.Parse(view.QuerySelector(":scope > script[type='application/json']").TextContent).RootElement;
 
 	/// <summary>The two groups that the grouped views are made of. The first names a row that the database does not hold.</summary>
-	private static DatabaseViewGroup[] CreateGroups()
+	private static ViewGroup[] CreateGroups()
 		=> [
-			new DatabaseViewGroup { Label = "Open", Color = Color.Blue, Rows = ["a", "b", "missing", "d"] },
-			new DatabaseViewGroup { Label = "Closed", Color = Color.Green, Rows = ["c"] }
+			new ViewGroup { Label = "Open", Color = Color.Blue, Rows = ["a", "b", "missing", "d"] },
+			new ViewGroup { Label = "Closed", Color = Color.Green, Rows = ["c"] }
 		];
 
 	/// <summary>
@@ -1022,73 +1023,74 @@ public class DatabaseViewRenderingTests {
 	/// end a script, the third a date with a time, and the fourth neither a title, a page nor a date.
 	/// </summary>
 	/// <param name="views">The views of the database.</param>
-	private static DatabaseBlock CreateDatabase(params DatabaseView[] views)
+	private static Database CreateDatabase(params View[] views)
 		=> new() {
-			Metadata = new Metadata { SourceId = "database-source", Anchor = "database" },
+			Id = "database",
+			SourceId = "database-source",
 			Title = "Tasks",
-			Icon = new Icon { Emoji = "📋" },
-			Columns = [
-				new DatabaseColumn { Key = "name", Label = "Name", Type = "title", IsTitle = true },
-				new DatabaseColumn { Key = "status", Label = "Status", Type = "status" },
-				new DatabaseColumn { Key = "when", Label = "When", Type = "date" },
-				new DatabaseColumn { Key = "until", Label = "Until", Type = "date" },
-				new DatabaseColumn { Key = "where", Label = "Where", Type = "place" },
-				new DatabaseColumn { Key = "files", Label = "Files", Type = "files" },
-				new DatabaseColumn { Key = "done", Label = "Done", Type = "checkbox" },
-				new DatabaseColumn { Key = "amount", Label = "Amount", Type = "number" },
-				new DatabaseColumn { Key = "notes", Label = "Notes", Type = "text" }
+			Icon = "📋",
+			Properties = [
+				new Property { Key = "name", Label = "Name", Type = "title", Title = true },
+				new Property { Key = "status", Label = "Status", Type = "status" },
+				new Property { Key = "when", Label = "When", Type = "date" },
+				new Property { Key = "until", Label = "Until", Type = "date" },
+				new Property { Key = "where", Label = "Where", Type = "place" },
+				new Property { Key = "files", Label = "Files", Type = "files" },
+				new Property { Key = "done", Label = "Done", Type = "checkbox" },
+				new Property { Key = "amount", Label = "Amount", Type = "number" },
+				new Property { Key = "notes", Label = "Notes", Type = "text" }
 			],
-			Rows = [
-				new DatabaseRow {
+			Records = [
+				new Record {
 					Key = "a",
 					Title = "Alpha",
 					Url = "/rows/a",
-					Icon = new Icon { Emoji = "🅰️" },
-					CoverUrl = "https://example.test/cover-a.png",
-					ContentImageUrl = "https://example.test/content-a.png",
-					Cells = [
+					Icon = "🅰️",
+					Cover = "https://example.test/cover-a.png",
+					ContentImage = "https://example.test/content-a.png",
+					Values = [
 						CreateText("Alpha"),
 						new ChoiceValue { Choices = [new Choice { Label = "Open", Color = Color.Blue }] },
-						new DateValue { Date = new Date { Start = _firstDay, End = _firstDay.AddDays(2), IncludeTime = false } },
-						new DateValue { Date = new Date { Start = _firstDay.AddDays(18), IncludeTime = false } },
+						new DateValue { Date = new Date { Start = _firstDay, End = _firstDay.AddDays(2), Time = false } },
+						new DateValue { Date = new Date { Start = _firstDay.AddDays(18), Time = false } },
 						new PlaceValue { Name = "Quay", Address = "1 Harbour Street", Latitude = -33.86, Longitude = 151.21 },
-						new FilesValue { Files = [new MediaBlock { Type = MediaType.Image, Url = "https://example.test/file-a.png" }] },
-						new BooleanValue { Boolean = true },
+						new FilesValue { Files = [new Image { Url = "https://example.test/file-a.png" }] },
+						new BooleanValue { Value = true },
 						new NumberValue { Number = 10 },
 						CreateText("A note")
 					]
 				},
-				new DatabaseRow {
+				new Record {
 					Key = "b",
 					Title = "Beta </script><script>alert(1)</script>",
 					Url = "/rows/b",
-					Cells = [
+					Values = [
 						CreateText("Beta"),
 						new ChoiceValue { Choices = [new Choice { Label = "Open", Color = Color.Blue }] },
-						new DateValue { Date = new Date { Start = _firstDay.AddDays(3), IncludeTime = false } },
-						new DateValue { Date = new Date { Start = _firstDay, IncludeTime = false } },
+						new DateValue { Date = new Date { Start = _firstDay.AddDays(3), Time = false } },
+						new DateValue { Date = new Date { Start = _firstDay, Time = false } },
 						new PlaceValue { Address = "An address that nothing looks up" }
 					]
 				},
-				new DatabaseRow {
+				new Record {
 					Key = "c",
 					Title = "Gamma",
 					Url = "/rows/c",
-					Cells = [
+					Values = [
 						CreateText("Gamma"),
 						new ChoiceValue { Choices = [new Choice { Label = "Closed", Color = Color.Green }] },
-						new ComputedValue { Value = new DateValue { Date = new Date { Start = _firstDay.AddDays(7).AddHours(14).AddMinutes(30), IncludeTime = true } } },
+						new ComputedValue { Value = new DateValue { Date = new Date { Start = _firstDay.AddDays(7).AddHours(14).AddMinutes(30), Time = true } } },
 						new EmptyValue(),
 						new EmptyValue(),
 						new FilesValue {
 							Files = [
-								new MediaBlock { Type = MediaType.Pdf, Url = "https://example.test/file-c.pdf", FileName = "file-c.pdf" },
-								new MediaBlock { Type = MediaType.Image, Url = "https://example.test/file-c.png" }
+								new Pdf { Url = "https://example.test/file-c.pdf", FileName = "file-c.pdf" },
+								new Image { Url = "https://example.test/file-c.png" }
 							]
 						}
 					]
 				},
-				new DatabaseRow { Key = "d", Cells = [new EmptyValue(), new ChoiceValue { Choices = [new Choice { Label = "Open", Color = Color.Blue }] }] }
+				new Record { Key = "d", Values = [new EmptyValue(), new ChoiceValue { Choices = [new Choice { Label = "Open", Color = Color.Blue }] }] }
 			],
 			Views = views
 		};
@@ -1096,7 +1098,7 @@ public class DatabaseViewRenderingTests {
 	/// <summary>Creates a value of plain text.</summary>
 	/// <param name="text">The text.</param>
 	private static TextValue CreateText(string text)
-		=> new() { Text = [new TextInline { Text = text }] };
+		=> new() { Content = [text] };
 
 	#endregion
 }

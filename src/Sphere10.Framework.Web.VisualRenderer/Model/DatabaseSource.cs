@@ -7,21 +7,24 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
-/// <summary>
-/// The columns and rows of another database that a view of this one shows: the source of a linked view, or of a widget of a
-/// dashboard.
-/// </summary>
+/// <summary>A set of properties and records that views of a dashboard show beside the database's own.</summary>
 public sealed record DatabaseSource {
 
-	/// <summary>Identifies the source for the views that name it in <see cref="DatabaseView.Source"/>.</summary>
+	/// <summary>Identifies the source to the views that show it.</summary>
+	[XmlAttribute("key"), DefaultValue("")]
 	public string Key { get; init; } = "";
 
-	/// <summary>The properties of the source, in the order of its schema.</summary>
-	public DatabaseColumn[] Columns { get; init; } = Array.Empty<DatabaseColumn>();
+	/// <summary>The properties, in order.</summary>
+	[XmlArray("Properties"), XmlArrayItem("Property")]
+	public Property[] Properties { get; init; } = [];
 
-	/// <summary>Every row of the source a view can show.</summary>
-	public DatabaseRow[] Rows { get; init; } = Array.Empty<DatabaseRow>();
+	public bool ShouldSerializeProperties() => Properties is { Length: > 0 };
+
+	/// <summary>The records.</summary>
+	[XmlElement("Record")]
+	public Record[] Records { get; init; } = [];
 }

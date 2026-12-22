@@ -27,11 +27,10 @@ public class ImageCaptionRenderingTests {
 		Assert.That(result.Html, Does.Contain("&amp; &lt;friends&gt;"), "Markup characters are still encoded.");
 	}
 
-	private static MediaBlock Image() => new() {
-		Metadata = new Metadata { Anchor = "photo" },
-		Type = MediaType.Image,
+	private static Image Image() => new() {
+		Id = "photo",
 		Url = "https://example.test/photo.png",
-		AltText = Caption,
-		Caption = [new TextInline { Text = Caption, Style = new TextStyle { Bold = true } }]
+		Alt = Caption,
+		Caption = new RichText { Content = [new Bold { Content = [Caption] }] }
 	};
 }

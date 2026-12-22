@@ -2,7 +2,7 @@
 
 .NET 10 NUnit tests for the UI-independent application foundation in [Sphere10.Framework.Application](../../src/Sphere10.Framework.Application/README.md). The project references only that library. It runs without a browser, ASP.NET Core host or Windows desktop runtime.
 
-The suite protects the `Application.UI` contracts shared by the Blazor and WinForms application frameworks. These include plugins, blocks, menus, parent ownership, metadata snapshots, builders, definition-owned activation metadata, actions, application interactions, host-owned block navigation, actual screen identity and guarded transitions. Further fixtures cover settings providers and user settings, product information and usage services, declarative command lines, declarative forms, named factory registrations, the REST client with its retry policy, and process framework tasks. The suite also covers the application root's initialization, finalization, exit, logger and owned resources separately from process framework tasks. Small neutral classes stand in for the screen contracts and product factories supplied by a UI adapter.
+The suite protects the `Application.UI` contracts shared by the Blazor and WinForms application frameworks. These include plugins, blocks, menus, parent ownership, metadata snapshots, builders, definition-owned activation metadata, actions, application interactions, host-owned block navigation, actual screen identity and guarded transitions. Further fixtures cover settings providers and user settings, product information and usage services, declarative command lines, named factory registrations, the REST client with its retry policy, and process framework tasks. The suite also covers the application root's initialization, finalization, exit, logger and owned resources separately from process framework tasks. Small neutral classes stand in for the screen contracts and product factories supplied by a UI adapter.
 
 ## Run the tests
 
@@ -18,10 +18,10 @@ Run the metadata and builder fixtures while changing shared definitions:
 dotnet test tests/Sphere10.Framework.Application.Tests/Sphere10.Framework.Application.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~ApplicationMetadataTests|FullyQualifiedName~ApplicationBuilderTests"
 ```
 
-Run the forms fixtures while changing the forms module:
+The forms fixtures have their own project. Run them while changing the forms library:
 
 ```powershell
-dotnet test tests/Sphere10.Framework.Application.Tests/Sphere10.Framework.Application.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~Sphere10.Framework.Application.Tests.Form"
+dotnet test tests/Sphere10.Framework.Forms.Tests/Sphere10.Framework.Forms.Tests.csproj -c Release -p:BuildRevision=0
 ```
 
 Run the command-line fixtures while changing the command-line layer:
@@ -83,21 +83,23 @@ The [declarative command lines](../../src/Sphere10.Framework.Application/Command
 
 ### Forms
 
-The [forms module](../../src/Sphere10.Framework.Application/Forms/README.md), exercised without a renderer or a network. The definitions under `Forms/Fixtures` are copied beside the test assembly. They are the two example forms of the guide and a form that uses every control and attribute, each in XML and in JSON, and under `Legacy` the definitions of an earlier forms product converted to this vocabulary. `validation-cases.json` states a form, the values and the expected messages for each validation case, in a shape a script's own tests can run as well. The JSON Schema is linked in from the module's folder.
+Forms are no longer part of this library. The [forms library](../../src/Sphere10.Framework.Forms/README.md) has its own test project, [`Sphere10.Framework.Forms.Tests`](../Sphere10.Framework.Forms.Tests), which exercises it without a renderer or a network. Its forms under `Fixtures` are copied beside the test assembly. They are the two example forms of the forms README and a form that uses every field and attribute, each in markup and in JSON, and under `Legacy` the forms of an earlier forms product in the older shape, which reading turns into the current one. `validation-cases.json` states a form, the values and the expected messages for each validation case, in a shape a script's own tests can run as well. The JSON Schema is linked in from the Visual Renderer's `Forms` folder. Its fixtures are:
 
 | Fixture | Purpose |
 | --- | --- |
-| [FormDefinitionSyntaxTests](Forms/FormDefinitionSyntaxTests.cs) | XML and JSON reading as one model, round trips through both syntaxes, nothing written being lost, `Read` telling the syntaxes apart, legacy enumeration names, check box conventions and every legacy definition loading with all its controls and options. |
-| [FormDefinitionValidationTests](Forms/FormDefinitionValidationTests.cs) | Each mistake `FormDefinition.Validate` names among controls, rules and declarations, the twelve-cell limit, all mistakes reported together and `FormFileRule.TryParseSize`. |
-| [FormDefinitionInspectionTests](Forms/FormDefinitionInspectionTests.cs) | `FormDefinition.Inspect` naming each mistake with its control and its line, warning about what is not read, reporting unreadable XML and JSON where the reader stopped and keeping places true after leading white space, its warnings matching what .NET's serializer passes over, and `GetProblems` naming the control of each problem with `Validate` giving the same messages. |
-| [FormDefinitionSchemaTests](Forms/FormDefinitionSchemaTests.cs) | The JSON Schema listing exactly the members, kinds and enumeration names the model writes, with every reference resolving. |
-| [FormBinderTests](Forms/FormBinderTests.cs) | The definition left unchanged, values and host tokens, option order, host, list and page-loaded sources, one fetch per bind, repeaters with row tokens, nesting and its limit, shared and host validation rules, implied file rules, messages and a host's own texts, section descriptions, display policies per mode, cancellation and every legacy definition binding in every mode. |
-| [FormValidatorTests](Forms/FormValidatorTests.cs) | Every case of `validation-cases.json`, the cases covering every rule a page knows, custom rule evaluators, a kept file value, a pattern matching as a whole and failing a value when it runs out of time, and the default messages without a binder. |
-| [FormProcessorTests](Forms/FormProcessorTests.cs) | An accepted submission with its values, files, summary and context, a rejected one storing nothing, a choice checked against a page-loaded source, upload limits, a posted file key not being taken, the order of storing, hook and event, a derived processor's own check and an unknown form. |
-| [FormStoreTests](Forms/FormStoreTests.cs) | The memory and folder stores of definitions and submissions answering one contract, what the folder stores leave on disk, what they refuse and the repository events. |
-| [FormServicesTests](Forms/FormServicesTests.cs) | `AddFormServices` registering the services and providers and keeping what the host registered first, no processor unless `AddFormProcessor` asks for it, named sources and rule sets, the `list` provider, and the `url` provider encoding values and reading rows without a network. |
+| [FormDefinitionSyntaxTests](../Sphere10.Framework.Forms.Tests/FormDefinitionSyntaxTests.cs) | Markup and JSON reading as one model, round trips through both syntaxes, nothing written being lost, `FormMarkup.Read` telling the syntaxes apart, legacy enumeration names, check box conventions and every legacy form loading with all its fields and options. |
+| [FormGoldenTests](../Sphere10.Framework.Forms.Tests/FormGoldenTests.cs) | Every fixture written now reading back the same, every field kept, the older `Label` and `HtmlBox` becoming paragraphs that say the same, and both syntaxes having the same meaning. |
+| [FormDefinitionValidationTests](../Sphere10.Framework.Forms.Tests/FormDefinitionValidationTests.cs) | Each mistake `FormChecker` names among fields, rules and declarations, the twelve-cell limit, all mistakes reported together and `FileRuleChecker.TryParseSize`. |
+| [FormDefinitionInspectionTests](../Sphere10.Framework.Forms.Tests/FormDefinitionInspectionTests.cs) | `FormInspector.Inspect` naming each mistake with its block and its line, warning about what is not read, reporting unreadable markup and JSON where the reader stopped and keeping places true after leading white space, and `GetProblems` naming the block of each problem with `Validate` giving the same messages. |
+| [FormDefinitionSchemaTests](../Sphere10.Framework.Forms.Tests/FormDefinitionSchemaTests.cs) | The JSON Schema listing exactly the members, kinds and enumeration names the model writes, with every reference resolving. |
+| [FormBinderTests](../Sphere10.Framework.Forms.Tests/FormBinderTests.cs) | The form left unchanged, values and host tokens, option order, host, list and page-loaded sources, one fetch per bind, repeaters with row tokens, nesting and its limit, shared and host validation rules, implied file rules, messages and a host's own texts, section descriptions, display policies per mode, cancellation and every legacy form binding in every mode. |
+| [FormValidatorTests](../Sphere10.Framework.Forms.Tests/FormValidatorTests.cs) | Every case of `validation-cases.json`, the cases covering every rule a page knows, custom rule evaluators, a kept file value, a pattern matching as a whole and failing a value when it runs out of time, and the default messages without a binder. |
+| [FormProcessorTests](../Sphere10.Framework.Forms.Tests/FormProcessorTests.cs) | An accepted submission with its values, files, summary and context, a rejected one storing nothing, a choice checked against a page-loaded source, upload limits, a posted file key not being taken, the order of storing, hook and event, a derived processor's own check and an unknown form. |
+| [FormContentWriterTests](../Sphere10.Framework.Forms.Tests/FormContentWriterTests.cs) | The success message filled with the answers in HTML and in text, an email body written as content with both parts, only the answers and the host's tokens being filled, table cells filled, no message for a form without one, the content left as written, and a block among the fields drawn in its place. |
+| [FormStoreTests](../Sphere10.Framework.Forms.Tests/FormStoreTests.cs) | The memory and folder stores of forms and submissions answering one contract, what the folder stores leave on disk, what they refuse and the repository events. |
+| [FormServicesTests](../Sphere10.Framework.Forms.Tests/FormServicesTests.cs) | `AddFormServices` registering the services and providers and keeping what the host registered first, no processor unless `AddFormProcessor` asks for it, named sources and rule sets, the `list` provider, and the `url` provider encoding values and reading rows without a network. |
 
-`FormFixtures` and `RecordingFormDataSourceProvider` are the helpers these fixtures share.
+[`FormFixtures`](../Sphere10.Framework.Forms.Tests/FormFixtures.cs) and [`RecordingFormDataSourceProvider`](../Sphere10.Framework.Forms.Tests/RecordingFormDataSourceProvider.cs) are the helpers these fixtures share.
 
 ### IoC
 

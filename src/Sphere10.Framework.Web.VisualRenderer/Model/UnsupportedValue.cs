@@ -6,10 +6,19 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer;
+using System;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
+namespace Sphere10.Framework.Web.VisualRenderer;
+/// <summary>A value that has no element of its own, shown as text.</summary>
 public sealed record UnsupportedValue : VisualValue {
+
+	/// <summary>The text shown.</summary>
+	[XmlAttribute("text"), DefaultValue("")]
 	public string Text { get; init; } = "";
 
+	/// <summary>What was wrong, for the author.</summary>
+	[XmlAttribute("diagnostic")]
 	public string Diagnostic { get; init; }
 }

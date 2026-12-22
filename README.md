@@ -76,7 +76,7 @@ Application code uses the same abstractions on every engine, and each provider R
 
 ### Visual document rendering
 
-[**VisualRenderer**](src/Sphere10.Framework.Web.VisualRenderer/README.md) turns **structured C# documents into themed HTML or plain text**. Use it to generate articles, documentation, reports and CMS pages, or display rich content in an embedded browser. Build the content once as a `DocumentBlock`, then choose how to render it.
+[**VisualRenderer**](src/Sphere10.Framework.Web.VisualRenderer/README.md) turns **structured C# documents into themed HTML or plain text**. Use it to generate articles, documentation, reports and CMS pages, or display rich content in an embedded browser. Build the content once as a `Page`, in C# or in markup, then choose how to render it.
 
 - **Compose rich documents.** Combine styled text, headings, lists, tables, images, bookmarks, callouts, columns, code, equations and Mermaid diagrams. Render a whole document or an individual block with `RenderSnippet`.
 - **Control presentation.** Use the embedded `default` and `cms` themes, or customize their HTML templates, styles and assets through theme overlays.
@@ -86,18 +86,15 @@ Install `Sphere10.Framework.Web.VisualRenderer` using the [NuGet instructions](#
 
 ```csharp
 using System.IO;
+using Sphere10.Framework.Application;
 using Sphere10.Framework.Web.VisualRenderer;
 
-var document = new DocumentBlock {
+using var framework = Sphere10Framework.Instance.Build().AddModule<ModuleConfiguration>().Start();
+var document = new Page {
 	Title = "Release notes",
 	Children = [
-		new HeadingBlock {
-			Level = 2,
-			Text = [new TextInline { Text = "What's new" }]
-		},
-		new ParagraphBlock {
-			Text = [new TextInline { Text = "One document, rendered as HTML and plain text." }]
-		}
+		new Heading { Level = 2, Content = ["What's new"] },
+		new Paragraph { Content = ["One document, rendered as HTML and plain text."] }
 	]
 };
 var options = new RenderOptions {
@@ -109,6 +106,15 @@ var html = new HtmlRenderer().Render(document, options);
 var text = new TextRenderer().Render(document, options);
 File.WriteAllText("release-notes.html", html.Html);
 File.WriteAllText("release-notes.txt", text);
+```
+
+The same page in markup, read with `VisualMarkup.Read`:
+
+```xml
+<Page title="Release notes">
+  <Heading level="2">What's new</Heading>
+  <Paragraph>One document, rendered as HTML and plain text.</Paragraph>
+</Page>
 ```
 
 Open `release-notes.html` in a browser with internet access to load the default theme's styles and scripts. `HtmlRenderer` returns the HTML and any required assets in memory, while `TextRenderer` returns a string. Your application supplies the content and decides where to display, serve or save the output. Rendering needs no Notion connection or ASP.NET host. Ordinary text is HTML-encoded, but raw HTML blocks and custom template content must be trusted.

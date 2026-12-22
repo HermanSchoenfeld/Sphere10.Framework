@@ -20,6 +20,8 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
+using Sphere10.Framework.Web.VisualRenderer.Forms;
+
 namespace Sphere10.Framework.Web.VisualRenderer;
 
 public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
@@ -51,6 +53,9 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	private ThemeSession _theme = null;
 
+	/// <summary>The names of the themes in force, which a separator adds its theme over.</summary>
+	private IReadOnlyList<string> _themeNames = null;
+
 	private Dictionary<string, object> _tokens = null;
 
 	private Dictionary<string, ThemeSession> _sessions = null;
@@ -76,13 +81,14 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		_assets = new Dictionary<string, RenderAsset>(StringComparer.Ordinal);
 		SuppressFormatting = false;
 		_theme = LoadThemes(RenderingContext.Options.Themes);
+		_themeNames = RenderingContext.Options.Themes;
 	}
 
-	protected override HtmlRenderResult RenderDocument(DocumentBlock document, RenderOptions options) {
-		var html = Render((VisualNode)document);
+	protected override HtmlRenderResult RenderDocument(PageBase document, RenderOptions options) {
+		var html = Render((Node)document);
 		html = ResolveRuntime(html, _mermaidRuntimeMarker, ".mermaid", "mermaid_runtime");
 		html = ResolveRuntime(html, FormsRuntimeMarker, ".forms", "forms_runtime");
-		if (document.RenderFrame)
+		if (document.Frame)
 			html = AddDocumentHeaderAndFooter(html, options.DocumentHeader, options.DocumentFooter);
 		return new HtmlRenderResult(html, _assets.Values.OrderBy(asset => asset.RelativePath, StringComparer.Ordinal).ToArray()) {
 			SuppressFormatting = SuppressFormatting
@@ -133,14 +139,14 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	#region Database
 
-	protected override string Render(DatabaseBlock database) {
+	protected override string Render(Database database) {
 		// A database without views stays the one table of every column and row.
 		if (database.Views.Length > 0)
 			return RenderDatabaseViews(database);
 		return RenderTemplate(
 			"database",
 			new RenderTokens(database) {
-				["header"] = Merge(database.Columns.Select(column => RenderTemplate(
+				["header"] = Merge(database.Properties.Select(column => RenderTemplate(
 					"database_header_cell",
 					new RenderTokens {
 						["contents"] = Render(column.Label),
@@ -148,18 +154,18 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 						["property_type"] = Render(column.Type)
 					}
 				))),
-				["contents"] = Merge(database.Rows.Select(row => RenderTemplate(
+				["contents"] = Merge(database.Records.Select(row => RenderTemplate(
 					"database_row",
-					new RenderTokens(row.Metadata) {
-						["contents"] = Merge(database.Columns.Select((column, index) => RenderTemplate(
+					new RenderTokens(RenderTokens.ExtractSourceTokens(row)) {
+						["contents"] = Merge(database.Properties.Select((column, index) => RenderTemplate(
 							"database_row_cell",
 							new RenderTokens {
-								["contents"] = index >= row.Cells.Length || row.Cells[index] is null or EmptyValue
+								["contents"] = row.GetValue(column, index) is EmptyValue
 									? string.Empty
 									: RenderTemplate(
 										"property_value",
 										new RenderTokens {
-											["contents"] = Render(row.Cells[index])
+											["contents"] = Render(row.GetValue(column, index))
 										}
 									)
 							}
@@ -172,21 +178,21 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	protected override string Render(EmptyValue value) => string.Empty;
 
-	protected override string Render(TextValue value) => Render(value.Text);
+	protected override string Render(TextValue value) => RenderContent(value.Content);
 
-	protected override string Render(NumberValue value) => value.Number != null && !string.IsNullOrEmpty(value.Text) ? Render(value.Text) : Render(value.Number);
+	protected override string Render(NumberValue value) => value.HasNumber && !string.IsNullOrEmpty(value.Text) ? Render(value.Text) : Render(VisualFormatting.Number(value.Number));
 
 	protected override string Render(BooleanValue value)
-		=> value.Boolean == null ? string.Empty : _compactValues ? RenderTemplate(
+		=> _compactValues ? RenderTemplate(
 					"database_checkbox",
 					new RenderTokens {
-						["checked"] = value.Boolean.Value ? "checked" : string.Empty
+						["checked"] = value.Value ? "checked" : string.Empty
 					}
 				) : RenderTemplate(
 					"to_do",
 					new RenderTokens {
 						["text"] = string.Empty,
-						["checked"] = value.Boolean.Value ? "checked" : string.Empty,
+						["checked"] = value.Value ? "checked" : string.Empty,
 						["color"] = "default",
 						["children"] = string.Empty
 					}
@@ -200,29 +206,29 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// </summary>
 	/// <param name="date">The date, or null.</param>
 	protected virtual string RenderViewDate(Date date) {
-		if (date?.Start is not { } start)
+		if (date is not { HasStart: true })
 			return string.Empty;
-		var format = date.IncludeTime ? "MMMM d, yyyy h:mm tt" : "MMMM d, yyyy";
-		var text = start.ToString(format, CultureInfo.InvariantCulture);
-		return Render(date.End is { } end ? text + " \u2192 " + end.ToString(format, CultureInfo.InvariantCulture) : text);
+		var format = date.Time ? "MMMM d, yyyy h:mm tt" : "MMMM d, yyyy";
+		var text = date.Start.ToString(format, CultureInfo.InvariantCulture);
+		return Render(date.HasEnd ? text + " \u2192 " + date.End.ToString(format, CultureInfo.InvariantCulture) : text);
 	}
 
 	protected override string Render(PeopleValue value)
 		=> _compactValues ? value.People.Select(Render).ToDelimittedString(", ") : Merge(value.People.Select(Render));
 
 	protected override string Render(FilesValue value)
-		=> _compactValues ? Merge(value.Files.Select(RenderCompactFile)) : Merge(value.Files.Select(file => Render((VisualNode)file)));
+		=> _compactValues ? Merge(value.Files.Select(RenderCompactFile)) : Merge(value.Files.Select(file => Render((Node)file)));
 
 	/// <summary>Renders a file of a database view: an image as a thumbnail, and any other file as a link that names it.</summary>
 	/// <param name="file">The file.</param>
-	protected virtual string RenderCompactFile(MediaBlock file) {
+	protected virtual string RenderCompactFile(Media file) {
 		// A file whose address a link must not follow is named without a link.
 		var url = GetFileUrl(file, out var filename);
 		var name = Render(filename.IsNullOrWhiteSpace() ? file.Url : filename);
 		if (!Tools.Url.IsNavigable(file.Url))
 			return name;
-		return file.Type == MediaType.Image
-			? RenderTemplate("database_thumbnail", new RenderTokens { ["url"] = url, ["alt_text"] = Encode(file.AltText, true, false, false) })
+		return file is Image
+			? RenderTemplate("database_thumbnail", new RenderTokens { ["url"] = url, ["alt_text"] = Encode(file.Alt, true, false, false) })
 			: RenderTemplate("database_file", new RenderTokens { ["url"] = url, ["filename"] = name });
 	}
 
@@ -238,7 +244,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	protected override string Render(ReferenceValue value)
 		=> _compactValues
 			? value.References.Select(reference => RenderReference(reference, true)).ToDelimittedString(", ")
-			: Merge(value.References.Select(reference => RenderReference(reference, !value.IsBlock)));
+			: Merge(value.References.Select(reference => RenderReference(reference, !value.Block)));
 
 	protected override string Render(LinkValue value) => value.Url == null ? Render(value.Label) : RenderLink(value.Url, Render(value.Label), string.Empty, string.Empty);
 
@@ -257,8 +263,8 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			new RenderTokens {
 				["name"] = Render(value.Name),
 				["address"] = Render(value.Address),
-				["latitude"] = Render(value.Latitude),
-				["longitude"] = Render(value.Longitude)
+				["latitude"] = Render(VisualFormatting.Number(value.Latitude)),
+				["longitude"] = Render(VisualFormatting.Number(value.Longitude))
 			}
 		);
 
@@ -275,17 +281,17 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// and shows its name only under a title.
 	/// </summary>
 	/// <param name="database">The database.</param>
-	protected virtual string RenderDatabaseViews(DatabaseBlock database) {
+	protected virtual string RenderDatabaseViews(Database database) {
 		// The values inside a view are shown small enough for a card or a list line, whatever surrounds the database.
 		var surroundingValues = _compactValues;
 		_compactValues = true;
 		try {
 			// The title line is there when the database has something to show in it.
 			var anchor = RenderingContext.GetAnchor(database);
-			var views = database.Views.Where(view => !view.IsWidget).ToArray();
-			var title = database.Title.IsNullOrWhiteSpace() && database.Icon == null
+			var views = database.Views.Where(view => !view.Widget).ToArray();
+			var title = database.Title.IsNullOrWhiteSpace() && string.IsNullOrEmpty(database.Icon)
 				? string.Empty
-				: RenderTemplate("database_title", new RenderTokens { ["icon"] = Render(database.Icon), ["text"] = Render(database.Title) });
+				: RenderTemplate("database_title", new RenderTokens { ["icon"] = RenderIcon(database.Icon, database.Title), ["text"] = Render(database.Title) });
 
 			// Each panel has an identifier of its own, which the tab strip and a link into the page find it by.
 			return RenderTemplate(
@@ -319,22 +325,22 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// <param name="database">The database.</param>
 	/// <param name="view">The view.</param>
 	/// <param name="anchor">An identifier for this occurrence of the view, unique in the document.</param>
-	protected virtual string RenderDatabaseView(DatabaseBlock database, DatabaseView view, string anchor) {
+	protected virtual string RenderDatabaseView(Database database, View view, string anchor) {
 		// The rows of the view are identified under the view, because several views show the same row.
 		var content = new DatabaseViewContent(database, view);
 		var surroundingAnchor = _viewAnchor;
 		_viewAnchor = anchor;
 		try {
 			return view.Layout switch {
-				DatabaseViewLayout.Table => RenderTableView(content, anchor),
-				DatabaseViewLayout.Board => RenderBoardView(content),
-				DatabaseViewLayout.Gallery => RenderGalleryView(content),
-				DatabaseViewLayout.Calendar => RenderCalendarView(content),
-				DatabaseViewLayout.Timeline => RenderTimelineView(content),
-				DatabaseViewLayout.Chart => RenderChartView(content),
-				DatabaseViewLayout.Map => RenderMapView(content),
-				DatabaseViewLayout.Form => RenderFormView(content),
-				DatabaseViewLayout.Dashboard => RenderDashboardView(content, anchor),
+				ViewLayout.Table => RenderTableView(content, anchor),
+				ViewLayout.Board => RenderBoardView(content),
+				ViewLayout.Gallery => RenderGalleryView(content),
+				ViewLayout.Calendar => RenderCalendarView(content),
+				ViewLayout.Timeline => RenderTimelineView(content),
+				ViewLayout.Chart => RenderChartView(content),
+				ViewLayout.Map => RenderMapView(content),
+				ViewLayout.Form => RenderFormView(content),
+				ViewLayout.Dashboard => RenderDashboardView(content, anchor),
 				_ => RenderListView(content)
 			};
 		} finally {
@@ -401,7 +407,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// <summary>Renders rows of a table view, each with a cell for every column the view shows.</summary>
 	/// <param name="content">What the view shows.</param>
 	/// <param name="rows">The rows to render.</param>
-	protected virtual string RenderTableRows(DatabaseViewContent content, IEnumerable<DatabaseRow> rows)
+	protected virtual string RenderTableRows(DatabaseViewContent content, IEnumerable<Record> rows)
 		=> Merge(rows.Select(row => RenderTemplate(
 			"database_row",
 			new RenderTokens(GetRowTokens(row)) {
@@ -410,8 +416,8 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					new RenderTokens {
 						// A date is written by the name of its month, so the cell carries the instant that a sort of the column goes by.
 						["cell_attributes"] = $" data-ln-property-type=\"{Encode(column.Definition.Type, true, false, false)}\"" +
-							(FindValue<DateValue>(content.GetCell(row, column))?.Date?.Start is { } start
-								? string.Create(CultureInfo.InvariantCulture, $" data-order=\"{start.UtcDateTime:yyyy-MM-dd'T'HH:mm:ss}\"")
+							(FindValue<DateValue>(content.GetCell(row, column))?.Date is { HasStart: true } cellDate
+								? string.Create(CultureInfo.InvariantCulture, $" data-order=\"{cellDate.Start.UtcDateTime:yyyy-MM-dd'T'HH:mm:ss}\"")
 								: string.Empty) +
 							(column.Wrap ? " data-ln-wrap" : string.Empty) +
 							(column.Width > 0 ? string.Create(CultureInfo.InvariantCulture, $" style=\"max-width:{column.Width}px\"") : string.Empty),
@@ -472,7 +478,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			? []
 			: content.Rows
 				.Select(row => (Row: row, Date: FindValue<DateValue>(content.GetCell(row, column))?.Date))
-				.Where(item => item.Date?.Start != null)
+				.Where(item => item.Date is { HasStart: true })
 				.ToArray();
 		if (events.Length == 0)
 			return RenderListView(content);
@@ -484,11 +490,11 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			["events"] = new JsonArray(events.Select(item => (JsonNode)new JsonObject {
 				["title"] = item.Row.Title,
 				["url"] = ToLinkUrl(item.Row.Url),
-				["start"] = FormatScriptDate(item.Date.Start.Value, item.Date.IncludeTime),
-				["end"] = item.Date.End == null
+				["start"] = FormatScriptDate(item.Date.Start, item.Date.Time),
+				["end"] = !item.Date.HasEnd
 					? null
-					: FormatScriptDate(item.Date.IncludeTime ? item.Date.End.Value : item.Date.End.Value.AddDays(1), item.Date.IncludeTime),
-				["allDay"] = !item.Date.IncludeTime
+					: FormatScriptDate(item.Date.Time ? item.Date.End : item.Date.End.AddDays(1), item.Date.Time),
+				["allDay"] = !item.Date.Time
 			}).ToArray())
 		};
 		return RenderTemplate(
@@ -518,7 +524,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			return RenderListView(content);
 
 		// A scale of hours needs the time of day, and every other scale takes whole days.
-		var withTime = view.TimelineScale == DatabaseTimelineScale.Hours;
+		var withTime = view.TimelineScale == TimelineScale.Hours;
 		var data = new JsonObject {
 			["scale"] = view.TimelineScale.ToString().ToLowerInvariant(),
 			["timed"] = withTime,
@@ -559,7 +565,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		var chart = content.View.Chart;
 		if (chart == null)
 			return RenderTemplate("database_empty");
-		if (chart.Type == DatabaseChartType.Number)
+		if (chart.Type == ChartType.Number)
 			return RenderTemplate("database_chart_number", new RenderTokens { ["figure"] = Render(chart.Figure), ["caption"] = Render(chart.Caption) });
 		if (chart.Categories.Length == 0 || chart.Series.Length == 0)
 			return RenderTemplate("database_empty");
@@ -586,16 +592,15 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		};
 
 		// The same figures as a table, with a row for each category and a column for each series.
-		var table = new TableBlock {
+		var table = new Table {
 			ColumnCount = chart.Series.Length + 1,
-			FirstRowIsHeader = true,
-			FirstColumnIsHeader = true,
+			Header = TableHeader.Both,
 			Rows = [
-				new TableRowBlock { Cells = [CreateTableCell(chart.CategoryAxisTitle), .. chart.Series.Select(series => CreateTableCell(series.Label))] },
-				.. chart.Categories.Select((category, index) => new TableRowBlock {
+				new TableRow { Cells = [CreateTableCell(chart.CategoryAxisTitle), .. chart.Series.Select(series => CreateTableCell(series.Label))] },
+				.. chart.Categories.Select((category, index) => new TableRow {
 					Cells = [
 						CreateTableCell(category),
-						.. chart.Series.Select(series => CreateTableCell(index < series.Values.Length ? Render(series.Values[index]) : string.Empty))
+						.. chart.Series.Select(series => CreateTableCell(index < series.Values.Length ? Render(VisualFormatting.Number(series.Values[index])) : string.Empty))
 					]
 				})
 			]
@@ -607,7 +612,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				["canvas_attributes"] = chart.Height > 0 ? string.Create(CultureInfo.InvariantCulture, $" style=\"height:{chart.Height}px\"") : string.Empty,
 				["caption"] = Render(chart.Caption),
 				["caption_text"] = Encode(chart.Caption, true, false, false),
-				["contents"] = Render((VisualNode)table)
+				["contents"] = Render((Node)table)
 			}
 		);
 	}
@@ -703,12 +708,12 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 						Index: index,
 						View: widget.View.IsNullOrWhiteSpace()
 							? null
-							: database.Views.FirstOrDefault(view => view.Key == widget.View && view.Layout != DatabaseViewLayout.Dashboard)
+							: database.Views.FirstOrDefault(view => view.Key == widget.View && view.Layout != ViewLayout.Dashboard)
 					))
 					.Where(item => item.View != null)
 					.ToArray()
 			))
-			.Select(row => (row.Row, row.Index, row.Widgets, Spans: ShareDashboardRow(row.Widgets.Select(item => item.Widget.Width).ToArray())))
+			.Select(row => (row.Row, row.Index, row.Widgets, Spans: ShareDashboardRow(row.Widgets.Select(item => item.Widget.Width > 0 ? item.Widget.Width : (int?)null).ToArray())))
 			.Where(row => row.Widgets.Length > 0)
 			.ToArray();
 		if (rows.Length == 0)
@@ -756,7 +761,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// <param name="content">What the view shows.</param>
 	/// <param name="rows">The rows to render.</param>
 	/// <param name="lead">The column whose value starts each line, such as the date of a calendar's rows, or null.</param>
-	protected virtual string RenderList(DatabaseViewContent content, IEnumerable<DatabaseRow> rows, DatabaseViewContent.Column lead)
+	protected virtual string RenderList(DatabaseViewContent content, IEnumerable<Record> rows, DatabaseViewContent.Column lead)
 		=> RenderTemplate(
 			"database_list",
 			new RenderTokens {
@@ -764,7 +769,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					"database_list_item",
 					new RenderTokens(GetRowTokens(row)) {
 						["url"] = Encode(row.Url, true, false, false),
-						["icon"] = Render(row.Icon),
+						["icon"] = RenderIcon(row.Icon, row.Title),
 						["title"] = RenderRowTitle(row),
 						["lead"] = lead == null ? string.Empty : RenderProperty(lead, content.GetCell(row, lead)),
 						["properties"] = RenderProperties(content, row, lead)
@@ -776,7 +781,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// <summary>Renders rows as the cards of a grid.</summary>
 	/// <param name="content">What the view shows.</param>
 	/// <param name="rows">The rows to render.</param>
-	protected virtual string RenderGallery(DatabaseViewContent content, IEnumerable<DatabaseRow> rows)
+	protected virtual string RenderGallery(DatabaseViewContent content, IEnumerable<Record> rows)
 		=> RenderTemplate(
 			"database_gallery",
 			new RenderTokens {
@@ -791,16 +796,16 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// </summary>
 	/// <param name="content">What the view shows.</param>
 	/// <param name="rows">The rows to render.</param>
-	protected virtual string RenderCards(DatabaseViewContent content, IEnumerable<DatabaseRow> rows) {
+	protected virtual string RenderCards(DatabaseViewContent content, IEnumerable<Record> rows) {
 		// The cover comes from the row's page, or from the first image of a column of files.
 		var card = content.View.Card ?? new DatabaseCard();
 		var coverColumn = card.Cover == DatabaseCardCover.Column ? content.FindColumn(card.CoverColumn) : null;
 		return Merge(rows.Select(row => {
 			var cover = card.Cover switch {
-				DatabaseCardCover.PageCover => Encode(row.CoverUrl, true, false, false),
-				DatabaseCardCover.PageContent => Encode(row.ContentImageUrl, true, false, false),
+				DatabaseCardCover.PageCover => Encode(row.Cover, true, false, false),
+				DatabaseCardCover.PageContent => Encode(row.ContentImage, true, false, false),
 				DatabaseCardCover.Column when coverColumn != null &&
-					FindValue<FilesValue>(content.GetCell(row, coverColumn))?.Files.FirstOrDefault(file => file.Type == MediaType.Image) is { } image
+					FindValue<FilesValue>(content.GetCell(row, coverColumn))?.Files.FirstOrDefault(file => file is Image) is { } image
 					=> GetFileUrl(image, out _),
 				_ => string.Empty
 			};
@@ -808,7 +813,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				"database_card",
 				new RenderTokens(GetRowTokens(row)) {
 					["url"] = Encode(row.Url, true, false, false),
-					["icon"] = Render(row.Icon),
+					["icon"] = RenderIcon(row.Icon, row.Title),
 					["title"] = RenderRowTitle(row),
 					["cover"] = cover.Length == 0
 						? string.Empty
@@ -818,8 +823,8 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 								["url"] = cover,
 								["fit"] = card.FitCover ? "contain" : "cover",
 								// Only the cover of the page has a position of its own. An image without one is placed by the theme.
-								["image_attributes"] = card.Cover == DatabaseCardCover.PageCover && row.CoverPosition is { } position
-									? string.Create(CultureInfo.InvariantCulture, $" style=\"object-position:50% {position.ClipTo(0, 1) * 100:0.##}%\"")
+								["image_attributes"] = card.Cover == DatabaseCardCover.PageCover && row.HasCoverPosition
+									? string.Create(CultureInfo.InvariantCulture, $" style=\"object-position:50% {row.CoverPosition.ClipTo(0, 1) * 100:0.##}%\"")
 									: string.Empty
 							}
 						),
@@ -836,12 +841,12 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// identifier of its own under the view, because several views, and several groups of one view, show the same row.
 	/// </summary>
 	/// <param name="row">The row.</param>
-	protected virtual IEnumerable<KeyValuePair<string, object>> GetRowTokens(DatabaseRow row)
-		=> new RenderTokens(row.Metadata) { ["object_id"] = Encode($"{_viewAnchor}-row-{++_viewRowCount}", true, false, false) };
+	protected virtual IEnumerable<KeyValuePair<string, object>> GetRowTokens(Record row)
+		=> new RenderTokens(RenderTokens.ExtractSourceTokens(row)) { ["object_id"] =Encode($"{_viewAnchor}-row-{++_viewRowCount}", true, false, false) };
 
 	/// <summary>Renders the title of a row, as a link to the row's page when it has one.</summary>
 	/// <param name="row">The row.</param>
-	protected virtual string RenderRowTitle(DatabaseRow row) {
+	protected virtual string RenderRowTitle(Record row) {
 		var title = Render(row.Title.IsNullOrWhiteSpace() ? "Untitled" : row.Title);
 		return ToLinkUrl(row.Url) is { } url ? RenderLink(url, title, string.Empty, string.Empty) : title;
 	}
@@ -853,9 +858,9 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// <param name="content">What the view shows.</param>
 	/// <param name="row">The row.</param>
 	/// <param name="lead">A column that is shown elsewhere on the line, or null.</param>
-	protected virtual string RenderProperties(DatabaseViewContent content, DatabaseRow row, DatabaseViewContent.Column lead)
+	protected virtual string RenderProperties(DatabaseViewContent content, Record row, DatabaseViewContent.Column lead)
 		=> Merge(content.Columns
-			.Where(column => column.Index != lead?.Index && !column.Definition.IsTitle)
+			.Where(column => column.Index != lead?.Index && !column.Definition.Title)
 			.Select(column => RenderProperty(column, content.GetCell(row, column))));
 
 	/// <summary>Renders one property of a row for a card or a list line, or nothing for an empty value.</summary>
@@ -880,17 +885,18 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// <param name="end">The column of the end date, or null when the start date holds the whole range.</param>
 	private (DateTimeOffset Start, DateTimeOffset End)? FindTimelineBar(
 		DatabaseViewContent content,
-		DatabaseRow row,
+		Record row,
 		DatabaseViewContent.Column start,
 		DatabaseViewContent.Column end
 	) {
 		var date = start == null ? null : FindValue<DateValue>(content.GetCell(row, start))?.Date;
-		if (date?.Start == null)
+		if (date is not { HasStart: true })
 			return null;
 
 		// A bar is at least its start day long, also when its dates are the wrong way round.
-		var finish = (end == null ? null : FindValue<DateValue>(content.GetCell(row, end))?.Date?.Start) ?? date.End ?? date.Start.Value;
-		return (date.Start.Value, finish < date.Start.Value ? date.Start.Value : finish);
+		var endDate = end == null ? null : FindValue<DateValue>(content.GetCell(row, end))?.Date;
+		var finish = endDate is { HasStart: true } ? endDate.Start : date.HasEnd ? date.End : date.Start;
+		return (date.Start, finish < date.Start ? date.Start : finish);
 	}
 
 	/// <summary>Formats a date for the scripts of a page, with or without its time of day.</summary>
@@ -901,17 +907,14 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	/// <summary>Creates a cell of plain text for a table that is built from figures.</summary>
 	/// <param name="text">The text, or null for an empty cell.</param>
-	private static TableCellBlock CreateTableCell(string text)
-		=> new() { Text = [new TextInline { Text = text ?? string.Empty }] };
+	private static TableCell CreateTableCell(string text)
+		=> new() { Content = [text ?? string.Empty] };
 
 	#endregion
 
 	#region Text
 
-	protected override string Render(IEnumerable<VisualInline> text)
-		=> Merge(text.Select(Render));
-
-	protected override string Render(EquationInline text)
+	protected override string Render(Equation text)
 		=> RenderTemplate(
 						"equation_inline",
 						new RenderTokens {
@@ -924,19 +927,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	// runs during the download phase for keyword extraction -- so a throw here aborts an
 	// entire scheduled mirror rather than spoiling one span of text.
 
-	protected override string Render(TextInline text) {
-		var isUrl = text.Url is not null;
-		var urlInfo = isUrl ? (Url: text.Url, Icon: string.Empty, Indicator: string.Empty) : default;
-		return RenderText(text.Text, isUrl, text.Style.Bold, text.Style.Italic, text.Style.StrikeThrough, text.Style.Underline, text.Style.Code, text.Style.Color, urlInfo);
-	}
-
-	protected override string Render(ReferenceInline text) => RenderReference(text.Reference, true);
-
-	protected override string Render(PersonInline text) => Render(text.Person);
-
-	protected override string Render(DateInline text) => Render(text.Date);
-
-	protected override string Render(BadgeInline text) => RenderBadge(text.Text, text.Color);
+	protected override string Render(Reference text) => RenderReference(text, true);
 
 	protected override string RenderBadge(string text, Color color)
 		=> RenderTemplate(
@@ -961,7 +952,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			return text;
 
 		return RenderTemplate(
-			RenderingContext.RenderingStack.Any(node => node is HeadingBlock) ? "header_link" : "text_link",
+			RenderingContext.RenderingStack.Any(node => node is Heading) ? "header_link" : "text_link",
 			new RenderTokens {
 				["url"] = Encode(url, true, false, false),
 				["text"] = text,
@@ -975,34 +966,48 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	#region Page
 
-	protected override string Render(DocumentBlock page) {
-		var previousTheme = _theme;
-		var previousTokens = _tokens;
-		if (page.Themes.Length > 0)
-			_theme = LoadThemes(page.Themes);
-		_tokens = new Dictionary<string, object>(_tokens, StringComparer.Ordinal);
-		foreach (var token in page.Tokens)
-			_tokens[token.Key] = token.Value;
+	protected override string Render(Page page) {
+		var scope = EnterScope(page.Themes, null, page.Tokens);
 		try {
-			foreach (var slot in page.Slots)
-				_tokens[slot.Key] = Render(slot.Value);
-			var contents = page.ShowPageHeader ? RenderPageContent(page) : RenderChildPageItems();
-			return page.RenderFrame ? RenderPageInternal(page, contents) : contents;
+			RenderFraming(page);
+			var contents = page.ShowTitle ? RenderPageContent(page) : RenderChildPageItems();
+			return page.Frame ? RenderPageInternal(page, contents) : contents;
 		} finally {
-			_theme = previousTheme;
-			_tokens = previousTokens;
+			LeaveScope(scope);
 		}
 	}
 
-	protected virtual string RenderPageInternal(DocumentBlock page, string contents) {
+	/// <summary>
+	/// Renders the part of a page: its title, icon and cover above its blocks when it shows them, by its themes' <c>page_content</c>
+	/// template. A <see cref="Render(Node, int)"/> scope has already put its themes and separator in force.
+	/// </summary>
+	/// <param name="part">The part.</param>
+	protected override string Render(PagePart part)
+		=> part.ShowTitle ? RenderPageContent(part) : RenderChildPageItems();
+
+	/// <summary>
+	/// Renders the framing parts of a page into the tokens that the themes' <c>page</c> template places them by: <c>page_header</c>,
+	/// <c>page_navbar</c> and <c>page_footer</c>. A page without a part keeps the token that its themes or tokens give.
+	/// </summary>
+	/// <param name="page">The page.</param>
+	protected virtual void RenderFraming(PageBase page) {
+		if (page.Header != null)
+			_tokens["page_header"] = Render((Node)page.Header);
+		if (page.NavBar != null)
+			_tokens["page_navbar"] = Render((Node)page.NavBar);
+		if (page.Footer != null)
+			_tokens["page_footer"] = Render((Node)page.Footer);
+	}
+
+	protected virtual string RenderPageInternal(PageBase page, string contents) {
 		var framingTokens = new RenderTokens(page) {
-			["object-id"] = Encode(page.Metadata.SourceId ?? RenderingContext.GetAnchor(page), true, false, false),
-			["object-type"] = Render(page.Metadata.ObjectType),
-			["created_time"] = page.CreatedTime,
-			["last_updated_time"] = page.UpdatedTime,
+			["object-id"] = Encode(page.SourceId ?? RenderingContext.GetAnchor(page), true, false, false),
+			["object-type"] = Render(page.ObjectType),
+			["created_time"] = VisualFormatting.Token(page.Created),
+			["last_updated_time"] = VisualFormatting.Token(page.Updated),
 			["type"] = "page",
-			["id"] = Encode(page.Metadata.SourceId ?? RenderingContext.GetAnchor(page), true, false, false),
-			["style"] = Render(page.PageStyle),
+			["id"] = Encode(page.SourceId ?? RenderingContext.GetAnchor(page), true, false, false),
+			["style"] = Render(page.Style),
 			["title"] = Render(page.Title),
 			["description"] = Render(page.Description),
 			["keywords"] = Render(string.Join(", ", page.Keywords)),
@@ -1016,21 +1021,24 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		);
 	}
 
-	protected virtual string RenderPageContent(DocumentBlock page) {
-		var hasCover = !string.IsNullOrEmpty(page.CoverUrl);
+	/// <summary>Renders the content of a page or of a part of one by the themes' <c>page_content</c> template.</summary>
+	/// <param name="page">The page or part, which is a <see cref="Node"/>.</param>
+	protected virtual string RenderPageContent(IPageContent page) {
+		var node = (Node)page;
+		var hasCover = !string.IsNullOrEmpty(page.Cover);
 		var useCoverTitle = page.TitleOnCover;
 		var title = Render(page.Title);
-		var subtitle = page.Subtitle.Length > 0 ? Render(page.Subtitle) : string.Empty;
+		var subtitle = page.Subtitle is { IsEmpty: false } ? RenderContent(page.Subtitle.Content) : string.Empty;
 		var subtitleOnCover = hasCover && useCoverTitle && subtitle.Length > 0 &&
 			_theme.Tokens.TryGetValue("page_subtitle_placement", out var subtitlePlacement) &&
 			string.Equals(Convert.ToString(subtitlePlacement, CultureInfo.InvariantCulture), "cover", StringComparison.Ordinal);
 		var cover = hasCover ? RenderTemplate(
 			"page_cover",
 			new RenderTokens {
-				["cover_url"] = Encode(CssUrl(page.CoverUrl), true, false, false),
+				["cover_url"] = Encode(CssUrl(page.Cover), true, false, false),
 				// The declaration follows the image in the cover's style, and a cover without a position leaves that style as it was.
-				["cover_position"] = page.CoverPosition is { } position
-					? string.Create(CultureInfo.InvariantCulture, $";background-position:50% {position.ClipTo(0, 1) * 100:0.##}%")
+				["cover_position"] = !double.IsNaN(page.CoverPosition)
+					? string.Create(CultureInfo.InvariantCulture, $";background-position:50% {page.CoverPosition.ClipTo(0, 1) * 100:0.##}%")
 					: string.Empty,
 				["cover_title"] = useCoverTitle ? RenderTemplate("page_cover_title", new() {
 					["text"] = title,
@@ -1040,28 +1048,28 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		) : string.Empty;
 		return RenderTemplate(
 			"page_content",
-			new RenderTokens(page) {
-				["id"] = Encode(RenderingContext.GetAnchor(page), true, false, false),
+			new RenderTokens(node) {
+				["id"] = Encode(RenderingContext.GetAnchor(node), true, false, false),
 				["title"] = title,
 				["page_name"] = Render(page.Name),
 				["page_title"] = RenderTemplate("page_title", new() { ["text"] = !useCoverTitle ? title : string.Empty }),
 				["page_subtitle"] = subtitle.Length > 0 && !subtitleOnCover ? RenderTemplate("page_subtitle", new() { ["subtitle"] = subtitle, ["description"] = subtitle }) : string.Empty,
 				["page_cover"] = cover,
 				["page_format"] = RenderPageFormat(page),
-				["thumbnail"] = page.Icon switch {
-					{ Emoji.Length: > 0 } => RenderTemplate(
-						!string.IsNullOrEmpty(page.CoverUrl) ? "thumbnail_emoji_on_cover" : "thumbnail_emoji",
-						new RenderTokens { ["thumbnail_emoji"] = Render(page.Icon.Emoji) }
-					),
-					{ Url.Length: > 0 } => RenderTemplate(
-						!string.IsNullOrEmpty(page.CoverUrl) ? "thumbnail_image_on_cover" : "thumbnail_image",
-						new RenderTokens { ["thumbnail_url"] = Encode(page.Icon.Url, true, false, false) }
-					),
-					_ => string.Empty
-				},
+				["thumbnail"] = string.IsNullOrEmpty(page.Icon)
+					? string.Empty
+					: VisualFormatting.IsImageIcon(page.Icon)
+						? RenderTemplate(
+							hasCover ? "thumbnail_image_on_cover" : "thumbnail_image",
+							new RenderTokens { ["thumbnail_url"] = Encode(page.Icon, true, false, false) }
+						)
+						: RenderTemplate(
+							hasCover ? "thumbnail_emoji_on_cover" : "thumbnail_emoji",
+							new RenderTokens { ["thumbnail_emoji"] = Render(page.Icon) }
+						),
 				["children"] = RenderChildPageItems(),
-				["created_time"] = page.CreatedTime,
-				["last_updated_time"] = page.UpdatedTime
+				["created_time"] = VisualFormatting.Token(page.Created),
+				["last_updated_time"] = VisualFormatting.Token(page.Updated)
 			}
 		);
 	}
@@ -1073,12 +1081,12 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// as it did before. The themes in use keep one width when their <c>page_full_width</c> token is <c>off</c>.
 	/// </summary>
 	/// <param name="page">The page.</param>
-	protected virtual string RenderPageFormat(DocumentBlock page) {
+	protected virtual string RenderPageFormat(IPageContent page) {
 		var classes = new List<string>();
 		var keepsOneWidth = _theme.Tokens.TryGetValue("page_full_width", out var fullWidth) &&
 			string.Equals(Convert.ToString(fullWidth, CultureInfo.InvariantCulture), "off", StringComparison.Ordinal);
-		if (page.FullWidth is { } isFullWidth && !keepsOneWidth)
-			classes.Add(isFullWidth ? "ln-page-full-width" : "ln-page-normal-width");
+		if (page.Width != PageWidth.Default && !keepsOneWidth)
+			classes.Add(page.Width == PageWidth.Full ? "ln-page-full-width" : "ln-page-normal-width");
 		if (page.SmallText)
 			classes.Add("ln-page-small-text");
 		if (page.Font == PageFont.Serif)
@@ -1088,28 +1096,68 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		return string.Concat(classes.Select(name => " " + name));
 	}
 
-	protected override string Render(TemplateBlock template) {
-		var previousTheme = _theme;
-		var previousTokens = _tokens;
-		if (template.Themes.Length > 0)
-			_theme = LoadThemes(template.Themes);
-		_tokens = new Dictionary<string, object>(_tokens, StringComparer.Ordinal);
-		foreach (var token in template.Tokens)
-			_tokens[token.Key] = token.Value;
+	protected override string Render(Template template)
+		=> RenderTemplateSlots(template, template.Slots.Select(slot => (slot.Name, (Func<string>)(() => Render((Node)slot)))));
+
+	/// <summary>
+	/// Renders a node inside the themes it names. A container's themes are in force while it and everything inside it are drawn, and a
+	/// part's separator adds the theme that draws it, <c>separator_</c> and its name, over the themes in force.
+	/// </summary>
+	/// <param name="node">The node.</param>
+	/// <param name="index">Its place among the nodes beside it.</param>
+	protected override string Render(Node node, int index = 0) {
+		var scope = node switch {
+			PagePart part => EnterScope(part.Themes, part.Separator, []),
+			Container { Themes.Length: > 0 } container => EnterScope(container.Themes, null, []),
+			_ => default(ThemeScope?)
+		};
 		try {
-			var tokens = new RenderTokens(template);
-			foreach (var slot in template.Slots)
-				tokens[slot.Key] = Render(slot.Value);
-			return RenderTemplate(template.Template, tokens);
+			return base.Render(node, index);
 		} finally {
-			_theme = previousTheme;
-			_tokens = previousTokens;
+			if (scope != null)
+				LeaveScope(scope.Value);
 		}
 	}
 
-	protected override string Render(GroupBlock group) => RenderChildPageItems();
+	/// <summary>
+	/// Puts themes and tokens in force until <see cref="LeaveScope"/>. Themes replace those in force, and a separator adds its theme over
+	/// them, with a <c>separator</c> token that names it. A separator that no theme draws is left out.
+	/// </summary>
+	/// <param name="themes">The themes, or none to keep those in force.</param>
+	/// <param name="separator">The name of a separator, or null.</param>
+	/// <param name="tokens">Trusted values for the templates.</param>
+	/// <returns>What to restore.</returns>
+	private ThemeScope EnterScope(IReadOnlyList<string> themes, string separator, IEnumerable<Token> tokens) {
+		var scope = new ThemeScope(_theme, _themeNames, _tokens);
+		IReadOnlyList<string> names = themes is { Count: > 0 } ? themes : null;
+		var separatorTheme = string.IsNullOrWhiteSpace(separator) ? null : "separator_" + separator;
+		if (separatorTheme != null && _snapshot.Contains(separatorTheme))
+			names = [.. names ?? (_themeNames is { Count: > 0 } ? _themeNames : ["default"]), separatorTheme];
+		else
+			separatorTheme = null;
+		if (names != null) {
+			_theme = LoadThemes(names);
+			_themeNames = names;
+		}
+		_tokens = new Dictionary<string, object>(_tokens, StringComparer.Ordinal);
+		if (separatorTheme != null)
+			_tokens["separator"] = separator;
+		foreach (var token in tokens)
+			_tokens[token.Name] = token.Value;
+		return scope;
+	}
 
-	protected override string Render(TableBlock block) {
+	/// <summary>Restores the themes and tokens that <see cref="EnterScope"/> replaced.</summary>
+	/// <param name="scope">What to restore.</param>
+	private void LeaveScope(ThemeScope scope) {
+		_theme = scope.Theme;
+		_themeNames = scope.Names;
+		_tokens = scope.Tokens;
+	}
+
+	protected override string Render(Group group) => RenderChildPageItems();
+
+	protected override string Render(Table block) {
 		var table = RenderTemplate(
 					"table",
 					new RenderTokens(block) {
@@ -1120,16 +1168,16 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				);
 
 		// A table with authored column widths is as wide as its columns and scrolls inside its container. Any other table is left to the theme.
-		return block.ColumnWidths.Any(width => width > 0) ? RenderTemplate("table_scroll", new RenderTokens { ["contents"] = table }) : table;
+		return block.Columns.Any(column => column.Width > 0) ? RenderTemplate("table_scroll", new RenderTokens { ["contents"] = table }) : table;
 	}
 
-	protected override string Render(TableRowBlock block) {
-		TableBlock table = RenderingContext.GetParentRenderingNode() as TableBlock;
+	protected override string Render(TableRow block) {
+		Table table = RenderingContext.GetParentRenderingNode() as Table;
 		var rowIndex = RenderingContext.CurrentIndex;
 		var hasRowHeader = table?.FirstRowIsHeader == true;
 		var hasColHeader = table?.FirstColumnIsHeader == true;
 		// The cells of the first row carry the authored widths of their columns, which the browser applies to the whole column.
-		var widths = rowIndex == 0 && table != null ? table.ColumnWidths : [];
+		var widths = rowIndex == 0 && table != null ? table.Columns.Select(column => column.Width).ToArray() : [];
 		return RenderTemplate(
 			hasRowHeader && rowIndex == 0 ? "table_header_row" : "table_row",
 			new RenderTokens(block) {
@@ -1143,62 +1191,62 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 						["cell_attributes"] = columnIndex < widths.Length && widths[columnIndex] > 0
 							? string.Create(CultureInfo.InvariantCulture, $" style=\"width:{widths[columnIndex]}px;min-width:{widths[columnIndex]}px\"")
 							: string.Empty,
-						["contents"] = Render(cell.Text)
+						["contents"] = RenderContent(cell.Content)
 					}
 				)))
 			}
 		);
 	}
 
-	protected override string Render(TableCellBlock cell) => Render(cell.Text);
+	protected override string Render(TableCell cell) => RenderContent(cell.Content);
 
-	protected override string Render(BreadcrumbBlock block) {
+	protected override string Render(Breadcrumb block) {
 		return RenderTemplate(
 			"breadcrumb",
 			new RenderTokens(block) {
 				["breadcrumb_items"] = Merge(block.Items.Select(item => RenderTemplate(
-					!item.Reference.IsAvailable || string.IsNullOrWhiteSpace(item.Reference.Url) || item.IsCurrent ? "breadcrumb_item_disabled" : "breadcrumb_item",
+					!item.Available || string.IsNullOrWhiteSpace(item.Url) || item.Current ? "breadcrumb_item_disabled" : "breadcrumb_item",
 					new RenderTokens {
 						["type"] = "reference",
-						["data"] = Render(item.Reference.Icon?.Emoji ?? item.Reference.Icon?.Url),
-						["text"] = Render(item.Reference.Label),
-						["url"] = Encode(item.Reference.Url, true, false, false),
-						["icon"] = Render(item.Reference.Icon)
+						["data"] = Render(item.Icon),
+						["text"] = Render(item.Label),
+						["url"] = Encode(item.Url, true, false, false),
+						["icon"] = RenderIcon(item.Icon, item.Label)
 					}
 				)))
 			}
 		);
 	}
 
-	protected override string RenderBulletedList(ListBlock bullets)
+	protected override string RenderBulletedList(BulletedList bullets)
 		=> RenderTemplate(
 					"bulleted_list",
 					new RenderTokens(bullets) {
-						["contents"] = Merge(bullets.Items.Select((bullet, index) => Render((VisualNode)bullet, bullets.Start + index))),
-						["start"] = bullets.Start,
+						["contents"] = Merge(bullets.Items.Select((bullet, index) => Render((Node)bullet, 1 + index))),
+						["start"] = 1,
 						["color"] = GetContainerColor(bullets.Color)
 					}
 				);
 
-	protected override string RenderBulletedItem(int number, ListItemBlock block) {
+	protected override string RenderBulletedItem(int number, ListItem block) {
 
 		return RenderTemplate(
 			"bulleted_list_item",
 			new RenderTokens(block) {
 				["number"] = number,
-				["contents"] = Render(block.Text),
+				["contents"] = RenderContent(block.Content),
 				["color"] = ToColorString(block.Color),
 				["children"] = RenderChildPageItems(),
 			}
 		);
 	}
 
-	protected override string Render(CalloutBlock block)
+	protected override string Render(Callout block)
 		=> RenderTemplate(
 					"callout",
 					new RenderTokens(block) {
-						["icon"] = Render(block.Icon),
-						["text"] = Render(block.Text),
+						["icon"] = RenderIcon(block.Icon),
+						["text"] = RenderContent(block.Content),
 						["color"] = ToColorString(block.Color),
 						["children"] = RenderChildPageItems()
 					}
@@ -1206,15 +1254,15 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	protected override string Render(ReferenceBlock block) {
 		// Visibility belongs to the nearest document, independently of presentation themes.
-		if (block.IsEmbeddedPage && RenderingContext.RenderingStack.OfType<DocumentBlock>().LastOrDefault()?.HideEmbeddedPages == true)
+		if (block.Embedded && RenderingContext.RenderingStack.OfType<IPageContent>().LastOrDefault()?.HideEmbeddedPages == true)
 			return string.Empty;
-		var contents = RenderReference(block.Reference, false);
-		return block.IsEmbeddedPage
+		var contents = RenderReference(block.Url, block.Label, block.Icon, block.Indicator, block.Available, false);
+		return block.Embedded
 			? RenderTemplate("embedded_page", new RenderTokens(block) { ["contents"] = contents })
 			: contents;
 	}
 
-	protected override string Render(RawHtmlBlock block) => block.Html;
+	protected override string Render(Html block) => block.Markup;
 
 	protected override string Render(CodeBlock block) {
 		if (block.Language == CodeLanguage.Mermaid)
@@ -1262,17 +1310,17 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			"mermaid",
 			new RenderTokens(block) {
 				["code"] = Encode(block.Code, true, false, false),
-				["caption"] = Render(block.Caption),
+				["caption"] = RenderContent(block.Caption.Content),
 				["runtime"] = _mermaidRuntimeMarker
 			}
 		);
 	}
 
-	protected override string Render(ColumnBlock block)
+	protected override string Render(Column block)
 		=> RenderChildPageItems();
 
-	protected override string Render(ColumnListBlock block)
-		=> block.Columns.Length switch {
+	protected override string Render(Columns block)
+		=> block.Children.Length switch {
 			0 => RenderTemplate(
 					"column_list_1",
 					new RenderTokens(block) {
@@ -1286,7 +1334,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 							.ExtractTokens(block)
 							.Concat(
 								Enumerable.Range(0, item).Select(
-										index => new KeyValuePair<string, object>($"column_{index + 1}", (object)Render((VisualNode)block.Columns[index]))
+										index => new KeyValuePair<string, object>($"column_{index + 1}", (object)Render((Node)block.Children[index]))
 								)
 							)
 							.Append(new KeyValuePair<string, object>("row_attributes", GetColumnRowAttributes(block)))
@@ -1301,21 +1349,23 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// </summary>
 	/// <param name="block">The columns.</param>
 	/// <returns>The attributes with a leading space, or nothing when no column has an authored width, so that the theme lays them out.</returns>
-	private static string GetColumnRowAttributes(ColumnListBlock block) {
-		var weights = block.Columns.Where(column => column.Width > 0).Select(column => column.Width.Value).ToArray();
+	private static string GetColumnRowAttributes(Columns block) {
+		// A block that stands in the row without a column is a column without a width.
+		var widths = block.Children.Select(child => child is Column column ? column.Width : 0).ToArray();
+		var weights = widths.Where(width => width > 0).ToArray();
 		if (weights.Length == 0)
 			return string.Empty;
 
 		// A column without a width takes the average of the others.
 		var average = weights.Average();
-		var shares = block.Columns
-			.Select((column, index) => (Number: index + 1, Weight: column.Width > 0 ? column.Width.Value : average))
+		var shares = widths
+			.Select((width, index) => (Number: index + 1, Weight: width > 0 ? width : average))
 			.Select(column => string.Create(CultureInfo.InvariantCulture, $"--ln-column-{column.Number}:{column.Weight:0.####}"))
 			.ToDelimittedString(";");
 		return $" data-ln-column-weights style=\"{shares}\"";
 	}
 
-	protected override string Render(DividerBlock block)
+	protected override string Render(Divider block)
 		=> RenderTemplate("divider");
 
 	protected override string Render(EquationBlock block)
@@ -1326,7 +1376,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 						}
 					);
 
-	protected override string Render(HeadingBlock block)
+	protected override string Render(Heading block)
 		=> block.Level switch {
 			1 => RenderHeadingOne(block),
 			2 => RenderHeadingTwo(block),
@@ -1335,17 +1385,17 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			_ => throw new ArgumentOutOfRangeException(nameof(block.Level))
 		};
 
-	protected virtual string RenderHeadingOne(HeadingBlock block)
-		=> block.IsToggleable switch {
+	protected virtual string RenderHeadingOne(Heading block)
+		=> block.Toggleable switch {
 
 			true => RenderTemplate(
-				block.IsOpen ? "toggle_open" : "toggle_closed",
+				block.Open ? "toggle_open" : "toggle_closed",
 				new RenderTokens(block) {
 					["toggle_id"] = $"toggle_{++_toggleCount}",
 					["title"] = RenderTemplate(
 						"heading_1",
 						new RenderTokens(block) {
-							["text"] = Render(block.Text),
+							["text"] = RenderContent(block.Content),
 							["color"] = ToColorString(block.Color)
 						}
 					),
@@ -1357,22 +1407,22 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			false => RenderTemplate(
 					"heading_1",
 					new RenderTokens(block) {
-						["text"] = Render(block.Text),
+						["text"] = RenderContent(block.Content),
 						["color"] = ToColorString(block.Color)
 					}
 				)
 		};
 
-	protected virtual string RenderHeadingTwo(HeadingBlock block)
-		=> block.IsToggleable switch {
+	protected virtual string RenderHeadingTwo(Heading block)
+		=> block.Toggleable switch {
 			true => RenderTemplate(
-				block.IsOpen ? "toggle_open" : "toggle_closed",
+				block.Open ? "toggle_open" : "toggle_closed",
 				new RenderTokens(block) {
 					["toggle_id"] = $"toggle_{++_toggleCount}",
 					["title"] = RenderTemplate(
 						"heading_2",
 						new RenderTokens(block) {
-							["text"] = Render(block.Text),
+							["text"] = RenderContent(block.Content),
 							["color"] = ToColorString(block.Color)
 						}
 					),
@@ -1383,22 +1433,22 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			false => RenderTemplate(
 				"heading_2",
 				new RenderTokens(block) {
-					["text"] = Render(block.Text),
+					["text"] = RenderContent(block.Content),
 					["color"] = ToColorString(block.Color)
 				}
 			)
 		};
 
-	protected virtual string RenderHeadingThree(HeadingBlock block)
-		=> block.IsToggleable switch {
+	protected virtual string RenderHeadingThree(Heading block)
+		=> block.Toggleable switch {
 			true => RenderTemplate(
-				block.IsOpen ? "toggle_open" : "toggle_closed",
+				block.Open ? "toggle_open" : "toggle_closed",
 				new RenderTokens(block) {
 					["toggle_id"] = $"toggle_{++_toggleCount}",
 					["title"] = RenderTemplate(
 						"heading_3",
 						new RenderTokens(block) {
-							["text"] = Render(block.Text),
+							["text"] = RenderContent(block.Content),
 							["color"] = ToColorString(block.Color)
 						}
 					),
@@ -1409,7 +1459,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			false => RenderTemplate(
 				"heading_3",
 				new RenderTokens(block) {
-					["text"] = Render(block.Text),
+					["text"] = RenderContent(block.Content),
 					["color"] = ToColorString(block.Color)
 				}
 			)
@@ -1417,16 +1467,16 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	/// <summary>Renders a heading of the fourth level, inside a toggle when it can be folded.</summary>
 	/// <param name="block">The heading.</param>
-	protected virtual string RenderHeadingFour(HeadingBlock block)
-		=> block.IsToggleable switch {
+	protected virtual string RenderHeadingFour(Heading block)
+		=> block.Toggleable switch {
 			true => RenderTemplate(
-				block.IsOpen ? "toggle_open" : "toggle_closed",
+				block.Open ? "toggle_open" : "toggle_closed",
 				new RenderTokens(block) {
 					["toggle_id"] = $"toggle_{++_toggleCount}",
 					["title"] = RenderTemplate(
 						"heading_4",
 						new RenderTokens(block) {
-							["text"] = Render(block.Text),
+							["text"] = RenderContent(block.Content),
 							["color"] = ToColorString(block.Color)
 						}
 					),
@@ -1437,56 +1487,113 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			false => RenderTemplate(
 				"heading_4",
 				new RenderTokens(block) {
-					["text"] = Render(block.Text),
+					["text"] = RenderContent(block.Content),
 					["color"] = ToColorString(block.Color)
 				}
 			)
 		};
 
-	protected override string RenderNumberedItem(int number, ListItemBlock block)
+	/// <summary>
+	/// Renders typed text by its themes' <c>typed_text_</c> template of its level. The template places the phrases by <c>phrases</c>, each drawn
+	/// by the <c>typed_text_phrase</c> template, or by <c>text</c>, the phrases joined by <c>|</c> for a script that splits them there, and
+	/// may show <c>first_phrase</c> until a script types them. A phrase without text is left out.
+	/// </summary>
+	/// <param name="block">The typed text.</param>
+	protected override string Render(TypedText block) {
+		if (block.Level is < 1 or > 4)
+			throw new ArgumentOutOfRangeException(nameof(block), block.Level, "Typed text has a level from 1 to 4.");
+		var phrases = block.Phrases.Where(phrase => phrase is { IsEmpty: false }).Select(phrase => RenderContent(phrase.Content)).ToArray();
+		return RenderTemplate(
+			"typed_text_" + block.Level.ToString(CultureInfo.InvariantCulture),
+			new RenderTokens(block) {
+				["text"] = string.Join("|", phrases),
+				["phrases"] = Merge(phrases.Select(phrase => RenderTemplate("typed_text_phrase", new RenderTokens { ["text"] = phrase }))),
+				["first_phrase"] = phrases.FirstOrDefault() ?? string.Empty,
+				["phrase_count"] = phrases.Length,
+				["color"] = ToColorString(block.Color)
+			}
+		);
+	}
+
+	/// <summary>Renders a carousel by its themes' <c>carousel</c> template, which places its slides by <c>children</c>.</summary>
+	/// <param name="block">The carousel.</param>
+	protected override string Render(Carousel block)
+		=> RenderTemplate(
+			"carousel",
+			new RenderTokens(block) {
+				["children"] = Merge(block.Slides.Select((slide, index) => Render((Node)slide, index))),
+				["slide_count"] = block.Slides.Length
+			}
+		);
+
+	/// <summary>
+	/// Renders a slide by its themes' <c>slide</c> template. Its picture is drawn by the <c>slide_background</c> template into
+	/// <c>slide_background</c>, and the first slide of its carousel has <c>active</c> as its <c>slide_active</c>.
+	/// </summary>
+	/// <param name="block">The slide.</param>
+	protected override string Render(Slide block) {
+		var index = RenderingContext.CurrentIndex;
+		var background = string.IsNullOrWhiteSpace(block.Background) ? string.Empty : Encode(block.Background, true, false, false);
+		return RenderTemplate(
+			"slide",
+			new RenderTokens(block) {
+				["title"] = Encode(block.Title, true, false, false),
+				["slide_index"] = index,
+				["slide_active"] = index == 0 ? "active" : string.Empty,
+				["background_url"] = background,
+				["slide_background"] = background.Length > 0
+					? RenderTemplate("slide_background", new RenderTokens { ["background_url"] = background, ["background_css_url"] = Encode(CssUrl(block.Background), true, false, false) })
+					: string.Empty,
+				["color"] = ToColorString(block.Color),
+				["children"] = RenderChildPageItems()
+			}
+		);
+	}
+
+	protected override string RenderNumberedItem(int number, ListItem block)
 		=> RenderTemplate(
 					"numbered_list_item",
 					new RenderTokens(block) {
 						["number"] = number,
-						["contents"] = Render(block.Text),
+						["contents"] = RenderContent(block.Content),
 						["color"] = ToColorString(block.Color),
 						["children"] = RenderChildPageItems(),
 					}
 				);
 
-	protected override string RenderNumberedList(ListBlock items)
+	protected override string RenderNumberedList(NumberedList items)
 		=> RenderTemplate(
 					"numbered_list",
 					new RenderTokens(items) {
-						["contents"] = Merge(items.Items.Select((item, index) => Render((VisualNode)item, items.Start + index))),
+						["contents"] = Merge(items.Items.Select((item, index) => Render((Node)item, items.Start + index))),
 						["start"] = items.Start,
 						["color"] = GetContainerColor(items.Color)
 					}
 				);
 
-	protected override string Render(ParagraphBlock block) {
+	protected override string Render(Paragraph block) {
 
 		return RenderTemplate(
 				"paragraph",
 				new RenderTokens(block) {
-					["contents"] = Render(block.Text),
+					["contents"] = RenderContent(block.Content),
 					["color"] = ToColorString(block.Color),
 					["children"] = RenderChildPageItems(),
 				}
 			);
 	}
 
-	protected override string Render(QuoteBlock block)
+	protected override string Render(Quote block)
 		=> RenderTemplate(
 					"quote",
 					new RenderTokens(block) {
-						["text"] = Render(block.Text),
+						["text"] = RenderContent(block.Content),
 						["color"] = ToColorString(block.Color),
 						["children"] = RenderChildPageItems(),
 					}
 				);
 
-	protected override string Render(TableOfContentsBlock block)
+	protected override string Render(TableOfContents block)
 		=> RenderTemplate(
 					"table_of_contents",
 					new RenderTokens(block) {
@@ -1494,36 +1601,37 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					}
 				);
 
-	protected override string Render(ToDoBlock block)
+	protected override string Render(ToDo block)
 		=> RenderTemplate(
 					"to_do",
 					new RenderTokens(block) {
-						["text"] = Render(block.Text),
-						["checked"] = block.IsChecked ? "checked" : string.Empty,
+						["text"] = RenderContent(block.Content),
+						["checked"] = block.Checked ? "checked" : string.Empty,
 						["color"] = ToColorString(block.Color),
 						["children"] = RenderChildPageItems(),
 					}
 				);
 
-	protected override string Render(TabsBlock block)
+	protected override string Render(Tabs block)
 		=> RenderTemplate("tabs", new RenderTokens(block) {
 			["children"] = RenderChildPageItems()
 		});
 
-	protected override string Render(TabBlock block)
+	protected override string Render(Tab block)
 		=> RenderTemplate("tab", new RenderTokens(block) {
-			["title"] = Render(block.Text),
-			["icon"] = Render(block.Icon),
+			// The title is drawn as text in one plain run, as the text of a tab was before it became an attribute.
+			["title"] = RenderContent([block.Title]),
+			["icon"] = RenderIcon(block.Icon),
 			["color"] = ToColorString(block.Color),
 			["children"] = RenderChildPageItems()
 		});
 
-	protected override string Render(ToggleBlock block)
+	protected override string Render(Toggle block)
 		=> RenderTemplate(
-					block.IsOpen ? "toggle_open" : "toggle_closed",
+					block.Open ? "toggle_open" : "toggle_closed",
 					new RenderTokens(block) {
 						["toggle_id"] = $"toggle_{++_toggleCount}",
-						["title"] = Render(block.Text),
+						["title"] = RenderContent(block.Summary.Content),
 						["color"] = ToColorString(block.Color),
 						["children"] = RenderChildPageItems(),
 					}
@@ -1596,12 +1704,23 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		);
 	}
 
-	protected virtual string RenderReference(Reference reference, bool isInline) {
-		var text = !reference.IsAvailable || reference.Url == null
-			? Render(reference.Label)
+	protected virtual string RenderReference(Reference reference, bool isInline)
+		=> RenderReference(reference.Url, reference.Label, reference.Icon, reference.Indicator, reference.Available, isInline);
+
+	/// <summary>Renders a reference to a page: a link with the page's icon, or its title alone when it cannot be linked.</summary>
+	/// <param name="url">The address of the page, or null.</param>
+	/// <param name="label">The title shown.</param>
+	/// <param name="icon">The page's icon, or null.</param>
+	/// <param name="indicator">Whether the icon is shown as the mark of a link to a page.</param>
+	/// <param name="available">Whether the page can be reached.</param>
+	/// <param name="isInline">Whether the reference stands in text, rather than on a line of its own.</param>
+	protected virtual string RenderReference(string url, string label, string icon, bool indicator, bool available, bool isInline) {
+		var hasIcon = !string.IsNullOrEmpty(icon);
+		var text = !available || url == null
+			? Render(label)
 			: RenderText(
-				reference.Label, true, false, false, false, false, false, Color.Default,
-				(reference.Url, Render(reference.Icon), reference.ShowIndicator && reference.Icon != null ? RenderTemplate("indicator_link") : string.Empty)
+				label, true, false, false, false, false, false, Color.Default,
+				(url, RenderIcon(icon, label), indicator && hasIcon ? RenderTemplate("indicator_link") : string.Empty)
 			);
 		return isInline ? text : RenderTemplate(
 			"paragraph",
@@ -1613,17 +1732,22 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		);
 	}
 
-	protected override string Render(Icon icon)
-		=> icon switch {
-					{ Emoji.Length: > 0 } => RenderTemplate("icon_emoji", new RenderTokens { ["emoji"] = Render(icon.Emoji) }),
-					{ Url.Length: > 0 } => RenderTemplate("icon_image", new RenderTokens {
-						["url"] = Encode(icon.Url, true, false, false),
-						["alt"] = Encode(icon.AltText, true, false, false)
-					}),
-			_ => string.Empty
-		};
+	protected override string RenderIcon(string icon) => RenderIcon(icon, string.Empty);
 
-	protected override string Render(BookmarkBlock block) {
+	/// <summary>Renders an icon: an emoji as it is, or a picture with a text for those who cannot see it.</summary>
+	/// <param name="icon">The icon: an emoji or the address of a picture, or null.</param>
+	/// <param name="alt">The text that stands for a picture, which is the title of what the icon marks.</param>
+	protected virtual string RenderIcon(string icon, string alt)
+		=> string.IsNullOrEmpty(icon)
+			? string.Empty
+			: VisualFormatting.IsImageIcon(icon)
+				? RenderTemplate("icon_image", new RenderTokens {
+					["url"] = Encode(icon, true, false, false),
+					["alt"] = Encode(alt, true, false, false)
+				})
+				: RenderTemplate("icon_emoji", new RenderTokens { ["emoji"] = Render(icon) });
+
+	protected override string Render(Bookmark block) {
 		string WebUrl(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
 			(uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
 				? Encode(value, true, false, false) : string.Empty;
@@ -1632,8 +1756,8 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		string ImageUrl(string value) => WebUrl(value) is { Length: > 0 } web ? web
 			: !string.IsNullOrWhiteSpace(value) && !value.StartsWith('/') && !value.Contains(':') && Uri.TryCreate(value, UriKind.Relative, out _)
 				? Encode(value, true, false, false) : string.Empty;
-		var image = ImageUrl(block.ImageUrl);
-		var icon = ImageUrl(block.IconUrl);
+		var image = ImageUrl(block.Image);
+		var icon = ImageUrl(block.Icon);
 		return RenderTemplate("bookmark", new RenderTokens(block) {
 			["url"] = WebUrl(block.Url),
 			["title"] = Encode(string.IsNullOrWhiteSpace(block.Title) ? block.Url : block.Title, true, false, false),
@@ -1641,48 +1765,48 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			["display_url"] = Encode(block.Url, true, false, false),
 			["image"] = string.IsNullOrEmpty(image) ? string.Empty : RenderTemplate("bookmark_image", new RenderTokens { ["url"] = image }),
 			["icon"] = string.IsNullOrEmpty(icon) ? string.Empty : RenderTemplate("bookmark_icon", new RenderTokens { ["url"] = icon }),
-			["caption"] = Render(block.Caption)
+			["caption"] = RenderContent(block.Caption.Content)
 		});
 	}
 
-	protected override string Render(MediaBlock block)
-		=> block.Type switch {
-			MediaType.Audio => RenderAudio(block),
-			MediaType.Image => RenderImage(block),
-			MediaType.Pdf => RenderPdf(block),
-			MediaType.File => RenderFile(block),
-			MediaType.Video => RenderVideo(block),
-			MediaType.Embed => RenderEmbed(block),
+	protected override string Render(Media block)
+		=> block switch {
+			Audio => RenderAudio(block),
+			Image => RenderImage(block),
+			Pdf => RenderPdf(block),
+			File => RenderFile(block),
+			Video => RenderVideo(block),
+			Embed => RenderEmbed(block),
 			_ => RenderUnsupported(block)
 		};
 
-	protected virtual string RenderAudio(MediaBlock block)
+	protected virtual string RenderAudio(Media block)
 		=> RenderTemplate(
 					"audio",
 					new RenderTokens(block) {
-						["caption"] = Render(block.Caption),
+						["caption"] = RenderContent(block.Caption.Content),
 						["url"] = GetFileUrl(block, out _)
 					}
 				);
 
-	protected virtual string RenderImage(MediaBlock block)
+	protected virtual string RenderImage(Media block)
 		=> RenderTemplate(
 						"image",
 						new RenderTokens(block) {
 							["url"] = GetFileUrl(block, out _),
-							["caption"] = Render(block.Caption),
+							["caption"] = RenderContent(block.Caption.Content),
 							// Plain text for attributes: the caption is rendered markup.
-							["alt_text"] = Encode(block.AltText, true, false, false),
+							["alt_text"] = Encode(block.Alt, true, false, false),
 							["figure_attributes"] = GetFigureAttributes(block),
 							["image_attributes"] = GetImageAttributes(block)
 						}
 					);
 
-	protected virtual string RenderPdf(MediaBlock block)
+	protected virtual string RenderPdf(Media block)
 		=> RenderTemplate(
 					"pdf",
 					new RenderTokens(block) {
-						["caption"] = Render(block.Caption),
+						["caption"] = RenderContent(block.Caption.Content),
 						["caption_text"] = GetCaptionText(block),
 						["url"] = GetFileUrl(block, out _),
 						["figure_attributes"] = GetFigureAttributes(block),
@@ -1690,26 +1814,26 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 					}
 				);
 
-	protected virtual string RenderFile(MediaBlock block) {
+	protected virtual string RenderFile(Media block) {
 		var url = GetFileUrl(block, out var filename);
 		return RenderTemplate(
 			"file",
 			new RenderTokens(block) {
 				["filename"] = Render(filename),
-				["caption"] = Render(block.Caption),
+				["caption"] = RenderContent(block.Caption.Content),
 				["url"] = url,
 				["size"] = Render(block.Size),
 			}
 		);
 	}
 
-	protected virtual string RenderVideo(MediaBlock block) {
+	protected virtual string RenderVideo(Media block) {
 		if (block.Provider != EmbedProvider.None)
-			return RenderSocialMediaVideo(block, block.Provider, block.ProviderId ?? string.Empty, Render(block.Caption));
+			return RenderSocialMediaVideo(block, block.Provider, block.ProviderId ?? string.Empty, RenderContent(block.Caption.Content));
 		return RenderTemplate(
 			"embed_video",
 			new RenderTokens(block) {
-				["caption"] = Render(block.Caption),
+				["caption"] = RenderContent(block.Caption.Content),
 				["url"] = GetFileUrl(block, out _),
 				["figure_attributes"] = GetFigureAttributes(block),
 				["frame_attributes"] = GetFrameAttributes(block)
@@ -1717,7 +1841,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		);
 	}
 
-	protected virtual string RenderEmbed(MediaBlock block) {
+	protected virtual string RenderEmbed(Media block) {
 		if (string.IsNullOrWhiteSpace(block.Url) && string.IsNullOrWhiteSpace(block.ProviderId))
 			return RenderUnsupported(block);
 		if (block.Provider == EmbedProvider.Twitter)
@@ -1725,11 +1849,11 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 				"embed_x",
 				new RenderTokens(block) {
 					["url"] = GetFileUrl(block, out _),
-					["caption"] = Render(block.Caption)
+					["caption"] = RenderContent(block.Caption.Content)
 				}
 			);
 		if (block.Provider != EmbedProvider.None)
-			return RenderSocialMediaVideo(block, block.Provider, block.ProviderId ?? string.Empty, Render(block.Caption));
+			return RenderSocialMediaVideo(block, block.Provider, block.ProviderId ?? string.Empty, RenderContent(block.Caption.Content));
 
 		// Any other web address is shown in a frame of its own, or as a link on a page that loads nothing from the web. An address that a
 		// browser cannot open has nothing to show.
@@ -1739,7 +1863,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			"embed_generic",
 			new RenderTokens(block) {
 				["url"] = GetFileUrl(block, out _),
-				["caption"] = Render(block.Caption),
+				["caption"] = RenderContent(block.Caption.Content),
 				["caption_text"] = GetCaptionText(block),
 				["figure_attributes"] = GetFigureAttributes(block),
 				["frame_attributes"] = GetFrameAttributes(block)
@@ -1747,7 +1871,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		);
 	}
 
-	protected virtual string RenderSocialMediaVideo(MediaBlock block, EmbedProvider platform, string videoID, string caption) {
+	protected virtual string RenderSocialMediaVideo(Media block, EmbedProvider platform, string videoID, string caption) {
 		return platform switch {
 			EmbedProvider.YouTube => RenderTemplate(
 				"embed_youtube",
@@ -1789,16 +1913,16 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		};
 	}
 
-	protected override string RenderUnsupported(VisualNode node) {
-		var diagnostic = node is UnsupportedBlock unsupported ? unsupported.Diagnostic ?? unsupported.FallbackText : "Unsupported " + node.GetType().Name;
+	protected override string RenderUnsupported(Node node) {
+		var diagnostic = node is Unsupported unsupported ? unsupported.Diagnostic ?? unsupported.FallbackText : "Unsupported " + node.GetType().Name;
 		var tokens = new RenderTokens(node) {
 			["json"] = Encode(diagnostic, true, false, false),
-			["text"] = node is UnsupportedBlock fallback ? Render(fallback.FallbackText) : string.Empty
+			["text"] = node is Unsupported fallback ? Render(fallback.FallbackText) : string.Empty
 		};
 
 		// A block of an unknown kind says which kind it is, unless its metadata already does.
-		if (node is UnsupportedBlock { Metadata.Type: null } unknown)
-			tokens["type"] = Encode(unknown.Type, true, false, false);
+		if (node is Unsupported { SourceType: null } unknown)
+			tokens["type"] = Encode(unknown.Kind, true, false, false);
 		return RenderTemplate("unsupported", tokens);
 	}
 
@@ -1840,7 +1964,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		return spans;
 	}
 
-	protected virtual string GetFileUrl(MediaBlock file, out string filename) {
+	protected virtual string GetFileUrl(Media file, out string filename) {
 		filename = file.FileName;
 		return Encode(file.Url, true, false, false);
 	}
@@ -1850,15 +1974,15 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// A media without them gets none, and its figure stays as its template wrote it.
 	/// </summary>
 	/// <param name="media">The media.</param>
-	protected virtual string GetFigureAttributes(MediaBlock media) {
+	protected virtual string GetFigureAttributes(Media media) {
 		// An image keeps its width on the image itself, where it scales with the picture. A frame is as wide as its figure.
-		var isImage = media.Type == MediaType.Image;
+		var isImage = media is Image;
 		var classes = new List<string>();
-		if (media.Alignment != MediaAlignment.Default && !(isImage && HasThemeModifier("image_align")))
-			classes.Add("ln-media-" + media.Alignment.ToString().ToLowerInvariant());
+		if (media.Align != MediaAlignment.Default && !(isImage && HasThemeModifier("image_align")))
+			classes.Add("ln-media-" + media.Align.ToString().ToLowerInvariant());
 		if (media.Span != MediaSpan.Natural)
 			classes.Add(media.Span == MediaSpan.FullWidth ? "ln-media-full-width" : "ln-media-page-width");
-		var width = !isImage && media.Span == MediaSpan.Natural && media.Width > 0 ? media.Width : null;
+		var width = !isImage && media.Span == MediaSpan.Natural && media.Width > 0 ? (int?)media.Width : null;
 		if (width != null)
 			classes.Add("ln-media-sized");
 
@@ -1874,11 +1998,11 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// A theme that sets the width or the height of its images overrules that dimension. An image without a size gets none.
 	/// </summary>
 	/// <param name="media">The image.</param>
-	protected virtual string GetImageAttributes(MediaBlock media) {
+	protected virtual string GetImageAttributes(Media media) {
 		// A theme that sets the width or the height of its images decides that dimension.
-		var width = media.Width > 0 && !HasThemeModifier("image_width") ? media.Width : null;
-		var height = media.Height > 0 && !HasThemeModifier("image_height") ? media.Height : null;
-		var ratio = media.AspectRatio > 0 ? media.AspectRatio : null;
+		var width = media.Width > 0 && !HasThemeModifier("image_width") ? (int?)media.Width : null;
+		var height = media.Height > 0 && !HasThemeModifier("image_height") ? (int?)media.Height : null;
+		var ratio = media.AspectRatio > 0 ? (double?)media.AspectRatio : null;
 
 		// One dimension and the proportions give the other, which keeps the image's place on the page before it loads.
 		if (ratio != null && width != null && height == null)
@@ -1909,14 +2033,14 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 	/// of the theme's own. The frame stays as wide as its figure, so it still narrows with the screen.
 	/// </summary>
 	/// <param name="media">The framed media.</param>
-	protected virtual string GetFrameAttributes(MediaBlock media) {
+	protected virtual string GetFrameAttributes(Media media) {
 		// The frame's box takes its height from this property of the theme's ratio box, as a share of its width or as a fixed height.
 		var height = media.Width > 0 && media.Height > 0 && media.Span == MediaSpan.Natural
-			? string.Create(CultureInfo.InvariantCulture, $"{media.Height.Value * 100d / media.Width.Value:0.####}%")
+			? string.Create(CultureInfo.InvariantCulture, $"{media.Height * 100d / media.Width:0.####}%")
 			: media.Height > 0
 				? string.Create(CultureInfo.InvariantCulture, $"{media.Height}px")
 				: media.AspectRatio > 0
-					? string.Create(CultureInfo.InvariantCulture, $"{media.AspectRatio.Value * 100:0.####}%")
+					? string.Create(CultureInfo.InvariantCulture, $"{media.AspectRatio * 100:0.####}%")
 					: null;
 		return height == null ? string.Empty : " style=\"--bs-aspect-ratio:" + height + "\"";
 	}
@@ -1928,9 +2052,9 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 
 	/// <summary>Returns the caption as plain text for an attribute, because a rendered caption is markup. A media's own plain text comes first.</summary>
 	/// <param name="media">The media.</param>
-	protected virtual string GetCaptionText(MediaBlock media)
+	protected virtual string GetCaptionText(Media media)
 		=> Encode(
-			!string.IsNullOrEmpty(media.AltText) ? media.AltText : new TextRenderer().RenderSnippet(new ParagraphBlock { Text = media.Caption }).Trim(),
+			!string.IsNullOrEmpty(media.Alt) ? media.Alt : new TextRenderer().RenderSnippet(new Paragraph { Content = media.Caption.Content }).Trim(),
 			true,
 			false,
 			false
@@ -1969,21 +2093,13 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		// Synthetic containers inherit the nearest source block's color, including its default.
 		for (var index = RenderingContext.RenderingStack.Count - 2; index >= 0; index--)
 			switch (RenderingContext.RenderingStack[index]) {
-				case CalloutBlock block:
+				case TextBlock block:
 					return ToColorString(block.Color);
-				case QuoteBlock block:
+				case Tab block:
 					return ToColorString(block.Color);
-				case ParagraphBlock block:
+				case Toggle block:
 					return ToColorString(block.Color);
-				case HeadingBlock block:
-					return ToColorString(block.Color);
-				case ToDoBlock block:
-					return ToColorString(block.Color);
-				case TabBlock block:
-					return ToColorString(block.Color);
-				case ToggleBlock block:
-					return ToColorString(block.Color);
-				case ListItemBlock block:
+				case Slide block:
 					return ToColorString(block.Color);
 			}
 		return ToColorString(Color.Default);
@@ -2087,67 +2203,77 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 			this["type"] = string.Empty;
 		}
 
-		public RenderTokens(VisualNode node)
+		public RenderTokens(Node node)
 			: this(ExtractTokens(node)) {
 			this.Node = node;
-		}
-
-		public RenderTokens(Metadata metadata)
-			: this(ExtractTokens(metadata)) {
 		}
 
 		public RenderTokens(IEnumerable<KeyValuePair<string, object>> values)
 			: base(values, StringComparer.Ordinal) {
 		}
 
-		public VisualNode Node { get; }
+		public Node Node { get; }
 
-		private static string GetNodeType(VisualNode node) => node switch {
-			DocumentBlock => "page",
-			ParagraphBlock => "paragraph",
-			HeadingBlock item => "heading-" + item.Level,
-			QuoteBlock => "quote",
-			CalloutBlock => "callout",
-			ToDoBlock => "to-do",
-			ToggleBlock => "toggle",
-			TabsBlock => "tabs",
-			TabBlock => "tab",
+		private static string GetNodeType(Node node) => node switch {
+			PageBase or PagePart => "page",
+			Paragraph => "paragraph",
+			Heading item => "heading-" + item.Level,
+			TypedText item => "typed-text-" + item.Level,
+			Carousel => "carousel",
+			Slide => "slide",
+			Quote => "quote",
+			Callout => "callout",
+			ToDo => "to-do",
+			Toggle => "toggle",
+			Tabs => "tabs",
+			Tab => "tab",
 			CodeBlock => "code",
 			EquationBlock => "equation",
-			DividerBlock => "divider",
-			ListBlock item => item.Type == ListType.Numbered ? "numbered-list" : "bulleted-list",
-			ListItemBlock => "list-item",
-			ColumnListBlock => "column-list",
-			ColumnBlock => "column",
-			TableBlock => "table",
-			TableRowBlock => "table-row",
-			TableCellBlock => "table-cell",
-			MediaBlock item => item.Type.ToString().ToLowerInvariant(),
-			DatabaseBlock => "database",
+			Divider => "divider",
+			NumberedList => "numbered-list",
+			BulletedList => "bulleted-list",
+			ListItem => "list-item",
+			Columns => "column-list",
+			Column => "column",
+			Table => "table",
+			TableRow => "table-row",
+			TableCell => "table-cell",
+			Media item => item.GetType().Name.ToLowerInvariant(),
+			Database => "database",
 			ReferenceBlock => "reference",
-			BreadcrumbBlock => "breadcrumb",
-			TableOfContentsBlock => "table-of-contents",
-			UnsupportedBlock item => item.Type,
-			RawHtmlBlock => "html",
-			TemplateBlock => "template",
-			FormBlock => "form",
-			FormSectionBlock => "form-section",
-			FormFieldBlock => "form-field",
+			Breadcrumb => "breadcrumb",
+			TableOfContents => "table-of-contents",
+			Unsupported item => item.Kind,
+			Html => "html",
+			Template => "template",
+			FormView => "form",
+			FormSectionView => "form-section",
+			FieldView => "form-field",
 			_ => "group"
 		};
 
-		public static IEnumerable<KeyValuePair<string, object>> ExtractTokens(VisualNode node) {
-			foreach (var token in ExtractTokens(node.Metadata))
-				yield return token.Key == "type" ? new("type", HtmlEncodeText(node.Metadata.Type ?? GetNodeType(node))) : token;
+		/// <summary>Returns the tokens that identify a node, with its type named after the source it came from, or after its own class.</summary>
+		/// <param name="node">The node.</param>
+		public static IEnumerable<KeyValuePair<string, object>> ExtractTokens(Node node) {
+			foreach (var token in ExtractSourceTokens(node))
+				yield return token.Key == "type" ? new("type", HtmlEncodeText(node.SourceType ?? GetNodeType(node))) : token;
 		}
 
-		public static IEnumerable<KeyValuePair<string, object>> ExtractTokens(Metadata metadata) {
-			yield return new("object_id", HtmlEncodeText(metadata.Anchor ?? metadata.SourceId ?? string.Empty));
-			yield return new("source_id", HtmlEncodeText(metadata.SourceId ?? string.Empty));
-			yield return new("object_type", HtmlEncodeText(metadata.ObjectType));
-			yield return new("type", HtmlEncodeText(metadata.Type ?? string.Empty));
+		/// <summary>Returns the tokens that identify a node by its source alone, with an empty type when the source names none.</summary>
+		/// <param name="node">The node.</param>
+		public static IEnumerable<KeyValuePair<string, object>> ExtractSourceTokens(Node node) {
+			yield return new("object_id", HtmlEncodeText(node.Id ?? node.SourceId ?? string.Empty));
+			yield return new("source_id", HtmlEncodeText(node.SourceId ?? string.Empty));
+			yield return new("object_type", HtmlEncodeText(node.ObjectType));
+			yield return new("type", HtmlEncodeText(node.SourceType ?? string.Empty));
 		}
 	}
+
+	/// <summary>The themes and tokens that a scope replaced, which it restores when it ends.</summary>
+	/// <param name="Theme">The theme session.</param>
+	/// <param name="Names">The names of its themes.</param>
+	/// <param name="Tokens">The tokens.</param>
+	private readonly record struct ThemeScope(ThemeSession Theme, IReadOnlyList<string> Names, Dictionary<string, object> Tokens);
 
 	#endregion
 }

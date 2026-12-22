@@ -18,11 +18,11 @@ namespace Sphere10.Framework.Web.VisualRenderer;
 
 internal sealed class VisualTraversal {
 
-	private readonly HashSet<VisualNode> _active = new(ReferenceEqualityComparer.Instance);
+	private readonly HashSet<Node> _active = new(ReferenceEqualityComparer.Instance);
 
-	public List<VisualNode> Ancestors { get; } = new();
+	public List<Node> Ancestors { get; } = new();
 
-	public void Enter(VisualNode node) {
+	public void Enter(Node node) {
 		ArgumentNullException.ThrowIfNull(node);
 		if (Ancestors.Count >= 256)
 			throw new InvalidOperationException("Visual content exceeds the maximum depth of 256.");
@@ -31,7 +31,7 @@ internal sealed class VisualTraversal {
 		Ancestors.Add(node);
 	}
 
-	public void Leave(VisualNode node) {
+	public void Leave(Node node) {
 		Ancestors.RemoveAt(Ancestors.Count - 1);
 		_active.Remove(node);
 	}

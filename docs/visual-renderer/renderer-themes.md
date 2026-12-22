@@ -84,7 +84,7 @@ existing `color` token with a format suffix. Check the rendered stylesheet and
 script rather than validating only their unexpanded source. Ordinary resource
 files are emitted as assets and do not need this template escaping.
 
-Full-document root Page and database wrappers begin with `<!DOCTYPE html>` so HTML parsers select standards mode. Fragments (`RenderFrame = false` or `RenderSnippet`) do not receive that document preamble. Existing extracted wrappers may predate this correction and continue to select quirks mode. A selected modifier can override `readonly/page.online.html` or `readonly/page.offline.html` through the normal template cascade while retaining the matching `{include://page.online.html}` or `{include://page.offline.html}` for the existing inner head/body composition; changing a shared `.root` override affects all documents using it.
+Full-document root Page and database wrappers begin with `<!DOCTYPE html>` so HTML parsers select standards mode. Fragments (`Frame = false` or `RenderSnippet`) do not receive that document preamble. Existing extracted wrappers may predate this correction and continue to select quirks mode. A selected modifier can override `readonly/page.online.html` or `readonly/page.offline.html` through the normal template cascade while retaining the matching `{include://page.online.html}` or `{include://page.offline.html}` for the existing inner head/body composition; changing a shared `.root` override affects all documents using it.
 
 ## Editable mode
 
@@ -98,7 +98,7 @@ Every template of `.root` and `default` has a variant in `.root/editable`, and `
 - `embedded_page` is a presentation slot around a reference. Its variant adds nothing, because the reference carries the mark.
 - `header_cover` owns the variants of its title group and subtitle, because the group must stay a direct child of the cover.
 
-Attributes take plain text, never a rendered caption, because a rendered caption is markup. Frames use `{caption_text}` for their `title`: the media's `AltText`, or its caption as plain text. An extracted override that still writes `title="{caption}"` keeps the old behavior until it is refreshed.
+Attributes take plain text, never a rendered caption, because a rendered caption is markup. Frames use `{caption_text}` for their `title`: the media's `Alt`, or its caption as plain text. An extracted override that still writes `title="{caption}"` keeps the old behavior until it is refreshed.
 
 ## Page covers and header heights
 
@@ -120,7 +120,7 @@ The renderer does not inspect rendered HTML or identify a Theme by name to decid
 
 Previously extracted files remain ordinary overrides and can mask newer built-in Theme files. Adopt the selected `header_cover` files and matching size include through the normal Theme installer when refreshing a deployment. Its markup and Bootstrap utilities work with the existing shared stylesheet; the default cover stylesheet and carousel height behavior remain unchanged. A local renderer update does not itself update an independently hosted asset URL.
 
-`DocumentBlock.CoverPosition` chooses the part of the cover image that shows, from its top (0) to its bottom (1). Both `page_cover.html` templates end the cover's style with `{cover_position}`, which is `;background-position:50% N%` for a position and nothing without one, so a cover without a position keeps the stylesheet's centring. A Theme that overrides `page_cover.html` keeps the token after its `background-image` to honour the position.
+`PageBase.CoverPosition` chooses the part of the cover image that shows, from its top (0) to its bottom (1). Both `page_cover.html` templates end the cover's style with `{cover_position}`, which is `;background-position:50% N%` for a position and nothing without one, so a cover without a position keeps the stylesheet's centring. A Theme that overrides `page_cover.html` keeps the token after its `background-image` to honour the position.
 
 ## Authored sizes and their tokens
 
@@ -142,13 +142,13 @@ Columns with widths render through the Theme's `column_list_N` template, whose r
 
 ## Page format
 
-A document says how its author formatted the whole page with `DocumentBlock.FullWidth`, `SmallText` and `Font`. The renderer turns them into classes of the page content and passes them to the `page_content` template in the `{page_format}` token. Each class comes with its leading space and the token is empty for a page without a format, so the markup of such a page is unchanged. A Theme that overrides `page_content` keeps the token, directly after another class, to keep the format.
+A page says how its author formatted the whole of it with `Page.Width`, `SmallText` and `Font`. The renderer turns them into classes of the page content and passes them to the `page_content` template in the `{page_format}` token. Each class comes with its leading space and the token is empty for a page without a format, so the markup of such a page is unchanged. A Theme that overrides `page_content` keeps the token, directly after another class, to keep the format.
 
 | Member | Class | What the `default` stylesheet does |
 | --- | --- | --- |
-| `FullWidth = true` | `ln-page-full-width` | The content fills the window and keeps a margin that shrinks with it. |
-| `FullWidth = false` | `ln-page-normal-width` | The content is a column of 708 pixels, the width of a document. |
-| `FullWidth = null` | none | The content keeps the width of the Theme. |
+| `Width = PageWidth.Full` | `ln-page-full-width` | The content fills the window and keeps a margin that shrinks with it. |
+| `Width = PageWidth.Normal` | `ln-page-normal-width` | The content is a column of 708 pixels, the width of a document. |
+| `Width = PageWidth.Default` | none | The content keeps the width of the Theme. |
 | `SmallText` | `ln-page-small-text` | The text of the page's children is 0.875rem. |
 | `Font = Serif` | `ln-page-font-serif` | The page uses a serif font. |
 | `Font = Mono` | `ln-page-font-mono` | The page uses a monospaced font. |
@@ -165,25 +165,35 @@ A Theme that keeps one width for every page, such as the Theme of a website, set
 
 ## Presentation Themes and document behavior
 
-Themes select ordered template, token and resource overrides. They do not interpret source metadata or CMS Tags. A source adapter translates behavior controls into explicit visual-model properties before rendering. For example, Local Notion's `@HideEmbeddedPages` Tag sets `DocumentBlock.HideEmbeddedPages`; it does not add a Theme of the same name.
+Themes select ordered template, token and resource overrides. They do not interpret source metadata or CMS Tags. A source adapter translates behavior controls into explicit visual-model properties before rendering. For example, Local Notion's `@HideEmbeddedPages` Tag sets `Page.HideEmbeddedPages`; it does not add a Theme of the same name.
 
 ```csharp
-var document = new DocumentBlock {
+var document = new Page {
 	Themes = ["default"],
 	HideEmbeddedPages = true,
 	Children = [
 		new ReferenceBlock {
-			IsEmbeddedPage = true,
-			Reference = new Reference { Url = "/manual", Label = "Contained manual" }
+			Embedded = true,
+			Url = "/manual",
+			Label = "Contained manual"
 		},
-		new ParagraphBlock { Text = [new TextInline { Text = "Read a chapter", Url = "/manual#chapter" }] }
+		new Paragraph { Content = [new Link { Url = "/manual#chapter", Content = ["Read a chapter"] }] }
 	]
 };
 ```
 
+The same page in markup:
+
+```xml
+<Page themes="default" hideEmbeddedPages="true">
+  <ReferenceBlock embedded="true" url="/manual" label="Contained manual" />
+  <Paragraph><Link url="/manual#chapter">Read a chapter</Link></Paragraph>
+</Page>
+```
+
 The automatic contained-manual widget is omitted from HTML while the authored chapter link remains visible. Render the destination independently with its normal content and presentation Themes. The flag does not remove model/source nodes, change publication or access policy, suppress other child content or hide the destination's document body. It defaults to `false` and leaves plain-text output unchanged.
 
-The nearest containing `DocumentBlock` determines suppression, independently of Theme selection. A nested document owns its own flag even if it inherits its parent's presentation Themes. The behavior works in online/offline and editable/read-only HTML without JavaScript removal, route-specific conditions or `display:none` rules.
+The nearest containing `Page` determines suppression, independently of Theme selection. A nested page owns its own flag even if it inherits its parent's presentation Themes. The behavior works in online/offline and editable/read-only HTML without JavaScript removal, route-specific conditions or `display:none` rules.
 
 Visible embedded references still pass normal reference HTML through `embedded_page.html`. The default slot is `{contents}`; a custom Theme may style it through the normal cascade. This presentation hook is separate from the document's visibility control. An earlier development build supplied a `hide_embedded_pages` suppression Theme; consumers of that build must explicitly move the behavioral selection to the canonical `@HideEmbeddedPages` source Tag or `HideEmbeddedPages` model flag and retire only that obsolete Theme override. The renderer does not silently reinterpret a Theme name as a Tag.
 
@@ -234,6 +244,12 @@ Keep `data-ln-code-block`, `data-ln-code-copy`, `.ln-code-status` and the `pre >
 structure when overriding this template. Refresh the template and both shared
 resources together when adopting this update. Online output needs the corresponding
 CDN assets published; changing local copies alone does not update online visitors.
+
+### Typed text and carousels
+
+`TypedText` is drawn by `typed_text_1` to `typed_text_4`, which get the phrases apart (`phrases`, each by `typed_text_phrase`) and joined by `|` (`text`), with `first_phrase` and `phrase_count`. The default templates show the first phrase in the heading and keep every phrase in the hidden element that the heading's `data-typed` span names; a page that loads Typed.js types them. `h1_typed` to `h3_typed` also define `typed_text_1` to `typed_text_3` as copies of their `heading_N` templates, so a heading of their level that a source turns into typed text keeps its markup.
+
+`Carousel` is drawn by `carousel` and each `Slide` by `slide`, whose picture is drawn by `slide_background`. The default `carousel` writes the number of slides as `data-ln-slides`, and `ln.css` hides the previous and next controls of a carousel of one slide and lays each slide's picture behind its blocks. A theme that makes a whole part its carousel, as Local Notion's header theme does, can define `carousel` as `{children}` so that the part's own template draws the frame.
 
 ### Native tabs and output resources
 

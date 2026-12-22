@@ -7,10 +7,13 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Collections.Generic;
+using System.ComponentModel;
+using System.Xml.Serialization;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
-
+/// <summary>Text.</summary>
 public sealed record TextValue : VisualValue {
-	public VisualInline[] Text { get; init; } = Array.Empty<VisualInline>();
+
+	/// <summary>The text: strings and <see cref="Inline"/> elements, in order.</summary>
+	public object[] Content { get; init; } = [];
 }

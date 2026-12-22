@@ -33,11 +33,11 @@ public class PlainTextRenderingTests {
 	/// <summary>Checks that the text of a database without views is the one table it always was, whatever newer members it carries.</summary>
 	[Test]
 	public void ADatabaseWithoutViewsIsOneTableOfText() {
-		var database = new DatabaseBlock {
+		var database = new Database {
 			Title = "Ignored without views",
-			Columns = [new DatabaseColumn { Label = "Name" }, new DatabaseColumn { Label = "Count" }],
-			Rows = [
-				new DatabaseRow { Key = "a", Title = "Ignored", Cells = [new TextValue { Text = [new TextInline { Text = "First" }] }, new NumberValue { Number = 2 }] }
+			Properties = [new Property { Label = "Name" }, new Property { Label = "Count" }],
+			Records = [
+				new Record { Key = "a", Title = "Ignored", Values = [new TextValue { Content = ["First"] }, new NumberValue { Number = 2 }] }
 			]
 		};
 		Assert.That(RenderText(database), Is.EqualTo(Lines("Name\tCount", "First\t2")));
@@ -47,9 +47,9 @@ public class PlainTextRenderingTests {
 	[Test]
 	public void ADatabaseWithViewsIsTheTextOfEachView() {
 		var text = RenderText(CreateDatabase(
-			new DatabaseView { Key = "all", Name = "Everything", Layout = DatabaseViewLayout.Table, Columns = [new() { Key = "status" }, new() { Key = "name" }] },
-			new DatabaseView { Key = "cards", Name = "Cards", Layout = DatabaseViewLayout.Gallery, Columns = [new() { Key = "status" }], Rows = ["b", "missing", "a"] },
-			new DatabaseView { Key = "hidden", Name = "A widget", Layout = DatabaseViewLayout.List, IsWidget = true }
+			new View { Key = "all", Name = "Everything", Layout = ViewLayout.Table, Columns = [new() { Key = "status" }, new() { Key = "name" }] },
+			new View { Key = "cards", Name = "Cards", Layout = ViewLayout.Gallery, Columns = [new() { Key = "status" }], Rows = ["b", "missing", "a"] },
+			new View { Key = "hidden", Name = "A widget", Layout = ViewLayout.List, Widget = true }
 		));
 
 		// A view that does not show the title column starts each line with the title of the row. A widget is not a view of its own.
@@ -68,17 +68,17 @@ public class PlainTextRenderingTests {
 
 	/// <summary>Checks that a grouped view of any layout puts its rows under the label and count of each group.</summary>
 	/// <param name="layout">The layout of the view.</param>
-	[TestCase(DatabaseViewLayout.Table)]
-	[TestCase(DatabaseViewLayout.List)]
-	[TestCase(DatabaseViewLayout.Board)]
-	[TestCase(DatabaseViewLayout.Timeline)]
-	public void AGroupedViewHeadsItsRowsWithTheirGroup(DatabaseViewLayout layout) {
-		var view = new DatabaseView {
+	[TestCase(ViewLayout.Table)]
+	[TestCase(ViewLayout.List)]
+	[TestCase(ViewLayout.Board)]
+	[TestCase(ViewLayout.Timeline)]
+	public void AGroupedViewHeadsItsRowsWithTheirGroup(ViewLayout layout) {
+		var view = new View {
 			Name = "Grouped",
 			Layout = layout,
 			DateColumn = "when",
 			Columns = [new() { Key = "name" }],
-			Groups = [new DatabaseViewGroup { Label = "Open", Rows = ["a", "missing"] }, new DatabaseViewGroup { Label = "Closed", Rows = ["b"] }]
+			Groups = [new ViewGroup { Label = "Open", Rows = ["a", "missing"] }, new ViewGroup { Label = "Closed", Rows = ["b"] }]
 		};
 		Assert.That(RenderText(CreateDatabase(view) with { Title = "" }), Is.EqualTo(Lines("Grouped", "Name", "Open (1)", "Alpha", "Closed (1)", "Beta")));
 	}
@@ -87,8 +87,8 @@ public class PlainTextRenderingTests {
 	[Test]
 	public void ACalendarAndAMapAreTheirRowsAsText() {
 		var text = RenderText(CreateDatabase(
-			new DatabaseView { Name = "Calendar", Layout = DatabaseViewLayout.Calendar, DateColumn = "when", Columns = [new() { Key = "name" }, new() { Key = "when" }] },
-			new DatabaseView { Name = "Map", Layout = DatabaseViewLayout.Map, PlaceColumn = "where", Columns = [new() { Key = "name" }, new() { Key = "where" }] }
+			new View { Name = "Calendar", Layout = ViewLayout.Calendar, DateColumn = "when", Columns = [new() { Key = "name" }, new() { Key = "when" }] },
+			new View { Name = "Map", Layout = ViewLayout.Map, PlaceColumn = "where", Columns = [new() { Key = "name" }, new() { Key = "where" }] }
 		) with { Title = "" });
 		Assert.That(text, Is.EqualTo(Lines(
 			"Calendar",
@@ -106,29 +106,29 @@ public class PlainTextRenderingTests {
 	[Test]
 	public void AChartAFormAndADashboardHaveATextForm() {
 		var text = RenderText(CreateDatabase(
-			new DatabaseView {
+			new View {
 				Key = "chart",
 				Name = "Chart",
-				Layout = DatabaseViewLayout.Chart,
-				Chart = new DatabaseChart {
-					Type = DatabaseChartType.Column,
+				Layout = ViewLayout.Chart,
+				Chart = new Chart {
+					Type = ChartType.Column,
 					Categories = ["North", "South"],
-					Series = [new DatabaseChartSeries { Label = "Sales", Values = [3, null] }, new DatabaseChartSeries { Label = "Returns", Values = [1.5, 2] }],
+					Series = [new Series { Label = "Sales", Values = [3, double.NaN] }, new Series { Label = "Returns", Values = [1.5, 2] }],
 					Caption = "By region"
 				}
 			},
-			new DatabaseView {
+			new View {
 				Key = "number",
 				Name = "Number",
-				Layout = DatabaseViewLayout.Chart,
-				Chart = new DatabaseChart { Type = DatabaseChartType.Number, Figure = "42", Caption = "Open tasks" }
+				Layout = ViewLayout.Chart,
+				Chart = new Chart { Type = ChartType.Number, Figure = "42", Caption = "Open tasks" }
 			},
-			new DatabaseView { Key = "empty", Name = "No chart", Layout = DatabaseViewLayout.Chart },
-			new DatabaseView { Key = "form", Name = "Form", Layout = DatabaseViewLayout.Form, Columns = [new() { Key = "name" }, new() { Key = "when" }] },
-			new DatabaseView {
+			new View { Key = "empty", Name = "No chart", Layout = ViewLayout.Chart },
+			new View { Key = "form", Name = "Form", Layout = ViewLayout.Form, Columns = [new() { Key = "name" }, new() { Key = "when" }] },
+			new View {
 				Key = "dashboard",
 				Name = "Dashboard",
-				Layout = DatabaseViewLayout.Dashboard,
+				Layout = ViewLayout.Dashboard,
 				Dashboard = [new DatabaseDashboardRow { Widgets = [new() { View = "number" }, new() { View = "missing" }, new() { View = "dashboard" }] }]
 			}
 		) with { Title = "" });
@@ -153,16 +153,16 @@ public class PlainTextRenderingTests {
 	/// <summary>Checks the text of the blocks and values that have a form of their own.</summary>
 	[Test]
 	public void TheNewerBlocksAndValuesHaveText() {
-		var group = new GroupBlock {
+		var group = new Group {
 			Children = [
-				new HeadingBlock { Level = 4, Text = [new TextInline { Text = "A fourth heading" }] },
-				new MediaBlock { Type = MediaType.Embed, Url = "https://example.test/widget" },
-				new UnsupportedBlock { Type = "hologram", FallbackText = "A hologram", Diagnostic = "{\"never\":\"shown\"}" },
-				new DatabaseBlock {
-					Columns = [new DatabaseColumn { Label = "Place" }, new DatabaseColumn { Label = "Address only" }, new DatabaseColumn { Label = "Unknown" }],
-					Rows = [
-						new DatabaseRow {
-							Cells = [
+				new Heading { Level = 4, Content = ["A fourth heading"] },
+				new Embed { Url = "https://example.test/widget" },
+				new Unsupported { Kind = "hologram", FallbackText = "A hologram", Diagnostic = "{\"never\":\"shown\"}" },
+				new Database {
+					Properties = [new Property { Label = "Place" }, new Property { Label = "Address only" }, new Property { Label = "Unknown" }],
+					Records = [
+						new Record {
+							Values = [
 								new PlaceValue { Name = "Town hall", Address = "1 Main Street", Latitude = 1, Longitude = 2 },
 								new PlaceValue { Address = "Somewhere" },
 								new UnsupportedValue { Text = "Shown", Diagnostic = "{\"never\":\"shown\"}" }
@@ -183,7 +183,7 @@ public class PlainTextRenderingTests {
 
 	/// <summary>Renders a visual on its own as text, without the line that ends the text of a snippet.</summary>
 	/// <param name="node">The visual.</param>
-	private static string RenderText(VisualNode node) {
+	private static string RenderText(Node node) {
 		var text = new TextRenderer().RenderSnippet(node);
 		return text.EndsWith(Environment.NewLine, StringComparison.Ordinal) ? text[..^Environment.NewLine.Length] : text;
 	}
@@ -195,30 +195,30 @@ public class PlainTextRenderingTests {
 
 	/// <summary>Creates a database of two rows with the given views.</summary>
 	/// <param name="views">The views of the database.</param>
-	private static DatabaseBlock CreateDatabase(params DatabaseView[] views)
+	private static Database CreateDatabase(params View[] views)
 		=> new() {
 			Title = "Tasks",
-			Columns = [
-				new DatabaseColumn { Key = "name", Label = "Name", Type = "title", IsTitle = true },
-				new DatabaseColumn { Key = "status", Label = "Status", Type = "status" },
-				new DatabaseColumn { Key = "when", Label = "When", Type = "date" },
-				new DatabaseColumn { Key = "where", Label = "Where", Type = "place" }
+			Properties = [
+				new Property { Key = "name", Label = "Name", Type = "title", Title = true },
+				new Property { Key = "status", Label = "Status", Type = "status" },
+				new Property { Key = "when", Label = "When", Type = "date" },
+				new Property { Key = "where", Label = "Where", Type = "place" }
 			],
-			Rows = [
-				new DatabaseRow {
+			Records = [
+				new Record {
 					Key = "a",
 					Title = "Alpha",
-					Cells = [
-						new TextValue { Text = [new TextInline { Text = "Alpha" }] },
+					Values = [
+						new TextValue { Content = ["Alpha"] },
 						new ChoiceValue { Choices = [new Choice { Label = "Open" }] },
-						new DateValue { Date = new Date { Start = new DateTimeOffset(2026, 3, 2, 0, 0, 0, TimeSpan.Zero), IncludeTime = false } },
+						new DateValue { Date = new Date { Start = new DateTimeOffset(2026, 3, 2, 0, 0, 0, TimeSpan.Zero), Time = false } },
 						new PlaceValue { Name = "Quay", Address = "1 Harbour Street" }
 					]
 				},
-				new DatabaseRow {
+				new Record {
 					Key = "b",
 					Title = "Beta",
-					Cells = [new TextValue { Text = [new TextInline { Text = "Beta" }] }, new ChoiceValue { Choices = [new Choice { Label = "Closed" }] }]
+					Values = [new TextValue { Content = ["Beta"] }, new ChoiceValue { Choices = [new Choice { Label = "Closed" }] }]
 				}
 			],
 			Views = views

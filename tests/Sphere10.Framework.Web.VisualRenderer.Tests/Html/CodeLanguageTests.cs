@@ -29,7 +29,7 @@ public class CodeLanguageTests {
 	[TestCase((CodeLanguage)int.MaxValue, "Plain text")]
 	public void CodeHeaderPreservesLiteralSourceAndAnchor(CodeLanguage language, string label) {
 		const string source = "\n\t<script> & {language_name}  \n  second line\n";
-		var block = new CodeBlock { Language = language, Code = source, Metadata = new Metadata { Anchor = "code-example" } };
+		var block = new CodeBlock { Language = language, Code = source, Id = "code-example" };
 		var result = new HtmlRenderer().RenderSnippet(block);
 		var parsed = new HtmlParser().ParseDocument(result.Html);
 		var container = parsed.QuerySelector("#code-example");
@@ -43,7 +43,7 @@ public class CodeLanguageTests {
 
 	[Test]
 	public void CodeHeaderIsInheritedWithoutExposingMermaidSource() {
-		var document = new DocumentBlock { Children = [
+		var document = new Page { Children = [
 			new CodeBlock { Language = CodeLanguage.CSharp, Code = "Console.WriteLine(42);" },
 			new CodeBlock { Language = CodeLanguage.Mermaid, Code = "flowchart LR\nA --> B" }
 		] };
@@ -72,7 +72,7 @@ public class CodeLanguageTests {
 		var description = (DescriptionAttribute)Attribute.GetCustomAttribute(typeof(CodeLanguage).GetField(language.ToString()), typeof(DescriptionAttribute));
 		Assert.That(description?.Description, Is.EqualTo(prismName));
 		var code = "literal <code> " + language;
-		DocumentBlock document = new DocumentBlock { Children = [new CodeBlock { Language = language, Code = code }] };
+		Page document = new Page { Children = [new CodeBlock { Language = language, Code = code }] };
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var elements = new HtmlParser().ParseDocument(html).QuerySelectorAll("pre code");
 		Assert.That(elements, Has.Length.EqualTo(1));

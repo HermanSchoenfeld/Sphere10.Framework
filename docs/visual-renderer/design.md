@@ -12,14 +12,14 @@ This guide explains the implementation and how to change it. Use the [rendering 
 | --- | --- | --- |
 | Reading source records, repositories and remote services | Application or source adapter | A LocalNotion adapter reads a page and resolves its children. |
 | Source-specific controls and publication rules | Application or source adapter | CMS Tags decide whether a header is shown or contained-page references are hidden. |
-| A finite, source-independent document | Visual model | `DocumentBlock`, `ParagraphBlock`, `ReferenceBlock`, resolved URLs and scalar metadata. |
+| A finite, source-independent document | Visual model | `Page`, `Paragraph`, `ReferenceBlock`, resolved URLs and scalar metadata. |
 | HTML/text behavior supported by the visual model | Renderer | A document's `HideEmbeddedPages` policy controls contained-page references in HTML. |
 | Templates, styles, scripts, component layout and colors | Themes | `default`, `bullet_check`, `header_large`, or an application's own theme from its own provider. |
 | Filesystem or HTTP output, navigation base and browser integration | Host application | Serve each returned `RenderAsset` at its declared URL. |
 
-A **Theme** is an ordered selection of named template/resource definitions. A **Tag** is a source application's control or classification value. They are different concepts even when an application exposes both through similarly named CMS fields. VisualRenderer has no CMS Tag collection and does not recognize Notion property names. A source adapter interprets a behavioral Tag and sets an explicit model property; it must not add that Tag to `DocumentBlock.Themes` merely to implement behavior.
+A **Theme** is an ordered selection of named template/resource definitions. A **Tag** is a source application's control or classification value. They are different concepts even when an application exposes both through similarly named CMS fields. VisualRenderer has no CMS Tag collection and does not recognize Notion property names. A source adapter interprets a behavioral Tag and sets an explicit model property; it must not add that Tag to `PageBase.Themes` merely to implement behavior.
 
-For example, LocalNotion's `@HideEmbeddedPages` Tag projects to `DocumentBlock.HideEmbeddedPages`. The document still selects ordinary presentation Themes such as `default`. A template that styles an embedded-page reference is a separate presentation concern. Categories, keywords, publication status and access policy also remain source/application concerns; hiding a reference does not make its destination private.
+For example, LocalNotion's `@HideEmbeddedPages` Tag projects to `Page.HideEmbeddedPages`. The document still selects ordinary presentation Themes such as `default`. A template that styles an embedded-page reference is a separate presentation concern. Categories, keywords, publication status and access policy also remain source/application concerns; hiding a reference does not make its destination private.
 
 The renderer targets .NET 8, 9 and 10 (and .NET 11 with its SDK) and is independently packaged under the MIT License. It has no Sphere10 Framework, Notion SDK, LocalNotion repository or AngleSharp runtime dependency. Tests may use an HTML parser without adding it to the library's runtime boundary.
 
@@ -46,43 +46,53 @@ The source project embeds theme files through its embedded-files manifest. Editi
 
 There are three related hierarchies:
 
-- `VisualNode` represents document structure: documents, headings, paragraphs, containers, lists, media, references and databases.
-- `VisualInline` represents rich text inside a block: text, equations, people, dates, badges and inline references.
+- `Node` represents document structure: pages (`PageBase`) and blocks (`Block`) such as headings, paragraphs, containers, lists, media, references and databases.
+- `Inline` represents rich text inside a block: styled spans (`Bold`, `Italic`, `Underline`, `Strikethrough`, `Code`, `Highlight`), links, equations, people, dates, badges and inline references. Text is an `object[] Content` of strings and `Inline` elements.
 - `VisualValue` represents database/property cell values: text, numbers, booleans, dates, choices, files, references and compound/computed values.
 
-These are separate hierarchies, not interchangeable wrappers. A `DocumentBlock` derives directly from `VisualNode` and owns its `Children`, `Tokens` and named `Slots`. Many ordinary blocks derive from `ContainerVisual`; lists, columns, tables and databases also have dedicated typed collections. Preserve those relationships when extending traversal.
+These are separate hierarchies, not interchangeable wrappers. A `Page` derives from `PageBase`, which derives directly from `Node` and owns its `Tokens` and typed `NavBar`, `Header` and `Footer`; the page adds its `Children`. Many ordinary blocks derive from `Container`; lists, tables and databases also have dedicated typed collections. Preserve those relationships when extending traversal.
 
-The records use init properties and arrays for ordered content. Records do not make the contents of arrays or dictionaries immutable. Finish materializing them before rendering and do not mutate them while another call is using them. The renderer can isolate its own per-call state; it cannot provide a coherent snapshot of a model that a caller is concurrently changing.
+The records use init properties and arrays for ordered content. Records do not make the contents of arrays immutable. Finish materializing them before rendering and do not mutate them while another call is using them. The renderer can isolate its own per-call state; it cannot provide a coherent snapshot of a model that a caller is concurrently changing.
 
-`Metadata.SourceId` is opaque provenance. `Metadata.Anchor` is the DOM identity requested for a rendered occurrence. The context uses the explicit anchor, then the source ID, then an invocation-local `visual_1`, `visual_2`, … fallback. Give independently repeated source occurrences suitable identities instead of assuming a source identifier always identifies one HTML occurrence. Preserve existing anchors when changing presentation so authored fragment links keep working.
+`Node.SourceId` is opaque provenance. `Node.Id` is the DOM identity requested for a rendered occurrence. The context uses the explicit anchor, then the source ID, then an invocation-local `visual_1`, `visual_2`, … fallback. Give independently repeated source occurrences suitable identities instead of assuming a source identifier always identifies one HTML occurrence. Preserve existing anchors when changing presentation so authored fragment links keep working.
 
-Links and media are already resolved data. A `Reference` carries its label, URL, availability and icon; it is not a repository handle. `TableOfContentsBlock.Entries` are supplied entries, not a request for a source lookup. Unknown source types can become `UnsupportedBlock`/`UnsupportedValue` with a prepared fallback or diagnostic. Do not add source-service callbacks, lazy repository queries or Notion objects to these records.
+Links and media are already resolved data. A `Reference` carries its label, URL, availability and icon; it is not a repository handle. `TableOfContents.Entries` are supplied entries, not a request for a source lookup. Unknown source types can become `Unsupported`/`UnsupportedValue` with a prepared fallback or diagnostic. Do not add source-service callbacks, lazy repository queries or Notion objects to these records.
 
 ### Explicit semantic behavior
 
-Use a model property when the decision is a supported output behavior rather than a choice of markup styling. The current document controls include `RenderFrame`, `ShowPageHeader`, `TitleOnCover` and `HideEmbeddedPages`.
+Use a model property when the decision is a supported output behavior rather than a choice of markup styling. The current page controls include `Frame`, `ShowTitle`, `TitleOnCover` and `HideEmbeddedPages`.
 
-`HideEmbeddedPages` is an HTML policy for the nearest containing `DocumentBlock`. It suppresses only a `ReferenceBlock` marked `IsEmbeddedPage`. Ordinary block references, `ReferenceInline` values and authored text links remain visible. A nested document establishes its own policy, including the default `false`; it does not accidentally inherit a parent's hiding policy through a Theme selection. The destination document remains independently renderable. `TextRenderer` retains its normal reference output.
+`HideEmbeddedPages` is an HTML policy for the nearest containing `Page`. It suppresses only a `ReferenceBlock` marked `Embedded`. Ordinary block references, inline `Reference` values and authored text links remain visible. A nested page establishes its own policy, including the default `false`; it does not accidentally inherit a parent's hiding policy through a Theme selection. The destination document remains independently renderable. `TextRenderer` retains its normal reference output.
 
 ```csharp
 using Sphere10.Framework.Web.VisualRenderer;
 
-var document = new DocumentBlock {
+var document = new Page {
 	Title = "Service overview",
 	Themes = ["default"],
 	HideEmbeddedPages = true,
 	Children = [
 		new ReferenceBlock {
-			IsEmbeddedPage = true,
-			Reference = new Reference { Label = "Service details", Url = "/service-details" }
+			Embedded = true,
+			Label = "Service details",
+			Url = "/service-details"
 		},
-		new ParagraphBlock {
-			Text = [new TextInline { Text = "Read the architecture section", Url = "/service-details#architecture" }]
+		new Paragraph {
+			Content = [new Link { Url = "/service-details#architecture", Content = ["Read the architecture section"] }]
 		}
 	]
 };
 var htmlResult = new HtmlRenderer().Render(document);
 var text = new TextRenderer().Render(document);
+```
+
+The same page in markup:
+
+```xml
+<Page title="Service overview" themes="default" hideEmbeddedPages="true">
+  <ReferenceBlock embedded="true" label="Service details" url="/service-details" />
+  <Paragraph><Link url="/service-details#architecture">Read the architecture section</Link></Paragraph>
+</Page>
 ```
 
 In HTML, the automatic contained-page reference is absent and the explicit architecture link remains. Plain text continues to represent the reference. There is no behavioral Tag string in the Theme list.
@@ -93,7 +103,7 @@ If a consumer previously encoded this policy as a Theme selection, migrate that 
 
 ```mermaid
 flowchart TD
-    A[Application/source adapter] --> B[Materialized DocumentBlock]
+    A[Application/source adapter] --> B[Materialized Page]
     B --> C[RecursiveRendererBase.Render]
     O[RenderOptions] --> C
     C --> D[Fresh VisualRenderingContext]
@@ -125,23 +135,23 @@ These guards are a final defense for materialized visual input. A source adapter
 
 ### Snippets
 
-`RenderSnippet` accepts one `VisualNode`. It wraps that node in a document with `RenderFrame = false` and `ShowPageHeader = false`, or copies those flags onto a supplied document. It then uses the same render lifecycle. A snippet is not a complete browser page and does not establish a new asset host: its consumer must load and serve the returned CSS/scripts as required.
+`RenderSnippet` accepts one `Node`. It wraps a block in a page with `Frame = false` and `ShowTitle = false`, or copies those flags onto a supplied `Page` (`Frame = false` only for another `PageBase`). A `Record` is refused, because it is drawn only inside its database. It then uses the same render lifecycle. A snippet is not a complete browser page and does not establish a new asset host: its consumer must load and serve the returned CSS/scripts as required.
 
 ## HTML composition and scope
 
 `HtmlRenderer` renders typed values and blocks into named template slots. A heading chooses a heading template; a paragraph supplies its rich text and children; a database builds headers and aligned row/cell output. The model determines the content and behavior, while the chosen template determines its markup.
 
-A document creates a scoped copy of the ambient scalar tokens. It adds its `Tokens`, renders its typed `Slots`, and then renders either page content or its children directly. `RenderFrame` decides whether that content also receives the outer page wrapper. `ShowPageHeader` controls whether the page-content/header composition is used; it is independent of whether the complete HTML frame is emitted.
+A page creates a scoped copy of the ambient scalar tokens. It adds its `Tokens`, renders its typed `NavBar`, `Header` and `Footer`, and then renders either page content or its children directly. `Frame` decides whether that content also receives the outer page wrapper. `ShowTitle` controls whether the page-content/header composition is used; it is independent of whether the complete HTML frame is emitted.
 
-An explicitly nonempty `DocumentBlock.Themes` array selects a new Theme session for that document. An empty array keeps the surrounding session (the initial session comes from `RenderOptions.Themes`). `TemplateBlock` offers the same scoped Theme/token mechanism for custom composition. The previous session and token dictionary are restored in `finally`, so one nested fragment cannot change a later sibling's presentation.
+An explicitly nonempty `PageBase.Themes` array selects a new Theme session for that page. An empty array keeps the surrounding session (the initial session comes from `RenderOptions.Themes`). `Template` offers the same scoped Theme/token mechanism for custom composition. The previous session and token dictionary are restored in `finally`, so one nested fragment cannot change a later sibling's presentation.
 
-`TemplateBlock` is the preferred composition escape hatch when an application needs its own wrapper but can express the contents as existing visual nodes. Its `Slots` contain typed visual content; its scalar `Tokens` contain trusted presentation strings. Text output renders the typed slots rather than attempting to interpret HTML templates.
+`Template` is the preferred composition escape hatch when an application needs its own wrapper but can express the contents as existing visual nodes. Its `Slots` contain typed visual content; its scalar `Tokens` contain trusted presentation strings. Text output renders the typed slots rather than attempting to interpret HTML templates.
 
 ### Text, tokens and trusted markup
 
 Ordinary text and rich-text spans are HTML-encoded by their render methods. URL attributes, cover CSS URLs, code source and template-local fragments have their own encoding/composition paths. Keep that responsibility at the point where the value's HTML context is known.
 
-`ThemeSession.Expand` inserts local render tokens literally. This protects source text containing `{title}` or `{include://file.inc}` from being interpreted again as theme instructions; it does **not** HTML-encode a caller's scalar token. `DocumentBlock.Tokens`, `TemplateBlock.Tokens` and `RawHtmlBlock.Html` are trusted-output mechanisms. Use typed slots for ordinary source content, not unencoded source strings embedded into a markup token.
+`ThemeSession.Expand` inserts local render tokens literally. This protects source text containing `{title}` or `{include://file.inc}` from being interpreted again as theme instructions; it does **not** HTML-encode a caller's scalar token. `PageBase.Tokens`, `Template.Tokens` and `Html.Markup` are trusted-output mechanisms; `VisualMarkupOptions.Safe` leaves out `Template`, `Html` and `<Token>` for markup that strangers write. Use typed slots for ordinary source content, not unencoded source strings embedded into a markup token.
 
 The standalone renderer returns its composed HTML without parsing or pretty-printing it. `SuppressFormatting` is a result flag for downstream consumers; it does not run an HTML cleanup stage inside this library.
 
@@ -248,13 +258,13 @@ Mermaid is a useful example of an explicit runtime contract. A Mermaid `CodeBloc
 
 ### Sizes come from the model
 
-A size that the source tracks is a model value, not a Theme choice: `MediaBlock.Width`, `Height`, `AspectRatio`, `Alignment` and `Span`, `DocumentBlock.CoverPosition`, `FullWidth`, `SmallText` and `Font`, `ColumnBlock.Width`, `TableBlock.ColumnWidths` and `DatabaseViewColumn.Width`. The renderer writes it as an attribute, a custom property or a class through an optional token, and the stylesheet does the layout, so every size still scales down on a narrow screen. Three rules keep this compatible. Content without a size renders the markup it always did. A Theme modifier that sets the same dimension wins, which `HasThemeModifier` decides from the modifier's include rather than from a Theme name. A wrapper is added only around sized content, as `table_scroll` is, so the Theme's own templates for the content still apply inside it.
+A size that the source tracks is a model value, not a Theme choice: `Media.Width`, `Height`, `AspectRatio`, `Align` and `Span`, `PageBase.CoverPosition`, `Page.Width`, `SmallText` and `Font`, `Column.Width`, the `Width` of each `Table.Columns` entry and `ViewColumn.Width`. The renderer writes it as an attribute, a custom property or a class through an optional token, and the stylesheet does the layout, so every size still scales down on a narrow screen. Three rules keep this compatible. Content without a size renders the markup it always did. A Theme modifier that sets the same dimension wins, which `HasThemeModifier` decides from the modifier's include rather than from a Theme name. A wrapper is added only around sized content, as `table_scroll` is, so the Theme's own templates for the content still apply inside it.
 
 ## Plain text remains an independent output
 
 `TextRenderer` walks the visual model directly and does not apply HTML Themes or run browser features. It emits textual representations for blocks, rich spans and database cells. Links can have a different textual representation from their visible HTML labels; code and Mermaid retain source text rather than executing it.
 
-`PlainTextOverride` on a node or inline is an explicitly prepared replacement, including an empty string. Reference text also has its own prepared override. Preserve this distinction: `null` means use the normal representation, while `""` intentionally omits text. An adapter may need a text-specific projection when source links or downloadable resources are not yet available.
+`PlainText` on a node or inline is an explicitly prepared replacement, including an empty string. An inline `Reference` inherits the same member. Preserve this distinction: `null` means use the normal representation, while `""` intentionally omits text. An adapter may need a text-specific projection when source links or downloadable resources are not yet available.
 
 A new HTML behavior must not silently alter text output. Decide and test its text semantics explicitly, including whether a source adapter's prepared text override should win.
 
@@ -265,7 +275,7 @@ A new HTML behavior must not silently alter text output. Decide and test its tex
 | A CMS behavioral Tag, publication rule or source-link interpretation | Source adapter/application, projecting an explicit model decision | Theme names, source SDK objects or repository callbacks in the renderer. |
 | A reusable semantic capability of the rendered document | Model property plus the relevant output renderer | A magic Theme name used as a hidden behavior switch. |
 | A visual component's markup, color, typography or layout | A focused template/include/CSS modifier through the normal Theme cascade | Post-render string replacements or page-ID-specific exceptions. |
-| A custom wrapper around existing content | `TemplateBlock` with typed slots and trusted scalar tokens | A new model type solely to carry one application's HTML. |
+| A custom wrapper around existing content | `Template` with typed slots and trusted scalar tokens | A new model type solely to carry one application's HTML. |
 | A genuinely new kind of visual content | A model record and both renderer paths | An opaque source object concealed in a token. |
 | A new browser runtime feature | Typed model signal, markup hook, resources and initialization contract | Assuming server-side rendering executes browser scripts. |
 | Output paths, HTTP delivery or refreshing deployed overrides | Host/exporter | Filesystem writes inside `HtmlRenderer`. |

@@ -17,9 +17,9 @@ namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 [Parallelizable(ParallelScope.Children)]
 public class ContainerColorRenderingTests {
 	[TestCaseSource(nameof(ColoredParents))]
-	public void TableAndListsInheritTheirNearestColoredAncestor(ContainerVisual parent) {
-		parent = parent with { Children = [new GroupBlock { Children = Containers() }] };
-		var parsed = Render(parent is ListItemBlock item ? new ListBlock { Items = [item] } : parent);
+	public void TableAndListsInheritTheirNearestColoredAncestor(Container parent) {
+		parent = parent with { Children = [new Group { Children = Containers() }] };
+		var parsed = Render(parent is ListItem item ? (Block)new BulletedList { Items = [item] } : parent);
 		foreach (var container in parsed.QuerySelectorAll("table, #bullets, #numbered"))
 			Assert.That(container.ClassList, Does.Contain("ln-color-blue-background"));
 		Assert.That(parsed.QuerySelectorAll("table, #bullets, #numbered").Length, Is.EqualTo(3));
@@ -28,9 +28,9 @@ public class ContainerColorRenderingTests {
 	[TestCase(Color.Default, "default")]
 	[TestCase(Color.GreenBackground, "green-background")]
 	public void NearestParentColorOverridesTheOuterCallout(Color color, string expectedColor) {
-		var parent = new CalloutBlock {
+		var parent = new Callout {
 			Color = Color.BlueBackground,
-			Children = [new ParagraphBlock { Color = color, Children = Containers() }]
+			Children = [new Paragraph { Color = color, Children = Containers() }]
 		};
 		var parsed = Render(parent);
 		foreach (var container in parsed.QuerySelectorAll("table, #bullets, #numbered"))
@@ -50,14 +50,9 @@ public class ContainerColorRenderingTests {
 
 	[Test]
 	public void ExplicitListColorOverridesItsAncestor([Values(ListType.Bulleted, ListType.Numbered)] ListType type) {
-		var parsed = Render(new CalloutBlock {
+		var parsed = Render(new Callout {
 			Color = Color.BlueBackground,
-			Children = [new ListBlock {
-				Metadata = new Metadata { Anchor = "colored-list" },
-				Type = type,
-				Color = Color.RedBackground,
-				Items = [new ListItemBlock { Text = [new TextInline { Text = "Item" }] }]
-			}]
+			Children = [CreateList(type, "colored-list", Color.RedBackground, [new ListItem { Content = ["Item"] }])]
 		});
 		Assert.That(parsed.QuerySelector("#colored-list").ClassList, Does.Contain("ln-color-red-background"));
 	}
@@ -66,10 +61,10 @@ public class ContainerColorRenderingTests {
 	[TestCase("green-background")]
 	[TestCase("custom-theme-color")]
 	public void AmbientColorOverridesTheVisualAncestor(string ambientColor) {
-		var document = new DocumentBlock {
-			RenderFrame = false,
-			Tokens = new Dictionary<string, string> { ["color"] = ambientColor },
-			Children = [new CalloutBlock { Color = Color.BlueBackground, Children = Containers() }]
+		var document = new Page {
+			Frame = false,
+			Tokens = [new Token { Name = "color", Value = ambientColor }],
+			Children = [new Callout { Color = Color.BlueBackground, Children = Containers() }]
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		var parsed = new HtmlParser().ParseDocument(html);
@@ -81,17 +76,12 @@ public class ContainerColorRenderingTests {
 
 	[Test]
 	public void ExplicitListColorOverridesTheAmbientColor([Values(ListType.Bulleted, ListType.Numbered)] ListType type) {
-		var document = new DocumentBlock {
-			RenderFrame = false,
-			Tokens = new Dictionary<string, string> { ["color"] = "default" },
-			Children = [new CalloutBlock {
+		var document = new Page {
+			Frame = false,
+			Tokens = [new Token { Name = "color", Value = "default" }],
+			Children = [new Callout {
 				Color = Color.BlueBackground,
-				Children = [new ListBlock {
-					Metadata = new Metadata { Anchor = "explicit-color" },
-					Color = Color.RedBackground,
-					Type = type,
-					Items = [new ListItemBlock { Text = [new TextInline { Text = "Item" }] }]
-				}]
+				Children = [CreateList(type, "explicit-color", Color.RedBackground, [new ListItem { Content = ["Item"] }])]
 			}]
 		};
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
@@ -102,8 +92,8 @@ public class ContainerColorRenderingTests {
 	[Test]
 	public void ColorDoesNotLeakFromACompletedSiblingCallout() {
 		var parsed = Render(
-			new CalloutBlock { Color = Color.BlueBackground, Children = [new TableBlock()] },
-			new TableBlock()
+			new Callout { Color = Color.BlueBackground, Children = [new Table()] },
+			new Table()
 		);
 		var tables = parsed.QuerySelectorAll("table");
 		Assert.That(tables.Length, Is.EqualTo(2));
@@ -112,35 +102,49 @@ public class ContainerColorRenderingTests {
 	}
 
 	public static IEnumerable<TestCaseData> ColoredParents() {
-		yield return new TestCaseData(new CalloutBlock { Color = Color.BlueBackground }).SetName("ContainersInheritCalloutColor");
-		yield return new TestCaseData(new QuoteBlock { Color = Color.BlueBackground }).SetName("ContainersInheritQuoteColor");
-		yield return new TestCaseData(new ParagraphBlock { Color = Color.BlueBackground }).SetName("ContainersInheritParagraphColor");
-		yield return new TestCaseData(new HeadingBlock { Color = Color.BlueBackground, IsToggleable = true }).SetName("ContainersInheritHeadingColor");
-		yield return new TestCaseData(new ToDoBlock { Color = Color.BlueBackground }).SetName("ContainersInheritToDoColor");
-		yield return new TestCaseData(new ToggleBlock { Color = Color.BlueBackground }).SetName("ContainersInheritToggleColor");
-		yield return new TestCaseData(new ListItemBlock { Color = Color.BlueBackground }).SetName("ContainersInheritListItemColor");
+		yield return new TestCaseData(new Callout { Color = Color.BlueBackground }).SetName("ContainersInheritCalloutColor");
+		yield return new TestCaseData(new Quote { Color = Color.BlueBackground }).SetName("ContainersInheritQuoteColor");
+		yield return new TestCaseData(new Paragraph { Color = Color.BlueBackground }).SetName("ContainersInheritParagraphColor");
+		yield return new TestCaseData(new Heading { Color = Color.BlueBackground, Toggleable = true }).SetName("ContainersInheritHeadingColor");
+		yield return new TestCaseData(new ToDo { Color = Color.BlueBackground }).SetName("ContainersInheritToDoColor");
+		yield return new TestCaseData(new Toggle { Color = Color.BlueBackground }).SetName("ContainersInheritToggleColor");
+		yield return new TestCaseData(new ListItem { Color = Color.BlueBackground }).SetName("ContainersInheritListItemColor");
 	}
 
-	private static VisualNode[] Containers() => [
-		new TableBlock {
+	private static Block[] Containers() => [
+		new Table {
 			ColumnCount = 1,
-			Rows = [new TableRowBlock { Cells = [new TableCellBlock { Text = [new TextInline { Text = "Cell" }] }] }]
+			Rows = [new TableRow { Cells = [new TableCell { Content = ["Cell"] }] }]
 		},
-		new ListBlock {
-			Metadata = new Metadata { Anchor = "bullets" },
-			Type = ListType.Bulleted,
-			Items = [new ListItemBlock { Text = [new TextInline { Text = "Bullet" }] }]
+		new BulletedList {
+			Id = "bullets",
+			Items = [new ListItem { Content = ["Bullet"] }]
 		},
-		new ListBlock {
-			Metadata = new Metadata { Anchor = "numbered" },
-			Type = ListType.Numbered,
-			Items = [new ListItemBlock { Text = [new TextInline { Text = "Number" }] }]
+		new NumberedList {
+			Id = "numbered",
+			Items = [new ListItem { Content = ["Number"] }]
 		}
 	];
 
-	private static IDocument Render(params VisualNode[] nodes) {
-		var document = new DocumentBlock { RenderFrame = false, Children = nodes };
+	// A list of either kind, as the old model's list type chose.
+	private static Block CreateList(ListType type, string id, Color color, ListItem[] items) => type switch {
+		ListType.Numbered => new NumberedList { Id = id, Color = color, Items = items },
+		_ => new BulletedList { Id = id, Color = color, Items = items }
+	};
+
+	private static IDocument Render(params Block[] nodes) {
+		var document = new Page { Frame = false, Children = nodes };
 		var html = new HtmlRenderer().Render(document, RendererTestData.CreateOptions()).Html;
 		return new HtmlParser().ParseDocument(html);
 	}
+
+	#region Inner Types
+
+	/// <summary>The kind of a list a test draws.</summary>
+	public enum ListType {
+		Bulleted,
+		Numbered
+	}
+
+	#endregion
 }
