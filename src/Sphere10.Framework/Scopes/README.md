@@ -21,7 +21,7 @@ using (Tools.Scope.EnterRestorePositionScope(stream)) {
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`AccessScope`](AccessScope.cs) | struct | Holds a critical object's monitor and releases it on synchronous disposal on the acquiring thread. |
+| [`AccessScope`](AccessScope.cs) | struct | Enters a critical object's monitor when it is created and leaves it on synchronous disposal on the acquiring thread. |
 | [`ActionScope`](ActionScope.cs) | struct | Runs a synchronous finalizer in the thread that calls `Dispose` or `DisposeAsync`. |
 | [`ActionScope<T>`](ActionScope.cs) | struct | `ActionScope` whose finalizer receives the scope's `Item`. |
 | [`AsyncScope`](AsyncScope.cs) | struct | Awaits an asynchronous finalizer on `DisposeAsync` and throws `NotSupportedException` from `Dispose`. |
@@ -33,7 +33,7 @@ using (Tools.Scope.EnterRestorePositionScope(stream)) {
 | [`NoOpScope`](NoOpScope.cs) | struct | Scope whose disposal does nothing. |
 | [`NoOpScope<T>`](NoOpScope.cs) | struct | Carries a borrowed item without finalizing it. |
 | [`PageScope<TItem>`](PageScope.cs) | struct | Keeps a paged-list page open and closes it, or restores its cache purge flag, on disposal. |
-| [`ProducerConsumerScope`](ProducerConsumerScope.cs) | struct | Releases the monitor and role semaphore that a `ProducerConsumerLock` acquired. |
+| [`ProducerConsumerScope`](ProducerConsumerScope.cs) | struct | Takes a role semaphore permit and the monitor of a `ProducerConsumerLock` when it is created, waiting until its condition holds, and releases both on disposal. |
 | [`ReadScope`](ReadScope.cs) | struct | Releases one read lock of a synchronized object, or runs a cleanup callback, on synchronous disposal. |
 | [`ReadScope<TScope>`](ReadScope.cs) | struct | Disposes a caller-selected inner scope and then releases the read lock. |
 | [`RestorePositionScope`](RestorePositionScope.cs) | struct | Restores a stream's captured position on disposal without closing the stream. |

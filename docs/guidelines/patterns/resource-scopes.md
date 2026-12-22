@@ -5,7 +5,7 @@ A scope owns finalization at an operation's boundary. Use the existing concrete 
 ## Scope-Based Patterns
 
 - **Read/write synchronization** — `ISynchronizedObject.EnterReadScope()` / `EnterWriteScope()` return `ReadScope` / `WriteScope`. Synchronized collections often self-lock; use outer scopes for compound operations and borrowed views. See [synchronization](synchronization.md).
-- **Exclusive access** — `ICriticalObject.EnterAccessScope()` returns `AccessScope`. Clustered streams, ObjectStreams and ObjectSpaces forward this monitor acquisition.
+- **Exclusive access** — `ICriticalObject.EnterAccessScope()` returns `AccessScope`, which enters the critical object's monitor when it is created and leaves it when disposed. Clustered streams, ObjectStreams and ObjectSpaces forward this monitor acquisition.
 - **Paging** — `IPagedList.EnterOpenPageScope()` returns `PageScope<TItem>`. A memory-page scope restores the entry's previous `CanPurge` value, preserving nested pins; a dynamic stream-page scope closes the page.
 - **Hasher borrowing** — `Hashers.EnterBorrowHasherScope()` returns `Hashers.HasherScope`. It returns the hasher to its pool; it does not dispose the hasher or pool.
 - **Array borrowing** — `Tools.Scope.EnterBorrowArrayScope(length)` returns `BorrowArrayScope<byte>`; `EnterBorrowArrayScope<T>(length)` rents other element types. The scope returns its array to the originating pool and exposes the requested logical range through `Span`.

@@ -116,16 +116,197 @@ public class LeafValueScopeTests {
 		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.True);
 	}
 
+	/// <summary>Disposing the lock while a scope waits for its condition fails the construction, which returns the permit and leaves the monitor.</summary>
 	[Test]
 	public void DisposedProducerConsumerLockUnwindsItsPendingAcquisition() {
+		// The condition disposes the lock and fails, and the bound wakes a scope that kept waiting
 		using var gate = new ProducerConsumerLock();
 		using var semaphore = new SemaphoreSlim(1, 1);
+		using var bound = new WaitBound(gate);
 		Assert.That(() => gate.BlockUntil(semaphore, () => {
+			bound.ThrowIfExpired();
 			gate.Dispose();
 			return false;
 		}), Throws.TypeOf<ObjectDisposedException>());
 		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
 		Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
+	}
+
+	/// <summary>A missing owner, semaphore or condition is rejected before the constructor takes a permit or the monitor.</summary>
+	[TestCase("owner")]
+	[TestCase("semaphore")]
+	[TestCase("condition")]
+	public void ProducerConsumerScopeChecksItsArgumentsBeforeTakingAnything(string missing) {
+		// A rejected construction takes neither a permit nor the monitor
+		using var gate = new ProducerConsumerLock();
+		using var semaphore = new SemaphoreSlim(1, 1);
+		var owner = missing == "owner" ? null : gate;
+		var role = missing == "semaphore" ? null : semaphore;
+		Func<bool> condition = missing == "condition" ? null : static () => true;
+		Assert.That(() => new ProducerConsumerScope(owner, role, condition), Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo(missing));
+		Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
+	}
+
+	/// <summary>The constructor takes one permit and the monitor and checks the condition under the monitor, and disposal returns both once.</summary>
+	[Test]
+	public void ProducerConsumerScopeTakesAPermitAndTheMonitorWhenCreated() {
+		// Creating the scope takes one permit and the monitor, and checks the condition once while it holds the monitor
+		using var gate = new ProducerConsumerLock();
+		using var semaphore = new SemaphoreSlim(2, 2);
+		var checks = 0;
+		var checkedUnderMonitor = true;
+		var condition = () => {
+			checks++;
+			checkedUnderMonitor &= Monitor.IsEntered(gate.SharedLock);
+			return true;
+		};
+		var scope = new ProducerConsumerScope(gate, semaphore, condition);
+		Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.True);
+		Assert.That(checks, Is.EqualTo(1));
+		Assert.That(checkedUnderMonitor, Is.True);
+
+		// Disposing the scope leaves the monitor once and returns its one permit
+		scope.Dispose();
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
+		Assert.That(semaphore.CurrentCount, Is.EqualTo(2));
+	}
+
+	/// <summary>While its condition is false the constructor waits on the monitor, so another thread can enter it and make the condition true.</summary>
+	[Test]
+	public void ProducerConsumerScopeWaitsOnTheMonitorUntilItsConditionHolds() {
+		// The first check fails and starts a thread that makes the condition true under the monitor, which it can enter only while the constructor waits
+		using var gate = new ProducerConsumerLock();
+		using var semaphore = new SemaphoreSlim(1, 1);
+		var ready = false;
+		var checks = 0;
+		Thread helper = null;
+		var condition = () => {
+			// A constructor that checked again without waiting would starve the helper, so give up after many checks
+			if (++checks > 1000)
+				throw new TimeoutException("The condition was checked again without waiting on the monitor.");
+			if (helper is null) {
+				helper = new Thread(() => {
+					using (Tools.Threads.EnterLockScope(gate.SharedLock)) {
+						ready = true;
+						gate.Pulse();
+					}
+				});
+				helper.Start();
+			}
+			return ready;
+		};
+		var scope = new ProducerConsumerScope(gate, semaphore, condition);
+
+		// The helper's pulse woke the constructor, which checked the condition again and kept the monitor and the permit
+		Assert.That(checks, Is.EqualTo(2));
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.True);
+		Assert.That(semaphore.CurrentCount, Is.Zero);
+		scope.Dispose();
+		Assert.That(helper.Join(TimeSpan.FromSeconds(10)), Is.True);
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
+		Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
+	}
+
+	/// <summary>A condition that throws makes the constructor leave its own monitor entry and return its permit.</summary>
+	[Test]
+	public void ProducerConsumerScopeUnwindsWhenItsConditionThrows([Values] bool hasOuterMonitor) {
+		// A monitor entered outside the scope stays entered after the failed construction leaves its own entry
+		using var gate = new ProducerConsumerLock();
+		using var semaphore = new SemaphoreSlim(1, 1);
+		Func<bool> condition = () => throw new InvalidOperationException("condition failed");
+		MonitorScope? outer = hasOuterMonitor ? Tools.Threads.EnterLockScope(gate.SharedLock) : null;
+		Assert.That(() => new ProducerConsumerScope(gate, semaphore, condition),
+			Throws.TypeOf<InvalidOperationException>().With.Message.EqualTo("condition failed"));
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.EqualTo(hasOuterMonitor));
+		Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
+		outer?.Dispose();
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
+	}
+
+	/// <summary>A disposed owner fails the construction even when the condition holds.</summary>
+	[Test]
+	public void ProducerConsumerScopeThrowsWhenItsOwnerIsDisposedThoughItsConditionHolds() {
+		// The condition disposes the owner and still holds, so only the disposal check can fail the construction
+		using var gate = new ProducerConsumerLock();
+		using var semaphore = new SemaphoreSlim(1, 1);
+		using var bound = new WaitBound(gate);
+		Func<bool> condition = () => {
+			bound.ThrowIfExpired();
+			gate.Dispose();
+			return true;
+		};
+		Assert.That(() => new ProducerConsumerScope(gate, semaphore, condition), Throws.TypeOf<ObjectDisposedException>());
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
+		Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
+	}
+
+	/// <summary>A scope whose condition is false pulses the monitor before it waits, so another waiting scope checks its condition again.</summary>
+	[Test]
+	public void ProducerConsumerScopePulsesBeforeWaitingSoAnotherWaiterChecksAgain() {
+		// The first scope waits for a flag that the second scope's condition sets before it fails once and waits too
+		using var gate = new ProducerConsumerLock();
+		using var firstSemaphore = new SemaphoreSlim(1, 1);
+		using var secondSemaphore = new SemaphoreSlim(1, 1);
+		var flag = false;
+		var secondChecks = 0;
+		var first = new ScopeWaiter(gate, firstSemaphore, () => flag);
+		Assert.That(SpinWait.SpinUntil(() => first.Checks > 0, TimeSpan.FromSeconds(10)), Is.True);
+		var second = new ScopeWaiter(gate, secondSemaphore, () => {
+			flag = true;
+			return ++secondChecks > 1;
+		});
+
+		// Only the second scope's pulse before its wait wakes the first, whose disposal then wakes the second
+		Assert.That(first.Thread.Join(TimeSpan.FromSeconds(10)), Is.True);
+		Assert.That(first.Error, Is.Null);
+		Assert.That(first.Checks, Is.EqualTo(2));
+		Assert.That(second.Thread.Join(TimeSpan.FromSeconds(10)), Is.True);
+		Assert.That(second.Error, Is.Null);
+	}
+
+	/// <summary>A construction whose condition throws pulses the monitor before it leaves it, so a waiting scope checks its condition again.</summary>
+	[Test]
+	public void FailedProducerConsumerScopePulsesBeforeLeavingTheMonitor() {
+		// A scope waits for a flag that the condition of a second scope sets before it throws
+		using var gate = new ProducerConsumerLock();
+		using var waiterSemaphore = new SemaphoreSlim(1, 1);
+		using var semaphore = new SemaphoreSlim(1, 1);
+		var flag = false;
+		var waiter = new ScopeWaiter(gate, waiterSemaphore, () => flag);
+		Assert.That(SpinWait.SpinUntil(() => waiter.Checks > 0, TimeSpan.FromSeconds(10)), Is.True);
+		Func<bool> condition = () => {
+			flag = true;
+			throw new InvalidOperationException("condition failed");
+		};
+		Assert.That(() => new ProducerConsumerScope(gate, semaphore, condition), Throws.TypeOf<InvalidOperationException>());
+
+		// Only the failed construction's pulse wakes the waiting scope, which checks again and finds the flag set
+		Assert.That(waiter.Thread.Join(TimeSpan.FromSeconds(10)), Is.True);
+		Assert.That(waiter.Error, Is.Null);
+		Assert.That(waiter.Checks, Is.EqualTo(2));
+		Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
+	}
+
+	/// <summary>A construction interrupted while it enters the monitor returns its permit and does not touch the monitor that it never entered.</summary>
+	[Test]
+	public void InterruptedProducerConsumerScopeReturnsItsPermitWithoutTouchingTheMonitor() {
+		// The test holds the monitor, so a scope created on another thread takes its permit and blocks entering the monitor
+		using var gate = new ProducerConsumerLock();
+		using var semaphore = new SemaphoreSlim(1, 1);
+		using (Tools.Threads.EnterLockScope(gate.SharedLock)) {
+			var waiter = new ScopeWaiter(gate, semaphore, static () => true);
+			Assert.That(SpinWait.SpinUntil(() => semaphore.CurrentCount == 0, TimeSpan.FromSeconds(10)), Is.True);
+
+			// The interrupt ends the blocked entry, so the construction returns its permit and leaves the monitor to the test
+			waiter.Thread.Interrupt();
+			Assert.That(waiter.Thread.Join(TimeSpan.FromSeconds(10)), Is.True);
+			Assert.That(waiter.Error, Is.TypeOf<ThreadInterruptedException>());
+			Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
+			Assert.That(Monitor.IsEntered(gate.SharedLock), Is.True);
+		}
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
 	}
 
 	[Test]
@@ -190,5 +371,70 @@ public class LeafValueScopeTests {
 		Assert.That(operation.IsCompleted, Is.True);
 		Assert.That(operation.IsCompletedSuccessfully, Is.False);
 		Assert.That(() => operation.GetAwaiter().GetResult(), Throws.TypeOf<NotSupportedException>());
+	}
+
+	/// <summary>Pulses a producer-consumer lock once ten seconds have passed, so that a scope still waiting there checks its condition again.</summary>
+	/// <remarks>A condition that calls <see cref="ThrowIfExpired"/> then fails the test instead of letting the wait hang the run.</remarks>
+	private sealed class WaitBound : IDisposable {
+		private readonly Timer _timer;
+		private volatile bool _expired;
+
+		/// <summary>Starts the ten seconds after which the bound pulses <paramref name="gate"/>.</summary>
+		public WaitBound(ProducerConsumerLock gate)
+			=> _timer = new Timer(_ => {
+				_expired = true;
+				gate.Pulse();
+			}, null, TimeSpan.FromSeconds(10), Timeout.InfiniteTimeSpan);
+
+		/// <summary>Throws <see cref="TimeoutException"/> once the bound has passed.</summary>
+		public void ThrowIfExpired() {
+			// A condition checked again after the bound's pulse ends the wait with this exception
+			if (_expired)
+				throw new TimeoutException("The scope was still waiting when the bound passed.");
+		}
+
+		/// <summary>Stops the timer, so a test that ended in time is never pulsed.</summary>
+		public void Dispose() => _timer.Dispose();
+	}
+
+	/// <summary>Creates a producer-consumer scope on a background thread, counts its condition checks and disposes the scope there once it is created.</summary>
+	/// <remarks>
+	/// The condition fails after a thousand checks, and the thread leaves the monitor before it ends, so a broken scope fails the test instead of
+	/// hanging it.
+	/// </remarks>
+	private sealed class ScopeWaiter {
+		private int _checks;
+
+		/// <summary>Starts the thread that creates and disposes the scope.</summary>
+		public ScopeWaiter(ProducerConsumerLock gate, SemaphoreSlim semaphore, Func<bool> condition) {
+			// The thread records why the scope failed instead of letting the exception end the test host
+			Thread = new Thread(() => {
+				try {
+					using var scope = new ProducerConsumerScope(gate, semaphore, () => {
+						if (Interlocked.Increment(ref _checks) > 1000)
+							throw new TimeoutException("The condition was checked again without waiting on the monitor.");
+						return condition();
+					});
+				} catch (Exception error) {
+					Error = error;
+				} finally {
+					// A thread that ended inside the monitor would block every later entry
+					while (Monitor.IsEntered(gate.SharedLock)) {
+						Error ??= new SynchronizationLockException("The thread still held the monitor after the scope ended.");
+						Monitor.Exit(gate.SharedLock);
+					}
+				}
+			}) { IsBackground = true };
+			Thread.Start();
+		}
+
+		/// <summary>The thread that creates and disposes the scope.</summary>
+		public Thread Thread { get; }
+
+		/// <summary>How often the scope has checked its condition.</summary>
+		public int Checks => Volatile.Read(ref _checks);
+
+		/// <summary>The exception that ended the scope's construction or disposal, or null when both completed.</summary>
+		public Exception Error { get; private set; }
 	}
 }
