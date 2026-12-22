@@ -16,7 +16,6 @@ namespace Sphere10.Framework;
 public readonly struct PageScope<TItem> : IScope {
 	private readonly CacheBase<long, IMemoryPage<TItem>> _cache;
 	private readonly CachedItem<IMemoryPage<TItem>> _cachedItem;
-	private readonly DynamicStreamPage<TItem> _streamPage;
 	private readonly Action _close;
 
 	/// <summary>Pins a cached page until the scope is disposed.</summary>
@@ -30,17 +29,6 @@ public readonly struct PageScope<TItem> : IScope {
 		cache.Protect(cachedItem);
 		_cache = cache;
 		_cachedItem = cachedItem;
-		_streamPage = null;
-		_close = null;
-	}
-
-	/// <summary>Opens a dynamic stream page until the scope is disposed.</summary>
-	internal PageScope(DynamicStreamPage<TItem> streamPage) {
-		Guard.ArgumentNotNull(streamPage, nameof(streamPage));
-		streamPage.Open();
-		_cache = null;
-		_cachedItem = null;
-		_streamPage = streamPage;
 		_close = null;
 	}
 
@@ -49,16 +37,13 @@ public readonly struct PageScope<TItem> : IScope {
 		Guard.ArgumentNotNull(close, nameof(close));
 		_cache = null;
 		_cachedItem = null;
-		_streamPage = null;
 		_close = close;
 	}
 
-	/// <summary>Releases the page by unpinning a cached page, closing a stream page or running the custom cleanup.</summary>
+	/// <summary>Releases the page by unpinning a cached page or running the custom cleanup.</summary>
 	public void Dispose() {
 		if (_cachedItem is not null)
 			_cache.Unprotect(_cachedItem);
-		else if (_streamPage is not null)
-			_streamPage.Close();
 		else
 			_close();
 	}

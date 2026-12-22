@@ -152,9 +152,13 @@ public class ExtendedMemoryStream : Stream, ILoadable {
 		}
 	}
 
+	/// <summary>
+	/// Writes <paramref name="count"/> bytes of <paramref name="buffer"/> from <paramref name="offset"/>, which may be the array's end when nothing is written.
+	/// </summary>
 	public override void Write(byte[] buffer, int offset, int count) {
+		// A stream decorator writes an empty span as an empty array, as Stream allows
 		Guard.ArgumentNotNull(buffer, nameof(buffer));
-		Guard.ArgumentInRange(offset, 0, buffer.Length - 1, nameof(offset));
+		Guard.ArgumentInRange(offset, 0, buffer.Length, nameof(offset));
 		Guard.ArgumentInRange(count, 0, buffer.Length - offset, nameof(count));
 		Write(buffer.AsSpan(offset, count));
 	}

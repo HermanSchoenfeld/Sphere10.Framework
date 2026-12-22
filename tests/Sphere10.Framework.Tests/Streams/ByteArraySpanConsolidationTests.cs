@@ -208,19 +208,15 @@ public class ByteArraySpanConsolidationTests {
 		Assert.That(() => writer.Write(null, -1, -1), Throws.TypeOf<ObjectDisposedException>());
 	}
 
+	/// <summary>Reads an item's raw bytes, as an owned snapshot or into a caller's span, through span reads alone, including an item on a later dynamic page.</summary>
 	[Test]
 	public void RawItemReadsPreserveLegacySnapshotsAndFillDestinationSpans([Values] StreamPagedListType type, [Values] bool snapshot) {
+		// Two items per dynamic page put item 3 on the second page
 		using var stream = new TransportProbeStream { MaximumRead = 2 };
 		var list = new StreamPagedList<int>(type, PrimitiveSerializer<int>.Instance, stream, type == StreamPagedListType.Dynamic ? 2 : 16);
 		list.AddRange(new[] { 1, 2, 3, 0x41424344 });
 		stream.ResetReadCounts();
 		var destination = new byte[4];
-		if (type == StreamPagedListType.Dynamic && snapshot) {
-			Assert.That(() => list.ReadItemBytes(3, 0, null, out destination), Throws.TypeOf<IndexOutOfRangeException>());
-			Assert.That(stream.ArrayReads, Is.Zero);
-			Assert.That(stream.SpanReads, Is.Zero);
-			return;
-		}
 		if (snapshot) {
 			Assert.That(list.ReadItemBytes(3, 0, null, out destination), Is.EqualTo(4));
 		} else {

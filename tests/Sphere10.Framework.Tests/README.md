@@ -54,7 +54,7 @@ Quote filter expressions so the shell does not interpret `|` or `&`. Add
 | Group | Selection | Notes |
 |---|---|---|
 | Ordinary fixtures | Run by default | Most fixtures run their children in parallel. |
-| `StorageIntegration` category | Run by default locally; in GitHub only the Integration tests workflow runs it | The B-tree, buffer, paged, stream-mapped, stream-mapped Merkle, stream-paged and transactional collection fixtures, the clustered-stream fixtures and every ObjectSpaces fixture. |
+| `StorageIntegration` category | Run by default locally; in GitHub only the Integration tests workflow runs it | The B-tree, buffer, paged, stream-mapped, stream-mapped Merkle, stream-paged and transactional collection fixtures, the BSOB fixtures, the clustered-stream fixtures and every ObjectSpaces fixture. |
 | `Packaging` category | Run by default | `PackageScriptTests` only. It needs PowerShell, as described in [Requirements](#requirements). |
 | `Performance` category | `[Explicit]`, so a filter must select it | `BufferedStreamPerformanceTests` only. It writes JSON and CSV results to a new folder under the temporary directory, or to the `BufferedStreamPerformanceDirectory` test parameter. |
 | Ignored | Never run | `FastMarshalStructSerializerTests`, one `StringFormatterTests` case and one `ScopeAllocationDiagnostics` case. |
@@ -141,6 +141,17 @@ Shared collection tests for the [collections domain](../../src/Sphere10.Framewor
 | [SampledCallTreeTests](Collections/SampledCallTreeTests.cs) | `SampledCallTree<T>.Build` inclusive and exclusive counts, recursion, node and depth bounds, and cancellation. |
 | [StreamPersistedCollectionTestsBase](Collections/StreamPersistedCollectionTestsBase.cs) | Base class that creates memory, file-mapped and transactional backing streams for stream-persisted collection fixtures. |
 
+### Collections/BSOB
+
+Tests for the [BSOB stores](../../src/Sphere10.Framework/Collections/BSOB), in the `StorageIntegration` category.
+[`BSOBTestData`](Collections/BSOB/BSOBTestData.cs) supplies the temporary files, keys and values.
+
+| Fixture | Purpose |
+|---|---|
+| [BSOBDictionaryTests](Collections/BSOB/BSOBDictionaryTests.cs) | `BSOBDictionary` reopen, latest records, keys of the same checksum through a supplied key checksum, refused changes, commit, rollback, disposal, purge, recovery of interrupted purges, unloaded and read-only files, clear, failed enumeration and random changes checked against a `Dictionary`. |
+| [BSOBDictionaryTraitTests](Collections/BSOB/BSOBDictionaryTraitTests.cs) | `BSOBDictionary<DateTime>` traits through a reopen, purge before a time and the refusal of a trait serializer of variable size. |
+| [BSOBHashSetTests](Collections/BSOB/BSOBHashSetTests.cs) | `BSOBHashSet` add, remove, reopen, rollback and purge, and the set suite through a `ProjectedSet` of serialized items. |
+
 ### Collections/BTree
 
 Tests for the B-tree, B+ tree and lookup implementations.
@@ -216,6 +227,14 @@ Tests for extended and adapted lists.
 | [SortedListTests](Collections/Lists/SortedListTests.cs) | `SortedList` ascending and descending ordering. |
 | [UpdateOnlyListTests](Collections/Lists/UpdateOnlyListTests.cs) | `UpdateOnlyList` add, insert and remove under the fixed, by-block and minimum-required preallocation policies. |
 
+### Collections/Lookup
+
+Tests for lookups.
+
+| Fixture | Purpose |
+|---|---|
+| [CompactLookupTests](Collections/Lookup/CompactLookupTests.cs) | `CompactLookup` grouping, removal of one value and of a whole key, keys sharing a bucket, growth, clearing, failed enumeration after a change and random changes checked against `ToLookup`. |
+
 ### Collections/Observable
 
 Tests for observable collections.
@@ -253,12 +272,13 @@ Tests for queues.
 
 ### Collections/Sets
 
-Tests for sets and Bloom filters. `SetTestsBase` is also used by the stream-mapped and transactional set fixtures.
+Tests for sets and Bloom filters. `SetTestsBase` is also used by the stream-mapped, transactional and BSOB set fixtures.
 
 | Fixture | Purpose |
 |---|---|
 | [BloomFilterTests](Collections/Sets/BloomFilterTests.cs) | `HashedBloomFilter` and `MurMur3BloomFilter` consistency and absence of false negatives. |
 | [HashSetTests](Collections/Sets/HashSetTests.cs) | Runs the set suite on the .NET `HashSet<T>` as a baseline. |
+| [ProjectedSetTests](Collections/Sets/ProjectedSetTests.cs) | Runs the set suite on a `ProjectedSet` of items kept as serialized bytes, and checks its `CopyTo`. |
 | [ReferenceHashSetTests](Collections/Sets/ReferenceHashSetTests.cs) | `ReferenceHashSet` add and remove by reference identity. |
 | [SetTestsBase](Collections/Sets/SetTestsBase.cs) | Abstract `ISet<T>` suite for membership, enumeration and set algebra. |
 
@@ -300,7 +320,7 @@ Tests for stream-paged lists. `StreamPagedListTests_Bug1.cs` is commented out.
 
 | Fixture | Purpose |
 |---|---|
-| [StreamPagedListTests](Collections/StreamPaged/StreamPagedListTests.cs) | `StreamPagedList` add, update, read, fixed-size pages, raw item reads and integration across storage types. |
+| [StreamPagedListTests](Collections/StreamPaged/StreamPagedListTests.cs) | `StreamPagedList` add, update, read, fixed-size pages, dynamic pages through a reopen, an append after removal and a read during enumeration, raw item reads and integration across storage types. |
 | [StreamPagedSpanTests](Collections/StreamPaged/StreamPagedSpanTests.cs) | Caller-storage reads, short reads, page-local indexing, allocations and repeated page-scope disposal. |
 
 ### Collections/Transactional
@@ -314,6 +334,7 @@ Tests for file transactions and transactional collections.
 | [TransactionalDictionaryCLKTests](Collections/Transactional/TransactionalDictionaryCLKTests.cs) | Runs the transactional dictionary suite with constant-length keys and checks a broken key serializer. |
 | [TransactionalDictionaryTests](Collections/Transactional/TransactionalDictionaryTests.cs) | Runs the transactional dictionary suite on the key-value-list implementation. |
 | [TransactionalDictionaryTestsBase](Collections/Transactional/TransactionalDictionaryTestsBase.cs) | Abstract `TransactionalDictionary` suite for CRUD and committed, rolled-back and abandoned state. |
+| [TransactionalDynamicStreamPagedListTests](Collections/Transactional/TransactionalDynamicStreamPagedListTests.cs) | `TransactionalDynamicStreamPagedList` items of growing size through a reopen, rollback to the committed items, rollback of a new file, disposal without commit and the items that rolled-back handlers see. |
 | [TransactionalFileMappedBufferTests](Collections/Transactional/TransactionalFileMappedBufferTests.cs) | `TransactionalFileMappedBuffer` page edits and deletes, markers, commit, rollback, resume and events. |
 | [TransactionalHashSetTests](Collections/Transactional/TransactionalHashSetTests.cs) | Runs the set suite on `TransactionalHashSet` and checks that disposal closes the file and discards what was not committed. |
 | [TransactionalListTests](Collections/Transactional/TransactionalListTests.cs) | `TransactionalList` commit, rollback and reload of earlier states, and the refusal of every change to a file opened for reading. |
@@ -656,7 +677,7 @@ Tests for the [streams domain](../../src/Sphere10.Framework/Streams).
 | [BufferedStreamTests](Streams/BufferedStreamTests.cs) | `BufferedStream` ownership, read-ahead, cursor synchronization, length caching, async, copy and failure paths. |
 | [ByteArraySpanConsolidationTests](Streams/ByteArraySpanConsolidationTests.cs) | Array and span transport through wrapper streams and endian readers and writers. |
 | [EncryptedStreamTests](Streams/EncryptedStreamTests.cs) | `EncryptedStream` vectors, counter positions, async transfers, ownership and validation. |
-| [ExtendedMemoryStreamTests](Streams/ExtendedMemoryStreamTests.cs) | `ExtendedMemoryStream` over each buffer type, span operations and allocations. |
+| [ExtendedMemoryStreamTests](Streams/ExtendedMemoryStreamTests.cs) | `ExtendedMemoryStream` over each buffer type, span operations, zero-length writes at the end of an array and allocations. |
 | [FragmentReadSpanTests](Streams/FragmentReadSpanTests.cs) | Fragment providers used by `FragmentedStream` span reads and writes. |
 | [FragmentedStreamDisposalTests](Streams/FragmentedStreamDisposalTests.cs) | `FragmentedStream` synchronous and async provider disposal. |
 | [FragmentedStreamTests](Streams/FragmentedStreamTests.cs) | `FragmentedStream` reads, writes, seeking and length changes. |

@@ -300,6 +300,22 @@ public static class Sphere10FrameworkDefaults {
 	/// </summary>
 	public const string DefaultSpatialMerkleTreeIndexName = "Spatial Tree";
 
+	/// <summary>
+	/// Default number of records that a page of a BSOB dictionary's list holds. A page keeps the offsets of its records in memory, and its header stores their sizes.
+	/// </summary>
+	public const long BSOBPageSize = 4096;
+
+	/// <summary>
+	/// Extension that a BSOB dictionary adds to its file's path to name the sibling file that a purge writes the kept records to.
+	/// </summary>
+	public const string BSOBPurgeFileExtension = ".purge";
+
+	/// <summary>
+	/// Extension that a BSOB dictionary adds to its purge file's path to name the empty file that marks the purge file complete. Opening the dictionary moves a
+	/// purge file marked complete over the dictionary's file, and deletes one that is not.
+	/// </summary>
+	public const string BSOBPurgeDoneFileExtension = ".done";
+
 }
 
 

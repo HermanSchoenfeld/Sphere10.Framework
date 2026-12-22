@@ -18,17 +18,18 @@ namespace Sphere10.Framework.Tests;
 [Category("StorageIntegration")]
 public class ValuePageScopeTests {
 
+	/// <summary>Refuses a scope without the cached page or the cleanup action it was asked to own.</summary>
 	[Test]
-	public void ConstructionRequiresItsSelectedResource([Values(0, 1, 2, 3)] int resource) {
+	public void ConstructionRequiresItsSelectedResource([Values(0, 1, 2)] int resource) {
+		// Stream pages keep nothing per access, so a scope owns either a cached page or a custom cleanup
 		var cache = new ActionCache<long, IMemoryPage<int>>(_ => null);
 		Assert.That(() => {
 			_ = resource switch {
 				0 => new PageScope<int>(null, new CachedItem<IMemoryPage<int>>()),
 				1 => new PageScope<int>(cache, null),
-				2 => new PageScope<int>((DynamicStreamPage<int>)null),
 				_ => new PageScope<int>((Action)null)
 			};
-		}, Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo(new[] { "cache", "cachedItem", "streamPage", "close" }[resource]));
+		}, Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo(new[] { "cache", "cachedItem", "close" }[resource]));
 	}
 
 	[Test]
@@ -158,8 +159,10 @@ public class ValuePageScopeTests {
 		Assert.That(attempts, Is.EqualTo(2));
 	}
 
+	/// <summary>Routes a scope opened through the interface to the list's override, and leaves stream pages loaded once it closes.</summary>
 	[Test]
 	public void StreamInterfaceDispatchesToTheTypedVirtualScopeOverride([Values] StreamPagedListType type) {
+		// Stream pages keep their item positions in memory, so closing the scope leaves the page loaded
 		using var stream = new MemoryStream();
 		var list = new CallbackStreamPagedList(type, stream);
 		list.AddRange(new[] { 7, 8 });
@@ -171,7 +174,7 @@ public class ValuePageScopeTests {
 		Assert.That(list.Pages[0].State, Is.EqualTo(PageState.Loaded));
 		scope.Dispose();
 		Assert.That(list.Closed, Is.EqualTo(closed + 1));
-		Assert.That(list.Pages[0].State, Is.EqualTo(type == StreamPagedListType.Dynamic ? PageState.Unloaded : PageState.Loaded));
+		Assert.That(list.Pages[0].State, Is.EqualTo(PageState.Loaded));
 		Span<byte> destination = stackalloc byte[sizeof(int)];
 		Assert.That(list.ReadItemBytes(0, 0, destination), Is.EqualTo(sizeof(int)));
 		Assert.That(list.Opened, Is.EqualTo(opened + 2));

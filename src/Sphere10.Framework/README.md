@@ -462,6 +462,10 @@ Object spaces abstract the storage and retrieval of typed objects across multipl
 
 Object spaces provide structured embedded persistence. See the [ObjectSpace guide](ObjectSpaces/README.md) for schemas, live-record enumeration, identity and ownership, unique/nonunique queries, autosave and current graph limitations. New stores use `Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder` (256), overridable through `WithIndexBTreeOrder`. Opening existing stores requires their original order or an already bound matching definition; historical default stores used 64. Follow the guide's [storage-opening contract](ObjectSpaces/README.md#new-store-defaults-and-existing-storage) and preserve the original layout. The [WinForms tester](../../utils/Sphere10.Framework.Utils.WinFormsTester/README.md) retains its original ObjectSpace screen. The [ObjectSpace suite](../../utils/Sphere10.Framework.Utils.Profiler/ObjectSpaces/README.md) in the general profiling project compares storage and index settings using reproducible workloads.
 
+### 🗃️ BSOB
+
+`BSOBDictionary`, `BSOBDictionary<TTrait>` and `BSOBHashSet` keep millions of small binary values under binary keys in one transactional file, while memory holds only a compact index from key hashes to record indexes. Changes append records, commits and rollbacks follow the transactional stream beneath them, and a purge rewrites the file without replaced, removed or expired records and recovers after a crash. See the [BSOB guide](Collections/BSOB/README.md).
+
 ### 🌳 Merkle Trees
 
 Sphere10 Framework includes multiple merkle-tree implementations optimized for different use cases:
@@ -500,7 +504,7 @@ The framework integrates deeply with the library's collections and storage primi
 The transactional subsystem provides commit/rollback primitives for configured file-backed collections and custom backends:
 
 - **Transactional Scopes**: `ITransactionalScope` defines begin/commit/rollback operations. Context-aware scopes coordinate nesting and ownership; the concrete backend determines isolation and participation.
-- **Transactional Collections**: `TransactionalList<T>`, `TransactionalDictionary<TKey, TValue>`, and `TransactionalHashSet<T>` provide ACID semantics over persistent storage.
+- **Transactional Collections**: `TransactionalList<T>`, `TransactionalDictionary<TKey, TValue>`, `TransactionalHashSet<T>` and `TransactionalDynamicStreamPagedList<TItem>` provide ACID semantics over persistent storage, and the [BSOB](Collections/BSOB/README.md) stores build on the last of them.
 - **Transactional Streams**: `TransactionalStream` wraps a stream with commit/rollback capabilities, enabling atomic multi-operation updates.
 - **File Transactions**: `FileTransaction` and `FileTransactionScope` coordinate file-system operations within a transactional boundary.
 
@@ -1109,14 +1113,16 @@ The checksum example registers a named lookup attachment and reserves streams fo
 ```csharp
 using Sphere10.Framework;
 using System.IO;
+using System.Text;
 
-// StreamPagedList loads pages into memory as needed (more efficient for sequential access)
+// StreamPagedList keeps its items in the stream, adds and removes them only at the end, and keeps the item offsets of each page in memory
 using var pagedStream = new FileStream("pages.dat", FileMode.Create, FileAccess.ReadWrite);
 
+// Variable-size items take dynamic pages, whose page size counts items
 var pagedList = new StreamPagedList<string>(
     new StringSerializer(Encoding.UTF8),
     pagedStream,
-    pageSize: 4096  // 4KB pages, tuned for your access patterns
+    pageSize: 4096  // up to 4096 items per page
 );
 
 // Add thousands of items
@@ -1124,19 +1130,20 @@ for (int i = 0; i < 100_000; i++) {
     pagedList.Add($"Item {i}");
 }
 
-// Sequential access is fast (page already in memory)
+// Each read seeks to the item's offset and reads the item from the stream
 for (int i = 0; i < 10; i++) {
     Console.WriteLine(pagedList[i]);
 }
 
-// Random access loads the needed page
+// Random access needs no scan, since the item's page holds its offset
 var item50000 = pagedList[50000];
 
-// For constant-size items, use constant-size serializer for direct indexing
+// For constant-size items, use constant-size serializer for direct indexing. They take static pages, whose page size counts bytes, in a stream of their own
+using var fixedStream = new FileStream("fixed.dat", FileMode.Create, FileAccess.ReadWrite);
 var constSizeList = new StreamPagedList<string>(
     new StringSerializer(Encoding.UTF8).AsConstantSize(50),  // Fixed 50-byte strings
-    pagedStream,
-    pageSize: 4096
+    fixedStream,
+    pageSize: 4096  // 4 KB pages
 );
 // Now can directly calculate position: position = itemIndex * itemSize
 // Without scanning through variable-length items
