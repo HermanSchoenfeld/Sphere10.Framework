@@ -18,6 +18,28 @@ namespace Sphere10.Framework;
 public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 	public const int MaxHeight = 20;
 	public const byte Version = 1;
+
+	/// <summary>The length in bytes of a private key.</summary>
+	private const int PrivateKeyLength = 64;
+
+	/// <summary>The offset in a private key of the identifier of its one-time scheme.</summary>
+	private const int PrivateKeyOTSOffset = 1;
+
+	/// <summary>The offset in a private key of its height, where a batch holds two to the power of the height one-time keys.</summary>
+	private const int PrivateKeyHeightOffset = 3;
+
+	/// <summary>The offset in a private key of the parameters of its one-time scheme.</summary>
+	private const int PrivateKeyParametersOffset = 4;
+
+	/// <summary>The length in bytes of the secret that ends a private key.</summary>
+	private const int PrivateKeySecretLength = 32;
+
+	/// <summary>The length in bytes of the key code, batch number and spam code that precede the batch root in a public key.</summary>
+	private const int PublicKeyHeaderLength = 16;
+
+	/// <summary>The highest one-time key index that the two index bytes of a signature can carry.</summary>
+	private const int MaxOTSIndex = ushort.MaxValue;
+
 	private readonly IOTSAlgorithm _ots;
 
 	public AMS(AMSOTS ots)
@@ -53,16 +75,22 @@ public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 	public override bool TryParsePrivateKey(ReadOnlySpan<byte> bytes, out PrivateKey privateKey)
 		=> PrivateKey.TryParse(bytes, _ots.Config.HashFunction, out privateKey);
 
+	/// <summary>
+	/// Creates a private key from a 256-bit secret. The key holds the version, the identifier of the one-time scheme, the height of this
+	/// scheme, the parameters of the one-time scheme and the secret.
+	/// </summary>
 	public override PrivateKey GeneratePrivateKey(ReadOnlySpan<byte> secret) {
-		if (secret.Length != 32)
+		// Refuse a secret of another length
+		if (secret.Length != PrivateKeySecretLength)
 			throw new ArgumentException("Must be 256-bit value", nameof(secret));
-		var rawBytes = new byte[64];
-		Array.Fill(rawBytes, (byte)0);
+
+		// Write the header, then the secret into the last bytes
+		var rawBytes = new byte[PrivateKeyLength];
 		rawBytes[0] = Version;
-		EndianBitConverter.Little.WriteTo((byte)_ots.Config.AMSID, rawBytes, 1);
-		rawBytes[3] = (byte)Config.H;
-		_ots.SerializeParameters(rawBytes.AsSpan(4, 28));
-		secret.CopyTo(rawBytes.AsSpan(^32));
+		EndianBitConverter.Little.WriteTo((byte)_ots.Config.AMSID, rawBytes, PrivateKeyOTSOffset);
+		rawBytes[PrivateKeyHeightOffset] = (byte)Config.H;
+		_ots.SerializeParameters(rawBytes.AsSpan(PrivateKeyParametersOffset, PrivateKeyLength - PrivateKeySecretLength - PrivateKeyParametersOffset));
+		secret.CopyTo(rawBytes.AsSpan(^PrivateKeySecretLength));
 		return new PrivateKey(rawBytes, _ots.Config.HashFunction);
 	}
 
@@ -87,7 +115,16 @@ public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 		return new PublicKey(rawPubKey);
 	}
 
+	/// <summary>
+	/// Tells whether the bytes are the public key of one of the private key's batches. Bytes of any length other than that of a public
+	/// key are not.
+	/// </summary>
 	public override bool IsPublicKey(PrivateKey privateKey, ReadOnlySpan<byte> publicKeyBytes) {
+		// Bytes of another length hold no batch number to look up
+		if (publicKeyBytes.Length != PublicKeyHeaderLength + _ots.Config.DigestSize)
+			return false;
+
+		// Compare with the public key of the batch that the bytes name
 		var batchNo = PublicKey.ExtractBatchNo(publicKeyBytes);
 		return
 			privateKey.KeyCode == PublicKey.ExtractKeyCode(publicKeyBytes) &&
@@ -106,9 +143,19 @@ public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 		return SignDigest(privateKey, messageDigest, batchNo, otsIndex);
 	}
 
+	/// <summary>
+	/// Signs a message digest with the one-time key at an index of a batch. The digest must be exactly as long as a digest of the
+	/// one-time scheme, which is the only length that verification accepts. The index must name a one-time key of the batch and fit
+	/// the two index bytes of a signature.
+	/// </summary>
 	public byte[] SignDigest(PrivateKey privateKey, ReadOnlySpan<byte> messageDigest, ulong batchNo, int otsIndex) {
-		var builder = new ByteArrayBuilder();
+		// Refuse a digest of another length and an index outside the batch before any batch is derived
+		Guard.Argument(messageDigest.Length == _ots.Config.DigestSize, nameof(messageDigest), $"Message digest must be {_ots.Config.DigestSize} bytes");
+		var lastIndex = Math.Min((1 << privateKey.Height) - 1, MaxOTSIndex);
+		Guard.ArgumentInRange(otsIndex, 0, lastIndex, nameof(otsIndex), $"One-time key index must be in range [0 - {lastIndex}]");
+
 		// Append header
+		var builder = new ByteArrayBuilder();
 		builder.Append(privateKey.Height);
 		builder.Append(EndianBitConverter.Little.GetBytes((ushort)otsIndex));
 
@@ -142,12 +189,29 @@ public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 		return sig;
 	}
 
+	/// <summary>
+	/// Verifies a signature of a message digest under the public key of a batch. The digest must be exactly as long as a digest of the
+	/// one-time scheme. A signature whose header names a one-time key outside its batch does not verify, and nothing verifies under
+	/// bytes of any length other than that of a public key.
+	/// </summary>
 	public override bool VerifyDigest(ReadOnlySpan<byte> signature, ReadOnlySpan<byte> digest, ReadOnlySpan<byte> publicKey) {
+		// Refuse a digest of another length and a signature whose length does not match its height
 		Guard.Argument(digest.Length == _ots.Config.DigestSize, nameof(digest), $"Message digest must be {_ots.Config.DigestSize} bytes");
 		Guard.Ensure(IsWellFormedSignature(signature), "Not a valid AMS signature");
+
+		// Bytes of another length hold no batch root to verify against
+		if (publicKey.Length != PublicKeyHeaderLength + _ots.Config.DigestSize)
+			return false;
+
+		// Read the header, where a batch of this height has no one-time key at an index of its length or beyond
 		var reader = new ByteSpanReader(EndianBitConverter.Little);
 		var height = reader.ReadByte(signature);
 		var otsIndex = reader.ReadUInt16(signature);
+		var batchLength = 1 << height;
+		if (otsIndex >= batchLength)
+			return false;
+
+		// Read the one-time public key, the one-time signature and the authentication path
 		var otsPubKey = reader.ReadBytes2D(signature, _ots.Config.PublicKeySize.Length, _ots.Config.PublicKeySize.Width);
 		var otsSig = reader.ReadBytes2D(signature, _ots.Config.SignatureSize.Length, _ots.Config.SignatureSize.Width);
 		var proof = new byte[height][];
@@ -156,7 +220,7 @@ public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 
 		// OTS Key must exist in batch
 		var otsPubKeyHash = Config.OTS.UsePublicKeyHashOptimization ? otsPubKey.AsFlatSpan() : _ots.ComputeKeyHash(otsPubKey);
-		if (!MerkleMath.VerifyExistenceProof(_ots.Config.HashFunction, PublicKey.ExtractBatchRoot(publicKey).ToArray(), MerkleSize.FromLeafCount(1 << height), MerkleCoordinate.LeafAt(otsIndex), otsPubKeyHash, proof))
+		if (!MerkleMath.VerifyExistenceProof(_ots.Config.HashFunction, PublicKey.ExtractBatchRoot(publicKey).ToArray(), MerkleSize.FromLeafCount(batchLength), MerkleCoordinate.LeafAt(otsIndex), otsPubKeyHash, proof))
 			return false;
 
 		// OTS sig must be valid
@@ -223,10 +287,12 @@ public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 			return false;
 		}
 
+		/// <summary>Tells whether the other key has the same bytes.</summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		protected bool Equals(Key other) => Equals(RawBytes, other.RawBytes);
+		protected bool Equals(Key other) => other is not null && ByteArrayEqualityComparer.Instance.Equals(RawBytes, other.RawBytes);
 
-		public override int GetHashCode() => (RawBytes != null ? RawBytes.GetHashCode() : 0);
+		/// <summary>Returns a hash code of the key's bytes, so that keys with the same bytes share one.</summary>
+		public override int GetHashCode() => RawBytes != null ? ByteArrayEqualityComparer.Instance.GetHashCode(RawBytes) : 0;
 
 		#region IKey
 
@@ -246,11 +312,14 @@ public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 
 		internal PrivateKey(byte[] immutableRawBytes, CHF chf)
 			: base(immutableRawBytes) {
+			// Refuse bytes of another length or version
+			Guard.Argument(immutableRawBytes.Length == PrivateKeyLength, nameof(immutableRawBytes), $"Private key must be {PrivateKeyLength} bytes");
 			Version = immutableRawBytes[0];
 			Guard.Argument(Version == AMS.Version, nameof(immutableRawBytes), "Unrecognized version");
 
-			Height = immutableRawBytes[1];
-			Guard.Argument(0 <= Height && Height <= MaxHeight, nameof(immutableRawBytes), "Unsupported key height");
+			// Read the height from where key generation writes it
+			Height = immutableRawBytes[PrivateKeyHeightOffset];
+			Guard.Argument(Height <= MaxHeight, nameof(immutableRawBytes), "Unsupported key height");
 			KeyCode = CalculateKeyCode(immutableRawBytes, chf);
 			_derivedKeys = new Dictionary<ulong, PublicKeyWithBatch>();
 		}
@@ -259,17 +328,18 @@ public class AMS : DigitalSignatureSchemeBase<AMS.PrivateKey, AMS.PublicKey> {
 
 		public IReadOnlyDictionary<ulong, PublicKeyWithBatch> DerivedKeys => _derivedKeys;
 
+		/// <summary>
+		/// Reads a private key from its bytes. Bytes of another length, of another version or with a height beyond
+		/// <see cref="MaxHeight"/> are not a private key.
+		/// </summary>
 		public static bool TryParse(ReadOnlySpan<byte> rawBytes, CHF chf, out PrivateKey privateKey) {
-			var version = rawBytes[0];
-			if (version != AMS.Version) {
+			// Refuse bytes that are not a private key
+			if (rawBytes.Length != PrivateKeyLength || rawBytes[0] != AMS.Version || rawBytes[PrivateKeyHeightOffset] > MaxHeight) {
 				privateKey = null;
 				return false;
 			}
-			var height = rawBytes[1];
-			if (height > MaxHeight) {
-				privateKey = null;
-				return false;
-			}
+
+			// Copy the bytes, since the key keeps them
 			privateKey = new PrivateKey(rawBytes.ToArray(), chf);
 			return true;
 		}

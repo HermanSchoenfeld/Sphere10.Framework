@@ -119,7 +119,7 @@ var sameKey = ecdsa.GeneratePrivateKey(seed);
 Console.WriteLine(key.Equals(sameKey)); // True: the seed determines the key
 ```
 
-`GeneratePrivateKey(seed)` draws the key from a SHA-256 random generator that is seeded only with `seed`, so the seed is as secret as the key. Signing is deterministic too, because RFC 6979 derives each nonce from the key and the message digest.
+`GeneratePrivateKey(seed)` draws the key from a SHA-256 random generator that is seeded only with `seed`, so the seed is as secret as the key. Signing is deterministic too, because RFC 6979 derives each nonce from the key and the message digest. `SignDigest` throws an `ArgumentException` for an empty digest and `VerifyDigest` returns `false` for one. A digest of any other length is signed, and one longer than the curve order counts by its leftmost bits, up to the length of the order.
 
 ### Random keys
 
@@ -217,7 +217,7 @@ var signature = schnorr.SignDigest(privateKey, digest);
 Console.WriteLine(schnorr.VerifyDigest(signature, digest, publicKey.RawBytes)); // True
 ```
 
-`SignDigest` mixes 32 random bytes into each signature, as BIP-340 recommends, so repeated signatures of the same digest differ. `SignDigestWithAuxRandomData` takes those bytes from the caller, and `BatchVerifyDigest` checks several signatures together.
+`SignDigest` mixes 32 random bytes into each signature, as BIP-340 recommends, so repeated signatures of the same digest differ. `SignDigestWithAuxRandomData` takes those bytes from the caller, and `BatchVerifyDigest` checks several signatures together. Signing throws an `ArgumentException` for an empty digest, and `VerifyDigest` returns `false` for one.
 
 ### MuSig multi-signatures
 

@@ -197,12 +197,11 @@ public class CryptoSpanTests {
 		Assert.That(wots.VerifyDigest(signature, keys.PublicKey, digest), Is.True);
 	}
 
-	[TestCase(false, "d0e2cd64c0114eb2db3c23b1d905f8023072caacea428539e0b9069ecf89e496")]
-	[TestCase(true, "13f7000295a42650f215f06d596a727d5f3b1fbdea1663b61dc880f8bd51a519")]
+	[TestCase(false, "971d286a6e3d718fd8a98c27abec3ce520520f67701ede58be6514be749dff41")]
+	[TestCase(true, "9cbffcef5c6ec3b3cd021dc7fe41497849d27cd26739b64e3d648c5b9a15ca7c")]
 	public void DeterministicAmsWireVector(bool optimized, string expectedSignatureHash) {
 		var scheme = new AMS(new WOTS(2, CHF.SHA2_256, optimized), 3);
 		var rawKey = (byte[])scheme.GeneratePrivateKey(Enumerable.Range(0, 32).Select(i => (byte)i).ToArray()).RawBytes.Clone();
-		rawKey[1] = 3;
 		Assert.That(scheme.TryParsePrivateKey(rawKey, out var key), Is.True);
 		Assert.That(key.Height, Is.EqualTo(3));
 		var publicKey = scheme.DerivePublicKeyForBatch(key, 123, true);
@@ -211,7 +210,7 @@ public class CryptoSpanTests {
 		var publicHash = Hashers.Hash(CHF.SHA2_256, publicKey.RawBytes);
 		var signatureHash = Hashers.Hash(CHF.SHA2_256, signature);
 		TestContext.Out.WriteLine($"AMS optimized={optimized}: public={publicHash.ToHexString()}, signature={signatureHash.ToHexString()}");
-		Assert.That(publicHash, Is.EqualTo("001e2bb82ac96b88428ef1d1e1c5954b49a1d644497e4273364dd21d5bc48c71".ToHexByteArray()));
+		Assert.That(publicHash, Is.EqualTo("0098b2dc7cee197ea2502befe782b66bf8647d09d2c6c3fdb6e0881faa14b8c1".ToHexByteArray()));
 		Assert.That(signatureHash, Is.EqualTo(expectedSignatureHash.ToHexByteArray()));
 		Assert.That(scheme.VerifyDigest(signature, digest, publicKey.RawBytes), Is.True);
 	}
@@ -250,8 +249,6 @@ public class CryptoSpanTests {
 	public void AmsSignatureRoundTripsAcrossBatches([Values] bool sharp, [Values(0, 3)] int height) {
 		AMS scheme = sharp ? new WAMSSharp(height, 2, CHF.Blake2b_128) : new WAMS(height, 2, CHF.SHA2_256);
 		var rawKey = (byte[])scheme.GeneratePrivateKey(Enumerable.Range(0, 32).Select(i => (byte)i).ToArray()).RawBytes.Clone();
-		// The existing parser reads height from byte 1; select real proof heights explicitly.
-		rawKey[1] = (byte)height;
 		Assert.That(scheme.TryParsePrivateKey(rawKey, out var key), Is.True);
 		Assert.That(key.Height, Is.EqualTo(height));
 		var publicKey = scheme.DerivePublicKeyForBatch(key, 123, true);

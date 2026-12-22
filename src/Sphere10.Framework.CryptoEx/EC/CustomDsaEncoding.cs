@@ -17,6 +17,10 @@ public class CustomDsaEncoding : StandardDsaEncoding {
 	private const string EmptySignature = "Empty signature";
 	private const string MalformedSignature = "Malformed signature";
 	private const string InvalidDerEncoding = "Signature does not conform to strict der encoding";
+
+	/// <summary>The length of the shortest strict DER signature, a sequence of two one-byte integers.</summary>
+	private const int MinimumSignatureLength = 8;
+
 	private bool ForceLowS { get; }
 
 	private static bool IsLowS(BigInteger order, BigInteger s) {
@@ -24,37 +28,52 @@ public class CustomDsaEncoding : StandardDsaEncoding {
 	}
 
 	/// <summary>
-	/// Strict DER signatures (with adaptations to account for other curves)
+	/// Returns whether a signature is strict DER, which gives a signature exactly one encoding. Follows BIP 66 with adaptations for the
+	/// longer signatures of other curves, and requires every length in its shortest form.
 	/// https://github.com/bitcoin/bips/blob/master/bip-0066.mediawiki
 	/// </summary>
-	/// <param name="sig"></param>
-	/// <returns></returns>
 	public static bool IsValidSignatureEncoding(byte[] sig) {
 		var sigLength = sig.Length;
+
+		// The shortest signature is a sequence of two one-byte integers.
+		if (sigLength < MinimumSignatureLength)
+			return false;
 
 		// A signature is of type 0x30 (compound).
 		if (sig[0] != 0x30) {
 			return false;
 		}
 
-		// Make sure the length covers the entire signature.
-		var valueAtStartOffset = sig[1];
-		var additionalOffset = valueAtStartOffset < 0x80 ? 0 : valueAtStartOffset & 0x7F;
+		// Read the sequence length in its shortest form, which is one octet below 128 and 0x81 with one octet from 128 to 255.
+		// Any longer form is refused, as it would give the signature a second encoding.
+		var additionalOffset = 0;
+		if (sig[1] == 0x81) {
+			if (sig[2] < 0x80)
+				return false;
+			additionalOffset = 1;
+		} else if (sig[1] >= 0x80) {
+			return false;
+		}
 
+		// Make sure the length covers the entire signature.
 		if (sig[1 + additionalOffset] != sigLength - (2 + additionalOffset)) {
 			return false;
 		}
 
-		// Extract the length of the R element.
+		// Extract the length of the R element, which takes the one-octet form of lengths below 128.
 		uint lenR = sig[3 + additionalOffset];
+		if (lenR >= 0x80)
+			return false;
 
 		// Make sure the length of the S element is still inside the signature.
 		if (5 + lenR + additionalOffset >= sigLength) {
 			return false;
 		}
 
-		// Extract the length of the S element.
+		// Extract the length of the S element, which takes the one-octet form of lengths below 128.
 		uint lenS = sig[5 + additionalOffset + lenR];
+		if (lenS >= 0x80)
+			return false;
 
 		// Verify that the length of the signature matches the sum of the length
 		// of the elements.

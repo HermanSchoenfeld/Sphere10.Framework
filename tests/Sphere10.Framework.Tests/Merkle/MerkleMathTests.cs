@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using Sphere10.Framework.NUnit;
 namespace Sphere10.Framework.Tests.Merkle;
@@ -476,5 +477,97 @@ public class MerkleMathTests {
 			set.Add(coord);
 		}
 	}
-}
 
+	#region Nodes Outside The Tree
+
+	/// <summary>
+	/// Checks, for every tree of up to 33 leaves, that the nodes of the tree are exactly the coordinates on its levels, with level lengths
+	/// worked out here by halving.
+	/// </summary>
+	[Test]
+	public void ContainsNode_AnyCoordinate_IsTrueOnlyWithinTheLevels() {
+		for (var leafCount = 0; leafCount <= 33; leafCount++) {
+			// Work out the length of each level without the tree maths
+			var size = MerkleSize.FromLeafCount(leafCount);
+			var levels = CalculateTreeDimensionsManual(leafCount);
+
+			// Ask for every coordinate up to two levels above the root and two indexes past the leaves
+			for (var level = 0; level < levels.Length + 2; level++) {
+				for (var index = 0; index < leafCount + 2; index++) {
+					var expected = level < levels.Length && index < levels[level];
+					Assert.That(MerkleMath.ContainsNode(size, MerkleCoordinate.From(level, index)), Is.EqualTo(expected),
+						$"Level {level}, index {index} of {leafCount} leaves");
+				}
+			}
+
+			// The null coordinate is a node of no tree
+			Assert.That(MerkleMath.ContainsNode(size, MerkleCoordinate.Null), Is.False, $"The null coordinate of {leafCount} leaves");
+		}
+	}
+
+	/// <summary>
+	/// Checks, for every node of every tree of up to 33 leaves, that the path to the root climbs one level at a time and ends at the root,
+	/// and that the existence proof path stays within the tree.
+	/// </summary>
+	[Test]
+	public void ProofPaths_EveryNodeOfTree_StayWithinTheTree() {
+		for (var leafCount = 1; leafCount <= 33; leafCount++) {
+			var size = MerkleSize.FromLeafCount(leafCount);
+			var levels = CalculateTreeDimensionsManual(leafCount);
+			for (var level = 0; level < levels.Length; level++) {
+				for (var index = 0; index < levels[level]; index++) {
+					// Walk from the node to the root
+					var node = MerkleCoordinate.From(level, index);
+					var pathToRoot = MerkleMath.CalculatePathToRoot(size, node, false).ToArray();
+					Assert.That(pathToRoot, Has.Length.EqualTo(levels.Length - level), $"Level {level}, index {index} of {leafCount} leaves");
+					for (var step = 0; step < pathToRoot.Length; step++)
+						Assert.That(pathToRoot[step], Is.EqualTo(MerkleCoordinate.From(level + step, index >> step)));
+
+					// The logical path and the proof path name only nodes of the tree, one for a level at most
+					var logicalPath = MerkleMath.CalculatePathToRoot(size, node, true).ToArray();
+					var proofPath = MerkleMath.CalculateExistenceProofPath(size, node).ToArray();
+					Assert.That(logicalPath[0], Is.EqualTo(node));
+					Assert.That(logicalPath[^1], Is.EqualTo(MerkleCoordinate.Root(size)));
+					Assert.That(logicalPath.All(step => MerkleMath.ContainsNode(size, step)), Is.True);
+					Assert.That(proofPath.All(step => MerkleMath.ContainsNode(size, step)), Is.True);
+					Assert.That(proofPath, Has.Length.LessThan(levels.Length));
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Checks that a path is refused at the call for a coordinate outside the tree, from which the walk up would never reach the root. The
+	/// paths are not enumerated here, so a path that is only refused when read fails this test and does not hang it.
+	/// </summary>
+	[Test]
+	public void ProofPaths_NodeOutsideTree_Throw([Values(0, 1, 2, 3, 5, 8, 13)] int leafCount) {
+		// Take the first leaves past the tree, far ones, the first levels above the root and the null coordinate
+		var size = MerkleSize.FromLeafCount(leafCount);
+		var outside = new List<MerkleCoordinate> {
+			MerkleCoordinate.LeafAt(leafCount),
+			MerkleCoordinate.LeafAt(leafCount + 1),
+			MerkleCoordinate.LeafAt(leafCount * 2 + 7),
+			MerkleCoordinate.LeafAt(1 << 20),
+			MerkleCoordinate.From(size.Height, 0),
+			MerkleCoordinate.From(size.Height + 3, 0),
+			MerkleCoordinate.Null
+		};
+
+		// One index past the end of each level is outside too
+		var levels = CalculateTreeDimensionsManual(leafCount);
+		for (var level = 0; level < levels.Length; level++)
+			outside.Add(MerkleCoordinate.From(level, levels[level]));
+
+		// Ask for each path without reading it
+		foreach (var node in outside) {
+			Assert.That(MerkleMath.ContainsNode(size, node), Is.False, $"{node} counts as a node of {leafCount} leaves");
+			Assert.That(() => MerkleMath.CalculatePathToRoot(size, node, false), Throws.ArgumentException, $"Path to the root from {node}");
+			Assert.That(() => MerkleMath.CalculatePathToRoot(size, node, true), Throws.ArgumentException, $"Logical path to the root from {node}");
+			Assert.That(() => MerkleMath.CalculateExistenceProofPath(size, node), Throws.ArgumentException, $"Existence proof path from {node}");
+		}
+	}
+
+	#endregion
+
+}

@@ -162,9 +162,17 @@ public class Schnorr : StatelessDigitalSignatureScheme<Schnorr.PrivateKey, Schno
 		}
 	}
 
+	/// <summary>
+	/// Returns whether a BIP 340 signature of a message digest verifies under a public key. An empty digest, which signing refuses, and a
+	/// signature of any other length than two key sizes return false.
+	/// </summary>
 	public override bool VerifyDigest(ReadOnlySpan<byte> signature, ReadOnlySpan<byte> messageDigest, ReadOnlySpan<byte> publicKey) {
 		// https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki#verification
 		if (signature.Length != 2 * KeySize)
+			return false;
+
+		// Refuse an empty digest, which signing refuses
+		if (messageDigest.IsEmpty)
 			return false;
 
 		try {

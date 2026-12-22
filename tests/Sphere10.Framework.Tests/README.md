@@ -361,9 +361,9 @@ Tests for the [crypto domain](../../src/Sphere10.Framework/Crypto). `SubRootTree
 | [RaceConditionTests](Crypto/RaceConditionTests.cs) | Parallel borrowed hashers return correct digests for each standard hash function. |
 | [SeedGeneratorTests](Crypto/SeedGeneratorTests.cs) | `SeedGenerator` entropy policies, digest lengths and span overloads. |
 | [TypedCryptoInterfaceTests](Crypto/TypedCryptoInterfaceTests.cs) | Typed and base digital signature scheme contracts and configuration cloning. |
-| [WAMSTests](Crypto/WAMSTests.cs) | `WAMS` and `WAMSSharp` signing, verification and key checks. |
-| [WOTSSharpTests](Crypto/WOTSSharpTests.cs) | `WOTSSharp` signing and verification. |
-| [WOTSTests](Crypto/WOTSTests.cs) | `WOTS` signature consistency, digests and verification. |
+| [WAMSTests](Crypto/WAMSTests.cs) | `WAMS` and `WAMSSharp` signing, verification and key checks. The private key layout and its height, batches of two to the power of the height one-time keys against an independently built Merkle root, private key parsing and key equality. Signing with successive nonces across batches, the nonce as batch and one-time key index, and rejection of digests of another length when signing and verifying, altered digests, malformed or altered signatures, another height, another one-time key index inside or outside the batch when signing and verifying, public keys of another length and other public keys. |
+| [WOTSSharpTests](Crypto/WOTSSharpTests.cs) | `WOTSSharp` signing and verification. Repeated signing with fresh keys, distinct salted signatures of one digest, repeatable signatures with a caller's salt, and rejection of a digest or salt of another length when signing and verifying, altered digests, altered signatures, other public keys, Winternitz parameters out of range and key generator rows of another length. |
+| [WOTSTests](Crypto/WOTSTests.cs) | `WOTS` signature consistency, digests and verification. Repeated signing with fresh keys on SHA2-256, SHA2-512 and Blake2b-160, repeatable signatures of one digest, and rejection of digests of another length when signing and verifying, altered digests, altered signatures, other public keys, Winternitz parameters out of range and key generator rows of another length. |
 
 ### DataSource
 
@@ -506,10 +506,10 @@ Tests for the [Merkle domain](../../src/Sphere10.Framework/Merkle). `MerkleListT
 | [LongMerkleTreeTests](Merkle/LongMerkleTreeTests.cs) | `LongMerkleTree` against `SimpleMerkleTree` for add and node access. |
 | [MerkleListAdapterTests](Merkle/MerkleListAdapterTests.cs) | Runs the Merkle list suite on `MerkleListAdapter`. |
 | [MerkleListTestsBase](Merkle/MerkleListTestsBase.cs) | Abstract Merkle list suite for roots, null and empty items, inserts and integration. |
-| [MerkleMathTests](Merkle/MerkleMathTests.cs) | `MerkleMath` heights, level lengths and node traits. |
-| [MerkleProofTests](Merkle/MerkleProofTests.cs) | Existence, consistency and update proofs. |
+| [MerkleMathTests](Merkle/MerkleMathTests.cs) | `MerkleMath` heights, level lengths and node traits, which coordinates are nodes of a tree, and refusal of proof paths from a coordinate outside it. |
+| [MerkleProofTests](Merkle/MerkleProofTests.cs) | Existence, consistency and update proofs, and that existence, contains and update proofs neither verify nor run on for a leaf outside the tree. |
 | [MerkleRootPublicationTests](Merkle/MerkleRootPublicationTests.cs) | `MerkleTreeStorageAttachment` root flushing, change notifications, header caching and reopen. |
-| [MerkleTreeTests](Merkle/MerkleTreeTests.cs) | Shared root and proof checks across the Merkle tree implementations. |
+| [MerkleTreeTests](Merkle/MerkleTreeTests.cs) | Shared root and proof checks across the Merkle tree implementations, and `SimpleMerkleTree` refusing a coordinate outside its levels. |
 | [SimpleMerkleTreeTests](Merkle/SimpleMerkleTreeTests.cs) | `SimpleMerkleTree` add, insert, update and remove. |
 
 ### Misc

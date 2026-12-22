@@ -114,7 +114,15 @@ public class ECDSA : StatelessDigitalSignatureScheme<ECDSA.PrivateKey, ECDSA.Pub
 		return SignDigest(privateKey, messageDigest);
 	}
 
+	/// <summary>
+	/// Signs a message digest with a deterministic nonce. An empty digest is refused. A digest longer than the curve order is signed by its
+	/// leftmost bits, up to the length of the order, as SEC 1 and FIPS 186 define.
+	/// </summary>
 	public override byte[] SignDigest(PrivateKey privateKey, ReadOnlySpan<byte> messageDigest) {
+		// Refuse an empty digest, which would otherwise be signed as the number zero
+		Guard.Argument(!messageDigest.IsEmpty, nameof(messageDigest), "Message digest must not be empty");
+
+		// Sign the digest
 		var signer = CustomEcDsaSigner.GetRfc6979DeterministicSigner();
 		var parametersWithRandom = new ParametersWithRandom(privateKey.Parameters, _secureRandom);
 		signer.Init(true, parametersWithRandom);
@@ -122,9 +130,20 @@ public class ECDSA : StatelessDigitalSignatureScheme<ECDSA.PrivateKey, ECDSA.Pub
 		return signer.GenerateSignature();
 	}
 
+	/// <summary>
+	/// Returns whether a signature of a message digest verifies under a compressed public key. An empty digest, public key bytes that do
+	/// not parse and a signature that is not strict DER with a low S value all return false.
+	/// </summary>
 	public override bool VerifyDigest(ReadOnlySpan<byte> signature, ReadOnlySpan<byte> messageDigest, ReadOnlySpan<byte> publicKey) {
+		// Refuse an empty digest, which signing refuses
+		if (messageDigest.IsEmpty)
+			return false;
+
+		// Refuse public key bytes that do not parse
 		if (!TryParsePublicKey(publicKey, out var pubKey))
 			return false;
+
+		// Verify the signature
 		var signer = CustomEcDsaSigner.GetRfc6979DeterministicSigner();
 		signer.Init(false, pubKey.Parameters);
 		signer.BlockUpdate(messageDigest.ToArray(), 0, messageDigest.Length);

@@ -324,6 +324,36 @@ public class MerkleTreeTests {
 		Assert.That(tree.Root, Is.EqualTo(reference.Root));
 	}
 
+	/// <summary>
+	/// Checks that a simple tree gives the value of every node on its levels, and refuses an index past the end of a level or a level past
+	/// the root by naming the part of the coordinate that is out of range.
+	/// </summary>
+	[Test]
+	public void GetValue_CoordinateOutsideSimpleTree_ThrowsForThePartOutOfRange([Values(1, 2, 3, 5, 8, 13)] int leafCount) {
+		// Build the tree
+		var rng = new Random(31337);
+		var tree = new SimpleMerkleTree(CHF.SHA2_256);
+		tree.Leafs.AddRange(rng.NextByteArrays(Hashers.GetDigestSizeBytes(CHF.SHA2_256), leafCount));
+
+		// Read every level up to its end, then one index beyond it
+		for (var level = 0; level < tree.Size.Height; level++) {
+			var levelLength = MerkleMath.CalculateLevelLength(leafCount, level);
+			Assert.That(tree.GetValue(MerkleCoordinate.From(level, levelLength - 1)).Length, Is.EqualTo(32), $"Last node of level {level}");
+			foreach (var index in new[] { levelLength, levelLength + 1, leafCount + 100 }) {
+				var coordinate = MerkleCoordinate.From(level, index);
+				Assert.That(
+					() => tree.GetValue(coordinate).Length,
+					Throws.TypeOf<ArgumentOutOfRangeException>().With.Property(nameof(ArgumentOutOfRangeException.ParamName)).EqualTo(nameof(MerkleCoordinate.Index)),
+					$"Index {index} of level {level}");
+			}
+		}
+
+		// Read a level beyond the root
+		Assert.That(
+			() => tree.GetValue(MerkleCoordinate.From(tree.Size.Height, 0)).Length,
+			Throws.TypeOf<ArgumentOutOfRangeException>().With.Property(nameof(ArgumentOutOfRangeException.ParamName)).EqualTo(nameof(MerkleCoordinate.Level)));
+	}
+
 	private IDynamicMerkleTree CreateReferenceTree(CHF chf, IEnumerable<byte[]> leafs = null)
 		=> CreateMerkleTree(MerkleTreeImpl.Simple, chf);
 

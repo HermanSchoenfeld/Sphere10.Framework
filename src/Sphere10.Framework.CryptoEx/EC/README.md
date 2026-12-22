@@ -10,7 +10,7 @@ ECDSA on four named curves, BIP-340 Schnorr and MuSig multi-signatures on secp25
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`CustomDsaEncoding`](CustomDsaEncoding.cs) | class | `StandardDsaEncoding` that writes low-S DER signatures and decodes only strict BIP-66 DER, with static `IsValidSignatureEncoding` |
+| [`CustomDsaEncoding`](CustomDsaEncoding.cs) | class | `StandardDsaEncoding` that writes low-S DER signatures and decodes only strict BIP-66 DER with every length in its shortest form, with static `IsValidSignatureEncoding` |
 | [`CustomEcDsaSigner`](CustomEcDsaSigner.cs) | class | `ECDsaSigner` that can force a low R value, rejects high-S signatures on verification and supplies an RFC 6979 deterministic signer |
 | [`ECDSA`](ECDSA.cs) | class | ECDSA signature scheme on a chosen `ECDSAKeyType`, with SHA2-256 digests by default, compressed public keys and an `ECIES` `IES` property |
 | [`ECDSAKeyType`](ECDSAKeyType.cs) | enum | Curve selector: `SECP256K1`, `SECP384R1`, `SECP521R1` or `SECT283K1` |

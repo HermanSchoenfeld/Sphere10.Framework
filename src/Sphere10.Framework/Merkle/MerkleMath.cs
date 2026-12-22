@@ -67,6 +67,15 @@ public static class MerkleMath {
 	public static bool IsLeaf(MerkleCoordinate node) => node.Level == 0;
 
 	/// <summary>
+	/// Returns true when the coordinate denotes a node of a tree of the given size, which is a node on a level below the height at an
+	/// index within the length of that level.
+	/// </summary>
+	/// <param name="size">The merkle tree size.</param>
+	/// <param name="node">The coordinate to inspect.</param>
+	public static bool ContainsNode(MerkleSize size, MerkleCoordinate node)
+		=> node.Level >= 0 && node.Level < size.Height && node.Index >= 0 && node.Index < CalculateLevelLength(size.LeafCount, node.Level);
+
+	/// <summary>
 	/// Computes structural traits for a node within a tree size.
 	/// </summary>
 	/// <param name="size">The merkle tree size.</param>
@@ -457,9 +466,9 @@ public static class MerkleMath {
 	/// <param name="node">The node coordinate.</param>
 	/// <param name="logicalNodesOnly">Whether to skip bubbled nodes.</param>
 	public static IEnumerable<MerkleCoordinate> CalculatePathToRoot(MerkleSize size, MerkleCoordinate node, bool logicalNodesOnly) {
-		do {
-			yield return node;
-		} while ((node = logicalNodesOnly ? GetLogicalParent(size, node) : GetParent(size, node)) != MerkleCoordinate.Null);
+		// Refuse a node outside the tree, since the walk up from one never reaches the root
+		Guard.Argument(ContainsNode(size, node), nameof(node), "Node is not in a tree of this size");
+		return EnumeratePathToRoot(size, node, logicalNodesOnly);
 	}
 
 	/// <summary>
@@ -468,13 +477,9 @@ public static class MerkleMath {
 	/// <param name="size">The merkle tree size.</param>
 	/// <param name="node">The node coordinate.</param>
 	public static IEnumerable<MerkleCoordinate> CalculateExistenceProofPath(MerkleSize size, MerkleCoordinate node) {
-		// First item is skipped (verifier needs this)
-		// return node sibling, then parents sibling, then grandparents sibling, et al to root
-		while (!node.IsRoot(size)) {
-			yield return GetLogicalSibling(size, node, out var logicalParent);
-			node = logicalParent;
-		}
-		// Last item, the root node, is skipped (verifier has this)
+		// Refuse a node outside the tree, since the walk up from one never reaches the root
+		Guard.Argument(ContainsNode(size, node), nameof(node), "Node is not in a tree of this size");
+		return EnumerateExistenceProofPath(size, node);
 	}
 
 	/// <summary>
@@ -665,6 +670,10 @@ public static class MerkleMath {
 		if (treeSize.LeafCount > 0 && nodeCoordinate.Equals(MerkleCoordinate.Null) && !proofArr.Any())
 			return true; // proof-of-null (emptiness exists is something)
 
+		// A node outside the tree does not exist in it
+		if (!ContainsNode(treeSize, nodeCoordinate))
+			return false;
+
 		// Verify the hash-proof, fetch direction flags by rebuilding proof-path
 		return VerifyProof(hashAlgorithm, nodeHash, proofArr, CalculateDirFlags(treeSize, CalculateExistenceProofPath(treeSize, nodeCoordinate)), root);
 	}
@@ -722,6 +731,10 @@ public static class MerkleMath {
 		var leafsArr = leafs as Tuple<long, byte[]>[] ?? leafs.ToArray();
 		var leafIndices = leafsArr.Select(x => x.Item1).ToArray();
 
+		// A leaf outside the tree is not contained in it
+		if (leafIndices.Any(index => index < 0 || index >= treeSize.LeafCount))
+			return false;
+
 		// Rebuild the range proof path
 		var rangeProofPath = CalculateContainsProofPath(treeSize, leafIndices).ToArray();
 		Guard.Argument(proofArr.Length == rangeProofPath.Length, nameof(proof), "Proof is inconsistently sized");
@@ -775,6 +788,10 @@ public static class MerkleMath {
 		var proofArr = proof as byte[][] ?? proof.ToArray();
 		var updatedLeafsArr = updatedLeafs as Tuple<long, byte[]>[] ?? updatedLeafs.ToArray();
 		var updatedLeafIndices = updatedLeafsArr.Select(x => x.Item1).ToArray();
+
+		// A leaf outside the tree cannot be updated in it
+		if (updatedLeafIndices.Any(index => index < 0 || index >= treeSize.LeafCount))
+			return false;
 
 		// Rebuild the range proof path
 		var rangeProofPath = CalculateUpdateProofPath(treeSize, updatedLeafIndices).ToArray();
@@ -880,6 +897,33 @@ public static class MerkleMath {
 	}
 
 	#endregion
+
+	/// <summary>
+	/// Enumerates a node of the tree, then each parent or logical parent up to the root.
+	/// </summary>
+	/// <param name="size">The merkle tree size.</param>
+	/// <param name="node">The node coordinate, which is in the tree.</param>
+	/// <param name="logicalNodesOnly">Whether to skip bubbled nodes.</param>
+	private static IEnumerable<MerkleCoordinate> EnumeratePathToRoot(MerkleSize size, MerkleCoordinate node, bool logicalNodesOnly) {
+		do {
+			yield return node;
+		} while ((node = logicalNodesOnly ? GetLogicalParent(size, node) : GetParent(size, node)) != MerkleCoordinate.Null);
+	}
+
+	/// <summary>
+	/// Enumerates the logical sibling of a node of the tree, then that of each logical parent below the root.
+	/// </summary>
+	/// <param name="size">The merkle tree size.</param>
+	/// <param name="node">The node coordinate, which is in the tree.</param>
+	private static IEnumerable<MerkleCoordinate> EnumerateExistenceProofPath(MerkleSize size, MerkleCoordinate node) {
+		// First item is skipped (verifier needs this)
+		// return node sibling, then parents sibling, then grandparents sibling, et al to root
+		while (!node.IsRoot(size)) {
+			yield return GetLogicalSibling(size, node, out var logicalParent);
+			node = logicalParent;
+		}
+		// Last item, the root node, is skipped (verifier has this)
+	}
 
 }
 

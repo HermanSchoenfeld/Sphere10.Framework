@@ -8,7 +8,10 @@
 
 using System;
 using System.Linq;
+using System.Text;
 using NUnit.Framework;
+using Org.BouncyCastle.Crypto.EC;
+using Org.BouncyCastle.Math;
 using Sphere10.Framework.CryptoEx.EC;
 using Sphere10.Framework.CryptoEx.EC.Schnorr;
 
@@ -114,6 +117,33 @@ public class SchnorrSecurityTests {
         var pk = schnorr.DerivePublicKey(sk);
         var result = schnorr.VerifyDigest(new byte[] { 0x42 }, RandomMessageDigest(), pk.RawBytes);
         Assert.That(result, Is.False, "Single-byte signature must return false");
+    }
+
+    #endregion
+
+    #region Empty Digests
+
+    /// <summary>Checks that signing refuses an empty digest.</summary>
+    [Test]
+    public void SignDigest_EmptyDigest_Throws() {
+        // Sign an empty digest
+        var schnorr = CreateSchnorr();
+        var sk = schnorr.GeneratePrivateKey();
+        Assert.That(() => schnorr.SignDigest(sk, ReadOnlySpan<byte>.Empty), Throws.ArgumentException);
+    }
+
+    /// <summary>Checks that verification refuses an empty digest, even under a signature that is valid for the empty message.</summary>
+    [Test]
+    public void VerifyDigest_EmptyDigest_ReturnsFalse() {
+        // Take test vector 15 of BIP 340, a signature of the empty message, and confirm that it satisfies the verification equation
+        var schnorr = CreateSchnorr();
+        var pk = "778CAA53B4393AC467774D09497A87224BF9FAB6F6E68B23086497324D6FD117".ToHexByteArray();
+        var sig = ("71535DB165ECD9FBBC046E5FFAEA61186BB6AD436732FCCC25291A55895464CF" +
+                   "6069CE26BF03466228F19A3A62DB8A649F2D560FAC652827D1AF0574E427AB63").ToHexByteArray();
+        Assert.That(SatisfiesVerificationEquation(sig, Array.Empty<byte>(), pk), Is.True, "The vector is not a signature of the empty message");
+
+        // Verify the empty digest against that signature
+        Assert.That(schnorr.VerifyDigest(sig, ReadOnlySpan<byte>.Empty, pk), Is.False, "The signature verified an empty digest");
     }
 
     #endregion
@@ -441,4 +471,22 @@ public class SchnorrSecurityTests {
     }
 
     #endregion
+
+    /// <summary>Returns whether a signature satisfies the BIP 340 verification equation for a message, computed apart from the scheme.</summary>
+    private static bool SatisfiesVerificationEquation(byte[] signature, byte[] message, byte[] publicKey) {
+        // Lift the public key to its point with an even Y, and split the signature into R and s
+        var curve = CustomNamedCurves.GetByName(nameof(ECDSAKeyType.SECP256K1));
+        var p = curve.Curve.DecodePoint(new byte[] { 0x02 }.Concat(publicKey).ToArray());
+        var r = new BigInteger(1, signature, 0, 32);
+        var s = new BigInteger(1, signature, 32, 32);
+
+        // Compute the challenge, the tagged hash of R, the public key and the message
+        var tagHash = Hashers.Hash(CHF.SHA2_256, Encoding.ASCII.GetBytes("BIP0340/challenge"));
+        var challenge = Hashers.Hash(CHF.SHA2_256, tagHash.Concat(tagHash).Concat(signature.Take(32)).Concat(publicKey).Concat(message).ToArray());
+        var e = new BigInteger(1, challenge).Mod(curve.N);
+
+        // The point s*G - e*P must have an even Y and the X that the signature gives
+        var point = curve.G.Multiply(s).Subtract(p.Multiply(e)).Normalize();
+        return !point.IsInfinity && !point.AffineYCoord.ToBigInteger().TestBit(0) && point.AffineXCoord.ToBigInteger().Equals(r);
+    }
 }

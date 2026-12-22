@@ -20,6 +20,13 @@ namespace Sphere10.Framework.CryptoEx.Tests;
 [TestFixture]
 [Parallelizable(ParallelScope.Children)]
 public class OpenSSLConsistencyTests {
+
+	/// <summary>The text that PascalOpenSSL prints for a signature that it decodes and finds invalid.</summary>
+	private const string InvalidSignatureOutput = "False";
+
+	/// <summary>The text that PascalOpenSSL prints for a signature that it cannot decode.</summary>
+	private const string UndecodableSignatureOutput = "Exception: DER Signature Decoding Failed";
+
 	private string _pascalOpenSSLFolder;
 	private string _pascalOpenSslFilePath;
 
@@ -71,35 +78,41 @@ public class OpenSSLConsistencyTests {
 	}
 
 
+	/// <summary>Checks that the scheme verifies the low-S form of OpenSSL signatures over SHA2-256 and SHA2-512 digests.</summary>
 	[Test]
-	public void TestThatWeCanVerifyOpenSSLSignatures([Values] ECDSAKeyType keyType, [Range(1, 100)] int seed) {
+	public void TestThatWeCanVerifyOpenSSLSignatures([Values] ECDSAKeyType keyType, [Values(CHF.SHA2_256, CHF.SHA2_512)] CHF digestCHF, [Range(1, 100)] int seed) {
+		// Create a key and the digest of a message
 		var rng = new Random(seed * 31337);
-		var ecdsa = new ECDSA(keyType);
+		var ecdsa = new ECDSA(keyType, digestCHF);
 		var secret = Crypto.GenerateCryptographicallyRandomBytes(rng.Next(5, 64));
 		var privateKey = ecdsa.GeneratePrivateKey(secret);
 		var privateKeyAsHex = privateKey.Parameters.D.ToByteArray().ToHexString(true);
 		var publicKey = ecdsa.DerivePublicKey(privateKey);
 		var curveName = Enum.GetName(typeof(ECDSAKeyType), keyType);
 		var message = Encoding.ASCII.GetBytes(RandomString(rng.Next(1, 1000)));
-		var messageDigest = Hashers.Hash(CHF.SHA2_256, message).ToHexString(true);
+		var messageDigest = Hashers.Hash(digestCHF, message).ToHexString(true);
 		var order = privateKey.Parameters.Parameters.Curve.Order;
+
+		// Have OpenSSL sign the digest
 		string[] args = {
 			"-operationtype SIGN",
 			$"-curvetype {curveName}",
 			$"-messagedigest {messageDigest}",
 			$"-privatekey {privateKeyAsHex}"
 		};
-
 		var sig = CallPascalOpenSSL(args).ToHexByteArray();
+
 		// OpenSSL doesn't take into account the "LowS fix" to resolve signature malleability so we account for it here
 		sig = ECDSATests.CanonicalizeSig(order, sig);
 		Assert.That(ecdsa.VerifyDigest(sig, messageDigest.ToHexByteArray(), publicKey), Is.True);
 	}
 
+	/// <summary>Checks that OpenSSL verifies the scheme's signatures over SHA2-256 and SHA2-512 digests.</summary>
 	[Test]
-	public void TestThatOpenSSLCanVerifyOurSignatures([Values] ECDSAKeyType keyType, [Range(1, 100)] int seed) {
+	public void TestThatOpenSSLCanVerifyOurSignatures([Values] ECDSAKeyType keyType, [Values(CHF.SHA2_256, CHF.SHA2_512)] CHF digestCHF, [Range(1, 100)] int seed) {
+		// Sign the digest of a message
 		var rng = new Random(seed * 31337);
-		var ecdsa = new ECDSA(keyType);
+		var ecdsa = new ECDSA(keyType, digestCHF);
 		var secret = Crypto.GenerateCryptographicallyRandomBytes(rng.Next(5, 64));
 		var privateKey = ecdsa.GeneratePrivateKey(secret);
 		var publicKeyPoint = ecdsa.DerivePublicKey(privateKey).Parameters.Q;
@@ -107,9 +120,11 @@ public class OpenSSLConsistencyTests {
 		var yCoord = publicKeyPoint.AffineYCoord.ToBigInteger().ToByteArray().ToHexString(true);
 		var curveName = Enum.GetName(typeof(ECDSAKeyType), keyType);
 		var message = Encoding.ASCII.GetBytes(RandomString(rng.Next(1, 1000)));
-		var messageDigest = Hashers.Hash(CHF.SHA2_256, message);
+		var messageDigest = Hashers.Hash(digestCHF, message);
 		var messageDigestAsHex = messageDigest.ToHexString(true);
 		var derSig = ecdsa.SignDigest(privateKey, messageDigest).ToHexString(true);
+
+		// Have OpenSSL verify the signature
 		string[] args = {
 			"-operationtype VERIFY",
 			$"-curvetype {curveName}",
@@ -118,14 +133,15 @@ public class OpenSSLConsistencyTests {
 			$"-yCoord {yCoord}",
 			$"-derSig {derSig}",
 		};
-
 		var isValidSig = CallPascalOpenSSL(args);
 		Assert.That(isValidSig.ToBool(), Is.True);
 	}
 
 
+	/// <summary>Checks that OpenSSL refuses a signature of the scheme once one of its bits is inverted.</summary>
 	[Test]
 	public void TestThatOpenSSLDoesNotVerifyBadSignatures([Values] ECDSAKeyType keyType, [Range(1, 100)] int seed) {
+		// Sign the digest of a message
 		var rng = new Random(seed * 31337);
 		var ecdsa = new ECDSA(keyType);
 		var secret = Crypto.GenerateCryptographicallyRandomBytes(rng.Next(5, 64));
@@ -138,24 +154,24 @@ public class OpenSSLConsistencyTests {
 		var messageDigest = Hashers.Hash(CHF.SHA2_256, message);
 		var messageDigestAsHex = messageDigest.ToHexString(true);
 		var badDerSig = ecdsa.SignDigest(privateKey, messageDigest); // so far signature is good
-		unchecked {
-			var bitArray = new BitArray(badDerSig);
-			// increment a random byte in the signature
-			var index = rng.Next(0, bitArray.Length);
-			bitArray[index] = !bitArray[index];
-			bitArray.CopyTo(badDerSig, 0);
-		}
+
+		// Invert a random bit of the signature
+		var bitArray = new BitArray(badDerSig);
+		var index = rng.Next(0, bitArray.Length);
+		bitArray[index] = !bitArray[index];
+		bitArray.CopyTo(badDerSig, 0);
+
+		// Have OpenSSL verify the damaged signature, which it either cannot decode or finds invalid
 		string[] args = {
 			"-operationtype VERIFY",
 			$"-curvetype {curveName}",
 			$"-messagedigest {messageDigestAsHex}",
 			$"-xCoord {xCoord}",
 			$"-yCoord {yCoord}",
-			$"-derSig {badDerSig}",
+			$"-derSig {badDerSig.ToHexString(true)}",
 		};
-
-		var isValidSig = CallPascalOpenSSL(args);
-		Assert.That(isValidSig.ToBool(), Is.False);
+		var output = CallPascalOpenSSL(args);
+		Assert.That(output, Is.EqualTo(InvalidSignatureOutput).Or.EqualTo(UndecodableSignatureOutput));
 	}
 }
 

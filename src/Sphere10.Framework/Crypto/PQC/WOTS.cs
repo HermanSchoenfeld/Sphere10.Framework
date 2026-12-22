@@ -57,11 +57,16 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 		});
 	}
 
+	/// <summary>
+	/// Generates a one-time key pair whose private rows come from the given generator. The generator is called once per row with the
+	/// row number and must give exactly <see cref="OTSConfig.DigestSize"/> bytes each time.
+	/// </summary>
 	public OTSKeyPair GenerateKeys(Func<int, byte[]> gen) {
 		var priv = new byte[Config.KeySize.Length, Config.KeySize.Width];
 		var pub = new byte[Config.KeySize.Length, Config.KeySize.Width]; // actual W-OTS pubkey is same size as priv key, we may optimize below
 		for (var i = 0; i < Config.KeySize.Length; i++) {
 			var randomBytes = gen(i);
+			Guard.Argument(randomBytes is not null && randomBytes.Length == Config.KeySize.Width, nameof(gen), $"Must give rows of {Config.KeySize.Width} bytes");
 			priv.SetRow(i, randomBytes);
 			pub.SetRow(i, Hashers.Iterate(Config.HashFunction, randomBytes, Config.ChainLength));
 		}
@@ -81,11 +86,16 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 	public virtual byte[,] Sign(byte[,] privateKey, ReadOnlySpan<byte> message)
 		=> SignDigest(privateKey, ComputeMessageDigest(message));
 
+	/// <summary>
+	/// Signs a message digest with a one-time private key. The digest must be exactly <see cref="OTSConfig.DigestSize"/> bytes long.
+	/// </summary>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public virtual byte[,] SignDigest(byte[,] privateKey, ReadOnlySpan<byte> digest) {
-		var signature = new byte[Config.SignatureSize.Length, Config.SignatureSize.Width];
+		// Refuse a digest of another length, since a shorter one would sign as the same digest padded with zeros
+		Guard.Argument(digest.Length == Config.DigestSize, nameof(digest), $"Message digest must be {Config.DigestSize} bytes");
 
 		// Sign the digest (and build the checksum in process)
+		var signature = new byte[Config.SignatureSize.Length, Config.SignatureSize.Width];
 		uint checksum = 0U;
 		for (var i = 0; i < Config.SignatureDigits; i++) {
 			var signValue = (int)Bits.ReadBinaryNumber(digest, Config.W * i, Config.W, IterateDirection.LeftToRight);
@@ -111,10 +121,16 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 	public bool Verify(byte[,] signature, byte[,] publicKey, ReadOnlySpan<byte> message)
 		=> VerifyDigest(signature, publicKey, ComputeMessageDigest(message));
 
+	/// <summary>
+	/// Verifies a signature of a message digest under a one-time public key. The digest must be exactly
+	/// <see cref="OTSConfig.DigestSize"/> bytes long, as signing requires.
+	/// </summary>
 	public virtual bool VerifyDigest(byte[,] signature, byte[,] publicKey, ReadOnlySpan<byte> digest) {
-		var verify = new byte[Config.KeySize.Length, Config.KeySize.Width];
+		// Refuse a digest of another length, since a shorter one would verify as the same digest padded with zeros
+		Guard.Argument(digest.Length == Config.DigestSize, nameof(digest), $"Message digest must be {Config.DigestSize} bytes");
 
 		// Verify Digest
+		var verify = new byte[Config.KeySize.Length, Config.KeySize.Width];
 		uint checksum = 0U;
 		for (var i = 0; i < Config.SignatureDigits; i++) {
 			var signValue = (int)Bits.ReadBinaryNumber(digest, Config.W * i, Config.W, IterateDirection.LeftToRight);
@@ -163,7 +179,7 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 
 		public Configuration(int w, CHF hasher, bool usePubKeyHashOptimization)
 			: this(
-				w,
+				CheckW(w),
 				hasher,
 				usePubKeyHashOptimization,
 				AMSOTS.WOTS,
@@ -181,6 +197,15 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 					(int)Math.Ceiling(256.0 / w) + (int)Math.Floor(Math.Log(((1 << w) - 1) * (256 / w), 1 << w)) + 1
 				)
 			) {
+		}
+
+		/// <summary>
+		/// Gives back a Winternitz parameter that is in range. Constructors pass theirs through this first, since they size
+		/// the keys from it before their own body can refuse it.
+		/// </summary>
+		protected static int CheckW(int w) {
+			Guard.ArgumentInRange(w, 1, 16, nameof(w));
+			return w;
 		}
 
 		protected Configuration(int w, CHF hasher, bool usePubKeyHashOptimization, AMSOTS id, int digestSize, OTSKeySize keySize, OTSKeySize publicKeySize, OTSKeySize signatureSize)

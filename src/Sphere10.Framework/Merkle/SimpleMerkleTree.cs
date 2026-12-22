@@ -67,7 +67,7 @@ public class SimpleMerkleTree : IDynamicMerkleTree {
 	public ReadOnlySpan<byte> GetValue(MerkleCoordinate coordinate) {
 		EnsureComputed();
 		Guard.ArgumentInRange(coordinate.Level, 0, _size.Height - 1, nameof(coordinate.Level));
-		Guard.ArgumentInRange(coordinate.Level, 0, _size.LeafCount - 1, nameof(coordinate.Index));
+		Guard.ArgumentInRange(coordinate.Index, 0, _levels[coordinate.Level].Count - 1, nameof(coordinate.Index));
 		return _levels[coordinate.Level][coordinate.Index];
 	}
 

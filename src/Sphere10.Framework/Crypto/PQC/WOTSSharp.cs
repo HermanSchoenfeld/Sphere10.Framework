@@ -33,18 +33,38 @@ public class WOTSSharp : WOTS {
 		: base(config) {
 	}
 
+	/// <summary>
+	/// Signs a message digest with a one-time private key and a new random salt. The digest must be exactly
+	/// <see cref="OTSConfig.DigestSize"/> bytes long.
+	/// </summary>
 	public override byte[,] SignDigest(byte[,] privateKey, ReadOnlySpan<byte> digest)
 		=> SignDigest(privateKey, digest, Tools.Crypto.GenerateCryptographicallyRandomBytes(digest.Length));
 
+	/// <summary>
+	/// Signs a message digest with a one-time private key and the caller's salt. The digest and the salt must each be exactly
+	/// <see cref="OTSConfig.DigestSize"/> bytes long.
+	/// </summary>
 	public byte[,] SignDigest(byte[,] privateKey, ReadOnlySpan<byte> digest, ReadOnlySpan<byte> seed) {
+		// Refuse a digest of another length, whose salt would not fill or would not fit the salt row of the signature
+		Guard.Argument(digest.Length == Config.DigestSize, nameof(digest), $"Message digest must be {Config.DigestSize} bytes");
 		Guard.Argument(seed.Length == digest.Length, nameof(seed), "Must be same size as digest");
+
+		// Sign the salted digest, then store the salt in the last row of the signature
 		var wotsSig = base.SignDigest(privateKey, HMAC(digest, seed));
 		Debug.Assert(wotsSig.Length == Config.SignatureSize.Length * Config.SignatureSize.Width);
 		seed.CopyTo(wotsSig.GetRow(Config.SignatureSize.Length - 1)); // concat seed to sig
 		return wotsSig;
 	}
 
+	/// <summary>
+	/// Verifies a signature of a message digest under a one-time public key, with the salt that the signature carries. The digest must
+	/// be exactly <see cref="OTSConfig.DigestSize"/> bytes long, as signing requires.
+	/// </summary>
 	public override bool VerifyDigest(byte[,] signature, byte[,] publicKey, ReadOnlySpan<byte> digest) {
+		// Refuse a digest of another length, which no signature covers
+		Guard.Argument(digest.Length == Config.DigestSize, nameof(digest), $"Message digest must be {Config.DigestSize} bytes");
+
+		// Salt the digest with the last row of the signature, then verify as W-OTS
 		Debug.Assert(signature.Length == Config.SignatureSize.Length * Config.SignatureSize.Width);
 		var seed = signature.GetRow(Config.SignatureSize.Length - 1);
 		return base.VerifyDigest(signature, publicKey, HMAC(digest, seed));
@@ -77,7 +97,7 @@ public class WOTSSharp : WOTS {
 
 		public Configuration(int w, CHF hasher, bool usePubKeyHashOptimization)
 			: base(
-				w,
+				CheckW(w),
 				hasher,
 				usePubKeyHashOptimization,
 				AMSOTS.WOTS_Sharp,
