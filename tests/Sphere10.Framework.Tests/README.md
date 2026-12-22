@@ -700,7 +700,7 @@ Tests for the [text domain](../../src/Sphere10.Framework/Text).
 |---|---|
 | [FastStringBuilderTests](Text/FastStringBuilderTests.cs) | `FastStringBuilder` append, insert and chop. |
 | [ParserTests](Text/ParserTests.cs) | `Tools.Parser` parsing, nullable values, safe parsing and IP addresses. |
-| [StringFormatterTests](Text/StringFormatterTests.cs) | `Tools.Text.FormatEx` tokens, escapes, braces, recursive lookups and regression templates. One case is ignored. |
+| [StringFormatterTests](Text/StringFormatterTests.cs) | `Tools.Text.FormatEx` tokens, escapes, braces, recursive lookups and regression templates, and a `StringFormatter` instance that asks only its own resolvers. One case is ignored. |
 | [StringTests](Text/StringTests.cs) | `TrimStart` and `TrimEnd` with a string argument. |
 | [TextCasingTests](Text/TextCaseConversionTests.cs) | `Tools.Text.ToCasing` conversions and punctuators. |
 | [UrlIDTests](Text/UrlIDTests.cs) | `UrlID.PermuteId` over ten million identifiers. |

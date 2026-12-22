@@ -28,7 +28,7 @@ public class FormProcessorTests {
 
 	// The form the tests submit. Its states come from a source the page loads, and its photo is limited in size.
 	private const string Enquiry = """
-		{ "name": "enquiry", "version": "2", "summary": "{Name} from {Country} ({Missing})",
+		{ "name": "enquiry", "version": "2", "summary": "{Name} from {Country} ({Missing}, {StartPath} {CurrentYear})",
 		  "dataSources": [ { "name": "States", "provider": "url", "source": "https://example.test/states?country={Country}", "resolve": "load" } ],
 		  "sections": [ { "fields": [
 			{ "type": "textBox", "id": "Name", "label": "Name", "required": true },
@@ -78,7 +78,7 @@ public class FormProcessorTests {
 				["Photo"] = submission.Files[0].Key.ToString()
 			})
 		);
-		Assert.That(submission.Summary, Is.EqualTo("Ada {Country} from au ({Missing})"));
+		Assert.That(submission.Summary, Is.EqualTo("Ada {Country} from au ({Missing}, {StartPath} {CurrentYear})"));
 		Assert.That(submission.Context, Is.EqualTo(request.Context).And.Not.SameAs(request.Context));
 
 		// The photo is in the file store, the stray upload is not, and the submission store holds the submission.

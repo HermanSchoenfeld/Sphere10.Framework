@@ -262,8 +262,10 @@ public class FormBinder {
 	}
 
 	// Replaces the tokens a resolver knows and leaves the others as they are written. A replaced value is not read again for tokens,
-	// so that text a visitor typed can never be taken for a token.
-	private static string Format(string text, Func<string, string> resolver) => string.IsNullOrEmpty(text) ? text : StringFormatter.FormatEx(text, resolver, false);
+	// so that text a visitor typed can never be taken for a token. A formatter of its own asks the resolver alone, so that the
+	// process's tokens, such as the folder it runs from, never reach a form.
+	private static string Format(string text, Func<string, string> resolver)
+		=> string.IsNullOrEmpty(text) ? text : new StringFormatter(new ActionTokenResolver(resolver)).Format(text);
 
 	// Reads the rows of one source of a form, once for a bind however many controls name it.
 	private void ReadSource(FormDefinition form, string name, FormValues values, Dictionary<string, FormOption[]> sources) {

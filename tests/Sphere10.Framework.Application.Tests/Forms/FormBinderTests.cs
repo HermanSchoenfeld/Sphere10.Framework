@@ -416,6 +416,44 @@ public class FormBinderTests {
 		Assert.That(withBraces.Sections[0].Description, Is.EqualTo("Trucks: {Operator} - Ann @ {Missing}"));
 	}
 
+	/// <summary>
+	/// The Framework's own tokens, such as the folder the server runs from, are not the form's tokens, so a form that writes them
+	/// shows them as written wherever the binder replaces tokens.
+	/// </summary>
+	[Test]
+	public async Task TheFrameworksTokensAreNotTheFormsTokens() {
+		// A form that writes two tokens the built-in resolver knows in a default, a description, a message of its own, a rule's message
+		// and a repeater's template.
+		const string written = "{StartPath} {CurrentYear}";
+		using var services = FormFixtures.CreateServices(collection => collection.AddFormDataSource("Rows", _ => new ListDataSource<FormOption>([new FormOption("a", "Alpha")])));
+		var definition = FormDefinition.ReadJson($$"""
+			{ "sections": [ { "id": "Top", "description": "{{written}}", "fields": [
+				{ "type": "textBox", "id": "Name", "value": "{{written}}", "required": true, "requiredMessage": "{Label}: {{written}}",
+				  "rules": [ { "type": "length", "max": 3, "message": "{Label} {Max}: {{written}}" } ] },
+				{ "type": "fieldRepeater", "id": "Rows", "dataSource": "Rows", "fields": [
+					{ "type": "textBox", "id": "Row{@}", "label": "{Text}: {{written}}" } ] } ] } ] }
+			""");
+		var bound = await services.GetRequiredService<FormBinder>().BindAsync(definition);
+
+		// Each place replaces the tokens it knows and leaves the Framework's as written.
+		Assert.That(bound.Field("Name").Value, Is.EqualTo(written));
+		Assert.That(bound.Sections[0].Description, Is.EqualTo(written));
+		Assert.That(bound.Field("Name").RequiredMessage, Is.EqualTo("Name: " + written));
+		Assert.That(bound.Field("Name").Rules.Single().Message, Is.EqualTo("Name 3: " + written));
+		Assert.That(bound.Field("Row0").Label, Is.EqualTo("Alpha: " + written));
+	}
+
+	/// <summary>A <c>url</c> source puts the values of fields into its address, and the Framework's own tokens stay as written.</summary>
+	[Test]
+	public void AnAddressHoldsOnlyTheFormsTokens() {
+		// An address that names a field and two tokens the built-in resolver knows.
+		var declaration = new FormDataSource { Name = "States", Provider = FormDataSource.UrlProvider, Source = "https://example.test/{Country}/{StartPath}/{CurrentYear}" };
+		var source = (UrlFormOptionDataSource)new UrlFormDataSourceProvider().CreateDataSource(declaration, new FormValues { ["Country"] = "a u" });
+
+		// The field's value is encoded into the address and the other tokens are left as written.
+		Assert.That(source.Address, Is.EqualTo("https://example.test/a%20u/{StartPath}/{CurrentYear}"));
+	}
+
 	/// <summary>A form to fill in keeps the value of a hidden field and leaves out what else is hidden.</summary>
 	[TestCase(FormMode.New)]
 	[TestCase(FormMode.Edit)]

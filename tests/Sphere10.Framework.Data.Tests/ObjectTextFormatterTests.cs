@@ -251,6 +251,20 @@ public class ObjectTextFormatterTests {
 		Assert.That(ObjectTextFormatter.Default.CreateTokenResolver(value).TryResolve("Owner.Missing", out _), Is.False);
 	}
 
+	/// <summary>Only the object answers the tokens of a text: the Framework's tokens, registered or built in, stay as written.</summary>
+	[Test]
+	public void FormatTokensLeavesTheFrameworksTokensAsWritten() {
+		// A text may come from a user, so it must never read host values through the registered resolvers.
+		var resolver = new ActionTokenResolver(token => token == "HostSecret" ? "leaked" : null);
+		StringFormatter.RegisterResolver(resolver);
+		try {
+			Assert.That(StringFormatter.FormatEx("{HostSecret}"), Is.EqualTo("leaked"));
+			Assert.That(ObjectTextFormatter.FormatTokens("{Name} {HostSecret} {CurrentYear} {StartPath}", new { Name = "Alpha" }), Is.EqualTo("Alpha {HostSecret} {CurrentYear} {StartPath}"));
+		} finally {
+			StringFormatter.UnregisterResolver(resolver);
+		}
+	}
+
 	#region Inner Types
 
 	/// <summary>The kind of a fixture row.</summary>
