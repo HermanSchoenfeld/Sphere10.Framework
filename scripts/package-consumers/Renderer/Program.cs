@@ -7,9 +7,9 @@ using Sphere10.Framework.Web.VisualRenderer;
 
 // The started Framework holds the theme provider chain that the renderer's module starts.
 using var framework = Sphere10Framework.Instance.Build().AddModule<Sphere10.Framework.Web.VisualRenderer.ModuleConfiguration>().Start();
-var document = new DocumentBlock {
+var document = new Page {
 	Title = "NuGet renderer check",
-	Children = [new ParagraphBlock { Text = [new TextInline { Text = "Rendered from the package" }] }]
+	Children = [new Paragraph { Content = ["Rendered from the package"] }]
 };
 var result = new HtmlRenderer().Render(document, new RenderOptions { Environment = RenderEnvironment.Offline });
 if (!result.Html.Contains("Rendered from the package", StringComparison.Ordinal))
@@ -17,7 +17,7 @@ if (!result.Html.Contains("Rendered from the package", StringComparison.Ordinal)
 if (ThemeCatalog.FrameworkThemes.ReadTheme("default")?.ContainsKey("code.html") != true)
 	throw new InvalidOperationException("The packaged embedded themes are incomplete.");
 foreach (var name in new[] { "LICENSE.txt", "THIRD-PARTY-NOTICES.md" }) {
-	if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "licenses", "Sphere10.Framework.Web.VisualRenderer", name)))
+	if (!System.IO.File.Exists(Path.Combine(AppContext.BaseDirectory, "licenses", "Sphere10.Framework.Web.VisualRenderer", name)))
 		throw new InvalidOperationException("The renderer build targets did not copy " + name);
 }
 Console.WriteLine("Packaged renderer, embedded themes and license deployment passed.");
