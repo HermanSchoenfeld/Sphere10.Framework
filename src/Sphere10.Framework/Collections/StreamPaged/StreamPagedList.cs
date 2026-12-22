@@ -105,21 +105,8 @@ public class StreamPagedList<TItem> : PagedListBase<TItem> {
 
 	internal IItemSerializer<TItem> Serializer { get; }
 
-	public override PageScope<TItem> EnterOpenPageScope(IPage<TItem> page) {
-		switch (Type) {
-			case StreamPagedListType.Dynamic: {
-				var streamedPage = (DynamicStreamPage<TItem>)page;
-				streamedPage.Open();
-
-				return new PageScope<TItem>(streamedPage);
-			}
-			case StreamPagedListType.Static:
-				// Static pages have no per-access resources to release.
-				return new PageScope<TItem>(static () => { });
-			default:
-				throw new ArgumentOutOfRangeException();
-		}
-	}
+	/// <summary>Returns a scope with nothing to release, since stream pages of either type keep what a read needs in memory.</summary>
+	public override PageScope<TItem> EnterOpenPageScope(IPage<TItem> page) => new PageScope<TItem>(static () => { });
 
 	public int ReadItemBytes(long itemIndex, long byteOffset, long? byteLength, out byte[] result) {
 		var page = BeginItemRead(itemIndex);
@@ -196,7 +183,9 @@ public class StreamPagedList<TItem> : PagedListBase<TItem> {
 
 	}
 
+	/// <summary>Checks the list header, then reads every page stored after it.</summary>
 	protected override IPage<TItem>[] LoadPages() {
+		// The list header was written with the first page
 		if (Stream.Length > 0 && IncludeListHeader) {
 			Stream.Seek(0L, SeekOrigin.Begin);
 			var magic = Reader.ReadUInt32();
@@ -214,10 +203,20 @@ public class StreamPagedList<TItem> : PagedListBase<TItem> {
 		// Load pages if any
 		var pages = new List<IPage<TItem>>();
 		if (Type is StreamPagedListType.Dynamic) {
-			while (Stream.Position < Stream.Length)
-				pages.Add(InternalPages.Any() ? new DynamicStreamPage<TItem>(this) : new DynamicStreamPage<TItem>((DynamicStreamPage<TItem>)pages.Last()));
-		} else pages.Add(new ConstantSizeStreamPage<TItem>(this));
-
+			// Each page begins where the previous one's items end, so walk them from the first page to the end of the stream
+			DynamicStreamPage<TItem> previousPage = null;
+			long nextPagePosition = DynamicStreamPage<TItem>.Page0Offset;
+			while (nextPagePosition < Stream.Length) {
+				var page = previousPage is null ? new DynamicStreamPage<TItem>(this) : new DynamicStreamPage<TItem>(previousPage);
+				page.Number = pages.Count;
+				page.StartIndex = previousPage is null ? 0 : previousPage.EndIndex + 1;
+				page.EndIndex = page.StartIndex + page.Count - 1;
+				pages.Add(page);
+				previousPage = page;
+				nextPagePosition = page.NextPagePosition;
+			}
+		} else
+			pages.Add(new ConstantSizeStreamPage<TItem>(this));
 		return pages.ToArray();
 	}
 
@@ -229,9 +228,11 @@ public class StreamPagedList<TItem> : PagedListBase<TItem> {
 		}
 	}
 
+	/// <summary>Cuts a removed page's bytes from the end of the stream, except while a reload drops the pages it read before.</summary>
 	protected override void OnPageDeleted(IPage<TItem> page) {
+		// A reload reads the same bytes again, so only a removal cuts them
 		base.OnPageDeleted(page);
-		if (page is StreamPageBase<TItem> streamPage)
+		if (!IsLoading && page is StreamPageBase<TItem> streamPage)
 			Stream.SetLength(page.Number > 0 ? streamPage.StartPosition : 0L);
 	}
 

@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using NUnit.Framework;
@@ -210,7 +211,95 @@ public class StreamPagedListTests {
 		}
 	}
 
+	#region Dynamic pages
 
+	/// <summary>Writes items of different sizes over several pages and reads them all back through a list opened again over the same bytes.</summary>
+	[Test]
+	public void Dynamic_Reopen_ReadsEveryItem([Values(1, 2, 3, 100)] int pageSize) {
+		// Strings of growing length differ in size and fill several pages
+		using var stream = new MemoryStream();
+		var serializer = new StringSerializer(Encoding.UTF8);
+		var items = Enumerable.Range(0, 25).Select(i => new string((char)('a' + i), i)).ToArray();
+		new StreamPagedList<string>(StreamPagedListType.Dynamic, serializer, stream, pageSize).AddRange(items);
+
+		// A list opened over the stored bytes reads every item back, by range and by enumeration
+		var reopened = new StreamPagedList<string>(StreamPagedListType.Dynamic, serializer, stream, pageSize, autoLoad: true);
+		Assert.That(reopened.Count, Is.EqualTo(items.Length));
+		Assert.That(reopened.ReadRange(0, items.Length).ToArray(), Is.EqualTo(items));
+		Assert.That(reopened.ToArray(), Is.EqualTo(items));
+	}
+
+	/// <summary>Appends to a dynamic list opened over stored pages, so that the new items follow the stored ones.</summary>
+	[Test]
+	public void Dynamic_Reopen_AppendsAfterStoredPages([Values(1, 2, 3, 100)] int pageSize) {
+		// Store a first batch
+		using var stream = new MemoryStream();
+		var serializer = new StringSerializer(Encoding.UTF8);
+		var first = Enumerable.Range(0, 7).Select(i => $"first {i}").ToArray();
+		var second = Enumerable.Range(0, 9).Select(i => $"second item {i}").ToArray();
+		new StreamPagedList<string>(StreamPagedListType.Dynamic, serializer, stream, pageSize).AddRange(first);
+
+		// Append a second batch through a list opened over the stored bytes
+		new StreamPagedList<string>(StreamPagedListType.Dynamic, serializer, stream, pageSize, autoLoad: true).AddRange(second);
+
+		// A third opening reads both batches in order
+		var reopened = new StreamPagedList<string>(StreamPagedListType.Dynamic, serializer, stream, pageSize, autoLoad: true);
+		Assert.That(reopened.ToArray(), Is.EqualTo(first.Concat(second).ToArray()));
+	}
+
+	/// <summary>Reads several items of one page of a dynamic list as a range and by enumeration.</summary>
+	[Test]
+	public void Dynamic_ReadRange_ReturnsEveryItemOfAPage() {
+		// Three items fit on one page
+		using var stream = new MemoryStream();
+		var list = new StreamPagedList<string>(StreamPagedListType.Dynamic, new StringSerializer(Encoding.UTF8), stream, 10);
+		list.AddRange("one", "two", "three");
+
+		// The range and the enumeration both return all three
+		Assert.That(list.ReadRange(0, 3).ToArray(), Is.EqualTo(new[] { "one", "two", "three" }));
+		Assert.That(list.ToArray(), Is.EqualTo(new[] { "one", "two", "three" }));
+	}
+
+	/// <summary>Appends to a dynamic list after removing items from its end, so that the next page begins where the remaining items end.</summary>
+	[Test]
+	public void Dynamic_AppendAfterRemovingFromTheEnd([Values(2, 3, 100)] int pageSize) {
+		// Remove the last two of five items
+		using var stream = new MemoryStream();
+		var serializer = new StringSerializer(Encoding.UTF8);
+		var list = new StreamPagedList<string>(StreamPagedListType.Dynamic, serializer, stream, pageSize);
+		list.AddRange("alpha", "beta", "gamma", "delta", "epsilon");
+		list.RemoveRange(3, 2);
+
+		// Append enough items to start further pages, and read everything back, also after a reopen
+		var expected = new[] { "alpha", "beta", "gamma", "zeta", "eta", "theta", "iota" };
+		list.AddRange(expected.Skip(3));
+		Assert.That(list.ToArray(), Is.EqualTo(expected));
+		var reopened = new StreamPagedList<string>(StreamPagedListType.Dynamic, serializer, stream, pageSize, autoLoad: true);
+		Assert.That(reopened.ToArray(), Is.EqualTo(expected));
+	}
+
+	/// <summary>Reads an item of a dynamic list while an enumeration holds the same page.</summary>
+	[Test]
+	public void Dynamic_ReadDuringEnumeration() {
+		// Four items fit on one page
+		using var stream = new MemoryStream();
+		var list = new StreamPagedList<string>(StreamPagedListType.Dynamic, new StringSerializer(Encoding.UTF8), stream, 10);
+		list.AddRange("a", "bb", "ccc", "dddd");
+
+		// Each step of the page enumeration reads the first item again (foreach, since LINQ would read through the indexer)
+		var items = new List<string>();
+		var firsts = new List<string>();
+		foreach (var item in list) {
+			items.Add(item);
+			firsts.Add(list[0]);
+		}
+
+		// The enumeration still yields every item, and every nested read the first
+		Assert.That(items, Is.EqualTo(new[] { "a", "bb", "ccc", "dddd" }));
+		Assert.That(firsts, Is.All.EqualTo("a"));
+	}
+
+	#endregion
 
 	public enum StorageType {
 		MemoryStream,

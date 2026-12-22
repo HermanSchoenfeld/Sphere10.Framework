@@ -81,18 +81,26 @@ public class StreamPagedSpanTests {
 		Assert.That(list.Read(2), Is.EqualTo(0x31323334));
 	}
 
+	/// <summary>Reads and writes the raw bytes of an item on a later page of a dynamic list at that item's own position, leaving the other items alone.</summary>
 	[Test]
-	public void DynamicExistingRawItemApisRetainTheirLaterPageAddressingFailure([Values] Endianness endianness) {
+	public void DynamicRawItemApisAddressItemsOnLaterPages([Values] Endianness endianness) {
+		// Two items per page put item 3 on the second page
 		using var stream = new MemoryStream();
+		var converter = EndianBitConverter.For(endianness);
 		var list = new StreamPagedList<int>(StreamPagedListType.Dynamic, PrimitiveSerializer<int>.Instance, stream, 2, endianness);
 		list.AddRange(new[] { 0x11121314, 0x21222324, 0x31323334, 0x41424344 });
-		var before = stream.ToArray();
-		Assert.That(() => list.ReadItemBytes(3, 0, null, out _), Throws.TypeOf<IndexOutOfRangeException>());
-		Assert.That(() => list.ReadItemBytes(3, 0, 4, out _), Throws.TypeOf<IndexOutOfRangeException>());
-		Assert.That(() => list.WriteItemBytes(3, 1, new byte[] { 0xAA, 0xBB }.AsSpan()), Throws.TypeOf<IndexOutOfRangeException>());
-		Assert.That(stream.ToArray(), Is.EqualTo(before));
-		Assert.That(list.Read(2), Is.EqualTo(0x31323334));
-		Assert.That(list.Read(3), Is.EqualTo(0x41424344));
+		var expected = converter.GetBytes(0x41424344);
+		Assert.That(list.ReadItemBytes(3, 0, null, out var whole), Is.EqualTo(4));
+		Assert.That(whole, Is.EqualTo(expected));
+		Assert.That(list.ReadItemBytes(3, 1, 2, out var part), Is.EqualTo(2));
+		Assert.That(part, Is.EqualTo(expected[1..3]));
+
+		// Writing inside item 3 changes that item alone
+		list.WriteItemBytes(3, 1, new byte[] { 0xAA, 0xBB }.AsSpan());
+		expected[1] = 0xAA;
+		expected[2] = 0xBB;
+		Assert.That(list.Read(3), Is.EqualTo(converter.ToInt32(expected)));
+		Assert.That(list.ReadRange(0, 3), Is.EqualTo(new[] { 0x11121314, 0x21222324, 0x31323334 }));
 	}
 
 	[Test]

@@ -103,6 +103,18 @@ public class ExtendedMemoryStreamTests {
 		Assert.That(stream.ToArray(), Is.EqualTo(new byte[] { 1, 2, 8, 9, 10, 11 }));
 	}
 
+	/// <summary>Writes nothing from the end of an array, which a stream decorator does for an empty span, as <see cref="Stream"/> allows.</summary>
+	[Test]
+	public void ZeroLengthWriteAtTheEndOfAnArrayChangesNothing([Values] InnerListType listType) {
+		// An empty array has no offset below its length, and neither does the end of a full one
+		using var cleanup = CreateTestStream(listType, 10, out var stream);
+		stream.Write(new byte[] { 1, 2 }, 0, 2);
+		stream.Write(Array.Empty<byte>(), 0, 0);
+		stream.Write(new byte[] { 3 }, 1, 0);
+		Assert.That(stream.Position, Is.EqualTo(2));
+		Assert.That(stream.ToArray(), Is.EqualTo(new byte[] { 1, 2 }));
+	}
+
 	[Test]
 	public void SetLengthClearsTruncatedAndNewBytes([Values] InnerListType listType) {
 		using var cleanup = CreateTestStream(listType, 20000, out var stream);
