@@ -34,7 +34,11 @@ public class BufferAdapter : ExtendedListAdapter<byte>, IBuffer {
 
 	public void InsertRange(long index, ReadOnlySpan<byte> items) => base.InsertRange(index, (IEnumerable<byte>)items.ToArray());
 
-	public Span<byte> AsSpan(long index, long count) => throw new NotSupportedException();
+	/// <summary>Not supported, because the adapted list does not expose its storage as one block of memory.</summary>
+	public BufferSpanScope EnterSpanScope(long index, long count) => throw new NotSupportedException();
+
+	/// <summary>Not supported, because the adapted list does not expose its storage as one block of memory.</summary>
+	public ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count) => throw new NotSupportedException();
 
 	public void ExpandTo(long totalBytes) {
 		var newBytes = totalBytes - base.Count;

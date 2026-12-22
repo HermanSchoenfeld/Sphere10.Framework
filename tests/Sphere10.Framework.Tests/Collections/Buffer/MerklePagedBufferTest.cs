@@ -155,6 +155,41 @@ public class MerklePagedBufferTest {
 		byte[] Hash(byte[] data) => Hashers.Hash(chf, data);
 	}
 
+	[Test]
+	public void IntegrationTests_InsertAndRemoveInside(
+		[Values(1, 2, 1 << 18)] int pageSize,
+		[Values(CHF.Blake2b_128, CHF.SHA2_256)]
+		CHF chf,
+		[Values] StorageType storage) {
+		var expected = new List<byte>();
+		var random = new Random(1231);
+		var maxCapacity = pageSize * 11;
+		using (CreateMerkleBuffer(storage, chf, pageSize, out var merkleBuffer)) {
+			for (var i = 0; i < 10; i++) {
+				// Insert a random amount at a random index
+				var remainingCapacity = maxCapacity - merkleBuffer.Count;
+				var newItems = random.NextBytes(random.Next(0, (int)remainingCapacity + 1));
+				var index = random.Next(0, expected.Count + 1);
+				merkleBuffer.InsertRange(index, newItems.AsSpan());
+				expected.InsertRange(index, newItems);
+				Assert.That(merkleBuffer, Is.EqualTo(expected));
+
+				// Remove a random range from anywhere
+				if (merkleBuffer.Count > 0) {
+					var range = random.NextRange(expected.Count);
+					merkleBuffer.RemoveRange(range.Start, range.End - range.Start + 1);
+					expected.RemoveRange(range.Start, range.End - range.Start + 1);
+					Assert.That(merkleBuffer, Is.EqualTo(expected));
+				}
+			}
+
+			// Compare with a tree built from the expected bytes
+			var referenceTree = new SimpleMerkleTree(chf);
+			foreach (var pageData in expected.Partition(pageSize))
+				referenceTree.Leafs.Add(Hashers.Hash(chf, pageData.ToArray()));
+			Assert.That(merkleBuffer.MerkleTree.Root, Is.EqualTo(referenceTree.Root));
+		}
+	}
 
 	public enum StorageType {
 		MemoryBuffer,

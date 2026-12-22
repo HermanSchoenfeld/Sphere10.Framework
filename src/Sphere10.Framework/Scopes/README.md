@@ -27,13 +27,15 @@ using (Tools.Scope.EnterRestorePositionScope(stream)) {
 | [`AsyncScope`](AsyncScope.cs) | struct | Awaits an asynchronous finalizer on `DisposeAsync` and throws `NotSupportedException` from `Dispose`. |
 | [`AsyncScope<T>`](AsyncScope.cs) | struct | `AsyncScope` whose finalizer receives the scope's `Item`. |
 | [`BorrowArrayScope<T>`](BorrowArrayScope.cs) | struct | Rents an array from an `ArrayPool<T>` (the shared pool by default), exposes the requested length as `Span`, and returns the array on disposal. |
+| [`BufferSpanScope`](BufferSpanScope.cs) | struct | Writable view of a buffer's bytes in place, from `IBuffer.EnterSpanScope`. Disposal marks the bytes written and releases the view. |
 | [`IScope`](IScope.cs) | interface | Scope contract that combines `IDisposable` and `IAsyncDisposable`. |
 | [`IScope<T>`](IScope.cs) | interface | Scope that also exposes the `Item` it guards. |
 | [`MonitorScope`](MonitorScope.cs) | struct | Enters a `Monitor` on construction and exits it on synchronous disposal. |
 | [`NoOpScope`](NoOpScope.cs) | struct | Scope whose disposal does nothing. |
 | [`NoOpScope<T>`](NoOpScope.cs) | struct | Carries a borrowed item without finalizing it. |
-| [`PageScope<TItem>`](PageScope.cs) | struct | Keeps a paged-list page open and closes it, or restores its cache purge flag, on disposal. |
+| [`PageScope<TItem>`](PageScope.cs) | struct | Pins a cached page, or opens a dynamic stream page, when it is created, and releases the page on disposal. |
 | [`ProducerConsumerScope`](ProducerConsumerScope.cs) | struct | Releases the monitor and role semaphore that a `ProducerConsumerLock` acquired. |
+| [`ReadOnlyBufferSpanScope`](ReadOnlyBufferSpanScope.cs) | struct | Read-only view of a buffer's bytes in place, from `IBuffer.EnterReadOnlySpanScope`. Disposal releases the view. |
 | [`ReadScope`](ReadScope.cs) | struct | Releases one read lock of a synchronized object, or runs a cleanup callback, on synchronous disposal. |
 | [`ReadScope<TScope>`](ReadScope.cs) | struct | Disposes a caller-selected inner scope and then releases the read lock. |
 | [`RestorePositionScope`](RestorePositionScope.cs) | struct | Restores a stream's captured position on disposal without closing the stream. |

@@ -149,10 +149,8 @@ public class BufferTests {
 	public void IntegrationTests([Values] StorageType storageType, [Values(1, 10, 57, 173, 1111)] int pageSize, [Values(1, 2, 100)] int maxOpenPages) {
 		var expected = new List<byte>();
 		var maxCapacity = pageSize * maxOpenPages * 2;
-		using (CreateBuffer(storageType, pageSize, maxOpenPages * pageSize, out var buffer)) {
-			var mutateFromEndOnly = buffer is not MemoryBuffer && buffer is not StreamMappedBuffer;
-			AssertEx.BufferIntegrationTest(buffer, maxCapacity, mutateFromEndOnly);
-		}
+		using (CreateBuffer(storageType, pageSize, maxOpenPages * pageSize, out var buffer))
+			AssertEx.BufferIntegrationTest(buffer, maxCapacity);
 	}
 
 

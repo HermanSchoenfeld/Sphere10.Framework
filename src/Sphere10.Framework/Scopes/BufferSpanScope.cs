@@ -1,0 +1,84 @@
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
+using System;
+using System.Threading.Tasks;
+
+namespace Sphere10.Framework;
+
+/// <summary>Owns one writable view of a buffer's bytes, which stay in place until the scope is disposed.</summary>
+/// <remarks>
+/// Writes through <see cref="Span"/> change the buffer directly. Keep one concrete owner and dispose it once. A span kept after disposal still
+/// points at the same memory, but that memory may no longer belong to the buffer. The default value is an empty view whose disposal does nothing.
+/// </remarks>
+public readonly struct BufferSpanScope : IScope {
+	private readonly Memory<byte> _memory;
+	private readonly MemoryBuffer _memoryBuffer;
+	private readonly MemoryPagedListBase<byte> _pagedList;
+	private readonly IPagedListDelegate<byte> _friend;
+	private readonly IPage<byte> _page;
+	private readonly PageScope<byte> _pin;
+	private readonly Action _close;
+
+	/// <summary>Creates a view of a <see cref="MemoryBuffer"/>'s array, which the buffer counts until the view closes.</summary>
+	internal BufferSpanScope(MemoryBuffer memoryBuffer, Memory<byte> memory) {
+		Guard.ArgumentNotNull(memoryBuffer, nameof(memoryBuffer));
+		_memory = memory;
+		_memoryBuffer = memoryBuffer;
+		_pagedList = null;
+		_friend = null;
+		_page = null;
+		_pin = default;
+		_close = null;
+	}
+
+	/// <summary>Creates a view of one pinned page of a paged buffer, which the buffer counts until the view closes.</summary>
+	internal BufferSpanScope(MemoryPagedListBase<byte> pagedList, IPagedListDelegate<byte> friend, IPage<byte> page, PageScope<byte> pin, Memory<byte> memory) {
+		Guard.ArgumentNotNull(pagedList, nameof(pagedList));
+		Guard.ArgumentNotNull(friend, nameof(friend));
+		Guard.ArgumentNotNull(page, nameof(page));
+		_memory = memory;
+		_memoryBuffer = null;
+		_pagedList = pagedList;
+		_friend = friend;
+		_page = page;
+		_pin = pin;
+		_close = null;
+	}
+
+	/// <summary>Creates a view for a custom buffer, whose <paramref name="close"/> releases the bytes when the view is disposed.</summary>
+	public BufferSpanScope(Memory<byte> memory, Action close) {
+		Guard.ArgumentNotNull(close, nameof(close));
+		_memory = memory;
+		_memoryBuffer = null;
+		_pagedList = null;
+		_friend = null;
+		_page = null;
+		_pin = default;
+		_close = close;
+	}
+
+	/// <summary>The viewed bytes.</summary>
+	public Span<byte> Span => _memory.Span;
+
+	/// <summary>Releases the view, so that the buffer may move or drop the viewed bytes again.</summary>
+	public void Dispose() {
+		if (_memoryBuffer is not null)
+			_memoryBuffer.CloseView(true);
+		else if (_pagedList is not null)
+			PagedBufferImplementationHelper.CloseView(_pagedList, _friend, _page, _pin, true);
+		else
+			_close?.Invoke();
+	}
+
+	/// <summary>Disposes at once in the calling thread, as <see cref="Dispose"/> does, and returns a completed task.</summary>
+	public ValueTask DisposeAsync() {
+		Dispose();
+		return ValueTask.CompletedTask;
+	}
+}

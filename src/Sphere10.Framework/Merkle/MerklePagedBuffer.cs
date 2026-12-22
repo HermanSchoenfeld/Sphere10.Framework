@@ -86,6 +86,12 @@ public class MerklePagedBuffer : MemoryPagedBufferDecorator, IMerkleList<byte> {
 		MarkMerkleDirty(page, true);
 	}
 
+	/// <summary>Marks the page's leaf dirty again when a write ends, so that a root computed while a view was open is computed again.</summary>
+	protected override void OnPageWrite(IPage<byte> page) {
+		base.OnPageWrite(page);
+		MarkMerkleDirty(page, true);
+	}
+
 	protected override void OnPageUnloading(IMemoryPage<byte> page) {
 		base.OnPageUnloading(page);
 		if (page.State != PageState.Deleting && IsMerkleDirty(page))

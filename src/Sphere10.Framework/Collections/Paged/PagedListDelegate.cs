@@ -21,6 +21,7 @@ internal class PagedListDelegate<TItem> : IPagedListDelegate<TItem> {
 		Action<long, long, bool> checkRange,
 		Func<IPage<TItem>, PageScope<TItem>> enterOpenPageScope,
 		Func<long, long, List<Tuple<IPage<TItem>, long, long>>> getPageSegments,
+		Func<long, long> findPageContainingIndex,
 		Func<IReadOnlyList<IPage<TItem>>> internalPages,
 		Func<IPage<TItem>> createNextPage,
 		Action notifyAccessing,
@@ -48,6 +49,7 @@ internal class PagedListDelegate<TItem> : IPagedListDelegate<TItem> {
 		NotifyPageAccessed = notifyPageAccessed;
 		NotifyAccessed = notifyAccessed;
 		GetPageSegments = getPageSegments;
+		FindPageContainingIndex = findPageContainingIndex;
 	}
 
 	public Action<long> IncCount { get; }
@@ -65,6 +67,9 @@ internal class PagedListDelegate<TItem> : IPagedListDelegate<TItem> {
 	public Func<IPage<TItem>, PageScope<TItem>> EnterOpenPageScope { get; }
 
 	public Func<long, long, List<Tuple<IPage<TItem>, long, long>>> GetPageSegments { get; }
+
+	/// <inheritdoc />
+	public Func<long, long> FindPageContainingIndex { get; }
 
 	public Func<IPage<TItem>> CreateNextPage { get; }
 

@@ -51,9 +51,12 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 	// TODO: base.Dirty O(N) -> O(1)
 	public override bool Dirty => base.Dirty || PageMarkerRepo.PageMarkers.Any() || PageMarkerRepo.FileMarkers.Any();
 
+	/// <summary>Writes the uncommitted pages into the file and reloads it.</summary>
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is committed.</exception>
 	public void Commit() {
 		CheckLoaded();
 		CheckScopeInStatusIfExists(FileTransactionState.Committing);
+		CheckNoOpenViews();
 		NotifyCommitting();
 		Flush(); // flushing after notification ensures any mutations by handlers are captured
 		PageMarkerRepo.Add(FileMarkerType.Committing);
@@ -83,9 +86,12 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 
 	public Task CommitAsync() => Task.Run(Commit);
 
+	/// <summary>Discards the uncommitted pages and reloads the file.</summary>
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is rolled back.</exception>
 	public void Rollback() {
 		CheckLoaded();
 		CheckScopeInStatusIfExists(FileTransactionState.RollingBack);
+		CheckNoOpenViews();
 		// Flush(); // 2024-03-11: removed since not needed theoretically
 		NotifyRollingBack();
 		PageMarkerRepo.Add(FileMarkerType.RollingBack);
@@ -101,7 +107,10 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 
 	public Task RollbackAsync() => Task.Run(Rollback);
 
+	/// <summary>Flushes when <see cref="MemoryPagedListBase{TItem}.FlushOnDispose"/> is set, rolls back what remains uncommitted, then releases the files.</summary>
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is disposed.</exception>
 	public override void Dispose() {
+		CheckNoOpenViews();
 		// Need to flush before disposing to ensure all data is written to disk and no page markers get left dangling
 		if (FlushOnDispose) {
 			Flush();

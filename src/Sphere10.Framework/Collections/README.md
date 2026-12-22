@@ -60,10 +60,10 @@ long count = list.Count;                     // 3
 |---|---|---|
 | [`BufferAdapter`](Buffer/BufferAdapter.cs) | class | Exposes an `IList<byte>` as an `IBuffer`, with span reads and writes copied through the list. |
 | [`BufferDecorator<TBuffer>`](Buffer/BufferDecorator.cs) | abstract class | Base decorator that forwards every `IBuffer` member, including span operations, to an inner buffer. |
-| [`IBuffer`](Buffer/IBuffer.cs) | interface | Byte `IExtendedList` with span reads, writes and inserts, `AsSpan` and `ExpandTo`/`ExpandBy` growth. |
-| [`IBufferExtensions`](Buffer/IBuffer.cs) | static class | Adds `Range` and `Index` overloads of `ReadSpan` and `AsSpan` to `IBuffer`. |
+| [`IBuffer`](Buffer/IBuffer.cs) | interface | Byte `IExtendedList` with span reads, writes and inserts, `EnterSpanScope`/`EnterReadOnlySpanScope` views of bytes in place, and `ExpandTo`/`ExpandBy` growth. A paged buffer's view lies within one page and pins it until disposed. |
+| [`IBufferExtensions`](Buffer/IBuffer.cs) | static class | Adds `Range` and `Index` overloads of `ReadSpan`, `EnterSpanScope` and `EnterReadOnlySpanScope` to `IBuffer`. |
 | [`IBufferPage`](Buffer/IBufferPage.cs) | interface | Memory page of bytes with span read, update and append-with-overflow operations, used by paged buffers. |
-| [`MemoryBuffer`](Buffer/MemoryBuffer.cs) | class | Byte buffer held in one contiguous array that grows in blocks up to a maximum capacity, for small to medium data. |
+| [`MemoryBuffer`](Buffer/MemoryBuffer.cs) | class | Byte buffer held in one contiguous array that grows in blocks up to a maximum capacity, for small to medium data. Operations that change its count throw while a view is open. |
 
 ### Collections
 
@@ -257,7 +257,7 @@ long count = list.Count;                     // 3
 | [`IMemoryPagedBuffer`](MemoryPaged/IMemoryPagedBuffer.cs) | interface | Byte buffer that is also a memory-paged list. |
 | [`IMemoryPagedList<TItem>`](MemoryPaged/IMemoryPagedList.cs) | interface | Disposable paged list that loads, saves and unloads pages under a memory limit and raises an event for each step. |
 | [`MemoryPageBase<TItem>`](MemoryPaged/MemoryPageBase.cs) | abstract class | Page that holds items in an in-memory store, measures them with an `IItemSizer` and saves or loads them through streams. |
-| [`MemoryPagedBuffer`](MemoryPaged/MemoryPagedBuffer.cs) | class | Byte buffer split into pages that swap, past the memory limit, to temporary files or to their regions of a backing stream whose content it then holds. |
+| [`MemoryPagedBuffer`](MemoryPaged/MemoryPagedBuffer.cs) | class | Byte buffer split into pages that swap, past the memory limit, to temporary files or to their regions of a backing stream whose content it then holds. It inserts and removes anywhere by moving the bytes after that point, so the cost grows with them. |
 | [`MemoryPagedBufferDecorator`](MemoryPaged/MemoryPagedBufferDecorator.cs) | abstract class | Shortcut of `MemoryPagedBufferDecorator<TMemoryPagedBuffer>` for an inner `IMemoryPagedBuffer`. |
 | [`MemoryPagedBufferDecorator<TMemoryPagedBuffer>`](MemoryPaged/MemoryPagedBufferDecorator.cs) | abstract class | Base decorator that forwards the buffer and paging members of an inner memory-paged buffer. |
 | [`MemoryPagedList<TItem>`](MemoryPaged/MemoryPagedList.cs) | class | Paged list of serialized items that keeps a bounded number of pages in memory and swaps the rest to temporary files. |

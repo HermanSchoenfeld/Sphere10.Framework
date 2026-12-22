@@ -18,7 +18,7 @@ namespace Sphere10.Framework;
 /// A buffer whose contents are mapped onto a stream.
 /// </summary>
 /// <remarks>The following operations are not supported:
-///  - <see cref="AsSpan"/>
+///  - <see cref="EnterSpanScope"/> and <see cref="EnterReadOnlySpanScope"/>
 ///  - <see cref="IndexOfRange"/>
 /// </remarks>
 public class StreamMappedBuffer : RangedListBase<byte>, IBuffer {
@@ -94,7 +94,11 @@ public class StreamMappedBuffer : RangedListBase<byte>, IBuffer {
 		_stream.SetLength(Count - count);
 	}
 
-	public Span<byte> AsSpan(long index, long count) => throw new NotSupportedException();
+	/// <summary>Not supported, because the bytes stay in the stream rather than in memory.</summary>
+	public BufferSpanScope EnterSpanScope(long index, long count) => throw new NotSupportedException();
+
+	/// <summary>Not supported, because the bytes stay in the stream rather than in memory.</summary>
+	public ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count) => throw new NotSupportedException();
 
 	public void ExpandTo(long totalBytes) {
 		Guard.ArgumentLTE(totalBytes, int.MaxValue, nameof(totalBytes));

@@ -25,7 +25,7 @@ Commit and rollback contracts, nested call-context transactional scopes, and fil
 | [`TaskTransactionalScope<TTransaction>`](TaskTransactionalScope.cs) | class | Asynchronous transactional scope whose begin, commit, rollback and close steps are task-returning delegates. |
 | [`TransactionAction`](TransactionAction.cs) | enum | `Commit` or `Rollback`. |
 | [`TransactionalDictionary<TKey, TValue>`](TransactionalDictionary.cs) | class | Stream-mapped dictionary over a `TransactionalStream` whose changes persist on commit. |
-| [`TransactionalFileMappedBuffer`](TransactionalFileMappedBuffer.cs) | class | Memory-paged byte buffer over a file whose changed pages persist on commit or are discarded on rollback. |
+| [`TransactionalFileMappedBuffer`](TransactionalFileMappedBuffer.cs) | class | Memory-paged byte buffer over a file whose changed pages persist on commit or are discarded on rollback. It inserts and removes anywhere by moving the bytes after that point, and commit, rollback and dispose throw while a view is open. |
 | [`TransactionalFileMappedListBase<TItem>`](TransactionalFileMappedListBase.cs) | abstract class | File-paged list base that keeps uncommitted pages and marker files beside the file and applies them on commit. |
 | [`TransactionalFilePageBase<TItem>`](TransactionalFilePageBase.cs) | abstract class | File page that reads from the committed file or from its uncommitted page file. |
 | [`TransactionalHashSet<TItem>`](TransactionalHashSet.cs) | class | Stream-mapped hash set, keyed by item digest, over a transactional dictionary. |

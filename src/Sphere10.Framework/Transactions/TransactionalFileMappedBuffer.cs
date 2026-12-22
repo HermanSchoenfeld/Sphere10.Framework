@@ -36,17 +36,56 @@ public sealed class TransactionalFileMappedBuffer : TransactionalFileMappedListB
 
 	public override TransactionalFileMappedBuffer AsBuffer => this;
 
+	/// <summary>Reads a range through the span helper, as <see cref="MemoryPagedBuffer"/> does.</summary>
+	public override IEnumerable<byte> ReadRange(long index, long count) => PagedBufferImplementationHelper.ReadRange(_friend, index, count);
+
 	public ReadOnlySpan<byte> ReadSpan(long index, long count) => PagedBufferImplementationHelper.ReadRange(_friend, index, count);
 
 	public void ReadRange(long index, Span<byte> destination) => PagedBufferImplementationHelper.ReadRange(_friend, index, destination);
 
+	/// <summary>Appends bytes through the span helper, as <see cref="MemoryPagedBuffer"/> does.</summary>
+	public override void AddRange(IEnumerable<byte> items)
+		=> AddRange((items as byte[] ?? items?.ToArray() ?? throw new ArgumentNullException(nameof(items))).AsSpan());
+
 	public void AddRange(ReadOnlySpan<byte> span) => PagedBufferImplementationHelper.AddRange(_friend, span);
+
+	/// <summary>Updates bytes through the span helper, as <see cref="MemoryPagedBuffer"/> does.</summary>
+	public override void UpdateRange(long index, IEnumerable<byte> items)
+		=> UpdateRange(index, (items as byte[] ?? items?.ToArray() ?? throw new ArgumentNullException(nameof(items))).AsSpan());
 
 	public void UpdateRange(long index, ReadOnlySpan<byte> items) => PagedBufferImplementationHelper.UpdateRange(_friend, index, items);
 
-	public void InsertRange(long index, ReadOnlySpan<byte> items) => PagedBufferImplementationHelper.InsertRange(_friend, Count, index, items);
+	/// <summary>Inserts bytes through the span helper, so that inserting a single byte also works anywhere.</summary>
+	public override void InsertRange(long index, IEnumerable<byte> items)
+		=> InsertRange(index, (items as byte[] ?? items?.ToArray() ?? throw new ArgumentNullException(nameof(items))).AsSpan());
 
-	public Span<byte> AsSpan(long index, long count) => PagedBufferImplementationHelper.AsSpan(_friend, index, count);
+	/// <summary>
+	/// Inserts bytes anywhere. Inside the buffer, every byte after <paramref name="index"/> moves up one block at a time, so the cost grows with the
+	/// bytes after that point and every page from there on gets an uncommitted page file. The move is not atomic, so only a rollback undoes a
+	/// failure partway through. It throws while a view is open.
+	/// </summary>
+	public void InsertRange(long index, ReadOnlySpan<byte> items) => PagedBufferImplementationHelper.InsertRange(this, _friend, index, items);
+
+	/// <summary>
+	/// Removes bytes anywhere. Inside the buffer, every byte after the range moves down one block at a time before the end is removed, so the cost
+	/// grows with the bytes after the range. The move is not atomic, so only a rollback undoes a failure partway through. It throws while a view
+	/// is open.
+	/// </summary>
+	public override void RemoveRange(long index, long count) {
+		PagedBufferImplementationHelper.MoveTailDown(this, _friend, index, count);
+		base.RemoveRange(Count - count, count);
+	}
+
+	/// <inheritdoc />
+	/// <remarks>
+	/// The range must lie within one page, and the view pins its page in the cache. Commit, Rollback, Flush, Clear, RemoveRange, inserting inside the
+	/// buffer and Dispose throw while a view is open. The page's changes become uncommitted data when the page is next saved.
+	/// </remarks>
+	public BufferSpanScope EnterSpanScope(long index, long count) => PagedBufferImplementationHelper.EnterSpanScope(this, _friend, index, count);
+
+	/// <inheritdoc />
+	/// <remarks>The rules of <see cref="EnterSpanScope"/> apply, except that the view leaves the page's dirty flag alone.</remarks>
+	public ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count) => PagedBufferImplementationHelper.EnterReadOnlySpanScope(this, _friend, index, count);
 
 	public void ExpandTo(long totalBytes) => PagedBufferImplementationHelper.ExpandTo(_friend, Count, totalBytes);
 

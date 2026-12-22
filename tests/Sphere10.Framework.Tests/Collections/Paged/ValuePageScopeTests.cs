@@ -8,6 +8,7 @@
 
 using System;
 using System.IO;
+using System.Threading;
 using NUnit.Framework;
 
 namespace Sphere10.Framework.Tests;
@@ -18,14 +19,16 @@ namespace Sphere10.Framework.Tests;
 public class ValuePageScopeTests {
 
 	[Test]
-	public void ConstructionRequiresItsSelectedResource([Values(0, 1, 2)] int resource) {
+	public void ConstructionRequiresItsSelectedResource([Values(0, 1, 2, 3)] int resource) {
+		var cache = new ActionCache<long, IMemoryPage<int>>(_ => null);
 		Assert.That(() => {
 			_ = resource switch {
-				0 => new PageScope<int>((CachedItem<IMemoryPage<int>>)null, true),
-				1 => new PageScope<int>((DynamicStreamPage<int>)null),
+				0 => new PageScope<int>(null, new CachedItem<IMemoryPage<int>>()),
+				1 => new PageScope<int>(cache, null),
+				2 => new PageScope<int>((DynamicStreamPage<int>)null),
 				_ => new PageScope<int>((Action)null)
 			};
-		}, Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo(resource == 0 ? "cachedItem" : resource == 1 ? "streamPage" : "close"));
+		}, Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo(new[] { "cache", "cachedItem", "streamPage", "close" }[resource]));
 	}
 
 	[Test]
@@ -42,6 +45,24 @@ public class ValuePageScopeTests {
 			Assert.That(page.State, Is.EqualTo(PageState.Loaded));
 		} finally {
 			outer.Dispose();
+		}
+		using (list.EnterOpenPageScope(list.Pages[1]))
+			Assert.That(page.State, Is.EqualTo(PageState.Unloaded));
+	}
+
+	[Test]
+	public void MemoryScopesClosedOutOfOrderKeepThePinUntilTheLastCloses() {
+		using var list = new MemoryPagedList<int>(16, 16, sizeof(int));
+		list.AddRange(new[] { 1, 2, 3, 4, 5, 6, 7, 8 });
+		var page = list.Pages[0];
+		var first = list.EnterOpenPageScope(page);
+		var second = list.EnterOpenPageScope(page);
+		first.Dispose();
+		try {
+			Assert.That(() => list.EnterOpenPageScope(list.Pages[1]), Throws.TypeOf<InvalidOperationException>());
+			Assert.That(page.State, Is.EqualTo(PageState.Loaded));
+		} finally {
+			second.Dispose();
 		}
 		using (list.EnterOpenPageScope(list.Pages[1]))
 			Assert.That(page.State, Is.EqualTo(PageState.Unloaded));
@@ -111,17 +132,16 @@ public class ValuePageScopeTests {
 	}
 
 	[Test]
-	public void MemoryPinRestorePropagatesFailureAndAllowsAnotherAttempt() {
-		var cachedItem = new FailingCachedItem();
-		cachedItem.CanPurge = false;
-		var scope = new PageScope<int>(cachedItem, true);
-		cachedItem.FailRestore = true;
-		Assert.That(() => scope.Dispose(), Throws.TypeOf<InvalidOperationException>().With.Message.EqualTo("Injected pin restore failure"));
-		Assert.That(cachedItem.CanPurge, Is.False);
-		Assert.That(cachedItem.RestoreAttempts, Is.EqualTo(1));
+	public void MemoryPinReleaseFailurePropagatesAndAllowsAnotherAttempt() {
+		var cache = new ActionCache<long, IMemoryPage<int>>(_ => null, _ => 1, CacheReapPolicy.LeastUsed, maxCapacity: 1);
+		var cachedItem = cache.Get(0);
+		var scope = new PageScope<int>(cache, cachedItem);
+		using (cache.EnterReadScope())
+			Assert.That(() => scope.Dispose(), Throws.TypeOf<LockRecursionException>());
+		Assert.That(() => cache.Get(1), Throws.TypeOf<InvalidOperationException>(), "A failed release must keep the pin.");
 		scope.Dispose();
-		Assert.That(cachedItem.CanPurge, Is.True);
-		Assert.That(cachedItem.RestoreAttempts, Is.EqualTo(2));
+		Assert.That(cache.Get(1).Value, Is.Null);
+		Assert.That(cache.ContainsCachedItem(0), Is.False);
 	}
 
 	[Test]
@@ -160,29 +180,6 @@ public class ValuePageScopeTests {
 
 
 
-
-	private sealed class FailingCachedItem : CachedItem<IMemoryPage<int>> {
-		public bool FailRestore { get; set; }
-
-		public int RestoreAttempts { get; private set; }
-
-		public Action Restoring { get; set; }
-
-		public override CachedItemTraits Traits {
-			get => base.Traits;
-			internal set {
-				if ((value & CachedItemTraits.CanPurge) != 0) {
-					RestoreAttempts++;
-					Restoring?.Invoke();
-					if (FailRestore) {
-						FailRestore = false;
-						throw new InvalidOperationException("Injected pin restore failure");
-					}
-				}
-				base.Traits = value;
-			}
-		}
-	}
 
 	private sealed class CallbackStreamPagedList : StreamPagedList<int> {
 		public CallbackStreamPagedList(StreamPagedListType type, Stream stream)

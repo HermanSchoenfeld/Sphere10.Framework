@@ -29,6 +29,9 @@ internal interface IPagedListDelegate<TItem> {
 
 	Func<long, long, List<Tuple<IPage<TItem>, long, long>>> GetPageSegments { get; }
 
+	/// <summary>Finds the index in <see cref="InternalPages"/> of the page that holds an item, without allocating.</summary>
+	Func<long, long> FindPageContainingIndex { get; }
+
 	Func<IPage<TItem>> CreateNextPage { get; }
 
 	Action NotifyAccessing { get; }

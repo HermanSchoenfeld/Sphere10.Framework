@@ -30,6 +30,7 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 	private readonly long _initialCapacity;
 	private readonly long _blockGrowthSize;
 	private readonly long _maxCapacity;
+	private int _openViews;
 
 	public MemoryBuffer() : this(0, DefaultBlockGrowth) {
 	}
@@ -66,6 +67,7 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 	}
 
 	public override void Add(byte item) {
+		CheckNoOpenViews();
 		GrowSpaceIfRequired(1);
 		UpdateVersion();
 		_internalArray[_length++] = item;
@@ -79,6 +81,7 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public override void Insert(long index, byte item) {
 		CheckIndex(index, allowAtEnd: true);
+		CheckNoOpenViews();
 		GrowSpaceIfRequired(1);
 		UpdateVersion();
 		Array.Copy(_internalArray, index, _internalArray, index + 1, _length - index);
@@ -143,6 +146,8 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public void Write(long index, ReadOnlySpan<byte> items) {
 		var newBytesCount = Math.Max(index + items.Length, _length) - _length;
+		if (newBytesCount > 0)
+			CheckNoOpenViews();
 
 		GrowSpaceIfRequired(newBytesCount);
 		UpdateVersion();
@@ -166,6 +171,8 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public void ExpandBy(long newBytes) {
 		Guard.ArgumentInRange(newBytes, 0, long.MaxValue, nameof(newBytes));
+		if (newBytes > 0)
+			CheckNoOpenViews();
 		GrowSpaceIfRequired(newBytes);
 		_length += newBytes;
 	}
@@ -186,6 +193,8 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public void InsertRange(long index, ReadOnlySpan<byte> items) {
 		CheckIndex(index, allowAtEnd: true);
+		if (items.Length > 0)
+			CheckNoOpenViews();
 		var indexI = Tools.Collection.CheckNotImplemented64bitAddressingIndex(index);
 		GrowSpaceIfRequired(items.Length);
 		UpdateVersion();
@@ -201,6 +210,8 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public override void RemoveRange(long index, long count) {
 		CheckRange(index, count);
+		if (count > 0)
+			CheckNoOpenViews();
 		var indexI = Tools.Collection.CheckNotImplemented64bitAddressingIndex(index);
 		var countI = Tools.Collection.CheckNotImplemented64bitAddressingLength(count);
 		UpdateVersion();
@@ -230,13 +241,57 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 		return _internalArray.AsSpan(indexI, countI);
 	}
 
+	/// <inheritdoc />
+	/// <remarks>
+	/// The view refers to the internal array. Operations that change <see cref="Count"/> throw <see cref="InvalidOperationException"/> while a view
+	/// is open, because they may move, shift or detach that array. Opening and closing the view each count as a modification for enumerators.
+	/// </remarks>
+	public BufferSpanScope EnterSpanScope(long index, long count) {
+		CheckRange(index, count);
+		if (count == 0)
+			return default;
+		UpdateVersion();
+		_openViews++;
+		return new BufferSpanScope(this, AsMemory(index, count));
+	}
+
+	/// <inheritdoc />
+	/// <remarks>The view refers to the internal array, and operations that change <see cref="Count"/> throw while it is open.</remarks>
+	public ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count) {
+		CheckRange(index, count);
+		if (count == 0)
+			return default;
+		_openViews++;
+		return new ReadOnlyBufferSpanScope(this, AsMemory(index, count));
+	}
+
 	public override void Clear() {
+		CheckNoOpenViews();
 		var initialCapacityI = Tools.Collection.CheckNotImplemented64bitAddressingLength(_initialCapacity);
 		Array.Resize(ref _internalArray, initialCapacityI);
 		_length = 0;
 	}
 
+	/// <summary>Releases a view that <see cref="EnterSpanScope"/> or <see cref="EnterReadOnlySpanScope"/> opened.</summary>
+	internal void CloseView(bool writable) {
+		if (writable)
+			UpdateVersion();
+		_openViews--;
+	}
+
+	/// <summary>Returns a range of the internal array as memory, for views that refer to the bytes in place.</summary>
+	internal Memory<byte> AsMemory(long index, long count) {
+		var indexI = Tools.Collection.CheckNotImplemented64bitAddressingIndex(index);
+		var countI = Tools.Collection.CheckNotImplemented64bitAddressingLength(count);
+		return _internalArray.AsMemory(indexI, countI);
+	}
+
 	private void CopyRange(int index, Span<byte> destination) => _internalArray.AsSpan(index, destination.Length).CopyTo(destination);
+
+	private void CheckNoOpenViews() {
+		if (_openViews > 0)
+			throw new InvalidOperationException("The operation would move or drop bytes that an open view refers to. Dispose the views first.");
+	}
 
 	private void GrowSpaceIfRequired(long newBytes) {
 		var newCapacity = _length + newBytes;

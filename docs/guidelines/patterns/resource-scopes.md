@@ -6,7 +6,8 @@ A scope owns finalization at an operation's boundary. Use the existing concrete 
 
 - **Read/write synchronization** — `ISynchronizedObject.EnterReadScope()` / `EnterWriteScope()` return `ReadScope` / `WriteScope`. Synchronized collections often self-lock; use outer scopes for compound operations and borrowed views. See [synchronization](synchronization.md).
 - **Exclusive access** — `ICriticalObject.EnterAccessScope()` returns `AccessScope`. Clustered streams, ObjectStreams and ObjectSpaces forward this monitor acquisition.
-- **Paging** — `IPagedList.EnterOpenPageScope()` returns `PageScope<TItem>`. A memory-page scope restores the entry's previous `CanPurge` value, preserving nested pins; a dynamic stream-page scope closes the page.
+- **Paging** — `IPagedList.EnterOpenPageScope()` returns `PageScope<TItem>`. A memory-page scope takes one counted pin on the cache entry when it is created and releases it on disposal, so nested scopes and scopes closed out of order keep the page until the last closes; a dynamic stream-page scope opens the page and closes it.
+- **Buffer views** — `IBuffer.EnterSpanScope(index, count)` / `EnterReadOnlySpanScope(index, count)` return `BufferSpanScope` / `ReadOnlyBufferSpanScope` over the buffer's bytes in place. A paged buffer's view lies within one page and pins it; operations that would move or drop the viewed bytes throw until every view closes. Closing a writable view marks its page dirty and raises the page write event.
 - **Hasher borrowing** — `Hashers.EnterBorrowHasherScope()` returns `Hashers.HasherScope`. It returns the hasher to its pool; it does not dispose the hasher or pool.
 - **Array borrowing** — `Tools.Scope.EnterBorrowArrayScope(length)` returns `BorrowArrayScope<byte>`; `EnterBorrowArrayScope<T>(length)` rents other element types. The scope returns its array to the originating pool and exposes the requested logical range through `Span`.
 - **Ad-hoc cleanup** — use `Tools.Scope.ExecuteOnDispose` for an `Action`, or `Tools.Scope.ExecuteOnDisposeAsync` for a `Func<ValueTask>`. These factories return concrete [ActionScope](../../../src/Sphere10.Framework/Scopes/ActionScope.cs) / `ActionScope<T>` or [TaskScope](../../../src/Sphere10.Framework/Scopes/TaskScope.cs) / `TaskScope<T>` structs, preserving unboxed cleanup and their opposite-direction adapters. `SyncScope` and `AsyncScope` restrict disposal to one direction. [Tools.Scope](../../../src/Sphere10.Framework/Scopes/ScopeTool.cs) also supplies domain factories, including file/directory cleanup.
@@ -119,7 +120,7 @@ Consume(rental.Span);
 
 Keep one owner and return each rental once. Arrays and spans must not be used after return; scope copies or an escaping view do not make duplicate return or reuse safe. A consumer that exposes an array/span can require its existing retirement policy instead of returning that storage while the view survives. When ownership is genuinely optional, a nullable `BorrowArrayScope<T>` can represent its absence; a default required rental is invalid. The scope owns the rental it acquires; retain the consumer's actual ownership policy without adding generic lifecycle flags.
 
-`MemoryBuffer` represents its own contiguous array and keeps an ordinary `byte[]` internally. Do not introduce pooled backing storage, rental modes or exposed-view retirement tracking into that type. Transactional byte pages use the same owned-array buffer; temporary operation scratch can still use `EnterBorrowArrayScope` where its lifetime is bounded.
+`MemoryBuffer` represents its own contiguous array and keeps an ordinary `byte[]` internally. Do not introduce pooled backing storage, rental modes or exposed-view retirement tracking into that type. Its count of open views only makes operations that change its count throw while a view is open; it neither retires nor recycles storage. Transactional byte pages use the same owned-array buffer; temporary operation scratch can still use `EnterBorrowArrayScope` where its lifetime is bounded.
 
 ### Escaping acquisitions
 
@@ -161,7 +162,7 @@ Preserve the chosen scope's actual execution contract rather than applying one a
 | `AsyncScope` / `AsyncScope<T>` | Awaits the supplied `ValueTask`; synchronous disposal is unsupported. |
 | `NoOpScope` / `NoOpScope<T>` | Completes immediately without finalizing an item. |
 | `AccessScope`, `ReadScope`, `WriteScope`, including typed read/write wrappers | Rejects async disposal with `NotSupportedException` without starting cleanup. Use synchronous `using` on the acquiring thread. |
-| `Hashers.HasherScope`, `PageScope<TItem>` | Cleans up in the calling thread and returns a completed task. |
+| `Hashers.HasherScope`, `PageScope<TItem>`, `BufferSpanScope`, `ReadOnlyBufferSpanScope` | Cleans up in the calling thread and returns a completed task. |
 | `BorrowArrayScope<T>` | Returns the array to its originating pool in the calling thread and returns a completed task. |
 | `RestorePositionScope` | Sets the position in the calling thread and returns a completed task. |
 | `ThreadDpiAwarenessScope`, `TokenPrivilegeScope`, `AlwaysOnScope` | Reports `NotSupportedException`: restoration belongs to the acquiring thread. |

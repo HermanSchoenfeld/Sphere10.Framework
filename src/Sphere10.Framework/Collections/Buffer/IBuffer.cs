@@ -23,7 +23,17 @@ public interface IBuffer : IExtendedList<byte> {
 
 	void InsertRange(long index, ReadOnlySpan<byte> items);
 
-	Span<byte> AsSpan(long index, long count);
+	/// <summary>Opens a writable view of a range, whose writes change the buffer directly. The bytes stay in place until the view is disposed.</summary>
+	/// <remarks>
+	/// A paged buffer views one page at a time, so the range must lie within one page, and each open view keeps its page in the cache. While
+	/// a view is open, operations that would move or drop its bytes throw <see cref="InvalidOperationException"/>. A zero-length range gives an
+	/// empty view.
+	/// </remarks>
+	BufferSpanScope EnterSpanScope(long index, long count);
+
+	/// <summary>Opens a read-only view of a range. The bytes stay in place until the view is disposed.</summary>
+	/// <remarks>The rules of <see cref="EnterSpanScope"/> apply.</remarks>
+	ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count);
 
 	void ExpandTo(long totalBytes);
 
@@ -39,13 +49,26 @@ public static class IBufferExtensions {
 		return memoryBuffer.ReadSpan(start, count);
 	}
 
-	public static Span<byte> AsSpan(this IBuffer memoryBuffer, Range range) {
+	/// <summary>Opens a writable view of a range given as a <see cref="Range"/>.</summary>
+	public static BufferSpanScope EnterSpanScope(this IBuffer memoryBuffer, Range range) {
 		var countI = Tools.Collection.CheckNotImplemented64bitAddressingLength(memoryBuffer.Count);
 		var (start, count) = range.GetOffsetAndLength(countI);
-		return memoryBuffer.AsSpan(start, count);
+		return memoryBuffer.EnterSpanScope(start, count);
 	}
 
-	public static Span<byte> AsSpan(this IBuffer memoryBuffer, Index startIndex)
-		=> memoryBuffer.AsSpan(Range.StartAt(startIndex));
+	/// <summary>Opens a writable view from an index to the end of the buffer.</summary>
+	public static BufferSpanScope EnterSpanScope(this IBuffer memoryBuffer, Index startIndex)
+		=> memoryBuffer.EnterSpanScope(Range.StartAt(startIndex));
+
+	/// <summary>Opens a read-only view of a range given as a <see cref="Range"/>.</summary>
+	public static ReadOnlyBufferSpanScope EnterReadOnlySpanScope(this IBuffer memoryBuffer, Range range) {
+		var countI = Tools.Collection.CheckNotImplemented64bitAddressingLength(memoryBuffer.Count);
+		var (start, count) = range.GetOffsetAndLength(countI);
+		return memoryBuffer.EnterReadOnlySpanScope(start, count);
+	}
+
+	/// <summary>Opens a read-only view from an index to the end of the buffer.</summary>
+	public static ReadOnlyBufferSpanScope EnterReadOnlySpanScope(this IBuffer memoryBuffer, Index startIndex)
+		=> memoryBuffer.EnterReadOnlySpanScope(Range.StartAt(startIndex));
 }
 

@@ -301,6 +301,30 @@ public abstract class CacheBase<TKey, TValue> : SynchronizedObject, ICache<TKey,
 		NotifyItemRemoved(key, item);
 	}
 
+	/// <summary>
+	/// Pins an entry against reaping until a matching <see cref="Unprotect"/>. Pins are counted, so they nest and release in any order.
+	/// <see cref="Remove"/> and <see cref="Purge"/> ignore pins, as they ignore <see cref="CachedItem{T}.CanPurge"/>.
+	/// </summary>
+	internal void Protect(CachedItem<TValue> item) {
+		if (item == null)
+			return;
+		using (EnterWriteScope())
+			_protectedItems[item] = _protectedItems.TryGetValue(item, out var count) ? count + 1 : 1;
+	}
+
+	/// <summary>Releases one pin that <see cref="Protect"/> took.</summary>
+	internal void Unprotect(CachedItem<TValue> item) {
+		if (item == null)
+			return;
+		using (EnterWriteScope()) {
+			var count = _protectedItems[item];
+			if (count == 1)
+				_protectedItems.Remove(item);
+			else
+				_protectedItems[item] = count - 1;
+		}
+	}
+
 	protected abstract long EstimateSize(TValue value);
 
 	protected abstract TValue Fetch(TKey key);
@@ -435,21 +459,6 @@ public abstract class CacheBase<TKey, TValue> : SynchronizedObject, ICache<TKey,
 		if (result == 0 && ReapPolicy == CacheReapPolicy.LeastUsed)
 			result = right.Size.CompareTo(left.Size);
 		return result != 0 ? result : left.InsertionOrder.CompareTo(right.InsertionOrder);
-	}
-
-	private void Protect(CachedItem<TValue> item) {
-		if (item != null)
-			_protectedItems[item] = _protectedItems.TryGetValue(item, out var count) ? count + 1 : 1;
-	}
-
-	private void Unprotect(CachedItem<TValue> item) {
-		if (item == null)
-			return;
-		var count = _protectedItems[item];
-		if (count == 1)
-			_protectedItems.Remove(item);
-		else
-			_protectedItems[item] = count - 1;
 	}
 
 	private long NextOrder() => _order = checked(_order + 1);

@@ -107,12 +107,8 @@ public class StreamPagedList<TItem> : PagedListBase<TItem> {
 
 	public override PageScope<TItem> EnterOpenPageScope(IPage<TItem> page) {
 		switch (Type) {
-			case StreamPagedListType.Dynamic: {
-				var streamedPage = (DynamicStreamPage<TItem>)page;
-				streamedPage.Open();
-
-				return new PageScope<TItem>(streamedPage);
-			}
+			case StreamPagedListType.Dynamic:
+				return new PageScope<TItem>((DynamicStreamPage<TItem>)page);
 			case StreamPagedListType.Static:
 				// Static pages have no per-access resources to release.
 				return new PageScope<TItem>(static () => { });

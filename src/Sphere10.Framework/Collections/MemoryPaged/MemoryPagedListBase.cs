@@ -31,7 +31,7 @@ public abstract class MemoryPagedListBase<TItem> : PagedListBase<TItem>, IMemory
 	/// <inheritdoc />
 	public event EventHandlerEx<object, IMemoryPage<TItem>> PageUnloaded;
 
-	private readonly ICache<long, IMemoryPage<TItem>> _loadedPages;
+	private readonly PageCache _loadedPages;
 
 	protected bool Disposing;
 
@@ -110,19 +110,23 @@ public abstract class MemoryPagedListBase<TItem> : PagedListBase<TItem>, IMemory
 	/// </summary>
 	public bool FlushOnDispose { get; set; }
 
+	/// <summary>The views of the list's bytes that are open. Byte buffers open them, and <see cref="CheckNoOpenViews"/> guards against them.</summary>
+	internal int OpenViews { get; set; }
+
 	/// <summary>
 	/// Calculates the aggregate size of every page, respecting implementations that measure size differently.
 	/// </summary>
 	public long CalculateTotalSize() => InternalPages.Sum(p => p.Size);
 
 	/// <inheritdoc />
+	/// <remarks>Each scope pins the cached page with a counted pin, so scopes on one page may close in any order.</remarks>
 	public sealed override PageScope<TItem> EnterOpenPageScope(IPage<TItem> page) {
 		// dont need to do much since cache manages life-cycle of page
 		CheckNotDisposed();
-		var cachedItem = _loadedPages.Get(page.Number); // ensures page is fetched from streams if not cached
-		var canPurge = cachedItem.CanPurge;
-		cachedItem.CanPurge = false;
-		return new PageScope<TItem>(cachedItem, canPurge);
+		using (_loadedPages.EnterWriteScope()) {
+			var cachedItem = _loadedPages.Get(page.Number); // ensures page is fetched from streams if not cached
+			return new PageScope<TItem>(_loadedPages, cachedItem);
+		}
 	}
 
 	/// <summary>
@@ -137,7 +141,9 @@ public abstract class MemoryPagedListBase<TItem> : PagedListBase<TItem>, IMemory
 	/// <summary>
 	/// Saves all dirty pages and unloads everything currently cached.
 	/// </summary>
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open, and unloading would drop its page.</exception>
 	public virtual void Flush() {
+		CheckNoOpenViews();
 		// Causes all dirty pages to be saved
 		// and all loaded pages to be unloaded
 		_loadedPages.Purge();
@@ -146,13 +152,36 @@ public abstract class MemoryPagedListBase<TItem> : PagedListBase<TItem>, IMemory
 	/// <summary>
 	/// Disposes the list, optionally flushing dirty pages first and clearing page metadata.
 	/// </summary>
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is disposed.</exception>
 	public virtual void Dispose() {
+		CheckNoOpenViews();
 		if (FlushOnDispose)
 			Flush();
 		Disposing = true;
 		if (!RequiresLoad)
 			Clear();
 		Disposed = true;
+	}
+
+	/// <inheritdoc />
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open, and clearing would drop its page.</exception>
+	public override void Clear() {
+		CheckNoOpenViews();
+		base.Clear();
+	}
+
+	/// <inheritdoc />
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open, and removing would shift or drop the viewed bytes.</exception>
+	public override void RemoveRange(long index, long count) {
+		if (count > 0)
+			CheckNoOpenViews();
+		base.RemoveRange(index, count);
+	}
+
+	/// <summary>Throws while a view of the list's bytes is open, before an operation moves or drops the viewed bytes.</summary>
+	internal void CheckNoOpenViews() {
+		if (OpenViews > 0)
+			throw new InvalidOperationException("The operation would move or drop bytes that an open view refers to. Dispose the views first.");
 	}
 
 	protected override void OnAccessing() {
@@ -263,15 +292,15 @@ public abstract class MemoryPagedListBase<TItem> : PagedListBase<TItem>, IMemory
 
 		protected override bool CheckStaleness(long key, CachedItem<IMemoryPage<TItem>> item) => false;
 
+		/// <summary>Raises the load notifications with the new page pinned, so that pages opened by listeners cannot evict it.</summary>
 		protected override void OnItemFetched(long key, IMemoryPage<TItem> value) {
 			var item = InternalStorage[key];
-			var canPurge = item.CanPurge;
-			item.CanPurge = false;
+			Protect(item);
 			try {
 				_owner.NotifyPageLoaded(value);
 				_owner.NotifyPageAccessed(value);
 			} finally {
-				item.CanPurge = canPurge;
+				Unprotect(item);
 			}
 			if (value.State != PageState.Loaded || !InternalStorage.TryGetValue(key, out var current) || !ReferenceEquals(current, item))
 				throw new InvalidOperationException("The page was unloaded or reopened by a load notification. Retry the operation to reopen it.");

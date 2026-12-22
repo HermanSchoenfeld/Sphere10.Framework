@@ -564,6 +564,7 @@ public abstract class PagedListBase<TItem> : RangedListBase<TItem>, IPagedList<T
 		CheckRange,
 		EnterOpenPageScope,
 		GetPageSegments,
+		FindPageContainingIndex,
 		() => _pagesReadOnly,
 		CreateNextPage,
 		NotifyAccessing,

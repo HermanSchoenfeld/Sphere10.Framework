@@ -98,11 +98,36 @@ public class MemoryPagedBuffer : MemoryPagedListBase<byte>, IMemoryPagedBuffer {
 	public override void InsertRange(long index, IEnumerable<byte> items)
 		=> InsertRange(index, (items as byte[] ?? items?.ToArray()).AsSpan());
 
+	/// <summary>
+	/// Inserts bytes anywhere. Inside the buffer, every byte after <paramref name="index"/> moves up one block at a time, so the cost grows with the
+	/// bytes after that point and every page from there on becomes dirty. The move is not atomic, and it throws while a view is open.
+	/// </summary>
 	public void InsertRange(long index, ReadOnlySpan<byte> items)
-		=> PagedBufferImplementationHelper.InsertRange(_friend, Count, index, items);
+		=> PagedBufferImplementationHelper.InsertRange(this, _friend, index, items);
 
-	public Span<byte> AsSpan(long index, long count)
-		=> PagedBufferImplementationHelper.AsSpan(_friend, index, count);
+	/// <summary>
+	/// Removes bytes anywhere. Inside the buffer, every byte after the range moves down one block at a time before the end is removed, so the cost
+	/// grows with the bytes after the range. The move is not atomic, and it throws while a view is open.
+	/// </summary>
+	public override void RemoveRange(long index, long count) {
+		PagedBufferImplementationHelper.MoveTailDown(this, _friend, index, count);
+		base.RemoveRange(Count - count, count);
+	}
+
+	/// <inheritdoc />
+	/// <remarks>
+	/// The range must lie within one page. The view pins its page in the cache, so with as many views open as <see cref="MemoryPagedListBase{TItem}.MaxMemory"/>
+	/// holds pages, opening another page throws. <see cref="Flush"/>, <see cref="Clear"/>, <see cref="RemoveRange"/>, inserting inside the buffer and
+	/// <see cref="Dispose"/> throw while a view is open. Appends, updates, reads and <see cref="Save"/> are allowed. The view marks its page dirty and
+	/// raises PageWriting when it opens and PageWrite when it closes.
+	/// </remarks>
+	public BufferSpanScope EnterSpanScope(long index, long count)
+		=> PagedBufferImplementationHelper.EnterSpanScope(this, _friend, index, count);
+
+	/// <inheritdoc />
+	/// <remarks>The rules of <see cref="EnterSpanScope"/> apply, except that the view raises PageReading and PageRead and leaves the page's dirty flag alone.</remarks>
+	public ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count)
+		=> PagedBufferImplementationHelper.EnterReadOnlySpanScope(this, _friend, index, count);
 
 	public void ExpandTo(long totalBytes) => PagedBufferImplementationHelper.ExpandTo(_friend, Count, totalBytes);
 
@@ -120,7 +145,10 @@ public class MemoryPagedBuffer : MemoryPagedListBase<byte>, IMemoryPagedBuffer {
 		CommitBackingStream();
 	}
 
+	/// <summary>Disposes the buffer, then the backing stream unless <see cref="LeaveOpen"/> is set.</summary>
+	/// <exception cref="InvalidOperationException">A view of the buffer is open. Neither the buffer nor the backing stream is disposed.</exception>
 	public override void Dispose() {
+		CheckNoOpenViews();
 		try {
 			base.Dispose();
 		} finally {

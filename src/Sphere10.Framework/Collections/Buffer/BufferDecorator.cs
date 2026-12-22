@@ -18,7 +18,11 @@ public abstract class BufferDecorator<TBuffer> : ExtendedListDecorator<byte, TBu
 
 	public virtual void AddRange(ReadOnlySpan<byte> span) => InternalCollection.AddRange(span);
 
-	public virtual Span<byte> AsSpan(long index, long count) => InternalCollection.AsSpan(index, count);
+	/// <summary>Opens a writable view through the decorated buffer.</summary>
+	public virtual BufferSpanScope EnterSpanScope(long index, long count) => InternalCollection.EnterSpanScope(index, count);
+
+	/// <summary>Opens a read-only view through the decorated buffer.</summary>
+	public virtual ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count) => InternalCollection.EnterReadOnlySpanScope(index, count);
 
 	public virtual void InsertRange(long index, ReadOnlySpan<byte> items) => InternalCollection.InsertRange(index, items);
 

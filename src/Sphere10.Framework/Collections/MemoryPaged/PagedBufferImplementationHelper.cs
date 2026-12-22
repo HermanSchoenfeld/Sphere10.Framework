@@ -14,7 +14,11 @@ namespace Sphere10.Framework;
 /// <summary>
 /// A re-implementation of <see cref="PagedListBase{TItem}"/> methods optimized for spans and used by <see cref="IBuffer"/> implementations.
 /// </summary>
-/// <remarks>PagedBuffer span operations implemented in a not-so-great way. Relying on page operations to do the bulk insertions</remarks>
+/// <remarks>
+/// PagedBuffer span operations implemented in a not-so-great way. Relying on page operations to do the bulk insertions.
+/// A view refers to one page's bytes in place and pins that page until it closes. Inserting or removing inside the buffer shifts every byte after
+/// that point, one block at a time.
+/// </remarks>
 internal static class PagedBufferImplementationHelper {
 	// Appended by expansion and never written to.
 	private static readonly byte[] ZeroBlock = new byte[64 * 1024];
@@ -95,16 +99,95 @@ internal static class PagedBufferImplementationHelper {
 		source.NotifyAccessed();
 	}
 
-	public static void InsertRange(IPagedListDelegate<byte> source, in long count, in long index, in ReadOnlySpan<byte> items) {
-		if (index == count)
+	/// <summary>
+	/// Inserts bytes anywhere. Inside the buffer, every byte after <paramref name="index"/> moves up one block at a time, so the cost grows with the
+	/// bytes after that point, every page from there on becomes dirty, and the move is not atomic.
+	/// </summary>
+	public static void InsertRange(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long index, ReadOnlySpan<byte> items) {
+		source.CheckRequiresLoad();
+		var count = owner.Count;
+		Guard.CheckIndex(index, 0, count, true);
+		if (items.IsEmpty)
+			return;
+		if (index == count) {
 			AddRange(source, items);
-		else throw new NotSupportedException("This collection can only be appended from the end");
+			return;
+		}
+		owner.CheckNoOpenViews();
+
+		// A span over a page's bytes would change as those bytes move, so insert from a copy of it
+		if (!OverlapsPageBytes(source, items)) {
+			InsertInside(source, count, index, items);
+			return;
+		}
+		using var copy = Tools.Scope.EnterBorrowArrayScope(items.Length);
+		items.CopyTo(copy.Span);
+		InsertInside(source, count, index, copy.Span);
 	}
 
-	public static Span<byte> AsSpan(IPagedListDelegate<byte> source, long index, long count) {
-		// TODO: this needs to check if the span range covers a contiguous region of a page, and if not throw
-		// returns span for the page (needs to provide a locking scope to ensure the page isn't swapped)
-		return ReadRange(source, index, count).AsSpan();
+	/// <summary>
+	/// Moves the bytes after a range down over it, so that removing the range only takes bytes from the end. The cost grows with the bytes after
+	/// the range, every page from the range on becomes dirty, and the move is not atomic.
+	/// </summary>
+	public static void MoveTailDown(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long index, long count) {
+		source.CheckRequiresLoad();
+		source.CheckRange(index, count, false);
+		var tailIndex = index + count;
+		var tailLength = owner.Count - tailIndex;
+		if (count == 0 || tailLength == 0)
+			return;
+		owner.CheckNoOpenViews();
+		ShiftRange(source, tailIndex, tailLength, index);
+	}
+
+	/// <summary>Opens a writable view of a range within one page. The page stays pinned and dirty until the view closes.</summary>
+	public static BufferSpanScope EnterSpanScope(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long index, long count) {
+		var page = PinViewPage(source, index, count, out var pin, out var memory);
+		if (page is null)
+			return default;
+		try {
+			source.NotifyPageWriting(page);
+			source.UpdateVersion();
+			page.Dirty = true;
+		} catch {
+			pin.Dispose();
+			throw;
+		}
+		owner.OpenViews++;
+		return new BufferSpanScope(owner, source, page, pin, memory);
+	}
+
+	/// <summary>Opens a read-only view of a range within one page. The page stays pinned until the view closes.</summary>
+	public static ReadOnlyBufferSpanScope EnterReadOnlySpanScope(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long index, long count) {
+		var page = PinViewPage(source, index, count, out var pin, out var memory);
+		if (page is null)
+			return default;
+		try {
+			source.NotifyPageReading(page);
+		} catch {
+			pin.Dispose();
+			throw;
+		}
+		owner.OpenViews++;
+		return new ReadOnlyBufferSpanScope(owner, source, page, pin, memory);
+	}
+
+	/// <summary>Closes a view that <see cref="EnterSpanScope"/> or <see cref="EnterReadOnlySpanScope"/> opened, releasing its page even when a listener throws.</summary>
+	public static void CloseView(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, IPage<byte> page, PageScope<byte> pin, bool writable) {
+		try {
+			if (writable) {
+				// A save while the view was open cleared the flag, so mark the page again for the writes made since
+				page.Dirty = true;
+				source.UpdateVersion();
+				source.NotifyPageWrite(page);
+			} else
+				source.NotifyPageRead(page);
+		} finally {
+			pin.Dispose();
+			owner.OpenViews--;
+		}
+		source.NotifyPageAccessed(page);
+		source.NotifyAccessed();
 	}
 
 	public static void ExpandTo(IPagedListDelegate<byte> source, long count, long totalBytes) {
@@ -179,6 +262,68 @@ internal static class PagedBufferImplementationHelper {
 		page.Dirty = true;
 
 		//source.SetCount(source.GetCount() + newBytesCount);  // When updating a page, the owner objectStream should be aware of acquiring the count
+	}
+
+	// Appends room at the end, moves the bytes after the index up into it, then writes the new bytes into the gap
+	private static void InsertInside(IPagedListDelegate<byte> source, long count, long index, ReadOnlySpan<byte> items) {
+		ExpandBy(source, items.Length);
+		ShiftRange(source, index, count - index, index + items.Length);
+		UpdateRange(source, index, items);
+	}
+
+	// Whether a span lies over the bytes of a page's store, which moving bytes would change
+	private static bool OverlapsPageBytes(IPagedListDelegate<byte> source, ReadOnlySpan<byte> items) {
+		foreach (var page in source.InternalPages())
+			if (items.Overlaps(((MemoryBuffer)((MemoryPageBase<byte>)page).MemoryStore).AsSpan()))
+				return true;
+		return false;
+	}
+
+	// Copies bytes within the buffer one block at a time, back to front when moving up and front to back when moving down, so that an
+	// overlapping move reads every byte before overwriting it
+	private static void ShiftRange(IPagedListDelegate<byte> source, long from, long length, long to) {
+		if (length == 0 || from == to)
+			return;
+		var blockSize = (int)Math.Min(Sphere10FrameworkDefaults.DefaultBufferOperationBlockSize, length);
+		using var scratch = Tools.Scope.EnterBorrowArrayScope(blockSize);
+		for (var moved = 0L; moved < length;) {
+			var size = (int)Math.Min(blockSize, length - moved);
+			var offset = to > from ? length - moved - size : moved;
+			var block = scratch.Span.Slice(0, size);
+			ReadRangeInternal(source, from + offset, block);
+			UpdateRange(source, to + offset, block);
+			moved += size;
+		}
+	}
+
+	// Checks a view's range and pins the page that holds it, or returns null for an empty range
+	private static IPage<byte> PinViewPage(IPagedListDelegate<byte> source, long index, long count, out PageScope<byte> pin, out Memory<byte> memory) {
+		source.CheckRequiresLoad();
+		source.NotifyAccessing();
+		CheckReadRange(source, index, count);
+		if (count == 0) {
+			source.NotifyAccessed();
+			pin = default;
+			memory = Memory<byte>.Empty;
+			return null;
+		}
+
+		// A view refers to one page's bytes in place, so it cannot cross into the next page
+		var page = source.InternalPages()[(int)source.FindPageContainingIndex(index)];
+		if (index + count - 1 > page.EndIndex)
+			throw new ArgumentException(
+				$"A view must lie within one page, and this range crosses the end of page {page.Number}. Use ReadRange or UpdateRange to copy it.",
+				nameof(count)
+			);
+		source.NotifyPageAccessing(page);
+		pin = source.EnterOpenPageScope(page);
+		try {
+			memory = ((MemoryBuffer)((MemoryPageBase<byte>)page).MemoryStore).AsMemory(index - page.StartIndex, count);
+		} catch {
+			pin.Dispose();
+			throw;
+		}
+		return page;
 	}
 
 	private static void CheckReadRange(IPagedListDelegate<byte> source, long index, long count) {

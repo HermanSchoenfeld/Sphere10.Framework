@@ -171,12 +171,14 @@ Tests for byte buffers.
 
 | Fixture | Purpose |
 |---|---|
+| [BufferSpanScopeTests](Collections/Buffer/BufferSpanScopeTests.cs) | Views from `EnterSpanScope` and `EnterReadOnlySpanScope` on every buffer type: persistence through eviction, flush, reopen and commit, one-page ranges, page pins, the guards that throw while a view is open, events, Merkle roots and file transactions. |
 | [BufferSpanTests](Collections/Buffer/BufferSpanTests.cs) | Span reads and writes on memory, paged, stream-mapped and transactional buffers, adapters and decorators, including caller-storage reads and allocations. |
-| [BufferTests](Collections/Buffer/BufferTests.cs) | Page, removal, rewind and integration cases across the buffer storage types. |
+| [BufferTests](Collections/Buffer/BufferTests.cs) | Page, removal, rewind and integration cases, with inserts and removes anywhere, across the buffer storage types. |
 | [FileMappedBufferTests](Collections/Buffer/FileMappedBufferTests.cs) | `FileMappedBuffer` save, load, growth, partial pages and read-only mode. |
 | [MemoryBufferTests](Collections/Buffer/MemoryBufferTests.cs) | `MemoryBuffer` search, aliased insertion, enumerator invalidation, `CopyTo` and allocations. |
-| [MerklePagedBufferTest](Collections/Buffer/MerklePagedBufferTest.cs) | `MerklePagedBuffer` roots against `SimpleMerkleTree` as pages are added and updated. |
-| [PagedBufferImplementationHelperTests](Collections/Buffer/PagedBufferImplementationHelperTests.cs) | A `MemoryPagedBuffer.ReadSpan` check whose method has no `[Test]` attribute, so NUnit discovers no case. |
+| [MerklePagedBufferTest](Collections/Buffer/MerklePagedBufferTest.cs) | `MerklePagedBuffer` roots against `SimpleMerkleTree` as pages are added and updated, and as bytes are inserted and removed inside. |
+| [PagedBufferImplementationHelperTests](Collections/Buffer/PagedBufferImplementationHelperTests.cs) | Span reads across pages, and inserts and removes whose following bytes take more than one copy block to move. |
+| [PagedBufferInsertRemoveTests](Collections/Buffer/PagedBufferInsertRemoveTests.cs) | Inserts and removes anywhere in paged byte buffers against `List<byte>`, inserts from the buffer's own page bytes, and transactional rollback and commit of inner changes. |
 
 ### Collections/Dictionaries
 
@@ -239,7 +241,7 @@ Tests for paged lists.
 |---|---|
 | [MemoryPagedListCacheTests](Collections/Paged/MemoryPagedListCacheTests.cs) | `MemoryPagedList` page cache budgets, dirty-page saves before reaping, save callbacks and retry. |
 | [MemoryPagedListTests](Collections/Paged/MemoryPagedListTests.cs) | `MemoryPagedList` sizing, lazy pages, iteration checks, random access and growth. |
-| [ValuePageScopeTests](Collections/Paged/ValuePageScopeTests.cs) | `PageScope` pins, nesting, enumeration release and cleanup retry. |
+| [ValuePageScopeTests](Collections/Paged/ValuePageScopeTests.cs) | `PageScope` counted pins, nesting, release out of order, enumeration release and cleanup retry. |
 
 ### Collections/Queue
 
