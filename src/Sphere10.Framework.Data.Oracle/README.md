@@ -52,7 +52,7 @@ Types declared in the project folder itself:
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`OracleDAC`](OracleDAC.cs) | class | `DACBase` for Oracle over the ODP.NET managed driver that uses `OracleSQLBuilder` and sends each non-transaction statement as its own command. |
+| [`OracleDAC`](OracleDAC.cs) | class | `DACBase` for Oracle over the ODP.NET managed driver that uses `OracleSQLBuilder`, sends each non-transaction statement as its own command, and bulk-inserts through array binding. |
 | [`OracleDatabaseManager`](OracleDatabaseManager.cs) | class | `DatabaseManagerBase` whose existence check tests the connection, and whose create and drop operations throw `NotSupportedException`. |
 | [`Tools.Oracle`](OracleTool.cs) | tools | Opens an `OracleDAC`, builds connection strings from a data source and service name, and tests a connection string. |
 <!-- domains:end -->
@@ -71,6 +71,7 @@ Types declared in the project folder itself:
 | `ExecuteNonQuery(sql)`, `ExecuteReader(sql)` | Execute a statement, or return a reader to consume inside an outer scope. |
 | `ExecuteBatch(builder)` | Sends the builder's statements one command at a time, skipping its `COMMIT` and `ROLLBACK` statements, and returns their result sets as `DataTable` objects. |
 | `Insert`, `Update`, `Delete` | Build SQL with `OracleSQLBuilder` and return the affected-row count. |
+| `BulkInsert(table, options, timeout)` | Inserts a `DataTable` into the table of the same name with one array-bound `INSERT`, as described below. |
 | `CreateConnection()`, `CreateOpenConnection()` | Create a caller-owned `OracleConnection`, closed or opened. |
 | `CreateSQLBuilder()` | Returns a new `OracleSQLBuilder` as `ISQLBuilder`. |
 | `GetSchema()` | Reads table, column, key and trigger metadata, as described below. |
@@ -150,11 +151,31 @@ using (var scope = dac.EnterScope()) {
 - Setting `UseScopeOsmosis = false` keeps different DAC instances apart, while scopes on the same instance still nest.
 - A scope that opens its connection inside an ambient `System.Transactions.TransactionScope` enlists the connection through the provider. Let the ambient scope complete the work, because `DACScope.BeginTransaction`, `Commit` and `Rollback` throw inside it. Ambient and distributed transaction support depends on the provider and platform.
 
+## 📥 Bulk insert
+
+`BulkInsert` inserts a `DataTable` into the table of the same name with one `INSERT` whose parameters ODP.NET binds as arrays, so each round trip carries up to 10,000 rows. Because it is an ordinary `INSERT`, the database applies constraints, triggers, defaults and identity columns as usual. It first reads the table's column types from `USER_TAB_COLUMNS` on the same connection, which also lists the session's global temporary tables, and binds each column as its type.
+
+```csharp
+var events = new DataTable("APP_EVENTS");
+events.Columns.Add("NAME", typeof(string));
+events.Columns.Add("CREATED_AT", typeof(DateTime));
+events.Rows.Add("started", DateTime.UtcNow);
+events.Rows.Add("stopped", DateTime.UtcNow);
+
+dac.BulkInsert(events, BulkInsertOptions.Default, TimeSpan.FromMinutes(1));
+```
+
+- The table and column names must match the stored names exactly, because the builder quotes them. Columns are matched by name, in any order.
+- Columns marked `DataColumn.AutoIncrement` are left for the database to fill, unless the options include `BulkInsertOptions.KeepIdentity`. An identity column declared `GENERATED ALWAYS` refuses kept values, and kept values do not advance the identity. Deleted rows are skipped.
+- `Guid` values are written as their `Guid.ToByteArray()` bytes and `bool` values as `1` or `0` in number columns, as the builder's literals write them. `DateTimeOffset` values keep their offset in `TIMESTAMP WITH TIME ZONE` columns and their clock time in other time columns.
+- The rows join the scope's transaction, or are inserted within a transaction of their own that commits only after every batch is written.
+- The timeout limits the whole insert, rounded to whole seconds, and zero means no limit. `MaintainForeignKeys` has no effect, because foreign keys are always checked.
+
 ## 🗂️ Schema and SQL dialect
 
-`GetSchema()` reads `USER_TAB_COLUMNS`, `USER_CONS_COLUMNS`, `USER_CONSTRAINTS` and `USER_TRIGGERS`. It describes the objects that the connected user owns, not other schemas or objects reached through grants, and it skips recycle-bin tables whose names begin with `BIN$`.
+`GetSchema()` reads the tables in `USER_TABLES`, with their columns, keys and triggers from `USER_TAB_COLUMNS`, `USER_CONS_COLUMNS`, `USER_CONSTRAINTS`, `ALL_CONS_COLUMNS` and `USER_TRIGGERS`. It describes the tables that the connected user owns, not views, other schemas or objects reached through grants, and it skips recycle-bin tables whose names begin with `BIN$`.
 
-The result uses the shared `DBSchema` model of tables, columns, keys and trigger names. Identity columns are detected from `IDENTITY_COLUMN`, sequence fields are not populated and cascading updates are always reported as false.
+The result uses the shared `DBSchema` model of tables, columns, keys and trigger names. Column types carry their precision and scale or their length, such as `NUMBER(10,0)` or `RAW(16)`, so integer, Boolean and `Guid` columns read as those .NET types, and the lengths of character columns count characters. Identity columns are detected from `IDENTITY_COLUMN`, sequence fields are not populated and cascading updates are always reported as false. A column in more than one unique or foreign key reports the first by name, and a foreign key may reference a table in another schema.
 
 ```csharp
 var schema = dac.GetSchema();
@@ -171,8 +192,13 @@ foreach (var table in schema.Tables)
 | Sequence expression | `sequence.NEXTVAL`. |
 | Scalar value selection | `SelectValues` adds `FROM DUAL`. |
 | Transaction SQL | `BeginTransaction` emits nothing, while `CommitTransaction` and `RollbackTransaction` emit `COMMIT` and `ROLLBACK`. Use `DACScope.BeginTransaction()` to start an ADO.NET transaction. |
-| Generated identity expression | `GetLastIdentity` throws `NotSupportedException`. Use a sequence, or a provider command with `RETURNING ... INTO`. |
+| Generated identity expression | `GetLastIdentity(sequenceName)` emits `sequenceName.CURRVAL`, the session's last value of that sequence, and throws `ArgumentException` without a sequence name. For identity columns, use a provider command with `RETURNING ... INTO`. |
 | Variables | `VariableName` emits `:name`. `DeclareVariable` and `AssignVariable` throw `NotSupportedException`. |
+| Many-row inserts | `InsertMany` emits `INSERT ... SELECT ... FROM DUAL UNION ALL` statements of up to 500 rows each. |
+| Insert of default values | `DefaultValues`, and therefore an `Insert` without values, throws `NotSupportedException`, because Oracle has no `DEFAULT VALUES` clause. |
+| Temporary tables | `CreateTable` emits `CREATE GLOBAL TEMPORARY TABLE ... ON COMMIT PRESERVE ROWS`, so that rows last until the session ends, and `DropTable` truncates such a table before dropping it, because Oracle refuses to drop one that holds the session's rows. In-memory tables throw `NotSupportedException`. |
+| Literals | `DateTime` values are `TIMESTAMP '...'` literals, and `DateTimeOffset` values add their offset, so neither depends on the session's date format. `Guid` and `byte[]` values are `HEXTORAW('...')` literals, with Guids in `Guid.ToByteArray()` byte order. |
+| Column types | `ConvertTypeToSQLType` writes integers as `NUMBER(p)` of the width each type needs, such as `NUMBER(1)` for `bool` and `NUMBER(10)` for `int`, `decimal` as `NUMBER(19,4)`, `Guid` as `RAW(16)`, `DateTime` as `TIMESTAMP(3)` and `DateTimeOffset` as `TIMESTAMP(3) WITH TIME ZONE`. Unicode text is `NVARCHAR2` up to 2,000 characters and `NCLOB` beyond, other text is `VARCHAR2` up to 4,000 characters and `CLOB` beyond, and binary values are `RAW` up to 2,000 bytes and `BLOB` beyond. `ConvertSQLTypeToType` reads each of these back as the same .NET type. The default length of 4,000 makes Unicode text `NCLOB`, which cannot be a key or be compared with `=`, so give searchable text a shorter length. |
 | Auto-increment toggles | `EnableAutoIncrementID` and `DisableAutoIncrementID` emit nothing. |
 | Statement terminator | None. Statements end with a line break, because ODP.NET runs one statement per command and rejects a trailing `;`. |
 
@@ -198,7 +224,7 @@ A multi-statement `ToString()` script is therefore not one runnable command, so 
 
 ## 🚧 Implementation boundaries
 
-- `BulkInsert` throws `NotImplementedException`.
+- `BulkInsert` binds the column types that `USER_TAB_COLUMNS` reports for character, number, Boolean, binary, date, time and interval columns, and throws `NotSupportedException` for other types, such as `XMLTYPE` or `JSON`.
 - The DAC methods are synchronous and do not use the driver's asynchronous I/O. A caller that needs one off its own thread schedules it with `Task.Run`.
 - The package supplies no ORM, schema generator or migration system.
 

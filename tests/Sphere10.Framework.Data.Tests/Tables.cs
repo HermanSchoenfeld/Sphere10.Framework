@@ -8,6 +8,9 @@
 
 namespace Sphere10.Framework.Data.Tests;
 
+/// <summary>
+/// Table specifications that the database and builder tests create or render.
+/// </summary>
 public static class TestTables {
 
 
@@ -42,5 +45,25 @@ public static class TestTables {
 			};
 		}
 	}
+
+	/// <summary>
+	/// A one-column table named Users of the given type, whose column type each dialect chooses, for tests of the CREATE TABLE text.
+	/// </summary>
+	/// <param name="tableType">Whether the table is persistent, temporary or in memory.</param>
+	public static TableSpecification Users(TableType tableType)
+		=> new() {
+			Name = "Users",
+			Type = tableType,
+			Columns = new[] {
+				new ColumnSpecification {
+					Name = "ID",
+					Type = typeof(int),
+					Nullable = false
+				}
+			},
+			PrimaryKey = new PrimaryKeySpecification {
+				Columns = new[] { "ID" }
+			}
+		};
 }
 

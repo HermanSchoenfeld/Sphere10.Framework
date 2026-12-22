@@ -2,7 +2,7 @@
 
 A fluent, dialect-aware SQL script builder with provider dialects, decorators for batching, paging and table-based variables, and command and specification objects.
 
-`ISQLBuilder` accumulates `SQLStatement` values through chained calls such as `Select`, `Insert`, `Update`, `Delete`, `CreateTable`, `BeginTransaction`, `DeclareVariable` and `Emit`, and `ToString` returns the script. `SQLBuilderBase` holds the statement list and the ANSI forms. The dialect classes override quoting, identity handling, sequences, transactions, type mapping and the position of `LIMIT`/`TOP` fragments (`SQLQueryResultLimitPosition`). Obtain the builder for a connection from `IDAC.CreateSQLBuilder` in [DAC](../DAC/README.md) rather than constructing a dialect directly.
+`ISQLBuilder` accumulates `SQLStatement` values through chained calls such as `Select`, `Insert`, `Update`, `Delete`, `CreateTable`, `BeginTransaction`, `DeclareVariable` and `Emit`, and `ToString` returns the script. `SQLBuilderBase` holds the statement list and the ANSI forms. The dialect classes override quoting, identity handling, sequences, transactions, type mapping, many-row inserts, temporary tables and the position of `LIMIT`/`TOP` fragments (`SQLQueryResultLimitPosition`), and [Dialects](#dialects) compares them. Obtain the builder for a connection from `IDAC.CreateSQLBuilder` in [DAC](../DAC/README.md) rather than constructing a dialect directly.
 
 `SQLBuilderDecorator` forwards every member to an inner builder. `BatchSQLBuilder` inserts a delimiter after each batch of statements and returns the script through `ToStringBatches`, and its `ToString` throws. `VeryLargeSQLBuilder` stores statements in paged `LargeCollection` containers and must be disposed. `SQLBuilderWithTableBasedVariables` emulates variables with a temporary table for DBMSs without script variables. `SQLBuilderCommand` and its sealed subclasses capture builder calls as objects that can be replayed later. The `Expressions` subfolder holds a SQL expression and table-specification model with per-DBMS hints. The model of an existing database, read through `IDAC.GetSchema`, is in [Schema](../Schema/README.md).
 
@@ -23,13 +23,13 @@ A fluent, dialect-aware SQL script builder with provider dialects, decorators fo
 | [`ISQLBuilderExtensions`](ISQLBuilder.cs) | static class | Adds `TableName`, `ColumnName`, `IndexName`, `TriggerName`, `InsertMany`, `Select`, `InsertSelect` and `QuickString` overloads. |
 | [`LastIdentityCommand`](SQLBuilderCommand.cs) | class | Command that emits the dialect's last-inserted-identity expression. |
 | [`LiteralCommand`](SQLBuilderCommand.cs) | class | Command that emits a formatted literal value. |
-| [`MSSQLBuilder`](MSSQLBuilder.cs) | class | SQL Server dialect with `TOP` placement, identity-insert switching and `#` temporary and `@` in-memory table names. |
-| [`MySQLBuilder`](MySQLBuilder.cs) | class | MySQL dialect with end-of-query `LIMIT` placement. |
+| [`MSSQLBuilder`](MSSQLBuilder.cs) | class | SQL Server dialect with `TOP` placement, identity-insert switching, many-row `VALUES` inserts and `#` temporary and `@` in-memory table names. |
+| [`MySQLBuilder`](MySQLBuilder.cs) | class | MySQL dialect with end-of-query `LIMIT` placement, user variables, temporary tables and many-row `VALUES` inserts. |
 | [`NextSequenceValueCommand`](SQLBuilderCommand.cs) | class | Command that emits the next value of a named sequence. |
-| [`OracleSQLBuilder`](OracleSQLBuilder.cs) | class | Oracle dialect with sequence support and end-of-query result limits. |
-| [`PostgreSQLBuilder`](PostgreSQLBuilder.cs) | class | PostgreSQL dialect with sequence support and end-of-query result limits. |
+| [`OracleSQLBuilder`](OracleSQLBuilder.cs) | class | Oracle dialect with sequence support, end-of-query result limits and global temporary tables. |
+| [`PostgreSQLBuilder`](PostgreSQLBuilder.cs) | class | PostgreSQL dialect with sequence support, end-of-query result limits, temporary tables and many-row `VALUES` inserts. |
 | [`PrimaryKeySpecification`](PrimaryKeySpecification.cs) | class | Primary key column list for a `TableSpecification`. |
-| [`SQLBuilderBase`](SQLBuilderBase.cs) | abstract class | Statement accumulation, formatting and ANSI defaults shared by all dialect builders. |
+| [`SQLBuilderBase`](SQLBuilderBase.cs) | abstract class | Statement accumulation, formatting and ANSI defaults shared by all dialect builders, with protected helpers for many-row `VALUES` inserts and SQL type names. |
 | [`SQLBuilderCommand`](SQLBuilderCommand.cs) | abstract class | Deferred builder call with static factories for the command subclasses in the same file. |
 | [`SQLBuilderDecorator`](SQLBuilderDecorator.cs) | abstract class | Forwards every `ISQLBuilder` member to a decorated builder. |
 | [`SQLBuilderExtensions`](SQLBuilderExtensions.cs) | static class | Builds `Insert` and `Update` statements from a `DataRow`. |
@@ -62,3 +62,18 @@ A fluent, dialect-aware SQL script builder with provider dialects, decorators fo
 | [`TableSpecification2`](Expressions/TableSpecification2.cs) | class | Table model with schema, typed columns and primary key, unique and check constraints as nested classes. |
 | [`TableType`](Expressions/TableType.cs) | enum | Persistent, temporary or in-memory table. |
 | [`TextEncoding`](Expressions/TextEncoding.cs) | enum | Column text encodings: UTF-8 and the UTF-16 variants. |
+
+## Dialects
+
+The dialect builders differ most in how they insert many rows, create temporary tables and support script variables:
+
+| Builder | `InsertMany` | Temporary tables | Variables |
+|---|---|---|---|
+| `MSSQLBuilder` | `INSERT ... VALUES` statements of up to 1,000 rows | `#name` tables, which `DropTable` drops by the same name. In-memory tables are named `[@name]`, which SQL Server creates as a persistent table of that name rather than a table variable. | `DECLARE @name` |
+| `MySQLBuilder` | `INSERT ... VALUES` statements of up to 1,000 rows | `CREATE TEMPORARY TABLE`, in the `MEMORY` engine for in-memory tables | User variables, which `DeclareVariable` sets to `NULL` |
+| `PostgreSQLBuilder` | `INSERT ... VALUES` statements of up to 1,000 rows | `CREATE TEMPORARY TABLE`. In-memory tables throw. | Throw `NotSupportedException` |
+| `OracleSQLBuilder` | `INSERT ... SELECT ... FROM DUAL UNION ALL` statements of up to 500 rows | `GLOBAL TEMPORARY` tables that keep their rows for the session. In-memory tables throw. | `:name` references. Declarations and assignments throw. |
+| `FirebirdSQLBuilder` | One `INSERT` per row | `GLOBAL TEMPORARY` tables that keep their rows for the session. In-memory tables throw. | `DECLARE VARIABLE` in an `EXECUTE BLOCK` |
+| `SqliteSQLBuilder` | `INSERT ... SELECT ... UNION ALL` statements of up to 500 rows | None. Temporary and in-memory tables are created as ordinary tables. | Emulated in a `_Variables` temporary table |
+
+`SelectValues` adds `FROM DUAL` in MySQL and Oracle and `FROM RDB$DATABASE` in Firebird. The MySQL, PostgreSQL, Oracle and Firebird builders' `ConvertSQLTypeToType` reads the SQL types that their `ConvertTypeToSQLType` writes back as the same .NET types, apart from the exceptions that their provider READMEs list.

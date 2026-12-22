@@ -52,7 +52,7 @@ Types declared in the project folder itself:
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`PostgreSQLDAC`](PostgreSQLDAC.cs) | class | `DACBase` for PostgreSQL over Npgsql that uses `PostgreSQLBuilder`, and whose `BulkInsert` throws `NotImplementedException`. |
+| [`PostgreSQLDAC`](PostgreSQLDAC.cs) | class | `DACBase` for PostgreSQL over Npgsql that uses `PostgreSQLBuilder`, and whose `BulkInsert` writes through a binary `COPY`. |
 | [`PostgreSQLDatabaseManager`](PostgreSQLDatabaseManager.cs) | class | `DatabaseManagerBase` that tests, creates and drops PostgreSQL databases through `Tools.PostgreSQL`. |
 | [`Tools.PostgreSQL`](PostgreSQLTool.cs) | tools | Opens a `PostgreSQLDAC`, builds connection strings, tests whether a database exists and creates or drops databases. |
 <!-- domains:end -->
@@ -71,6 +71,7 @@ Types declared in the project folder itself:
 | `ExecuteNonQuery(sql)`, `ExecuteReader(sql)` | Execute a statement, or return a reader to consume inside an outer scope. |
 | `ExecuteBatch(builder)` | Sends the builder's whole script as one command and returns its result sets as `DataTable` objects. |
 | `Insert`, `Update`, `Delete` | Build SQL with `PostgreSQLBuilder` and return the affected-row count. |
+| `BulkInsert(table, options, timeout)` | Writes a `DataTable` to the table of the same name with a binary `COPY`, as described below. |
 | `CreateConnection()`, `CreateOpenConnection()` | Create a caller-owned `NpgsqlConnection`, closed or opened. |
 | `CreateSQLBuilder()` | Returns a new `PostgreSQLBuilder` as `ISQLBuilder`. |
 | `GetSchema()` | Reads table, column, key and trigger metadata, as described below. |
@@ -150,11 +151,31 @@ using (var scope = dac.EnterScope()) {
 - Setting `UseScopeOsmosis = false` keeps different DAC instances apart, while scopes on the same instance still nest.
 - A scope that opens its connection inside an ambient `System.Transactions.TransactionScope` enlists the connection through the provider. Let the ambient scope complete the work, because `DACScope.BeginTransaction`, `Commit` and `Rollback` throw inside it. Ambient and distributed transaction support depends on the provider and platform.
 
+## 📥 Bulk insert
+
+`BulkInsert` writes a `DataTable` to the table of the same name with a binary `COPY ... FROM STDIN`. It first reads the table's column types from the catalog on the same connection, which also sees the session's temporary tables, and sends each value as its column's type.
+
+```csharp
+var events = new DataTable("app_events");
+events.Columns.Add("name", typeof(string));
+events.Columns.Add("created_at", typeof(DateTime));
+events.Rows.Add("started", DateTime.UtcNow);
+events.Rows.Add("stopped", DateTime.UtcNow);
+
+dac.BulkInsert(events, BulkInsertOptions.Default, TimeSpan.FromMinutes(1));
+```
+
+- Columns are matched to the table's columns by name, in any order. A column that the table lacks throws a `SoftwareException` before any row is sent.
+- Columns marked `DataColumn.AutoIncrement` are left for the database to fill, unless the options include `BulkInsertOptions.KeepIdentity`. With `KeepIdentity`, `COPY` writes the given values, even to `GENERATED ALWAYS` identity columns, and leaves the column's sequence where it was, so set the sequence with `setval` before the database generates further values. Deleted rows are skipped.
+- `timestamp` columns receive a `DateTime`'s clock time, and `timestamptz` columns receive UTC, reading an unspecified `DateTime` as UTC. Numbers, Booleans and `char` values are converted when their .NET type differs from the column's type.
+- The rows join the scope's transaction, or are inserted within a transaction of their own that commits only after every row is written.
+- The timeout limits the whole insert. Zero sets no overall limit and leaves Npgsql's own import timeout unchanged. `MaintainForeignKeys` has no effect, because `COPY` fires the table's triggers and checks its constraints.
+
 ## 🗂️ Schema and SQL dialect
 
 `GetSchema()` queries `information_schema` for the tables and triggers of `current_schema()`, the first existing schema in the connection's search path. That is `public` by default, and a `searchPath` setting selects the same schema in which unqualified builder names resolve. Tables in other schemas are not read, and table names are reported without their schema. The result uses the shared `DBSchema` model of tables, columns, keys and trigger names.
 
-A column is reported as auto-incrementing when its default starts with `nextval(`. Identity columns declared with `GENERATED ... AS IDENTITY` have no such default and are not detected, and sequence fields are not populated.
+A column is reported as auto-incrementing when it is an identity column or its default starts with `nextval(`, and sequence fields are not populated. A column in more than one unique or foreign key reports the first by name.
 
 ```csharp
 var schema = dac.GetSchema();
@@ -172,6 +193,10 @@ foreach (var table in schema.Tables)
 | Generated identity expression | `lastval()`, which reads the session's most recent sequence value. |
 | Transaction SQL | `BEGIN`, `COMMIT` and `ROLLBACK`. |
 | Variables | `VariableName`, `DeclareVariable` and `AssignVariable` throw `NotSupportedException`. |
+| Many-row inserts | `InsertMany` emits `INSERT ... VALUES` statements of up to 1,000 rows each. |
+| Temporary tables | `CreateTable` emits `CREATE TEMPORARY TABLE` for temporary tables, and `DropTable` drops them from `pg_temp`, the session's temporary schema, so that a permanent table of the same name is never dropped. In-memory tables throw `NotSupportedException`. |
+| Literals | `bool` values are `TRUE` and `FALSE`, `byte[]` values are hexadecimal `bytea` literals, and `DateTimeOffset` values are `timestamptz` literals that keep their offset. |
+| Column types | `ConvertTypeToSQLType` writes `bool` as `BOOLEAN`, `Guid` as `UUID`, `DateTime` as `TIMESTAMP(3)`, `DateTimeOffset` as `TIMESTAMPTZ(3)`, `byte[]` as `BYTEA` and text as `VARCHAR(n)`, or `TEXT` for `MAX` and lengths beyond `VARCHAR`'s limit. `ConvertSQLTypeToType` reads each of these back as the same .NET type. `byte` becomes `SMALLINT`, because PostgreSQL has no single-byte integer. Arrays read as `Array` and user-defined types as `object`. |
 | Auto-increment toggles | `EnableAutoIncrementID` and `DisableAutoIncrementID` emit nothing. |
 | Statement terminator | `;` |
 
@@ -196,7 +221,7 @@ These calls need access to the `postgres` maintenance database and administratio
 
 ## 🚧 Implementation boundaries
 
-- `BulkInsert` throws `NotImplementedException`.
+- `BulkInsert` with `KeepIdentity` does not advance identity or serial sequences.
 - The DAC methods are synchronous and do not use the driver's asynchronous I/O. A caller that needs one off its own thread schedules it with `Task.Run`.
 - The package supplies no ORM, schema generator or migration system.
 

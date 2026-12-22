@@ -88,6 +88,7 @@ Types declared in the project folder itself:
 | `ExecuteNonQuery(sql)`, `ExecuteReader(sql)` | Execute a statement, or return a reader to consume inside an outer scope. |
 | `ExecuteBatch(builder)` | Sends each builder statement as its own command, including the builder's transaction statements, and returns the result sets as `DataTable` objects. |
 | `Insert`, `Update`, `Delete` | Build SQL with `SqliteSQLBuilder` and return the affected-row count. |
+| `BulkInsert(table, options, timeout)` | Inserts a `DataTable`'s rows into the table of the same name with one prepared `INSERT`, as described below. |
 | `CreateConnection()`, `CreateOpenConnection()` | Create a caller-owned `SQLiteConnection`, closed or opened. |
 | `SelectSqliteMaster()`, `SelectSqliteSequence()` | Read `sqlite_master` and `sqlite_sequence` as typed rows. |
 | `PragmaTableInfo(table)`, `PragmaIndexList(table)`, `PragmaIndexInfo(index)`, `PragmaForeignKeyList(table)` | Read the matching PRAGMA results as typed rows. |
@@ -233,6 +234,27 @@ Console.WriteLine(dac.ExecuteScalar<double>("SELECT balance FROM accounts WHERE 
 Console.WriteLine(dac.ExecuteScalar<double>("SELECT balance FROM accounts WHERE id = 2")); // 600
 ```
 
+## 📥 Bulk insert
+
+`BulkInsert` inserts a `DataTable`'s rows into the table of the same name by running one prepared, parameterised `INSERT` once per row. The following example adds two rows to the `products` table from the insert example and leaves their `id` values to `AUTOINCREMENT`:
+
+```csharp
+var newProducts = new DataTable("products");
+newProducts.Columns.Add("name", typeof(string));
+newProducts.Columns.Add("price", typeof(double));
+newProducts.Columns.Add("stock", typeof(long));
+newProducts.Rows.Add("Gadget", 4.5, 20);
+newProducts.Rows.Add("Gizmo", 7.25, 35);
+
+dac.BulkInsert(newProducts, BulkInsertOptions.Default, TimeSpan.FromMinutes(1));
+Console.WriteLine(dac.Count("products", whereClause: "name IN ('Gadget', 'Gizmo')")); // 2
+```
+
+- Columns are matched to the table's columns by name, in any order.
+- Columns marked `DataColumn.AutoIncrement` are left for the database to fill, unless the options include `BulkInsertOptions.KeepIdentity`. Deleted rows are skipped.
+- The rows join the scope's transaction, or are inserted within a transaction of their own that commits only after every row is inserted.
+- The timeout limits the whole insert, and zero means no limit. `MaintainForeignKeys` has no effect.
+
 ## 🗂️ Schema and SQL dialect
 
 `GetSchema()` reads `sqlite_master` and the `table_info`, `index_list`, `index_info` and `foreign_key_list` PRAGMAs, and it skips the internal `sqlite_sequence` table. The result uses the shared `DBSchema` model of tables, columns, keys and trigger names, with these SQLite-specific values:
@@ -295,13 +317,12 @@ manager.DropDatabase(connectionString);
 
 ## 🚧 Implementation boundaries
 
-- `BulkInsert` throws `NotImplementedException`.
 - The DAC methods are synchronous and do not use the driver's asynchronous I/O. A caller that needs one off its own thread schedules it with `Task.Run`.
 - The package supplies no ORM, schema generator or migration system.
 
 ## 🧪 Tests
 
-`SqliteDACTests`, `SqliteToolTest` and `SqliteSQLBuilderTests` in [Sphere10.Framework.Data.Tests](../../tests/Sphere10.Framework.Data.Tests) exercise this provider. The shared `DACTests`, `DACScopeTests` and `TransactionScopeCompatibilityTests` also run against SQLite through `DACTestFixture`. The tests create temporary database files and need no server. `SqliteToolTest.Create_Password` is marked `[Ignore]`, so password support has no active test.
+`SqliteDACTests`, `SqliteBulkInsertTests`, `SqliteToolTest` and `SqliteSQLBuilderTests` in [Sphere10.Framework.Data.Tests](../../tests/Sphere10.Framework.Data.Tests) exercise this provider. The shared `DACTests`, `DACScopeTests` and `TransactionScopeCompatibilityTests` also run against SQLite through `DACTestFixture`. The tests create temporary database files and need no server. `SqliteToolTest.Create_Password` is marked `[Ignore]`, so password support has no active test.
 
 ```bash
 dotnet test tests/Sphere10.Framework.Data.Tests/Sphere10.Framework.Data.Tests.csproj -c Release --filter "FullyQualifiedName~Sqlite"

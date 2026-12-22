@@ -17,6 +17,10 @@ using IsolationLevel = System.Data.IsolationLevel;
 
 namespace Sphere10.Framework.Data;
 
+/// <summary>
+/// Runs SQL against a Firebird server or embedded database through FirebirdClient, with <see cref="FirebirdSQLBuilder"/> statements and a bulk insert
+/// of one prepared INSERT per row.
+/// </summary>
 public class FirebirdDAC : DACBase {
 
 	public FirebirdDAC(string connectionString, ILogger logger = null)
@@ -62,7 +66,12 @@ public class FirebirdDAC : DACBase {
 
 	public override IDataReader ExecuteReader(string query) => new FirebirdCorrectingReader(base.ExecuteReader(query));
 
-	public override void BulkInsert(DataTable table, BulkInsertOptions bulkInsertOptions, TimeSpan timeout) => throw new NotImplementedException();
+	/// <summary>
+	/// Inserts the rows with one prepared INSERT statement per row, within the scope's transaction or a transaction of its own, since Firebird has no bulk copy.
+	/// Columns are matched by name, and auto-increment columns are left to the database unless <see cref="BulkInsertOptions.KeepIdentity"/> is set.
+	/// </summary>
+	public override void BulkInsert(DataTable table, BulkInsertOptions bulkInsertOptions, TimeSpan timeout)
+		=> BulkInsertWithPreparedStatement(table, bulkInsertOptions, timeout);
 
 	public override DataTable[] ExecuteBatch(ISQLBuilder sqlBuilder) {
 		// Firebird doesn't like mixing DDL with DML, so we break up
@@ -126,10 +135,26 @@ public class FirebirdDAC : DACBase {
 
 	public override ISQLBuilder CreateSQLBuilder() => new FirebirdSQLBuilder();
 
+	/// <summary>
+	/// Binds Booleans as 1 or 0, as <see cref="FirebirdSQLBuilder"/> writes their literals. FirebirdClient converts the number to text for the CHAR(1)
+	/// columns the builder declares for Booleans, and to a Boolean or number for BOOLEAN and numeric columns, where "True" would not fit.
+	/// </summary>
+	protected override object ConvertBulkInsertValue(object value) => value is bool flag ? (flag ? 1 : 0) : value;
+
+	/// <summary>
+	/// Describes each column in one row. Identity columns, which Firebird 3 introduced, are auto-increment, and columns that a trigger fills from a
+	/// generator are not.
+	/// </summary>
 	protected override DataTable GetDenormalizedTableDescriptions() {
+		// Firebird 3 added identity columns, so older servers have no RDB$IDENTITY_TYPE to read
+		var hasIdentityColumns = Convert.ToInt64(ExecuteScalar(
+			"SELECT COUNT(*) FROM RDB$RELATION_FIELDS WHERE RDB$RELATION_NAME = 'RDB$RELATION_FIELDS' AND RDB$FIELD_NAME = 'RDB$IDENTITY_TYPE'"
+		)) > 0;
+		var isAutoIncrement = hasIdentityColumns ? "CASE WHEN B.RDB$IDENTITY_TYPE IS NULL THEN '0' ELSE '1' END" : "'0'";
+
 		// Useful link: http://www.alberton.info/firebird_sql_meta_info.html#.Uari3UDI2MA
 		return this.ExecuteQuery(
-			@"SELECT
+			$@"SELECT
 	A.RDB$RELATION_NAME ""TableName"",
 	B.RDB$FIELD_NAME ""ColumnName"",
 	B.RDB$FIELD_POSITION ""Position"",
@@ -152,7 +177,7 @@ public class FirebirdDAC : DACBase {
 	CASE B.RDB$NULL_FLAG WHEN 1 THEN 0 ELSE 1 END ""IsNullable"",
 	F.RDB$INDEX_NAME ""UniqueName"",
 	G.RDB$INDEX_NAME ""PrimaryKeyName"",
-	NULL ""IsAutoIncrement"",
+	{isAutoIncrement} ""IsAutoIncrement"",
 	H.ForeignKeyName ""ForeignKeyName"",
 	H.ReferenceTable ""ReferenceTableName"",
 	H.ReferenceColumn  ""ReferenceColumnName"",

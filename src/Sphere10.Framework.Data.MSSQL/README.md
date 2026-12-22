@@ -307,6 +307,7 @@ foreach (var table in schema.Tables)
 | Sequence expression | `NextSequenceValue` throws `NotSupportedException`. |
 | Transaction SQL | `SET XACT_ABORT ON` with `BEGIN TRANSACTION`, then `COMMIT TRANSACTION` or `ROLLBACK TRANSACTION`. `ExecuteBatch` replaces these statements with its own. |
 | Variables | `DeclareVariable` emits `DECLARE @name TYPE`, `AssignVariable` emits `SET @name = ...` and `VariableName` emits `@name`. |
+| Many-row inserts | `InsertMany` emits `INSERT ... VALUES` statements of up to 1,000 rows each, the most that one `VALUES` list accepts. |
 | Binary literals | `CONVERT(varbinary(max), ..., 1)`. |
 | Statement terminator | `;`. `ToString()` also puts a `GO` line before each DDL statement. |
 | Auto-increment toggles | `DisableAutoIncrementID` and `EnableAutoIncrementID` emit `SET IDENTITY_INSERT ... ON` and `OFF` when the given table has an identity column. |

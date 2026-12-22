@@ -12,6 +12,10 @@ using System.Linq;
 
 namespace Sphere10.Framework.Data;
 
+/// <summary>
+/// Builds Firebird scripts with FIRST and SKIP limits, sequences, global temporary tables and one INSERT per row. A script of several statements that
+/// declares variables runs as one EXECUTE BLOCK that declares them.
+/// </summary>
 public class FirebirdSQLBuilder : SQLBuilderBase {
 	private const string DefaultStatementTerminator = "^";
 	private int _transactionBlockCount;
@@ -69,30 +73,6 @@ public class FirebirdSQLBuilder : SQLBuilderBase {
 		return this;
 	}
 
-	public override ISQLBuilder SelectValues(IEnumerable<object> values, string whereClause, params object[] whereClauseFormatArgs) {
-		if (!values.Any())
-			throw new ArgumentException("values is empty", "values");
-		Emit("SELECT ");
-		foreach (var value in values.WithDescriptions()) {
-			if (value.Index > 0)
-				Emit(", ");
-
-			if (value.Item == null) {
-				Emit("NULL");
-			} else if (value.Item is ColumnValue) {
-				var columnValue = value.Item as ColumnValue;
-				Emit("{0} AS ", columnValue.Value, SQLBuilderCommand.ColumnName(columnValue.ColumnName));
-			} else {
-				Literal(value.Item);
-			}
-		}
-		Emit(" FROM RDB$DATABASE");
-		if (!string.IsNullOrEmpty(whereClause)) {
-			Emit(" WHERE ").Emit(whereClause, whereClauseFormatArgs);
-		}
-		return this;
-	}
-
 	public override ISQLBuilder InsertMany(string table, IEnumerable<string> columns, IEnumerable<IEnumerable<object>> values) {
 		//Emit("EXECUTE BLOCK AS BEGIN").NewLine();   the entire script is now a block
 		values.ForEach(valueSet => Insert(table, columns.Zip(valueSet, (c, v) => new ColumnValue(c, v))));
@@ -140,8 +120,13 @@ public class FirebirdSQLBuilder : SQLBuilderBase {
 		return this;
 	}
 
+	/// <summary>
+	/// Records a variable that <see cref="ToString"/> declares in the script's EXECUTE BLOCK, and counts it so that generated variable names stay unique.
+	/// </summary>
 	public override ISQLBuilder DeclareVariable(string variableName, Type type) {
+		// The declaration is written when the script is, at the start of its EXECUTE BLOCK
 		_variableDeclarations.Add(variableName, type);
+		VariableDeclarationCount++;
 		return this;
 	}
 
@@ -180,6 +165,12 @@ public class FirebirdSQLBuilder : SQLBuilderBase {
 	public override ISequentialGuidGenerator CreateSequentialGuidGenerator(long capacity, bool regenerateOnEmpty = false)
 		=> new PreGenSequentialGuidGenerator(capacity, regenerateOnEmpty);
 
+	/// <summary>
+	/// Converts a Firebird type name, as the schema or a column definition gives it, to a .NET type. CHAR(16) CHARACTER SET OCTETS is a
+	/// <see cref="Guid"/>, and a character type one long is a <see cref="char"/>.
+	/// </summary>
+	/// <param name="sqlType">The type name.</param>
+	/// <param name="length">The character length of character types.</param>
 	public override Type ConvertSQLTypeToType(string sqlType, int? length) {
 
 //BLOB SUB_TYPE BINARY
@@ -200,45 +191,59 @@ public class FirebirdSQLBuilder : SQLBuilderBase {
 //VARCHAR(255) CHARACTER SET ISO8859_1
 //VARCHAR(60) CHARACTER SET UNICODE_FSS
 
+		// Type names are compared in upper case
 		sqlType = sqlType.ToUpper();
 
+		// Guids are stored as 16 octets
 		if (sqlType == "CHAR(16) CHARACTER SET OCTETS")
 			return typeof(Guid);
 
+		// Other character types are text, or a character when one long
 		if (sqlType.ContainsAnySubstrings("VARCHAR", "CHAR"))
 			if (length.HasValue && length.Value == 1)
 				return typeof(Char);
 			else
 				return typeof(String);
 
-
+		// Text blobs are text, and other blobs binary
 		if (sqlType.Contains("BLOB")) {
 			return sqlType.Contains("SUB_TYPE TEXT") ? typeof(string) : typeof(Byte[]);
 		}
 
+		// Dates and times are date-times
 		if (sqlType.IsIn("DATE", "TIMESTAMP", "TIME"))
 			return typeof(DateTime);
 
+		// DOUBLE is double precision
 		if (sqlType.IsIn("DOUBLE"))
 			return typeof(Double);
 
+		// FLOAT is single precision
 		if (sqlType.IsIn("FLOAT"))
 			return typeof(Single);
 
-
+		// SMALLINT is 16 bits
 		if (sqlType.IsIn("SMALLINT"))
 			return typeof(Int16);
 
+		// INTEGER is 32 bits
 		if (sqlType.IsIn("INTEGER"))
 			return typeof(Int32);
 
-		if (sqlType.IsIn("INT64"))
+		// The schema names 64-bit integers INT64, while column definitions, including those ConvertTypeToSQLType writes, name them BIGINT
+		if (sqlType.IsIn("INT64", "BIGINT"))
 			return typeof(Int64);
 
+		// Firebird 3 added a native BOOLEAN type
+		if (sqlType.IsIn("BOOLEAN"))
+			return typeof(Boolean);
+
+		// Exact numerics are decimals
 		if (sqlType.ContainsAnySubstrings("NUMERIC", "DECIMAL")) {
 			return typeof(Decimal);
 		}
 
+		// Any other type has no .NET equivalent here
 		throw new SoftwareException("Unable to convert '{0}{1}' to .NET type", sqlType, length.HasValue ? "- " + length.Value : String.Empty);
 	}
 
@@ -310,6 +315,11 @@ public class FirebirdSQLBuilder : SQLBuilderBase {
 			return " ON COMMIT PRESERVE ROWS";
 		return string.Empty;
 	}
+
+	/// <summary>
+	/// Selects from RDB$DATABASE, the one-row system table that Firebird requires in a SELECT without a table.
+	/// </summary>
+	protected override ISQLBuilder EmitFromDummyTable() => Emit(" FROM RDB$DATABASE");
 
 	private string GetSequenceName(string table) {
 		throw new NotImplementedException();

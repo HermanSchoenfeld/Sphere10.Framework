@@ -8,11 +8,16 @@
 
 using System.Collections.Generic;
 using System.Data;
+using System.Diagnostics;
 using System.Linq;
 using System;
 
 namespace Sphere10.Framework.Data;
 
+/// <summary>
+/// Implements <see cref="IDAC"/> execution, CRUD and logging on top of a provider's connection and SQL builder, with a prepared-statement bulk insert
+/// for providers that have no bulk-copy API.
+/// </summary>
 public abstract class DACBase : IDAC {
 	private ArtificialKeys _artificialKeys;
 
@@ -210,6 +215,112 @@ public abstract class DACBase : IDAC {
 	protected abstract DataTable GetDenormalizedTriggerDescriptions();
 
 	protected virtual IEnumerable<string> GetBatches(ISQLBuilder sqlBuilder) => new[] { sqlBuilder.ToString() };
+
+	/// <summary>
+	/// Inserts the rows of <paramref name="table"/> into the database table of the same name with one prepared, parameterised INSERT statement
+	/// that runs once per row, for providers without a native bulk copy. The rows join the scope's transaction, or are inserted within a
+	/// transaction of their own that commits only once every row is inserted.
+	/// </summary>
+	/// <param name="table">The rows to insert. The table's name names the database table, and its column names name the database columns.</param>
+	/// <param name="bulkInsertOptions">
+	/// The options, of which <see cref="GetBulkInsertColumns"/> describes how <see cref="BulkInsertOptions.KeepIdentity"/> applies.
+	/// </param>
+	/// <param name="timeout">The limit for the whole insert, or zero for no limit.</param>
+	protected void BulkInsertWithPreparedStatement(DataTable table, BulkInsertOptions bulkInsertOptions, TimeSpan timeout) {
+		// Write the columns that the database does not generate, from the rows that are not deleted
+		var columns = GetBulkInsertColumns(table, bulkInsertOptions);
+		var rows = GetBulkInsertRows(table);
+		Guard.Argument(columns.Length > 0, nameof(table), "The table has no columns to insert");
+		if (rows.Length == 0)
+			return;
+
+		// Name the columns once and bind each row's values to numbered parameters
+		var insertBuilder = CreateSQLBuilder();
+		insertBuilder.Emit("INSERT INTO ").TableName(table.TableName).Emit(" (");
+		foreach (var column in columns.WithDescriptions()) {
+			if (column.Index > 0)
+				insertBuilder.Emit(", ");
+			insertBuilder.ColumnName(column.Item.ColumnName);
+		}
+		insertBuilder.Emit(") VALUES (");
+		for (var index = 0; index < columns.Length; index++)
+			insertBuilder.Emit(index > 0 ? ", @p{0}" : "@p{0}", index);
+		insertBuilder.Emit(")");
+
+		// Join the caller's transaction, or insert every row within one transaction of its own
+		using var scope = this.EnterScope();
+		var ownsTransaction = !scope.ParticipatesWithinTransaction;
+		if (ownsTransaction)
+			scope.BeginTransaction();
+
+		// Prepare one command within the transaction, with a parameter per column
+		using (var command = scope.Connection.CreateCommand()) {
+			command.CommandText = insertBuilder.ToString();
+			command.CommandType = CommandType.Text;
+			if (scope.Transaction != null)
+				command.Transaction = ((RestrictedTransaction)scope.Transaction).DangerousInternalTransaction;
+			var parameters = new IDbDataParameter[columns.Length];
+			for (var index = 0; index < columns.Length; index++) {
+				parameters[index] = command.CreateParameter();
+				parameters[index].ParameterName = $"@p{index}";
+				command.Parameters.Add(parameters[index]);
+			}
+			Log.Debug(Environment.NewLine + command.CommandText);
+
+			// The timeout limits the whole insert, so each row's command gets the time that is left
+			var stopwatch = Stopwatch.StartNew();
+			foreach (var row in rows) {
+				command.CommandTimeout = GetRemainingBulkInsertSeconds(timeout, stopwatch.Elapsed);
+				for (var index = 0; index < columns.Length; index++)
+					parameters[index].Value = ConvertBulkInsertValue(row[columns[index]]) ?? DBNull.Value;
+				command.ExecuteNonQuery();
+			}
+		}
+		if (ownsTransaction)
+			scope.Commit();
+	}
+
+	/// <summary>
+	/// Converts a value before <see cref="BulkInsertWithPreparedStatement"/> binds it to a parameter, so that the database stores it as the dialect's
+	/// literals would. The default returns the value unchanged.
+	/// </summary>
+	/// <param name="value">The row's value, or <see cref="DBNull.Value"/>.</param>
+	protected virtual object ConvertBulkInsertValue(object value) => value;
+
+	/// <summary>
+	/// Gets the columns of <paramref name="table"/> that a bulk insert writes. These are all its columns except those marked
+	/// <see cref="DataColumn.AutoIncrement"/>, whose values the database generates, unless <see cref="BulkInsertOptions.KeepIdentity"/> is set.
+	/// </summary>
+	/// <param name="table">The rows to insert.</param>
+	/// <param name="bulkInsertOptions">The options, of which only <see cref="BulkInsertOptions.KeepIdentity"/> changes the columns.</param>
+	protected static DataColumn[] GetBulkInsertColumns(DataTable table, BulkInsertOptions bulkInsertOptions)
+		=> table.Columns.Cast<DataColumn>().Where(column => !column.AutoIncrement || bulkInsertOptions.HasFlag(BulkInsertOptions.KeepIdentity)).ToArray();
+
+	/// <summary>
+	/// Gets the rows of <paramref name="table"/> that a bulk insert writes, which are all its rows except deleted ones, whose values can no longer be read.
+	/// </summary>
+	/// <param name="table">The rows to insert.</param>
+	protected static DataRow[] GetBulkInsertRows(DataTable table)
+		=> table.Rows.Cast<DataRow>().Where(row => row.RowState != DataRowState.Deleted).ToArray();
+
+	/// <summary>
+	/// Gets the whole seconds left of a bulk insert's <paramref name="timeout"/>, which limits the whole insert as SqlBulkCopy's does, for the next command.
+	/// </summary>
+	/// <param name="timeout">The limit for the whole insert, or zero for no limit.</param>
+	/// <param name="elapsed">The time the insert has taken so far.</param>
+	/// <returns>The seconds left, at least one, or zero when there is no limit.</returns>
+	/// <exception cref="TimeoutException">The insert has taken longer than <paramref name="timeout"/>.</exception>
+	protected static int GetRemainingBulkInsertSeconds(TimeSpan timeout, TimeSpan elapsed) {
+		// Zero means no limit, as it does for SqlBulkCopy and command timeouts
+		if (timeout <= TimeSpan.Zero)
+			return 0;
+
+		// Stop once the insert has run out of time, and otherwise give the next command at least one second
+		var remaining = timeout - elapsed;
+		if (remaining <= TimeSpan.Zero)
+			throw new TimeoutException($"The bulk insert did not complete within {timeout}");
+		return (int)Math.Max(1, Math.Ceiling(remaining.TotalSeconds));
+	}
 
 	private DBTableSchema[] NormalizeTables(DataTable denormalizedTableDescriptions) {
 

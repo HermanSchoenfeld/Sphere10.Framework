@@ -75,7 +75,7 @@ The **Data Access Context (DAC)** is the central abstraction for database operat
 | `Update(table, setValues, whereValues)` | Updates matching rows |
 | `Delete(table, matchColumns)` | Deletes matching rows |
 | `GetSchema()` | Returns the metadata exposed by the provider as a `DBSchema` |
-| `BulkInsert(table, options, timeout)` | Provider-specific bulk insertion; some providers throw `NotImplementedException` |
+| `BulkInsert(table, options, timeout)` | Provider-specific bulk insertion of a `DataTable` |
 
 `AutoIdentityDAC` is a separate decorator that can return a generated key according to its policy and the underlying SQL dialect. That behavior is not the return contract of `DACBase.Insert`.
 
@@ -353,7 +353,7 @@ var transactionSql = builder.ToString();
 
 ## 📋 Schema Introspection
 
-`GetSchema()` returns a normalized `DBSchema` populated from the provider's metadata queries. It is not a complete database export: available objects, type mappings and fields vary by provider. MySQL inspects the selected database, PostgreSQL currently inspects only `public`, and Oracle uses the connected user's `USER_*` metadata views.
+`GetSchema()` returns a normalized `DBSchema` populated from the provider's metadata queries. It is not a complete database export: available objects, type mappings and fields vary by provider. MySQL inspects the selected database, PostgreSQL the first schema of the search path, `current_schema()`, and Oracle the tables that the connected user owns.
 
 ```csharp
 var schema = dac.GetSchema();
@@ -558,11 +558,11 @@ Create custom implementations by extending [DACBase](DAC/DACBase.cs). Its concre
 | `CreateConnection()` | Return a new, closed `IDbConnection`. |
 | `CreateSQLBuilder()` | Return the provider's `ISQLBuilder`. |
 | `EnlistInSystemTransaction(connection, transaction)` | Enlist the concrete provider connection where supported. |
-| `BulkInsert(table, options, timeout)` | Implement provider bulk insertion or explicitly reject it. |
+| `BulkInsert(table, options, timeout)` | Implement provider bulk insertion, call the protected `BulkInsertWithPreparedStatement` to run one prepared `INSERT` per row, or explicitly reject it. |
 | `GetDenormalizedTableDescriptions()` | Return the metadata columns expected by `DACBase` normalization. |
 | `GetDenormalizedTriggerDescriptions()` | Return trigger metadata with a `Name` column. |
 
-Use an existing [MySQLDAC](../Sphere10.Framework.Data.MySQL/MySQLDAC.cs), [PostgreSQLDAC](../Sphere10.Framework.Data.PostgreSQL/PostgreSQLDAC.cs) or [OracleDAC](../Sphere10.Framework.Data.Oracle/OracleDAC.cs) as a concrete reference. All three currently reject bulk insertion with `NotImplementedException`; their metadata queries and manager capabilities are documented in their package READMEs.
+Use an existing [MySQLDAC](../Sphere10.Framework.Data.MySQL/MySQLDAC.cs), [PostgreSQLDAC](../Sphere10.Framework.Data.PostgreSQL/PostgreSQLDAC.cs) or [OracleDAC](../Sphere10.Framework.Data.Oracle/OracleDAC.cs) as a concrete reference. `MySQLDAC` and `PostgreSQLDAC` bulk-insert through their drivers' bulk-copy APIs, and `OracleDAC` through ODP.NET array binding. Their package READMEs document their metadata queries and manager capabilities.
 
 ## ✅ Best Practices
 

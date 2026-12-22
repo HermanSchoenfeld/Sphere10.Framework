@@ -52,7 +52,7 @@ Types declared in the project folder itself:
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`MySQLDAC`](MySQLDAC.cs) | class | `DACBase` for MySQL over `MySqlConnector` that uses `MySQLBuilder`, and whose `BulkInsert` throws `NotImplementedException`. |
+| [`MySQLDAC`](MySQLDAC.cs) | class | `DACBase` for MySQL over `MySqlConnector` that uses `MySQLBuilder`, and whose `BulkInsert` writes through `MySqlBulkCopy`. |
 | [`MySQLDatabaseManager`](MySQLDatabaseManager.cs) | class | `DatabaseManagerBase` that tests, creates and drops MySQL databases through `Tools.MySQL`. |
 | [`Tools.MySQL`](MySQLTool.cs) | tools | Opens a `MySQLDAC`, builds connection strings, tests whether a schema exists and creates or drops databases. |
 <!-- domains:end -->
@@ -71,6 +71,7 @@ Types declared in the project folder itself:
 | `ExecuteNonQuery(sql)`, `ExecuteReader(sql)` | Execute a statement, or return a reader to consume inside an outer scope. |
 | `ExecuteBatch(builder)` | Sends the builder's whole script as one command and returns its result sets as `DataTable` objects. |
 | `Insert`, `Update`, `Delete` | Build SQL with `MySQLBuilder` and return the affected-row count. |
+| `BulkInsert(table, options, timeout)` | Writes a `DataTable` to the table of the same name through `MySqlBulkCopy`, as described below. |
 | `CreateConnection()`, `CreateOpenConnection()` | Create a caller-owned `MySqlConnection`, closed or opened. |
 | `CreateSQLBuilder()` | Returns a new `MySQLBuilder` as `ISQLBuilder`. |
 | `GetSchema()` | Reads table, column, key and trigger metadata, as described below. |
@@ -103,6 +104,8 @@ var configuredDac = Tools.MySQL.Open(
 | `logger` | An optional framework `ILogger` for the DAC. Only `Open` accepts it. |
 
 For certificate-verification modes and other provider settings, build the connection string with `MySqlConnectionStringBuilder` and pass it to `new MySQLDAC(connectionString)`. The Boolean `sslMode` option exposes only the two modes listed above.
+
+The connections that `MySQLDAC` creates set `AllowUserVariables=true` unless the connection string sets that option itself, because MySqlConnector otherwise reads the `@name` variables of `MySQLBuilder` scripts as command parameters. `BulkInsert` also needs `AllowLoadLocalInfile=true` in the connection string, which the DAC does not add.
 
 The shared DAC sets `CommandTimeout = 0` for `ExecuteNonQuery`, `ExecuteReader` and `ExecuteBatch`, so `commandTimeout` affects only `ExecuteScalar` and the commands you create yourself. To enforce a per-command timeout, create a command explicitly as below.
 
@@ -150,9 +153,29 @@ using (var scope = dac.EnterScope()) {
 - Setting `UseScopeOsmosis = false` keeps different DAC instances apart, while scopes on the same instance still nest.
 - A scope that opens its connection inside an ambient `System.Transactions.TransactionScope` enlists the connection through the provider. Let the ambient scope complete the work, because `DACScope.BeginTransaction`, `Commit` and `Rollback` throw inside it. Ambient and distributed transaction support depends on the provider and platform.
 
+## 📥 Bulk insert
+
+`BulkInsert` streams a `DataTable` into the table of the same name with `MySqlBulkCopy`, which uses `LOAD DATA LOCAL INFILE`. The connection string must set `AllowLoadLocalInfile=true`, and the server must enable `local_infile`.
+
+```csharp
+var events = new DataTable("app_events");
+events.Columns.Add("name", typeof(string));
+events.Columns.Add("created_at", typeof(DateTime));
+events.Rows.Add("started", DateTime.UtcNow);
+events.Rows.Add("stopped", DateTime.UtcNow);
+
+dac.BulkInsert(events, BulkInsertOptions.Default, TimeSpan.FromMinutes(1));
+```
+
+- Columns are matched to the table's columns by name, in any order.
+- Columns marked `DataColumn.AutoIncrement` are left for the database to fill, unless the options include `BulkInsertOptions.KeepIdentity`. Deleted rows are skipped.
+- The rows join the scope's transaction, or are inserted within a transaction of their own that commits only after every row is written.
+- The timeout limits the whole insert, rounded to whole seconds, and zero means no limit. `MaintainForeignKeys` has no effect.
+- `MySqlBulkCopy` throws when the server skips rows, as it does for duplicate keys. Truncated or converted values only raise warnings, so `BulkInsert` throws a `SoftwareException` that lists them. Either way, an insert that owns its transaction commits nothing.
+
 ## 🗂️ Schema and SQL dialect
 
-`GetSchema()` queries `information_schema` for the database that `DATABASE()` selects and returns the shared `DBSchema` model of tables, columns, keys and trigger names. It does not enumerate the other databases on the server. Auto-increment columns are detected from the column's `EXTRA` metadata, and sequence fields are not populated.
+`GetSchema()` queries `information_schema` for the database that `DATABASE()` selects and returns the shared `DBSchema` model of tables, columns, keys and trigger names. It does not enumerate the other databases on the server. Column types come from the full `COLUMN_TYPE`, so `tinyint(1)` columns read as `bool` and unsigned integers as unsigned .NET types. Auto-increment columns are detected from the column's `EXTRA` metadata, and sequence fields are not populated. A column in more than one unique or foreign key reports the first by name.
 
 ```csharp
 var schema = dac.GetSchema();
@@ -168,7 +191,13 @@ foreach (var table in schema.Tables)
 | Paging fragment | `LIMIT n OFFSET m`, emitted after `ORDER BY`, so `Select(limit: ...)` and the `dac.Select` extension page the query. |
 | Generated identity expression | `LAST_INSERT_ID()`. |
 | Transaction SQL | `START TRANSACTION`, `COMMIT` and `ROLLBACK`. |
-| Variables | `VariableName` emits `@name` and `AssignVariable` emits `SET @name = ...`. `DeclareVariable` emits nothing. |
+| Variables | User variables. `VariableName` emits `@name`, `DeclareVariable` emits `SET @name = NULL`, which clears a value an earlier script left on the connection, and `AssignVariable` emits `SET @name = ...`. |
+| Many-row inserts | `InsertMany` emits `INSERT ... VALUES` statements of up to 1,000 rows each. |
+| Insert of default values | An `Insert` without values emits `INSERT INTO t () VALUES ()`. |
+| Temporary tables | `CreateTable` emits `CREATE TEMPORARY TABLE` for temporary and in-memory tables, adding `ENGINE=MEMORY` for in-memory ones, and `DropTable` emits `DROP TEMPORARY TABLE` for both. |
+| Literals | Text escapes backslashes as well as quotes, and `byte[]` values are `X'...'` hexadecimal literals. |
+| `SELECT` without a table | `SelectValues` selects `FROM DUAL`. |
+| Column types | `ConvertTypeToSQLType` writes `bool` as `TINYINT(1)`, `Guid` as `CHAR(36) CHARACTER SET ascii`, `DateTime` as `DATETIME(3)` and text in `utf8mb4`, or `latin1` when Unicode is not preferred. Text and binary lengths up to 255 are `VARCHAR` and `VARBINARY`, and longer ones take the smallest `TEXT` or `BLOB` type that holds them. `ConvertSQLTypeToType` reads each of these back as the same .NET type. |
 | Sequence expression | `NextSequenceValue` throws `NotSupportedException`. |
 | Auto-increment toggles | `EnableAutoIncrementID` and `DisableAutoIncrementID` emit nothing. |
 | Statement terminator | `;` |
@@ -192,7 +221,7 @@ The manager rebuilds its maintenance connection from the server, database, user 
 
 ## 🚧 Implementation boundaries
 
-- `BulkInsert` throws `NotImplementedException`.
+- `BulkInsert` needs `local_infile` on the server and `AllowLoadLocalInfile=true` in the connection string.
 - The DAC methods are synchronous and do not use the driver's asynchronous I/O. A caller that needs one off its own thread schedules it with `Task.Run`.
 - The package supplies no ORM, schema generator or migration system.
 

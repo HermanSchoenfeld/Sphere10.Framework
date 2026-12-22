@@ -15,6 +15,10 @@ using System.Data.SQLite;
 
 namespace Sphere10.Framework.Data;
 
+/// <summary>
+/// Runs SQL against a SQLite database file through System.Data.SQLite, with <see cref="SqliteSQLBuilder"/> statements and a bulk insert of one
+/// prepared INSERT per row.
+/// </summary>
 public class SqliteDAC : DACBase {
 
 	public SqliteDAC(string connectionString, ILogger logger = null)
@@ -43,7 +47,13 @@ public class SqliteDAC : DACBase {
 	}
 
 
-	public override void BulkInsert(DataTable table, BulkInsertOptions bulkInsertOptions, TimeSpan timeout) => throw new NotImplementedException();
+	/// <summary>
+	/// Inserts the rows with one prepared INSERT statement per row, within the scope's transaction or a transaction of its own, since SQLite has no bulk copy.
+	/// Columns are matched by name, and auto-increment columns are left to the database unless <see cref="BulkInsertOptions.KeepIdentity"/> is set.
+	/// Foreign keys are checked only when the connection enables them.
+	/// </summary>
+	public override void BulkInsert(DataTable table, BulkInsertOptions bulkInsertOptions, TimeSpan timeout)
+		=> BulkInsertWithPreparedStatement(table, bulkInsertOptions, timeout);
 
 	protected override DataTable GetDenormalizedTableDescriptions() {
 		DataTable result = new DataTable();

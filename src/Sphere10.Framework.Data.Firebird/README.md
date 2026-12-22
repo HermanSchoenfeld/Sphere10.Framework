@@ -71,6 +71,7 @@ Types declared in the project folder itself:
 | `ExecuteNonQuery(sql)`, `ExecuteReader(sql)` | Execute a statement, or return a reader to consume inside an outer scope. |
 | `ExecuteBatch(builder)` | Runs the builder's `CREATE` statements in one transaction and its other DDL and DML statements in a second, one statement at a time. |
 | `Insert`, `Update`, `Delete` | Build SQL with `FirebirdSQLBuilder` and return the affected-row count. |
+| `BulkInsert(table, options, timeout)` | Inserts a `DataTable`'s rows into the table of the same name with one prepared `INSERT`, as described below. |
 | `CreateConnection()`, `CreateOpenConnection()` | Create a caller-owned `FbConnection`, closed or opened. |
 | `CreateSQLBuilder()` | Returns a new `FirebirdSQLBuilder` as `ISQLBuilder`. |
 | `GetSchema()` | Reads table, column, key and trigger metadata, as described below. |
@@ -221,6 +222,28 @@ try {
 }
 ```
 
+## 📥 Bulk insert
+
+`BulkInsert` inserts a `DataTable`'s rows into the table of the same name by running one prepared, parameterised `INSERT` once per row. The following example adds two rows to the `PRODUCTS` table from the insert example:
+
+```csharp
+var newProducts = new DataTable("PRODUCTS");
+newProducts.Columns.Add("ID", typeof(int));
+newProducts.Columns.Add("NAME", typeof(string));
+newProducts.Columns.Add("PRICE", typeof(decimal));
+newProducts.Columns.Add("STOCK", typeof(int));
+newProducts.Rows.Add(100, "Keyboard", 49.99m, 80);
+newProducts.Rows.Add(101, "Monitor", 199.99m, 25);
+
+dac.BulkInsert(newProducts, BulkInsertOptions.Default, TimeSpan.FromMinutes(1));
+```
+
+- Columns are matched to the table's columns by name, in any order. The names are quoted, so use the upper-case names of objects created without quotes.
+- Columns marked `DataColumn.AutoIncrement` are left for the database to fill, unless the options include `BulkInsertOptions.KeepIdentity`. Deleted rows are skipped.
+- `bool` values are bound as `1` and `0`, as the builder writes their literals, so they fit the `CHAR(1)` columns that the builder declares for `bool` as well as `BOOLEAN` and numeric columns.
+- The rows join the scope's transaction, or are inserted within a transaction of their own that commits only after every row is inserted.
+- The timeout limits the whole insert, and zero means no limit. `MaintainForeignKeys` has no effect.
+
 ## 🧾 Stored procedures and triggers
 
 `ExecuteNonQuery` sends one statement, so a procedure or trigger body needs no `SET TERM`. A selectable procedure, which returns rows through `SUSPEND`, is queried like a table:
@@ -258,7 +281,7 @@ Console.WriteLine(dac.ExecuteScalar<long>("SELECT COUNT(*) FROM audit_log"));
 
 ## 🗂️ Schema and SQL dialect
 
-`GetSchema()` reads Firebird's `RDB$` system tables for the relations and triggers whose `RDB$SYSTEM_FLAG` is `0`. The result uses the shared `DBSchema` model of tables, columns, keys and trigger names. Auto-increment columns are not detected, and sequence fields are not populated. Only the `CASCADE` foreign-key rule is reported as cascading. `RESTRICT`, `NO ACTION`, `SET NULL` and `SET DEFAULT` are not.
+`GetSchema()` reads Firebird's `RDB$` system tables for the relations and triggers whose `RDB$SYSTEM_FLAG` is `0`. The result uses the shared `DBSchema` model of tables, columns, keys and trigger names. Identity columns, which Firebird 3 introduced, are reported as auto-incrementing, while keys that a trigger fills from a sequence are not, and sequence fields are not populated. Only the `CASCADE` foreign-key rule is reported as cascading. `RESTRICT`, `NO ACTION`, `SET NULL` and `SET DEFAULT` are not.
 
 ```csharp
 var schema = dac.GetSchema();
@@ -281,6 +304,8 @@ foreach (var table in schema.Tables)
 | `Guid` literals | `CHAR_TO_UUID('...')`. |
 | `byte[]` literals | Binary string literals such as `X'0AFF'`. |
 | Temporary tables | `TableType.Temporary` creates a `GLOBAL TEMPORARY TABLE` with `ON COMMIT PRESERVE ROWS`, and `TableType.InMemory` throws. |
+| Many-row inserts | `InsertMany` emits one `INSERT` per row. |
+| Column types | `ConvertTypeToSQLType` writes `long` as `BIGINT`, `decimal` as `DECIMAL(18,4)`, `Guid` as `CHAR(16) CHARACTER SET OCTETS`, `DateTime` as `TIMESTAMP`, `byte[]` as `BLOB` and text as `VARCHAR(n) CHARACTER SET ISO8859_1`, or `ASCII` when Unicode is not preferred. `ConvertSQLTypeToType` reads these back as the same .NET types, reading `BIGINT` under its schema name `INT64` too, and reads Firebird 3's `BOOLEAN` as `bool`. `bool` and `byte` are written as `CHAR(1)` and `SMALLINT`, so they read back as other types. |
 | Auto-increment toggles | `EnableAutoIncrementID` and `DisableAutoIncrementID` emit nothing. |
 
 The builder quotes every name, and Firebird stores unquoted names in upper case. Pass builder table and column names in upper case for objects created without quotes.
@@ -315,7 +340,6 @@ The user needs permission to create databases on the server, and the path is res
 
 ## 🚧 Implementation boundaries
 
-- `BulkInsert` throws `NotImplementedException`.
 - The DAC methods are synchronous and do not use the driver's asynchronous I/O. A caller that needs one off its own thread schedules it with `Task.Run`.
 - The package supplies no ORM, schema generator or migration system.
 

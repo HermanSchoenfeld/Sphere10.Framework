@@ -10,14 +10,20 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Data;
+using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Sphere10.Framework.Data;
 
 // Need to change implementation
 // - InternalStatements gets appended on statement finish/tostring/iteration 
 // - PreviousStatements is a page-cached list
+/// <summary>
+/// Accumulates and formats SQL statements with ANSI defaults that the dialect builders override, and gives them protected helpers for many-row
+/// VALUES inserts and SQL type names.
+/// </summary>
 public abstract class SQLBuilderBase : ISQLBuilder {
 	private const int ScriptPageSize = 1 * 1000000; // 1 MB
 
@@ -115,15 +121,24 @@ public abstract class SQLBuilderBase : ISQLBuilder {
 				.EndOfStatement();
 	}
 
+	/// <summary>
+	/// Emits a SELECT of the given values and an optional WHERE clause, adding the dummy table that the dialect needs for a SELECT without a table.
+	/// </summary>
+	/// <param name="values">The values to select: <c>null</c>, a <see cref="ColumnValue"/> or a literal value.</param>
+	/// <param name="whereClause">An optional WHERE condition, formatted with <paramref name="whereClauseFormatArgs"/>.</param>
+	/// <param name="whereClauseFormatArgs">The format arguments of <paramref name="whereClause"/>.</param>
 	public virtual ISQLBuilder SelectValues(IEnumerable<object> values, string whereClause, params object[] whereClauseFormatArgs) {
+		// A SELECT needs at least one value
 		if (!values.Any())
 			throw new ArgumentException("values is empty", "values");
 
+		// Emit each value
 		Emit("SELECT ");
 		foreach (var value in values.WithDescriptions()) {
 			if (value.Index > 0)
 				Emit(", ");
 
+			// A null is NULL, a column value is selected under its column's name, and anything else is a literal
 			if (value.Item == null) {
 				Emit("NULL");
 			} else if (value.Item is ColumnValue) {
@@ -133,6 +148,9 @@ public abstract class SQLBuilderBase : ISQLBuilder {
 				Literal(value.Item);
 			}
 		}
+
+		// Some dialects, such as Oracle and Firebird, need a dummy table before the WHERE clause
+		EmitFromDummyTable();
 		if (!string.IsNullOrEmpty(whereClause)) {
 			Emit(" WHERE ").Emit(whereClause, whereClauseFormatArgs);
 		}
@@ -244,10 +262,15 @@ public abstract class SQLBuilderBase : ISQLBuilder {
 		return EndOfStatement();
 	}
 
+	/// <summary>
+	/// Emits one INSERT statement that selects each row of values and joins the rows with UNION ALL, adding the dialect's dummy table to each SELECT where it needs one.
+	/// </summary>
+	/// <param name="table">The table to insert into.</param>
+	/// <param name="columns">The target columns, in the order of each row's values.</param>
+	/// <param name="values">The rows to insert.</param>
 	public virtual ISQLBuilder InsertMany(string table, IEnumerable<string> columns, IEnumerable<IEnumerable<object>> values) {
+		// Name the target columns
 		Emit("INSERT INTO ").TableName(table).Emit("(");
-
-
 		foreach (var columnName in columns.WithDescriptions()) {
 			if (columnName.Index > 0)
 				Emit(", ");
@@ -255,6 +278,7 @@ public abstract class SQLBuilderBase : ISQLBuilder {
 		}
 		this.Emit(")").NewLine();
 
+		// Select each row of values and join the rows with UNION ALL
 		foreach (var valueSet in values.WithDescriptions()) {
 			if (valueSet.Index > 0) {
 				this.NewLine().Emit("UNION ALL").NewLine();
@@ -265,9 +289,8 @@ public abstract class SQLBuilderBase : ISQLBuilder {
 					Emit(", ");
 				Literal(value.Item);
 			}
+			EmitFromDummyTable();
 		}
-
-
 		return EndOfStatement();
 	}
 
@@ -526,11 +549,90 @@ public abstract class SQLBuilderBase : ISQLBuilder {
 
 	public virtual string FormatCreateTable(TableType tableType) => "CREATE TABLE";
 
-	public virtual string FormatTableName(string tableName, TableType tableType) => this.QuickString("{0}", SQLBuilderCommand.TableName(tableName));
+	/// <summary>
+	/// Formats a table's name as <see cref="TableName"/> writes it for <paramref name="tableType"/>, so that <see cref="DropTable"/> names the table that
+	/// <see cref="CreateTable"/> made, such as SQL Server's <c>#</c> temporary table rather than a persistent table of the same name.
+	/// </summary>
+	/// <param name="tableName">The table's name.</param>
+	/// <param name="tableType">Whether the table is persistent, temporary or in memory.</param>
+	public virtual string FormatTableName(string tableName, TableType tableType)
+		=> this.QuickString("{0}", SQLBuilderCommand.TableName(tableName, tableType));
 
 	public virtual string FormatCreateTableEnd(TableType type) => string.Empty;
 
 	#region Auxillary methods
+
+	/// <summary>
+	/// Emits the FROM clause that a SELECT without a table needs in this dialect, such as <c> FROM DUAL</c>. The default emits nothing.
+	/// </summary>
+	protected virtual ISQLBuilder EmitFromDummyTable() => this;
+
+	/// <summary>
+	/// Emits multi-row INSERT ... VALUES statements, for dialects with row value lists, each holding at most <paramref name="rowsPerStatement"/> rows.
+	/// </summary>
+	/// <param name="table">The table to insert into.</param>
+	/// <param name="columns">The target columns, in the order of each row's values.</param>
+	/// <param name="values">The rows to insert.</param>
+	/// <param name="rowsPerStatement">The most rows that one statement holds.</param>
+	protected ISQLBuilder InsertManyAsRowValues(string table, IEnumerable<string> columns, IEnumerable<IEnumerable<object>> values, int rowsPerStatement) {
+		// Read the columns once, since every statement names them
+		var columnNames = columns.ToArray();
+		values.Partition(rowsPerStatement).ForEach(
+			valuesPartition => {
+				// Name the target columns
+				Emit("INSERT INTO ").TableName(table).Emit("(");
+				foreach (var columnName in columnNames.WithDescriptions()) {
+					if (columnName.Index > 0)
+						Emit(", ");
+					this.ColumnName(columnName.Item);
+				}
+				this.Emit(") VALUES").NewLine();
+
+				// List each row's values in parentheses
+				foreach (var valueSet in valuesPartition.WithDescriptions()) {
+					if (valueSet.Index > 0)
+						Emit(", ").NewLine();
+					Emit("(");
+					foreach (var value in valueSet.Item.WithDescriptions()) {
+						if (value.Index > 0)
+							Emit(", ");
+						Literal(value.Item);
+					}
+					Emit(")");
+				}
+				EndOfStatement();
+			}
+		);
+		return this;
+	}
+
+	/// <summary>
+	/// Reads a maximum length such as "255" as a number. Returns <c>null</c> for "MAX", an empty value or anything else that is not a positive number.
+	/// </summary>
+	/// <param name="maxLen">The maximum length passed to <see cref="ConvertTypeToSQLType"/>.</param>
+	protected static int? ParseTypeLength(string maxLen)
+		=> int.TryParse(maxLen, NumberStyles.Integer, CultureInfo.InvariantCulture, out var length) && length > 0 ? length : null;
+
+	/// <summary>
+	/// Splits a type name such as <c>TIMESTAMP(3) WITH TIME ZONE</c> into its upper-case words, without the parenthesised parts, and the numbers in the
+	/// first parenthesised part.
+	/// </summary>
+	/// <param name="sqlType">The type name, as a schema query or a column definition gives it.</param>
+	/// <returns>The words separated by single spaces, and the length, or the precision and scale.</returns>
+	protected static (string Name, int[] Arguments) SplitSQLType(string sqlType) {
+		// The first parenthesised part holds the length, or the precision and scale
+		var type = sqlType.Trim().ToUpperInvariant();
+		var arguments = new List<int>();
+		var firstArguments = Regex.Match(type, @"\(([^)]*)\)");
+		if (firstArguments.Success)
+			foreach (var argument in firstArguments.Groups[1].Value.Split(','))
+				if (int.TryParse(argument.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+					arguments.Add(number);
+
+		// The words around the parenthesised parts name the type
+		var name = Regex.Replace(Regex.Replace(type, @"\([^)]*\)", " "), @"\s+", " ").Trim();
+		return (name, arguments.ToArray());
+	}
 
 	protected ISQLBuilder SetCurrentStatementType(SQLStatementType statementType) {
 		CurrentStatement = Tuple.Create(statementType, CurrentStatement.Item2);

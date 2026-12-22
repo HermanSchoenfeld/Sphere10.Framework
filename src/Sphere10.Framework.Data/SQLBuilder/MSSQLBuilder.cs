@@ -13,6 +13,9 @@ using System.Text;
 
 namespace Sphere10.Framework.Data;
 
+/// <summary>
+/// Builds SQL Server scripts, with TOP limits, identity-insert switching, many-row VALUES inserts and <c>#</c> temporary and <c>@</c> in-memory table names.
+/// </summary>
 public class MSSQLBuilder : SQLBuilderBase {
 
 	protected override SQLQueryResultLimitPosition QueryResultLimitPosition => SQLQueryResultLimitPosition.AfterDistinct;
@@ -83,33 +86,11 @@ SELECT * FROM __PAGED_RESULT WHERE __ROWNUM > {2} AND __ROWNUM <= ({2} + {1})";
 		return base.Select(tableName, columns: columns, distinct: distinct, limit: limit, offset: null, columnMatches: columnMatches, whereClause: whereClause, orderByClause: orderByClause, endStatement: endStatement);
 	}
 
-	public override ISQLBuilder InsertMany(string table, IEnumerable<string> columns, IEnumerable<IEnumerable<object>> values) {
-		values.Partition(1000).ForEach(
-			valuesPartition => {
-				Emit("INSERT INTO ").TableName(table).Emit("(");
-
-				foreach (var columnName in columns.WithDescriptions()) {
-					if (columnName.Index > 0)
-						Emit(", ");
-					this.ColumnName(columnName.Item);
-				}
-				this.Emit(") VALUES").NewLine();
-				foreach (var valueSet in valuesPartition.WithDescriptions()) {
-					if (valueSet.Index > 0)
-						Emit(", ").NewLine();
-					Emit("(");
-					foreach (var value in valueSet.Item.WithDescriptions()) {
-						if (value.Index > 0)
-							Emit(", ");
-						Literal(value.Item);
-					}
-					Emit(")");
-				}
-				EndOfStatement();
-			}
-		);
-		return this;
-	}
+	/// <summary>
+	/// Inserts the rows with multi-row INSERT ... VALUES statements of at most 1000 rows, the most that SQL Server accepts in one VALUES list.
+	/// </summary>
+	public override ISQLBuilder InsertMany(string table, IEnumerable<string> columns, IEnumerable<IEnumerable<object>> values)
+		=> InsertManyAsRowValues(table, columns, values, 1000);
 
 	public override ISQLBuilder NextSequenceValue(string sequenceName) => throw new NotSupportedException();
 
