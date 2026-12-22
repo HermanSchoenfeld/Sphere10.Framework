@@ -123,7 +123,10 @@ public class FormMessages {
 	/// <param name="template">The message text with its tokens.</param>
 	/// <param name="field">The field the message concerns, whose label replaces <c>{Label}</c>.</param>
 	/// <param name="resolveToken">Supplies the values of further tokens and returns null for one it does not know, or null for none.</param>
-	/// <remarks>A token nobody knows stays as it is written, and a replaced value is not read again for tokens.</remarks>
+	/// <remarks>
+	/// A token nobody knows stays as it is written, and a replaced value is not read again for tokens. The process's own tokens, such as
+	/// <c>{StartPath}</c>, are not a message's tokens.
+	/// </remarks>
 	public string Resolve(string template, Field field, Func<string, string> resolveToken = null)
-		=> StringFormatter.FormatEx(template, token => token == LabelToken ? field.Label ?? field.Id : resolveToken?.Invoke(token), false);
+		=> new StringFormatter(new ActionTokenResolver(token => token == LabelToken ? field.Label ?? field.Id : resolveToken?.Invoke(token))).Format(template);
 }

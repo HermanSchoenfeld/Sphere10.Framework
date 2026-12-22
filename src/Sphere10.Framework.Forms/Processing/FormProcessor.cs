@@ -125,10 +125,10 @@ public class FormProcessor {
 		foreach (var file in files)
 			values[file.Field] = file.Key.ToString();
 
-		// The summary quotes the values as they are, and a value is never read again for tokens.
+		// The summary quotes the values as they are, and a value is never read again for tokens. Only the form's values are its tokens.
 		var summary = string.IsNullOrEmpty(form.Summary)
 			? null
-			: StringFormatter.FormatEx(form.Summary, token => values.TryGetValue(token, out var value) ? value : null, false);
+			: new StringFormatter(new ActionTokenResolver(token => values.TryGetValue(token, out var value) ? value : null)).Format(form.Summary);
 		return new FormSubmission {
 			ID = Guid.NewGuid(),
 			FormName = form.Name,

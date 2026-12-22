@@ -52,6 +52,39 @@ public class StringFormatterTests {
 	}
 
 	[Test]
+	public void AnInstanceAsksOnlyItsOwnResolvers() {
+		// A token no other test knows, registered globally beside the built-in tokens.
+		var token = "Token" + Guid.NewGuid().ToString("N");
+		var registered = new DictionaryTokenResolver(new Dictionary<string, object> { [token] = "registered" });
+		using var cleanup = Tools.Scope.ExecuteOnDispose(() => StringFormatter.UnregisterResolver(registered));
+		StringFormatter.RegisterResolver(registered);
+		var text = $"{{Name}} {{{token}}} {{CurrentYear}} {{StartPath}} {{Missing:N2}} {{ Spaced }} {{\"a\": 1}} {{0}}";
+
+		// The instance answers from its resolvers alone, in their order, and leaves every other token as written.
+		var formatter = new StringFormatter(
+			new ActionTokenResolver(name => name == "Name" ? "first" : null),
+			new DictionaryTokenResolver(new Dictionary<string, object> { ["Name"] = "second" })
+		);
+		Assert.That(formatter.Format(text), Is.EqualTo($"first {{{token}}} {{CurrentYear}} {{StartPath}} {{Missing:N2}} {{ Spaced }} {{\"a\": 1}} {{0}}"));
+		Assert.That(formatter.Format("{0} {Name:x}", 7), Is.EqualTo("7 first"));
+		Assert.That(new StringFormatter().Format(text), Is.EqualTo(text));
+
+		// The static members still ask the registered resolvers.
+		Assert.That(StringFormatter.FormatEx($"{{{token}}}"), Is.EqualTo("registered"));
+	}
+
+	[Test]
+	public void AnInstanceFormatsAResolvedValueAgainOnlyWhenRecursive() {
+		// A value that holds a token, and a token name built from a token.
+		var resolver = new DictionaryTokenResolver(new Dictionary<string, object> { ["Outer"] = "<{Inner}>", ["Inner"] = "in", ["Name_in"] = "built" });
+
+		// Formatting once keeps the value as it is, and formatting recursively resolves what the value and the name hold.
+		Assert.That(new StringFormatter(resolver).Recursive, Is.False);
+		Assert.That(new StringFormatter(resolver).Format("{Outer} {Name_{Inner}}"), Is.EqualTo("<{Inner}> {Name_{Inner}}"));
+		Assert.That(new StringFormatter([resolver], recursive: true).Format("{Outer} {Name_{Inner}}"), Is.EqualTo("<in> built"));
+	}
+
+	[Test]
 	public void SimpleTest_1() => Assert.That(Tools.Text.FormatEx("{0}", 1), Is.EqualTo(string.Format("{0}", 1)));
 
 	[Test]

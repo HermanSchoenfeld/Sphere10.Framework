@@ -20,12 +20,10 @@ public class UrlFormDataSourceProvider : IFormDataSourceProvider {
 
 	/// <inheritdoc />
 	public IDataSource<Option> CreateDataSource(DataSource declaration, FormValues values) {
-		// Put the values into the address encoded, so that a value can never change what the address means.
-		var address = StringFormatter.FormatEx(
-			declaration.Source ?? string.Empty,
-			token => values.TryGetValue(token, out var value) ? Uri.EscapeDataString(value ?? string.Empty) : null,
-			false
-		);
+		// Put the values into the address encoded, so that a value can never change what the address means. Only the form's values are
+		// its tokens.
+		var address = new StringFormatter(new ActionTokenResolver(token => values.TryGetValue(token, out var value) ? Uri.EscapeDataString(value ?? string.Empty) : null))
+			.Format(declaration.Source ?? string.Empty);
 		return new UrlFormOptionDataSource(address, declaration.ValueField, declaration.TextField);
 	}
 }

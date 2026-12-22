@@ -14,29 +14,67 @@ using System.Text;
 namespace Sphere10.Framework;
 
 /// <summary>
-/// Formats strings with <c>{Name}</c> tokens beside the positional items of <see cref="string.Format(string, object[])"/>. A token is answered by
-/// the caller's resolver, when one is given, and then by the registered <see cref="ITokenResolver"/> instances in the order they were registered.
+/// Formats strings with <c>{Name}</c> tokens beside the positional items of <see cref="string.Format(string, object[])"/>. An instance
+/// answers tokens from the resolvers it was created with, and the static members from the resolvers the process has registered.
 /// </summary>
 /// <remarks>
-/// The built-in resolver, registered first, answers <c>CurrentDate</c>, <c>CurrentYear</c> and <c>StartPath</c>. A started Framework registers
-/// its application module's resolvers (the product, company and data folders) and unregisters them when it ends. A token that nothing answers
-/// is left as written.
+/// <para>
+/// An instance asks only its own resolvers, in the order it was given them, so what it writes depends on nothing else. Use one for text
+/// whose tokens the caller decides, such as a form a stranger wrote, which must not show the process's own tokens.
+/// </para>
+/// <para>
+/// The static members are for text the whole process formats, whose resolvers modules plug in and out while it runs. A token is answered
+/// by the caller's resolver, when one is given, and then by the registered <see cref="ITokenResolver"/> instances in the order they were
+/// registered. The built-in resolver, registered first, answers <c>CurrentDate</c>, <c>CurrentYear</c> and <c>StartPath</c>. A started
+/// Framework registers its application module's resolvers (the product, company and data folders) and unregisters them when it ends.
+/// </para>
+/// <para>A token that nothing answers is left as written.</para>
 /// </remarks>
-public static class StringFormatter {
+public class StringFormatter {
 	private static readonly char TokenStartChar = '{';
 	private static readonly char TokenEndChar = '}';
 	private static readonly char[] TokenTrimDelimitters = { TokenStartChar, TokenEndChar };
 
 	// Answer in registration order, so that the first resolver to know a token decides it.
-	private static readonly SynchronizedList<ITokenResolver> _resolvers = new(new List<ITokenResolver> { new DefaultTokenResolver() });
+	private static readonly SynchronizedList<ITokenResolver> _registeredResolvers = new(new List<ITokenResolver> { new DefaultTokenResolver() });
+
+	private readonly ITokenResolver[] _resolvers;
+
+	/// <summary>Creates a formatter that answers tokens from <paramref name="resolvers"/> only, and does not format a resolved value again.</summary>
+	/// <param name="resolvers">The resolvers to ask, in order.</param>
+	public StringFormatter(params ITokenResolver[] resolvers)
+		: this(resolvers, false) {
+	}
+
+	/// <summary>Creates a formatter that answers tokens from <paramref name="resolvers"/> only.</summary>
+	/// <param name="resolvers">The resolvers to ask, in order.</param>
+	/// <param name="recursive">Whether a resolved value, and a token name built from tokens, is formatted again.</param>
+	public StringFormatter(IEnumerable<ITokenResolver> resolvers, bool recursive = false) {
+		Guard.ArgumentNotNull(resolvers, nameof(resolvers));
+		_resolvers = resolvers.ToArray();
+		Guard.Argument(_resolvers.All(resolver => resolver != null), nameof(resolvers), "A resolver is null");
+		Recursive = recursive;
+	}
+
+	/// <summary>Whether a resolved value, and a token name built from tokens, is formatted again.</summary>
+	public bool Recursive { get; }
+
+	/// <summary>Replaces the tokens of <paramref name="text"/> that this formatter's resolvers know, and its positional items.</summary>
+	/// <param name="text">The text, in which <c>{{</c> and <c>}}</c> write braces.</param>
+	/// <param name="formatArgs">The values of the positional items, such as <c>{0}</c> and <c>{1:yyyy-MM-dd}</c>.</param>
+	/// <returns>The formatted text. A token no resolver knows, and a positional item without a value, stays as written.</returns>
+	public string Format(string text, params object[] formatArgs) {
+		Guard.ArgumentNotNull(text, nameof(text));
+		return FormatText(text, new Dictionary<string, object>(), formatArgs);
+	}
 
 	/// <summary>Adds <paramref name="resolvers"/> after those already registered. A resolver already registered keeps its place.</summary>
 	public static void RegisterResolvers(IEnumerable<ITokenResolver> resolvers) {
 		Guard.ArgumentNotNull(resolvers, nameof(resolvers));
-		using (_resolvers.EnterWriteScope()) {
+		using (_registeredResolvers.EnterWriteScope()) {
 			foreach (var resolver in resolvers)
-				if (!_resolvers.Contains(resolver))
-					_resolvers.Add(resolver);
+				if (!_registeredResolvers.Contains(resolver))
+					_registeredResolvers.Add(resolver);
 		}
 	}
 
@@ -47,9 +85,9 @@ public static class StringFormatter {
 	/// <summary>Removes <paramref name="resolvers"/>, so that they no longer answer tokens. A resolver that is not registered is ignored.</summary>
 	public static void UnregisterResolvers(IEnumerable<ITokenResolver> resolvers) {
 		Guard.ArgumentNotNull(resolvers, nameof(resolvers));
-		using (_resolvers.EnterWriteScope()) {
+		using (_registeredResolvers.EnterWriteScope()) {
 			foreach (var resolver in resolvers)
-				_resolvers.Remove(resolver);
+				_registeredResolvers.Remove(resolver);
 		}
 	}
 
@@ -57,7 +95,7 @@ public static class StringFormatter {
 	public static void UnregisterResolver(ITokenResolver resolver)
 		=> UnregisterResolvers(new[] { resolver });
 
-	public static string FormatEx(string formatString, params object[] formatArgs) => FormatEx(formatString, ResolveInternalToken, true, formatArgs);
+	public static string FormatEx(string formatString, params object[] formatArgs) => new StringFormatter(GetRegisteredResolvers(), true).Format(formatString, formatArgs);
 
 	public static string FormatWithDictionary(string formatString, IDictionary<string, object> userTokenResolver, bool recursive, params object[] formatArgs) {
 		return FormatEx(
@@ -74,108 +112,107 @@ public static class StringFormatter {
 
 	public static string FormatEx(string @string, Func<string, object> userTokenResolver, bool recursive, params object[] formatArgs) {
 		Guard.ArgumentNotNull(@string, nameof(@string));
-		var alreadyResolved = new Dictionary<string, object>();
+		Guard.ArgumentNotNull(userTokenResolver, nameof(userTokenResolver));
 
-		return FormatExInternal(@string);
-
-		string FormatExInternal(string formatString) {
-			Guard.ArgumentNotNull(formatString, nameof(formatString));
-			Guard.ArgumentNotNull(userTokenResolver, nameof(userTokenResolver));
-			var splits = new Stack<string>(formatString.SplitAndKeep(TokenTrimDelimitters, StringSplitOptions.RemoveEmptyEntries).Reverse());
-			var resolver = userTokenResolver ?? ResolveInternalToken;
-			var resultBuilder = new StringBuilder();
-			var currentFormatItemBuilder = new StringBuilder();
-			var inFormatItem = false;
-			var depth = 0;
-			while (splits.Count > 0) {
-				var split = splits.Pop();
-				switch (split) {
-					case "{":
-						if (splits.Count > 0 && splits.Peek() == "{") {
-							// Escaped {{
-							splits.Pop();
-							if (inFormatItem)
-								currentFormatItemBuilder.Append("{");
-							else
-								resultBuilder.Append("{");
-							continue;
-						}
-						inFormatItem = true;
-						depth++;
-						currentFormatItemBuilder.Append("{");
-						break;
-					case "}":
-						if (inFormatItem) {
-							currentFormatItemBuilder.Append("}");
-							if (--depth == 0) {
-								// Here we encountered the last }
-								var potentialToken = currentFormatItemBuilder.ToString();
-
-								// Get the contents (i.e. all text within the { })
-								var potentialTokenContents = potentialToken.Chomp(TokenTrimDelimitters);
-
-								// Attempt to resolve the potential token 
-								if (!TryResolveFormatItem(alreadyResolved, potentialTokenContents, out var value, recursive, resolver, formatArgs)) {
-									// The potential token has not resolved to anything but could 3 cases remain: 
-									// (1) we're recursive mode and potential token is json-like object with actual sub-tokens inside
-									// (2) we're recursive mode and potential token is json-like object without any sub-tokens
-									// (3) we're not recursive and token is json-like object that may or may not have sub-tokens inside
-
-									if (recursive) {
-										var tokenWithSubtokenResolutions = FormatExInternal(potentialTokenContents);
-										if (!tokenWithSubtokenResolutions.Equals(potentialTokenContents)) {
-											// (1)
-											value = "{" + tokenWithSubtokenResolutions + "}";
-										} else {
-											// (2)
-											value = potentialToken;
-										}
-									} else {
-										// (3)
-										value = potentialToken;
-									}
-									alreadyResolved[potentialToken] = value;
-								}
-
-								// We have resolved the potential token to a value, but the resolution 
-								// itself may need to be recursively resolved
-								if (recursive) {
-									if (!alreadyResolved.ContainsKey(potentialToken)) {
-										alreadyResolved.Add(potentialToken, potentialToken); // on infinite recursive loop short circuit to token name itself 
-										value = FormatExInternal(value?.ToString() ?? string.Empty);
-										alreadyResolved[potentialToken] = value;
-									} else {
-										value = alreadyResolved[potentialToken];
-									}
-								}
-								resultBuilder.Append(value);
-								inFormatItem = false;
-								currentFormatItemBuilder.Clear();
-							}
-						} else if (splits.Count > 0 && splits.Peek() == "}") {
-							// Escaped }}
-							splits.Pop();
-							resultBuilder.Append("}");
-						} else {
-							resultBuilder.Append("}");
-						}
-						break;
-					default:
-						if (inFormatItem) {
-							currentFormatItemBuilder.Append(split);
-						} else
-							resultBuilder.Append(split);
-						break;
-				}
-			}
-			if (inFormatItem)
-				resultBuilder.Append(currentFormatItemBuilder.ToString());
-
-			return resultBuilder.ToString();
-		}
+		// The caller's function answers first and the registered resolvers the tokens it does not know.
+		return new StringFormatter([new ActionTokenResolver(userTokenResolver), .. GetRegisteredResolvers()], recursive).Format(@string, formatArgs);
 	}
 
-	private static bool TryResolveFormatItem(Dictionary<string, object> alreadyVisited, string token, out object value, bool recursive, Func<string, object> resolver, params object[] formatArgs) {
+	private string FormatText(string formatString, Dictionary<string, object> alreadyResolved, object[] formatArgs) {
+		Guard.ArgumentNotNull(formatString, nameof(formatString));
+		var splits = new Stack<string>(formatString.SplitAndKeep(TokenTrimDelimitters, StringSplitOptions.RemoveEmptyEntries).Reverse());
+		var resultBuilder = new StringBuilder();
+		var currentFormatItemBuilder = new StringBuilder();
+		var inFormatItem = false;
+		var depth = 0;
+		while (splits.Count > 0) {
+			var split = splits.Pop();
+			switch (split) {
+				case "{":
+					if (splits.Count > 0 && splits.Peek() == "{") {
+						// Escaped {{
+						splits.Pop();
+						if (inFormatItem)
+							currentFormatItemBuilder.Append("{");
+						else
+							resultBuilder.Append("{");
+						continue;
+					}
+					inFormatItem = true;
+					depth++;
+					currentFormatItemBuilder.Append("{");
+					break;
+				case "}":
+					if (inFormatItem) {
+						currentFormatItemBuilder.Append("}");
+						if (--depth == 0) {
+							// Here we encountered the last }
+							var potentialToken = currentFormatItemBuilder.ToString();
+
+							// Get the contents (i.e. all text within the { })
+							var potentialTokenContents = potentialToken.Chomp(TokenTrimDelimitters);
+
+							// Attempt to resolve the potential token
+							if (!TryResolveFormatItem(alreadyResolved, potentialTokenContents, out var value, formatArgs)) {
+								// The potential token has not resolved to anything but could 3 cases remain:
+								// (1) we're recursive mode and potential token is json-like object with actual sub-tokens inside
+								// (2) we're recursive mode and potential token is json-like object without any sub-tokens
+								// (3) we're not recursive and token is json-like object that may or may not have sub-tokens inside
+
+								if (Recursive) {
+									var tokenWithSubtokenResolutions = FormatText(potentialTokenContents, alreadyResolved, formatArgs);
+									if (!tokenWithSubtokenResolutions.Equals(potentialTokenContents)) {
+										// (1)
+										value = "{" + tokenWithSubtokenResolutions + "}";
+									} else {
+										// (2)
+										value = potentialToken;
+									}
+								} else {
+									// (3)
+									value = potentialToken;
+								}
+								alreadyResolved[potentialToken] = value;
+							}
+
+							// We have resolved the potential token to a value, but the resolution
+							// itself may need to be recursively resolved
+							if (Recursive) {
+								if (!alreadyResolved.ContainsKey(potentialToken)) {
+									alreadyResolved.Add(potentialToken, potentialToken); // on infinite recursive loop short circuit to token name itself
+									value = FormatText(value?.ToString() ?? string.Empty, alreadyResolved, formatArgs);
+									alreadyResolved[potentialToken] = value;
+								} else {
+									value = alreadyResolved[potentialToken];
+								}
+							}
+							resultBuilder.Append(value);
+							inFormatItem = false;
+							currentFormatItemBuilder.Clear();
+						}
+					} else if (splits.Count > 0 && splits.Peek() == "}") {
+						// Escaped }}
+						splits.Pop();
+						resultBuilder.Append("}");
+					} else {
+						resultBuilder.Append("}");
+					}
+					break;
+				default:
+					if (inFormatItem) {
+						currentFormatItemBuilder.Append(split);
+					} else
+						resultBuilder.Append(split);
+					break;
+			}
+		}
+		if (inFormatItem)
+			resultBuilder.Append(currentFormatItemBuilder.ToString());
+
+		return resultBuilder.ToString();
+	}
+
+	private bool TryResolveFormatItem(Dictionary<string, object> alreadyVisited, string token, out object value, object[] formatArgs) {
 		if (alreadyVisited.TryGetValue(token, out value))
 			return true;
 
@@ -200,7 +237,7 @@ public static class StringFormatter {
 		}
 
 		// Lookup the token
-		value = resolver(token);
+		value = ResolveToken(token);
 
 		// Found token, pass it through string.Format with any formatting options if specified
 		if (value != null) {
@@ -212,12 +249,12 @@ public static class StringFormatter {
 		var indexTokenStartChar = token.IndexOf(TokenStartChar);
 		var indexTokenEndChar = token.IndexOf(TokenEndChar);
 		var isEmptyBracePair = indexTokenEndChar - indexTokenStartChar == 1;
-		if (recursive && indexTokenStartChar >= 0 && indexTokenStartChar < indexTokenEndChar && !isEmptyBracePair) {
+		if (Recursive && indexTokenStartChar >= 0 && indexTokenStartChar < indexTokenEndChar && !isEmptyBracePair) {
 			// token itself contains tokens, to recursively resolve the token name itself
 			//alreadyVisited.Add(token, token); // infinite recursion short circuit
 			alreadyVisited[token] = token;
-			var modifiedToken = FormatEx(token, resolver, recursive, formatArgs);
-			if (!TryResolveFormatItem(alreadyVisited, modifiedToken, out value, recursive, resolver, formatArgs) || modifiedToken.Equals(value)) {
+			var modifiedToken = Format(token, formatArgs);
+			if (!TryResolveFormatItem(alreadyVisited, modifiedToken, out value, formatArgs) || modifiedToken.Equals(value)) {
 				// resolved token name didn't resolve to anything (or resolved to itself), but since token contained token names, return the resolved token name
 				var snippedOutFormatArgs = !tokenIsUriLink && tokenSplits.Length > 1 ? ":" + tokenSplits.Skip(1).ToDelimittedString(":") : string.Empty;
 				value = "{" + trimmedStart + modifiedToken + snippedOutFormatArgs + trimmedEnd + "}" ;
@@ -226,9 +263,17 @@ public static class StringFormatter {
 			return true;
 		}
 
-		// Couldn't resolve it, default to internal token resolution (i.e. these are registered in config files and framework)
-		return TryResolveInternalToken(token, out value);
+		// None of this formatter's resolvers knows the token, so it stays as written.
+		return false;
 
+	}
+
+	// Asks the resolvers in order, so that the first to know a token decides it. A resolver that answers null passes the token on.
+	private object ResolveToken(string token) {
+		foreach (var resolver in _resolvers)
+			if (resolver.TryResolve(token, out var value) && value != null)
+				return value;
+		return null;
 	}
 
 	private static bool IsStandardFormatIndex(string token, out int number, out string formatOptions) {
@@ -243,21 +288,11 @@ public static class StringFormatter {
 		return false;
 	}
 
-	// A token that no registered resolver knows stays as written, as it does when the caller's resolver does not know it.
-	private static object ResolveInternalToken(string token)
-		=> TryResolveInternalToken(token, out var value) ? value : null;
-
-	private static bool TryResolveInternalToken(string token, out object value) {
-		// Ask a copy of the registrations, so that a resolver is never called while the list is locked.
-		ITokenResolver[] resolvers;
-		using (_resolvers.EnterReadScope()) {
-			resolvers = _resolvers.ToArray();
+	// A copy of the registrations, so that a resolver is never called while the list is locked.
+	private static ITokenResolver[] GetRegisteredResolvers() {
+		using (_registeredResolvers.EnterReadScope()) {
+			return _registeredResolvers.ToArray();
 		}
-		value = default;
-		foreach (var resolver in resolvers)
-			if (resolver.TryResolve(token, out value))
-				return true;
-		return false;
 	}
 
 
@@ -273,4 +308,3 @@ public static class StringFormatter {
 		}
 	}
 }
-

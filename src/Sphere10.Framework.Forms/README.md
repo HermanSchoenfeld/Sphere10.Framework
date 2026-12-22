@@ -435,7 +435,7 @@ Doubled braces write a brace, so `{{{Name} Operator}}` becomes the token `{DT01 
 
 ## Tokens
 
-The binder replaces tokens through `StringFormatter.FormatEx`. A token nobody knows stays as it is written, and a replaced value is never read again for tokens, so text a visitor typed cannot become one.
+All replacement goes through a `StringFormatter` instance that asks only the tokens of the table below. A token nobody knows stays as it is written, and a replaced value is never read again for tokens, so text a visitor typed cannot become one. The process's own tokens, such as `{StartPath}`, `{CurrentYear}`, `{UserDataDir}` or `{ProductName}`, are not a form's tokens and stay as written too, so a form never shows where its server runs or what it is. A host that wants one of them in a default passes it in `FormBindContext.Tokens`.
 
 | Where | Tokens |
 |---|---|

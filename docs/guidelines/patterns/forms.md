@@ -52,7 +52,7 @@ A value posted for a file field is never taken for a file. The processor clears 
 
 `FormBinder.BindAsync` never changes the form it is given. Forms are immutable records, and the binder builds the bound form as a new tree that a renderer draws without asking for anything more.
 
-- Replace tokens through `StringFormatter.FormatEx(text, resolver, false)`. The replacement is never recursive, so text that a visitor typed cannot become a token, and an unknown token stays as written.
+- Replace tokens through an instance, `new StringFormatter(new ActionTokenResolver(resolver)).Format(text)`, never through the static `StringFormatter.FormatEx`. The instance asks only the form's own resolver, so the process's tokens (`{StartPath}`, `{UserDataDir}`, `{ProductName}` and the rest) never reach a form. The replacement is never recursive, so text that a visitor typed cannot become a token, and an unknown token stays as written.
 - A source is fetched once for a bind however many fields name it. Rows are copied into each field, so a host's `Option` objects are never changed.
 - A source declared with `resolve="load"` is fetched only when `FormBindContext.ResolveAllSources` is set. The processor sets it, because the server has to know every option before it validates.
 - A repeater inside a template is expanded in a later pass, so its own row tokens are written with doubled braces. Repeaters nest at most `FormBinder.MaxRepeaterDepth` deep.

@@ -146,14 +146,14 @@ public class ObjectTextFormatter {
 	/// <remarks>
 	/// A token is a member's serialized name, matched without regard to case, or a path through members such as <c>{Owner.Name}</c>.
 	/// A member reads as a flat single line unless the token names a format (<c>{Owner:Json}</c>) or, for a formattable value, a
-	/// format string (<c>{SampledAtUtc:yyyy-MM-dd}</c>). Positional items and the tokens of the Framework's registered resolvers, such
-	/// as <c>{ProductName}</c>, resolve as <see cref="StringFormatter"/> resolves them. A member's text is not formatted again, so braces
-	/// inside it stay as written.
+	/// format string (<c>{SampledAtUtc:yyyy-MM-dd}</c>). Positional items format as <see cref="StringFormatter"/> formats them. Only the
+	/// object answers: the tokens of the Framework's registered resolvers, such as <c>{ProductName}</c> or <c>{StartPath}</c>, stay as
+	/// written like any other unknown token, so a text taken from a user never reads host values. A member's text is not formatted
+	/// again, so braces inside it stay as written.
 	/// </remarks>
 	public static string FormatTokens(string text, object value, params object[] formatArgs) {
-		// The object's members answer first, and anything they do not know passes on to the registered resolvers.
-		var resolver = Current.CreateTokenResolver(value);
-		return StringFormatter.FormatEx(text, token => resolver.TryResolve(token, out var member) ? member : null, false, formatArgs);
+		// Only the object's members answer, so the registered resolvers never fill a token of the text.
+		return new StringFormatter(Current.CreateTokenResolver(value)).Format(text, formatArgs);
 	}
 
 	/// <summary>Writes the value in the requested format.</summary>

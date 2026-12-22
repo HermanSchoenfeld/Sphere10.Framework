@@ -10,7 +10,7 @@ String formatting with named tokens, type-converter parsing, casing and inflecti
 
 `Tools.Text.FormatEx(text, args)` formats like `string.Format`, and also replaces `{Name}` tokens. Positional items such as `{0}` and `{1:yyyy-MM-dd}` take `args` as usual, `{{` and `}}` are literal braces, and a dangling brace is kept rather than thrown on. A token may carry a format after a colon, as in `{Total:N2}`, which applies to the value its resolver returns. `Tools.Text.FormatEx` formats recursively: a value that holds tokens is formatted in turn, and a token name built from tokens, such as `{Alpha_{B}}`, is resolved after its parts. A token that leads back to itself stops instead of looping. `FormatWithDictionary` is not recursive unless asked.
 
-A token is answered by the first of these that knows it. A token that none of them knows stays as written, braces included.
+Through the static members, a token is answered by the first of these that knows it. A token that none of them knows stays as written, braces included. An instance asks only its own resolvers, as [Formatting with chosen resolvers only](#formatting-with-chosen-resolvers-only) describes.
 
 1. The caller's resolver, when one is given: `Tools.Text.FormatEx(text, token => ..., args)` with a function that returns null for a token it does not know, or `text.FormatWithDictionary(values)`.
 2. The resolvers registered with `StringFormatter.RegisterResolver`, in the order they were registered. The built-in resolver comes first and knows `CurrentDate`, `CurrentYear` and `StartPath`. A started Framework adds those of its application module, listed in the [Product README](../../Sphere10.Framework.Application/Product/README.md#tokens), and removes them when it ends.
@@ -49,10 +49,21 @@ public sealed class BuildTokenResolver : ITokenResolver {
 serviceCollection.AddTransient<ITokenResolver, BuildTokenResolver>();
 ```
 
+### Formatting with chosen resolvers only
+
+The static members above are for text the whole process formats, whose resolvers modules plug in and out while it runs. Text whose tokens the caller decides, such as a form or a template a stranger wrote, is formatted by an instance instead. `new StringFormatter(resolvers)` asks only the resolvers it is given, in that order, and neither the built-in resolver nor the registered ones, so what it writes depends on nothing else. A token none of them knows stays as written. An instance does not format a resolved value again unless it is created with `recursive: true`. `ActionTokenResolver` wraps a function that returns null for a token it does not know.
+
+```csharp
+var formatter = new StringFormatter(new ActionTokenResolver(token => token == "Name" ? "Ada" : null));
+formatter.Format("{Name} {CurrentYear} {StartPath}");   // "Ada {CurrentYear} {StartPath}"
+Tools.Text.FormatEx("{CurrentYear}");                   // "2026"
+```
+
 ## Contents
 
 | Type | Kind | Purpose |
 |---|---|---|
+| [`ActionTokenResolver`](ActionTokenResolver.cs) | class | `ITokenResolver` that answers through a function, for building a `StringFormatter` from values at hand. |
 | [`DictionaryTokenResolver`](DictionaryTokenResolver.cs) | class | `ITokenResolver` that looks tokens up in a dictionary. |
 | [`FastStringBuilder`](FastStringBuilder.cs) | class | Collects appended, prepended and inserted strings in a list and joins them once in `ToString()`. |
 | [`FirstCharacterPolicy`](FirstCharacterPolicy.cs) | enum | Flags for which characters may start an identifier produced by `Tools.Text.ToCasing`, with `HtmlDomObj` and `CSharpVar` presets. |
@@ -61,7 +72,7 @@ serviceCollection.AddTransient<ITokenResolver, BuildTokenResolver>();
 | [`ITokenResolver`](ITokenResolver.cs) | interface | Resolves a named format token to a value for `StringFormatter`. |
 | [`ParagraphBuilder`](ParagraphBuilder.cs) | class | Builds text from trimmed sentences, converted to sentence case by default, with paragraph breaks between paragraphs. |
 | [`RakeAlgorithm`](RakeAlgorithm.cs) | class | RAKE keyword extraction that scores candidate phrases in text samples against a stop-word list. |
-| [`StringFormatter`](StringFormatter.cs) | static class | `FormatEx` and `FormatWithDictionary` that resolve `{Name}` tokens through resolvers, optionally recursively, alongside positional arguments, and the ordered resolver registry of `RegisterResolver` and `UnregisterResolver`. |
+| [`StringFormatter`](StringFormatter.cs) | class | An instance's `Format` resolves `{Name}` tokens through its own resolvers only. The static `FormatEx` and `FormatWithDictionary` resolve them through the caller's resolver and the ordered registry of `RegisterResolver` and `UnregisterResolver`, optionally recursively, alongside positional arguments. |
 | [`StringTokenizer`](StringTokenizer.cs) | class | Splits a string by delimiter characters and walks the tokens with `NextToken`, `PeekToken` and `SkipToken`. |
 | [`StringWriterEx`](ExtentedStringWriter.cs) | class | `StringWriter` that reports a chosen `Encoding` instead of UTF-16. |
 | [`TextBank`](TextBank.cs) | class | List of the string forms of objects that can be searched for substrings. |
