@@ -228,7 +228,7 @@ jobs:
         shell: pwsh
         run: |
           # The UI test suites (Blazor, WinForms) exist only for .NET 10 and later, so run the suites built for this target.
-          $suites = @('Sphere10.Framework.Tests', 'Sphere10.Framework.Application.Tests', 'Sphere10.Framework.CryptoEx.Tests', 'Sphere10.Framework.Data.Tests',
+          $suites = @('Sphere10.Framework.Tests', 'Sphere10.Framework.Application.Tests', 'Sphere10.Framework.CryptoEx.Tests', 'Sphere10.Framework.Data.Tests', 'Sphere10.Framework.Forms.Tests',
             'Sphere10.Framework.Communications.Tests', 'Sphere10.Framework.Communications.Protocols.Tests', 'Sphere10.Framework.Web.AspNetCore.Blazor.Tests',
             'Sphere10.Framework.Web.AspNetCore.Tests',
             'Sphere10.Framework.Web.VisualRenderer.Tests', 'Sphere10.Framework.Web.Notion.Tests')
