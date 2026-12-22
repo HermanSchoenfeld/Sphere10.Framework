@@ -8,61 +8,69 @@
 
 using System;
 using System.IO;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Sphere10.Framework;
 
-/// <summary>AES-CTR stream encryption that preserves byte length and supports independent random access.</summary>
+/// <summary>AES stream encryption that preserves byte length and supports independent random access.</summary>
 /// <remarks>
-/// Writes encrypt and reads decrypt. Partial blocks and arbitrary byte offsets are supported.
-/// No header, padding or authentication tag is stored in the stream. Store the initial counter separately.
-/// Never reuse key/counter blocks for different plaintext, including overwritten revisions. Authenticate
+/// Writes encrypt and reads decrypt. Partial blocks and arbitrary byte offsets are supported. <see cref="Mode"/> decides whether bytes
+/// may be rewritten in place: <see cref="StreamEncryptionMode.XTS"/>, the default, permits it and needs a readable, seekable backing
+/// stream, while <see cref="StreamEncryptionMode.CTR"/> is for a stream written once and also works over streams that cannot seek.
+/// No header, padding or authentication tag is stored in the stream. Store the initialization vector separately. Authenticate
 /// ciphertext separately before decrypting untrusted input. Instances are not thread-safe.
 /// Seekable streams use absolute positions from zero; non-seekable streams start at the current underlying position.
 /// Do not access the underlying stream concurrently or resume after an underlying I/O failure.
-/// The key and initial counter are copied. Ownership applies only to the backing stream.
+/// The key and initialization vector are copied. Ownership applies only to the backing stream.
 /// </remarks>
-public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream : Stream {
+public class EncryptedStream<TStream> : StreamDecorator<TStream>
+	where TStream : Stream {
 	private const int BufferSize = 81920;
-	private const int BlockSize = 16;
-	private readonly Aes _aes;
-	private readonly byte[] _initialCounter;
-	private readonly byte[] _keyStream;
-	private long _cachedBlock = -1;
+	private const int InitializationVectorSize = 16;
+	private readonly CtrCipher _ctr;
+	private readonly XtsCipher _xts;
 	private readonly bool _leaveOpen;
 	private long _position;
 	private bool _disposed;
 
-	/// <summary>Creates an AES-CTR stream over the supplied backing stream.</summary>
-	/// <param name="stream">The readable or writable backing stream.</param>
-	/// <param name="key">The 16-, 24- or 32-byte AES key, copied by the constructor.</param>
-	/// <param name="initialCounter">The 16-byte initial counter, copied by the constructor.</param>
+	/// <summary>Creates an encrypting stream over the supplied backing stream.</summary>
+	/// <param name="stream">The backing stream. XTS mode needs it readable and seekable; CTR mode needs it readable or writable.</param>
+	/// <param name="key">The AES key, copied by the constructor: 32 or 64 bytes in XTS mode, 16, 24 or 32 bytes in CTR mode.</param>
+	/// <param name="initializationVector">
+	/// The 16-byte initialization vector, copied by the constructor: the tweak of data unit zero in XTS mode, the initial counter in CTR mode.
+	/// </param>
+	/// <param name="mode">How the stream encrypts. The default, <see cref="StreamEncryptionMode.XTS"/>, permits rewriting bytes in place.</param>
 	/// <param name="leaveOpen">Whether disposal leaves the backing stream open. The default is <see langword="false"/>.</param>
-	public EncryptedStream(TStream stream, byte[] key, byte[] initialCounter, bool leaveOpen = false)
+	public EncryptedStream(TStream stream, byte[] key, byte[] initializationVector, StreamEncryptionMode mode = StreamEncryptionMode.XTS, bool leaveOpen = false)
 		: base(stream) {
+		// The arguments every mode shares are checked first
 		Guard.ArgumentNotNull(stream, nameof(stream));
 		Guard.Argument(stream.CanRead || stream.CanWrite, nameof(stream), "Stream must be readable or writable.");
 		Guard.ArgumentNotNull(key, nameof(key));
-		Guard.Argument(key.Length is 16 or 24 or 32, nameof(key), "AES requires a 16-, 24- or 32-byte key.");
-		Guard.ArgumentNotNull(initialCounter, nameof(initialCounter));
-		Guard.Argument(initialCounter.Length == BlockSize, nameof(initialCounter), "AES-CTR requires a 16-byte initial counter.");
-		_initialCounter = (byte[])initialCounter.Clone();
-		_keyStream = new byte[BlockSize];
-		_aes = Aes.Create();
-		try {
-			_aes.Key = key;
-			// ECB encrypts counter blocks only; plaintext is encrypted by CTR below, without padding.
-			_aes.EncryptEcb(_initialCounter, _keyStream, PaddingMode.None);
-			CryptographicOperations.ZeroMemory(_keyStream);
-		} catch {
-			CryptographicOperations.ZeroMemory(_keyStream);
-			_aes.Dispose();
-			throw;
+		Guard.ArgumentNotNull(initializationVector, nameof(initializationVector));
+		Guard.Argument(initializationVector.Length == InitializationVectorSize, nameof(initializationVector), "AES requires a 16-byte initialization vector.");
+
+		// Each mode checks its own key length and stream capabilities before its cipher is created
+		switch (mode) {
+			case StreamEncryptionMode.XTS:
+				Guard.Argument(key.Length is 32 or 64, nameof(key), "AES-XTS requires a 32- or 64-byte key.");
+				Guard.Argument(stream.CanRead && stream.CanSeek, nameof(stream), "AES-XTS requires a readable, seekable stream, because it rewrites whole blocks.");
+				_xts = new XtsCipher(key, initializationVector);
+				break;
+			case StreamEncryptionMode.CTR:
+				Guard.Argument(key.Length is 16 or 24 or 32, nameof(key), "AES requires a 16-, 24- or 32-byte key.");
+				_ctr = new CtrCipher(key, initializationVector);
+				break;
+			default:
+				throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown stream encryption mode.");
 		}
+		Mode = mode;
 		_leaveOpen = leaveOpen;
 	}
+
+	/// <summary>How the stream encrypts.</summary>
+	public StreamEncryptionMode Mode { get; }
 
 	public override bool CanRead => !_disposed && InnerStream.CanRead;
 
@@ -97,14 +105,25 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream :
 	}
 
 	public override int Read(Span<byte> buffer) {
+		// XTS decrypts the whole blocks around the requested bytes, at most a buffer's worth per call
 		EnsureOpen();
 		var position = CipherPosition;
+		if (Mode == StreamEncryptionMode.XTS) {
+			var length = InnerStream.Length;
+			var count = (int)Math.Min(Math.Min(buffer.Length, BufferSize), Math.Max(0, length - position));
+			if (count > 0)
+				ReadPlaintext(position, buffer[..count], length);
+			InnerStream.Position = position + count;
+			return count;
+		}
+
+		// CTR decrypts the bytes read in place
 		var readCount = GetReadCount(position, buffer.Length);
-		ValidateRange(position, readCount);
-		var count = InnerStream.Read(buffer[..readCount]);
-		Transform(buffer[..count], position);
-		_position = checked(position + count);
-		return count;
+		_ctr.ValidateRange(position, readCount);
+		var read = InnerStream.Read(buffer[..readCount]);
+		_ctr.Transform(buffer[..read], position);
+		_position = checked(position + read);
+		return read;
 	}
 
 	public override int ReadByte() {
@@ -118,15 +137,26 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream :
 	}
 
 	public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) {
+		// XTS decrypts the whole blocks around the requested bytes, at most a buffer's worth per call
 		EnsureOpen();
 		cancellationToken.ThrowIfCancellationRequested();
 		var position = CipherPosition;
+		if (Mode == StreamEncryptionMode.XTS) {
+			var length = InnerStream.Length;
+			var count = (int)Math.Min(Math.Min(buffer.Length, BufferSize), Math.Max(0, length - position));
+			if (count > 0)
+				await ReadPlaintextAsync(position, buffer[..count], length, cancellationToken).ConfigureAwait(false);
+			InnerStream.Position = position + count;
+			return count;
+		}
+
+		// CTR decrypts the bytes read in place
 		var readCount = GetReadCount(position, buffer.Length);
-		ValidateRange(position, readCount);
-		var count = await InnerStream.ReadAsync(buffer[..readCount], cancellationToken).ConfigureAwait(false);
-		Transform(buffer.Span[..count], position);
-		_position = checked(position + count);
-		return count;
+		_ctr.ValidateRange(position, readCount);
+		var read = await InnerStream.ReadAsync(buffer[..readCount], cancellationToken).ConfigureAwait(false);
+		_ctr.Transform(buffer.Span[..read], position);
+		_position = checked(position + read);
+		return read;
 	}
 
 	public override void Write(byte[] buffer, int offset, int count) {
@@ -135,16 +165,27 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream :
 	}
 
 	public override void Write(ReadOnlySpan<byte> buffer) {
+		// XTS rewrites whole blocks, a buffer's worth at a time
 		EnsureWritableRange(buffer.Length);
 		if (buffer.IsEmpty)
 			return;
+		if (Mode == StreamEncryptionMode.XTS) {
+			while (!buffer.IsEmpty) {
+				var count = Math.Min(BufferSize, buffer.Length);
+				WriteXts(InnerStream.Position, buffer[..count]);
+				buffer = buffer[count..];
+			}
+			return;
+		}
+
+		// CTR encrypts a copy of each chunk, so the caller's buffer is never changed
 		using var scratchScope = Tools.Scope.EnterBorrowArrayScope(Math.Min(BufferSize, buffer.Length), clearArray: true);
 		var scratch = scratchScope.Item;
 		while (!buffer.IsEmpty) {
 			var count = Math.Min(scratch.Length, buffer.Length);
 			var position = CipherPosition;
 			buffer[..count].CopyTo(scratch);
-			Transform(scratch.AsSpan(0, count), position);
+			_ctr.Transform(scratch.AsSpan(0, count), position);
 			InnerStream.Write(scratch, 0, count);
 			_position = checked(position + count);
 			buffer = buffer[count..];
@@ -163,17 +204,41 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream :
 	}
 
 	public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) {
+		// XTS rewrites whole blocks a buffer's worth at a time: the blocks the chunk changes are decrypted, overwritten and encrypted for the new length
 		cancellationToken.ThrowIfCancellationRequested();
 		EnsureWritableRange(buffer.Length);
 		if (buffer.IsEmpty)
 			return;
+		if (Mode == StreamEncryptionMode.XTS) {
+			while (!buffer.IsEmpty) {
+				var count = Math.Min(BufferSize, buffer.Length);
+				var position = InnerStream.Position;
+				var length = InnerStream.Length;
+				var end = position + count;
+				XtsCipher.GetWriteRegion(position, end, length, out var regionStart, out var regionEnd);
+				using var regionScope = Tools.Scope.EnterBorrowArrayScope((int)(regionEnd - regionStart), clearArray: true);
+				var region = regionScope.Item.AsMemory(0, (int)(regionEnd - regionStart));
+				var existingEnd = Math.Min(regionEnd, length);
+				if (existingEnd > regionStart)
+					await ReadPlaintextAsync(regionStart, region[..(int)(existingEnd - regionStart)], length, cancellationToken).ConfigureAwait(false);
+				buffer[..count].CopyTo(region[(int)(position - regionStart)..]);
+				_xts.Encrypt(region.Span, regionStart, Math.Max(length, end));
+				InnerStream.Position = regionStart;
+				await InnerStream.WriteAsync(region, cancellationToken).ConfigureAwait(false);
+				InnerStream.Position = end;
+				buffer = buffer[count..];
+			}
+			return;
+		}
+
+		// CTR encrypts a copy of each chunk, so the caller's buffer is never changed
 		using var scratchScope = Tools.Scope.EnterBorrowArrayScope(Math.Min(BufferSize, buffer.Length), clearArray: true);
 		var scratch = scratchScope.Item;
 		while (!buffer.IsEmpty) {
 			var count = Math.Min(scratch.Length, buffer.Length);
 			var position = CipherPosition;
 			buffer.Span[..count].CopyTo(scratch);
-			Transform(scratch.AsSpan(0, count), position);
+			_ctr.Transform(scratch.AsSpan(0, count), position);
 			await InnerStream.WriteAsync(scratch.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
 			_position = checked(position + count);
 			buffer = buffer[count..];
@@ -186,9 +251,46 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream :
 	}
 
 	public override void SetLength(long value) {
+		// CTR cannot resize, because growing the backing stream with raw zeroes would decrypt to non-zero plaintext
 		EnsureOpen();
-		// Growing the backing stream with raw zeroes would decrypt to non-zero plaintext.
-		throw new NotSupportedException("Resize by writing encrypted bytes to a new stream with a fresh counter.");
+		if (Mode == StreamEncryptionMode.CTR)
+			throw new NotSupportedException("Resize by writing encrypted bytes to a new stream with a fresh counter.");
+		Guard.ArgumentNotNegative(value, nameof(value));
+		if (!InnerStream.CanWrite)
+			throw new NotSupportedException("The underlying stream is not writable.");
+		var length = InnerStream.Length;
+		if (value == length)
+			return;
+		var position = InnerStream.Position;
+
+		// XTS grows by writing encrypted zeroes, a buffer's worth at a time
+		if (value > length) {
+			using var zeroScope = Tools.Scope.EnterBorrowArrayScope((int)Math.Min(BufferSize, value - length));
+			var zeroes = zeroScope.Span;
+			zeroes.Clear();
+			for (var offset = length; offset < value; offset += zeroes.Length)
+				WriteXts(offset, zeroes[..(int)Math.Min(zeroes.Length, value - offset)]);
+			InnerStream.Position = position;
+			return;
+		}
+
+		// XTS shrinks by re-encrypting, for the new length, the new tail and whatever remains of the old one
+		var regionStart = Math.Min(XtsCipher.GetTailStart(value), XtsCipher.GetTailStart(length));
+		using var regionScope = Tools.Scope.EnterBorrowArrayScope((int)(value - regionStart), clearArray: true);
+		var region = regionScope.Span;
+		if (!region.IsEmpty)
+			ReadPlaintext(regionStart, region, length);
+
+		// The backing stream truncates from the caller's position, so the position it leaves is the one the caller gets back
+		InnerStream.Position = position;
+		InnerStream.SetLength(value);
+		var resizedPosition = InnerStream.Position;
+		if (!region.IsEmpty) {
+			_xts.Encrypt(region, regionStart, value);
+			InnerStream.Position = regionStart;
+			InnerStream.Write(region);
+		}
+		InnerStream.Position = resizedPosition;
 	}
 
 	public override void Flush() {
@@ -252,10 +354,53 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream :
 		_disposed = true;
 		if (!disposing)
 			return;
-		using var cleanup = Tools.Scope.ExecuteOnDispose(_aes.Dispose);
-		CryptographicOperations.ZeroMemory(_keyStream);
+		using var cleanup = Tools.Scope.ExecuteOnDispose(((IDisposable)_xts ?? _ctr).Dispose);
 		if (!_leaveOpen)
 			InnerStream.Dispose();
+	}
+
+	// Rewrites the blocks one XTS write changes: they are decrypted as they stand, overwritten and encrypted for the new length
+	private void WriteXts(long position, ReadOnlySpan<byte> data) {
+		// The region covers the written bytes and every tail whose encryption the write changes
+		var length = InnerStream.Length;
+		var end = position + data.Length;
+		XtsCipher.GetWriteRegion(position, end, length, out var regionStart, out var regionEnd);
+		using var regionScope = Tools.Scope.EnterBorrowArrayScope((int)(regionEnd - regionStart), clearArray: true);
+		var region = regionScope.Span;
+		var existingEnd = Math.Min(regionEnd, length);
+		if (existingEnd > regionStart)
+			ReadPlaintext(regionStart, region[..(int)(existingEnd - regionStart)], length);
+
+		// The bytes beyond the old length all come from the write, because a write never starts past the end
+		data.CopyTo(region[(int)(position - regionStart)..]);
+		_xts.Encrypt(region, regionStart, Math.Max(length, end));
+		InnerStream.Position = regionStart;
+		InnerStream.Write(region);
+		InnerStream.Position = end;
+	}
+
+	// Reads the plaintext of a range in XTS mode: the blocks around it are read and decrypted together and the range copied out
+	private void ReadPlaintext(long start, Span<byte> destination, long length) {
+		// The region is the range widened to whole blocks and a whole tail
+		XtsCipher.GetReadRegion(start, start + destination.Length, length, out var regionStart, out var regionEnd);
+		using var regionScope = Tools.Scope.EnterBorrowArrayScope((int)(regionEnd - regionStart), clearArray: true);
+		var region = regionScope.Span;
+		InnerStream.Position = regionStart;
+		InnerStream.ReadExactly(region);
+		_xts.Decrypt(region, regionStart, length);
+		region.Slice((int)(start - regionStart), destination.Length).CopyTo(destination);
+	}
+
+	// Reads the plaintext of a range in XTS mode, awaiting the backing stream
+	private async ValueTask ReadPlaintextAsync(long start, Memory<byte> destination, long length, CancellationToken cancellationToken) {
+		// The region is the range widened to whole blocks and a whole tail
+		XtsCipher.GetReadRegion(start, start + destination.Length, length, out var regionStart, out var regionEnd);
+		using var regionScope = Tools.Scope.EnterBorrowArrayScope((int)(regionEnd - regionStart), clearArray: true);
+		var region = regionScope.Item.AsMemory(0, (int)(regionEnd - regionStart));
+		InnerStream.Position = regionStart;
+		await InnerStream.ReadExactlyAsync(region, cancellationToken).ConfigureAwait(false);
+		_xts.Decrypt(region.Span, regionStart, length);
+		region.Slice((int)(start - regionStart), destination.Length).CopyTo(destination);
 	}
 
 	private void EnsureOpen() => ObjectDisposedException.ThrowIf(_disposed, this);
@@ -265,50 +410,11 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream :
 		if (!InnerStream.CanWrite)
 			throw new NotSupportedException("The underlying stream is not writable.");
 		Guard.Ensure(!InnerStream.CanSeek || count == 0 || InnerStream.Position <= InnerStream.Length, "Writing past the end would create an unencrypted gap.");
-		ValidateRange(CipherPosition, count);
+		_ctr?.ValidateRange(CipherPosition, count);
 	}
 
 	private int GetReadCount(long position, int count)
 		=> InnerStream.CanSeek ? (int)Math.Min(count, Math.Max(0, InnerStream.Length - position)) : count;
-
-	private void ValidateRange(long position, int count) {
-		if (count == 0)
-			return;
-		var lastPosition = checked(position + (count - 1));
-		Guard.Ensure(lastPosition < long.MaxValue, "The resulting stream position would overflow.");
-		Span<byte> counter = stackalloc byte[BlockSize];
-		GetCounter(lastPosition / BlockSize, counter);
-	}
-
-	private void GetCounter(long block, Span<byte> counter) {
-		_initialCounter.CopyTo(counter);
-		var carry = (ulong)block;
-		for (var index = BlockSize - 1; index >= 0; index--) {
-			carry += counter[index];
-			counter[index] = (byte)carry;
-			carry >>= 8;
-		}
-		Guard.Ensure(carry == 0, "CTR counter exhausted. A new key/counter is required.");
-	}
-
-	private void Transform(Span<byte> buffer, long position) {
-		ValidateRange(position, buffer.Length);
-		Span<byte> counter = stackalloc byte[BlockSize];
-		while (!buffer.IsEmpty) {
-			var block = position / BlockSize;
-			if (_cachedBlock != block) {
-				GetCounter(block, counter);
-				_aes.EncryptEcb(counter, _keyStream, PaddingMode.None);
-				_cachedBlock = block;
-			}
-			var offset = (int)(position % BlockSize);
-			var count = Math.Min(BlockSize - offset, buffer.Length);
-			for (var index = 0; index < count; index++)
-				buffer[index] ^= _keyStream[offset + index];
-			position += count;
-			buffer = buffer[count..];
-		}
-	}
 
 	private static void ValidateBuffer(byte[] buffer, int offset, int count) {
 		Guard.ArgumentNotNull(buffer, nameof(buffer));
@@ -318,14 +424,17 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream> where TStream :
 	}
 }
 
-/// <summary>Stream-typed decorator for length-preserving AES-CTR encryption.</summary>
+/// <summary>Stream-typed decorator for length-preserving AES encryption.</summary>
 public sealed class EncryptedStream : EncryptedStream<Stream> {
-	/// <summary>Creates an AES-CTR stream over the supplied backing stream.</summary>
-	/// <param name="stream">The readable or writable backing stream.</param>
-	/// <param name="key">The 16-, 24- or 32-byte AES key, copied by the constructor.</param>
-	/// <param name="initialCounter">The 16-byte initial counter, copied by the constructor.</param>
+	/// <summary>Creates an encrypting stream over the supplied backing stream.</summary>
+	/// <param name="stream">The backing stream. XTS mode needs it readable and seekable; CTR mode needs it readable or writable.</param>
+	/// <param name="key">The AES key, copied by the constructor: 32 or 64 bytes in XTS mode, 16, 24 or 32 bytes in CTR mode.</param>
+	/// <param name="initializationVector">
+	/// The 16-byte initialization vector, copied by the constructor: the tweak of data unit zero in XTS mode, the initial counter in CTR mode.
+	/// </param>
+	/// <param name="mode">How the stream encrypts. The default, <see cref="StreamEncryptionMode.XTS"/>, permits rewriting bytes in place.</param>
 	/// <param name="leaveOpen">Whether disposal leaves the backing stream open. The default is <see langword="false"/>.</param>
-	public EncryptedStream(Stream stream, byte[] key, byte[] initialCounter, bool leaveOpen = false)
-		: base(stream, key, initialCounter, leaveOpen) {
+	public EncryptedStream(Stream stream, byte[] key, byte[] initializationVector, StreamEncryptionMode mode = StreamEncryptionMode.XTS, bool leaveOpen = false)
+		: base(stream, key, initializationVector, mode, leaveOpen) {
 	}
 }

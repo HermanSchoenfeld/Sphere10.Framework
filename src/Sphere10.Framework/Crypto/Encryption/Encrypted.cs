@@ -66,7 +66,7 @@ public sealed class Encrypted<TObject> : Encrypted, IEncrypted<TObject> {
 		var encryptionKey = keys.AsSpan(0, 32).ToArray();
 		using var clearEncryptionKey = Tools.Scope.ExecuteOnDispose<byte[]>(static bytes => CryptographicOperations.ZeroMemory(bytes), encryptionKey);
 		using var storage = new MemoryStream();
-		using (var stream = new EncryptedStream(storage, encryptionKey, initialCounter, leaveOpen: true))
+		using (var stream = new EncryptedStream(storage, encryptionKey, initialCounter, StreamEncryptionMode.CTR, leaveOpen: true))
 			_serializer.Serialize(stream, item);
 		var ciphertext = storage.ToArray();
 		var authenticationTag = Authenticate(keys, salt, initialCounter, ciphertext);
@@ -100,7 +100,7 @@ public sealed class Encrypted<TObject> : Encrypted, IEncrypted<TObject> {
 		var encryptionKey = keys.AsSpan(0, 32).ToArray();
 		using var clearEncryptionKey = Tools.Scope.ExecuteOnDispose<byte[]>(static bytes => CryptographicOperations.ZeroMemory(bytes), encryptionKey);
 		using var storage = new MemoryStream(ciphertext, writable: false);
-		using var stream = new EncryptedStream(storage, encryptionKey, _initialCounter);
+		using var stream = new EncryptedStream(storage, encryptionKey, _initialCounter, StreamEncryptionMode.CTR);
 		decryptedObject = (TObject)_serializer.Deserialize(stream);
 		return true;
 	}

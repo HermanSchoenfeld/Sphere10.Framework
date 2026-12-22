@@ -81,7 +81,7 @@ public sealed class ItemSealer<TItem> {
 		// The encrypted stream counts from the start of its own stream, so the content is encrypted apart and then appended
 		using var plain = new MemoryStream(_serializer.SerializeBytesLE(item), false);
 		using var content = new MemoryStream();
-		using (var encrypted = new EncryptedStream(content, keys.Encryption, counter, leaveOpen: true))
+		using (var encrypted = new EncryptedStream(content, keys.Encryption, counter, StreamEncryptionMode.CTR, leaveOpen: true))
 			Tools.Streams.GZipCompress(plain, encrypted);
 		content.WriteTo(block);
 		Guard.Ensure(block.Length + ChecksumSize <= MaxBlockLength, $"The sealed item is longer than {MaxBlockLength} bytes.");
@@ -115,7 +115,7 @@ public sealed class ItemSealer<TItem> {
 
 		// Only a block this sealer made gets here, so what it holds is trusted to unpack and read
 		using var content = new MemoryStream(sealedPart[HeaderSize..].ToArray(), false);
-		using var encrypted = new EncryptedStream(content, keys.Encryption, sealedPart.Slice(HeaderSize - CounterSize, CounterSize).ToArray());
+		using var encrypted = new EncryptedStream(content, keys.Encryption, sealedPart.Slice(HeaderSize - CounterSize, CounterSize).ToArray(), StreamEncryptionMode.CTR);
 		using var plain = new MemoryStream();
 		Tools.Streams.GZipDecompress(encrypted, plain);
 		item = _serializer.DeserializeBytesLE(plain.ToArray());
