@@ -57,6 +57,7 @@ The Application module installs the settings and product information services. [
 | Database access | [Sphere10.Framework.Data](../src/Sphere10.Framework.Data/README.md) |
 | Cryptography | [Cryptography practice](guidelines/patterns/framework-utilities.md#cryptography) / [Sphere10.Framework.CryptoEx](../src/Sphere10.Framework.CryptoEx/README.md) |
 | Networking & RPC | [Sphere10.Framework.Communications](../src/Sphere10.Framework.Communications/README.md) |
+| Network protocols such as the Kademlia distributed hash table | [Sphere10.Framework.Communications.Protocols](../src/Sphere10.Framework.Communications.Protocols/README.md) |
 | Wrapping an external executable | [Process Sentries](guidelines/patterns/process-sentries.md) |
 | Shared application ownership, plugins and lifecycle | [Application framework](../src/Sphere10.Framework.Application/README.md#shared-ui-framework) / [Initialization and shutdown](../src/Sphere10.Framework.Application/README.md#application-initialization-and-shutdown) |
 | Moving from `Configure*` to `Add*` builder methods | [Builder API migration](usage/builder-api-migration.md) |
@@ -175,6 +176,7 @@ Folder guides inside these projects:
 | Project | Description | README |
 |---------|-------------|--------|
 | **Sphere10.Framework.Communications** | Typed message protocols, TCP, UDP, WebSocket and anonymous-pipe channels, JSON-RPC clients and servers, and the network, mail and download tools | [View](../src/Sphere10.Framework.Communications/README.md) |
+| **Sphere10.Framework.Communications.Protocols** | Network protocol implementations on the Communications library, starting with a Kademlia distributed hash table over UDP | [View](../src/Sphere10.Framework.Communications.Protocols/README.md) |
 
 ### Cryptography & Blockchain
 

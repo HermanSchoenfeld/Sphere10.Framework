@@ -19,14 +19,19 @@ public class ProtocolMessageEnvelopeSerializer : ItemSerializerBase<ProtocolMess
 		_payloadSerializer = payloadSerializer;
 	}
 
+	/// <summary>Counts the marker, dispatch type, request ID and payload length that precede the payload, and the payload itself.</summary>
 	public override long CalculateSize(SerializationContext context, ProtocolMessageEnvelope item)
-		=> MessageEnvelopeMarker.Length + _payloadSerializer.CalculateSize(context, item.Message);
+		=> MessageEnvelopeLength + _payloadSerializer.CalculateSize(context, item.Message);
 
+	/// <summary>Writes the marker, dispatch type, request ID, the payload length as a 32-bit integer and then the payload.</summary>
 	public override void Serialize(ProtocolMessageEnvelope item, EndianBinaryWriter writer, SerializationContext context) {
+		// Header, whose payload length is the 32-bit integer the reader takes
 		writer.Write(MessageEnvelopeMarker);
 		writer.Write((byte)item.DispatchType);
 		writer.Write(item.RequestID);
-		writer.Write(_payloadSerializer.CalculateSize(item.Message));
+		writer.Write(checked((int)_payloadSerializer.CalculateSize(item.Message)));
+
+		// Payload
 		_payloadSerializer.Serialize(item.Message, writer, context);
 	}
 

@@ -59,7 +59,7 @@ Types declared in the project folder itself:
 | Type | Kind | Purpose |
 |---|---|---|
 | [`ModuleConfiguration`](ModuleConfiguration.cs) | class | Module configuration that registers the usage-count initializer and installs the application's Views menu through `WinFormsDemoPlugin.ConfigureApplicationCommands` during initialization. |
-| [`WinFormsComponentDemoPlugin`](WinFormsComponentDemoPlugin.cs) | static class | Configures the Component demonstrations plugin with its Controls, Styling, Data And Collections, Integration and Utilities blocks, lifecycle tasks and output lifetime. |
+| [`WinFormsComponentDemoPlugin`](WinFormsComponentDemoPlugin.cs) | static class | Configures the Component demonstrations plugin with its Controls, Styling, Data And Collections, Integration, Protocols and Utilities blocks, lifecycle tasks and output lifetime. |
 | [`WinFormsDemoPlugin`](WinFormsDemoPlugin.cs) | static class | Configures the Workspace demonstrations plugin with its Workspace and optional Notes blocks, the demo wizard and the screen-mode commands. |
 <!-- domains:end -->
 

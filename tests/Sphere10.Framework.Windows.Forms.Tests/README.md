@@ -122,6 +122,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [HotKeyEditorTests](HotKeyEditorTests.cs) | The shortcut editor round trip, accepted keys, descriptions and Windows-key shortcuts. |
 | [ImageComboBoxTests](ImageComboBoxTests.cs) | Image combo choices, commits, metrics, painting, DPI and the underlying custom combo drop-down. |
 | [ImportedUtilityReuseTests](ImportedUtilityReuseTests.cs) | Imported property resolution and record separator parsing through their consumer APIs. |
+| [KademliaScreenTests](KademliaScreenTests.cs) | The tester's Kademlia DHT screen driven through its toolbar on an STA message loop, covering starting a loopback network, storing and finding pairs, a pair that outlives the node that stored it, joining and removing nodes, and settings the nodes refuse. |
 | [LoadingCircleGalleryTests](LoadingCircleGalleryTests.cs) | The loading indicator gallery's bindings, cancellable examples and screen lifetime. |
 | [LoadingCircleTests](LoadingCircleTests.cs) | Loading circle styles, colours, geometry, transparent painting and restoration of borrowed controls. |
 | [LogOutputDestinationWizardScreenTests](LogOutputDestinationWizardScreenTests.cs) | Log destination wizard explanations, scaling and selection. |

@@ -2,7 +2,7 @@
 
 Build and run `Sphere10.Framework.Utils.WinFormsTester.csproj` on Windows. The application starts with `BlockMainForm.ScreenMode = ScreenMode.MultiView` configured through `UseMainForm`. It uses `HighDpiMode.DpiUnaware` so Windows bitmap-scales the complete interface, preserving the legacy screen and dialog layouts. Shared build settings keep `ForceDesignerDPIUnaware=true` for the Visual Studio designer. `UseMainFormSettings()` enables per-user window placement: resize or move the main window, close it through an accepted exit, then restart to restore its size, monitor, maximized state, and left menu width. Settings are written once by the framework shutdown task after accepted exit. The menu starts at 320 logical pixels and can expand to 480, with a smaller limit when the content needs room. Drag the divider to test your own width, including closing with the menu collapsed; moving or resizing does not write settings.
 
-`Program.cs` loads two application plugins through `AddWinFormsApplicationPlugin`. **Workspace demonstrations**, configured by `WinFormsDemoPlugin.Configure`, contributes Workspace and Notes. **Component demonstrations**, configured by `WinFormsComponentDemoPlugin.Configure`, contributes Controls, Styling, Data And Collections, Integration, and Utilities. Both appear in `IApplication.LoadedPlugins`; each block's `Source` identifies its contributing plugin. The application's live `Blocks` array supplies seven independent bottom-left navigation buttons in the same order. Startup selects Settings from the Workspace block.
+`Program.cs` loads two application plugins through `AddWinFormsApplicationPlugin`. **Workspace demonstrations**, configured by `WinFormsDemoPlugin.Configure`, contributes Workspace and Notes. **Component demonstrations**, configured by `WinFormsComponentDemoPlugin.Configure`, contributes Controls, Styling, Data And Collections, Integration, Protocols, and Utilities. Both appear in `IApplication.LoadedPlugins`; each block's `Source` identifies its contributing plugin. The application's live `Blocks` array supplies eight independent bottom-left navigation buttons in the same order. Startup selects Settings from the Workspace block.
 
 <!-- domains:begin -->
 ## Domains
@@ -23,7 +23,7 @@ Types declared in the project folder itself:
 | Type | Kind | Purpose |
 |---|---|---|
 | [`ModuleConfiguration`](ModuleConfiguration.cs) | class | Module configuration that registers the usage-count initializer and installs the application's Views menu through `WinFormsDemoPlugin.ConfigureApplicationCommands` during initialization. |
-| [`WinFormsComponentDemoPlugin`](WinFormsComponentDemoPlugin.cs) | static class | Configures the Component demonstrations plugin with its Controls, Styling, Data And Collections, Integration and Utilities blocks, lifecycle tasks and output lifetime. |
+| [`WinFormsComponentDemoPlugin`](WinFormsComponentDemoPlugin.cs) | static class | Configures the Component demonstrations plugin with its Controls, Styling, Data And Collections, Integration, Protocols and Utilities blocks, lifecycle tasks and output lifetime. |
 | [`WinFormsDemoPlugin`](WinFormsDemoPlugin.cs) | static class | Configures the Workspace demonstrations plugin with its Workspace and optional Notes blocks, the demo wizard and the screen-mode commands. |
 <!-- domains:end -->
 
@@ -68,6 +68,7 @@ The project demonstrates how a product selects its update channel at build time.
 | Styling | Block Selector Styles, which switches this window's block selector shape and colour style live, and the Explorer Bar Designer, which edits a complete explorer bar theme and applies it to the navigation sidebar. |
 | Data And Collections | Visual Grid, the separate raw SourceGrid engine gallery, ObjectSpace, transactional/observable collections, Merkle trees, and Bloom filters. |
 | Integration | Email, WebSockets, database connection controls, Windows input/hooks, sounds, and application services. |
+| Protocols | Kademlia DHT, which runs a network of loopback nodes of [Sphere10.Framework.Communications.Protocols](../../src/Sphere10.Framework.Communications.Protocols/README.md) and stores and looks up pairs from any node. |
 | Utilities | Compression, cryptography, text/image/file transformations, logging output, user settings, scheduling, and visual inheritance. |
 
 Choose a block from the bottom navigation buttons, then open a screen from its menus. Block selection changes the available navigation without changing the active screen. The former generic Block 1/Block 2 and repeated Opt entries are replaced by these functional groups; the original Screen A/B/C examples are under **Workspace > Navigation Samples** as **Calendar And Toolbar**, **Expandable Panels**, and **Task Pane Grids**.

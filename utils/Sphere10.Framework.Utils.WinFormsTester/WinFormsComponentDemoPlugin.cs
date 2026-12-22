@@ -148,6 +148,14 @@ public static class WinFormsComponentDemoPlugin {
 				)
 			)
 			.AddBlock(block => block
+				.WithName("Protocols")
+				.WithImage32x32((Image)Resources.TestBlock32x32.Clone())
+				.AddScreen<KademliaScreen>("Kademlia DHT")
+				.AddMenuItem("Protocols", (Image)Resources.Menu32x32.Clone(), configure: menu => menu
+					.AddShowScreenItem<KademliaScreen>("Kademlia DHT", (Image)Resources.Network16x16.Clone())
+				)
+			)
+			.AddBlock(block => block
 				.WithName("Utilities")
 				.WithImage32x32((Image)Resources.Menu32x32.Clone())
 				.AddScreen<CompressionTestScreen>("Compression")

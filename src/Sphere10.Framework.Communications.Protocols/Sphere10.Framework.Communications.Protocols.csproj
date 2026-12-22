@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFrameworks>$(FrameworkTargetFrameworks)</TargetFrameworks>
+		<IsPackable>true</IsPackable>
+		<PackageReadmeFile>README.md</PackageReadmeFile>
+		<Description>Network protocol implementations for Sphere10 Framework, built on the Communications protocol library. Includes a Kademlia distributed hash table over UDP with k-buckets, iterative lookups, replication, republishing and caching.</Description>
+		<PackageTags>sphere10 framework networking protocols p2p dht kademlia udp</PackageTags>
+		<LangVersion>latest</LangVersion>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="README.md" Pack="true" PackagePath="\" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Sphere10.Framework.Communications\Sphere10.Framework.Communications.csproj" />
+	</ItemGroup>
+
+</Project>

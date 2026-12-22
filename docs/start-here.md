@@ -50,6 +50,7 @@ src/                              # 35 framework projects
 ├── Sphere10.Framework.Data.Sqlite/  # SQLite provider
 ├── Sphere10.Framework.Data.MSSQL/   # SQL Server provider
 ├── Sphere10.Framework.Communications/  # Protocols, networking, mail & RPC
+├── Sphere10.Framework.Communications.Protocols/  # Protocol implementations (Kademlia DHT)
 ├── Sphere10.Framework.CryptoEx/  # Advanced cryptography
 ├── Sphere10.Framework.Windows/   # Windows integration
 ├── Sphere10.Framework.Web/             # ASP.NET-independent web utilities
@@ -107,6 +108,7 @@ var copy = Tools.Json.ReadFromString<AppSettings>(json);
 | Database Access | [Sphere10.Framework.Data](../src/Sphere10.Framework.Data/README.md) |
 | Cryptography | [Sphere10.Framework.CryptoEx](../src/Sphere10.Framework.CryptoEx/README.md) |
 | Networking & RPC | [Sphere10.Framework.Communications](../src/Sphere10.Framework.Communications/README.md) |
+| Network protocols (Kademlia DHT) | [Sphere10.Framework.Communications.Protocols](../src/Sphere10.Framework.Communications.Protocols/README.md) |
 | Windows Desktop | [Sphere10.Framework.Windows](../src/Sphere10.Framework.Windows/README.md) |
 | Windows Forms UI | [Sphere10.Framework.Windows.Forms](../src/Sphere10.Framework.Windows.Forms/README.md) |
 | Shared application, plugins and lifecycle | [Sphere10.Framework.Application](../src/Sphere10.Framework.Application/README.md#shared-ui-framework) |

@@ -34,6 +34,7 @@
 		<ProjectReference Include="..\..\src\Sphere10.HashLib4CSharp\Sphere10.HashLib4CSharp.csproj" />
 		<ProjectReference Include="..\..\src\Sphere10.Framework.Application\Sphere10.Framework.Application.csproj" />
 		<ProjectReference Include="..\..\src\Sphere10.Framework.Communications\Sphere10.Framework.Communications.csproj" />
+		<ProjectReference Include="..\..\src\Sphere10.Framework.Communications.Protocols\Sphere10.Framework.Communications.Protocols.csproj" />
 		<ProjectReference Include="..\..\src\Sphere10.Framework.CryptoEx\Sphere10.Framework.CryptoEx.csproj" />
 		<ProjectReference Include="..\..\src\Sphere10.Framework.Data.Firebird\Sphere10.Framework.Data.Firebird.csproj" />
 		<ProjectReference Include="..\..\src\Sphere10.Framework.Data.MSSQL\Sphere10.Framework.Data.MSSQL.csproj" />
@@ -59,6 +60,8 @@
 		<Compile Update="Screens\ExplorerBarThemeExportForm.cs"><SubType>Form</SubType></Compile>
 		<Compile Update="Screens\ExplorerBarThemeExportForm.Designer.cs"><DependentUpon>ExplorerBarThemeExportForm.cs</DependentUpon></Compile>
 		<Compile Update="Screens\BlockSelectorStylesScreen.cs"><SubType>UserControl</SubType></Compile>
+		<Compile Update="Screens\Protocols\KademliaScreen.cs"><SubType>UserControl</SubType></Compile>
+		<Compile Update="Screens\Protocols\KademliaScreen.Designer.cs"><DependentUpon>KademliaScreen.cs</DependentUpon></Compile>
 		<Compile Update="Screens\BlockSelectorStylesScreen.Designer.cs"><DependentUpon>BlockSelectorStylesScreen.cs</DependentUpon></Compile>
 		<Compile Update="Screens\ChartGalleryScreen.cs"><SubType>UserControl</SubType></Compile>
 		<Compile Update="Screens\ChartGalleryScreen.Designer.cs"><DependentUpon>ChartGalleryScreen.cs</DependentUpon></Compile>

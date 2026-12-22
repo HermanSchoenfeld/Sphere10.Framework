@@ -2,7 +2,7 @@
 
 The tester's demonstration screens, with the sample entities, data sources, helper controls and streams they use.
 
-Each demonstration is an `ApplicationScreen`, except the few forms and user controls noted in the table. `WinFormsDemoPlugin` registers the Workspace and Notes screens, which exercise screen hosting, activation modes, empty and permanent screens and the navigation samples. `WinFormsComponentDemoPlugin` registers the Controls, Data And Collections, Integration and Utilities blocks. Both plugins are in the project folder. A screen that remembers preferences declares a nested `SettingsObject` subclass and overrides `ScreenSettings` to return it. Those nested settings types, enums and records are not listed below. Screens that write chart or log output register it with `DemoLogOutputLifetime` from [Lifecycle](../Lifecycle/README.md), the wizard pages are in [Wizard](../Wizard/README.md), and the images and sounds come from [Resources](../Resources/README.md).
+Each demonstration is an `ApplicationScreen`, except the few forms and user controls noted in the table. `WinFormsDemoPlugin` registers the Workspace and Notes screens, which exercise screen hosting, activation modes, empty and permanent screens and the navigation samples. `WinFormsComponentDemoPlugin` registers the Controls, Data And Collections, Integration, Protocols and Utilities blocks. Both plugins are in the project folder. A screen that remembers preferences declares a nested `SettingsObject` subclass and overrides `ScreenSettings` to return it. Those nested settings types, enums and records are not listed below. Screens that write chart or log output register it with `DemoLogOutputLifetime` from [Lifecycle](../Lifecycle/README.md), the wizard pages are in [Wizard](../Wizard/README.md), and the images and sounds come from [Resources](../Resources/README.md).
 
 The sample types here are test data rather than reusable components. `Employee`, `Address` and `TestCrudDataSource` feed the Visual Grid and CRUD examples, `MyVisualCalendarDataSource` feeds the visual calendar, and `SyntheticByteStream` gives the hex editor a 512 MiB document without allocating it. `ComponentRegistryScreen.cs` and `TestLauncherScreen.cs` are fully commented out and declare no types. `FakeTransparentForm` and `DataSource1<TItem>` are not referenced by any screen.
 
@@ -107,3 +107,9 @@ The sample types here are test data rather than reusable components. `Employee`,
 | [`CommunicationsTestScreen`](Communications/CommunicationsTestScreen.cs) | class | Sends messages over TCP, UDP and WebSocket channels and serves `TestClass` rows through a server WebSocket data source. |
 | [`DataSource1<TItem>`](Communications/TestDataSource.cs) | class | Paged in-memory `SyncBatchDataSourceBase<TestClass>` of 73 generated rows. |
 | [`TestClass`](Communications/TestClass.cs) | class | Sample row with ID, name, colour, date, age and notes, filled with random test data. |
+
+### Protocols
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`KademliaScreen`](Protocols/KademliaScreen.cs) | class | Runs a Kademlia network of loopback nodes, adds and removes nodes, and stores, finds and locates pairs from the selected node, with public async methods that tests drive. |

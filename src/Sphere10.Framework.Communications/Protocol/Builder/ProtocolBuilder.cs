@@ -18,15 +18,21 @@ public class ProtocolBuilder {
 
 	public ProtocolBuilder() : this(SerializerFactory.Default) { }
 
+	/// <summary>Creates a builder whose protocol starts with its own copy of the registrations of <paramref name="baseFactory"/>.</summary>
 	public ProtocolBuilder(SerializerFactory baseFactory) {
 		Guard.ArgumentNotNull(baseFactory, nameof(baseFactory));
-		_protocol = new Protocol();
+		BaseFactory = baseFactory;
+		_protocol = new Protocol { Factory = new SerializerFactory(baseFactory) };
 		ActiveMode = 0;
 	}
 
 	public int ActiveMode { get; private set; }
 
+	/// <summary>The factory whose registrations the protocol's own factory copied when the builder was created. It is never changed.</summary>
 	public SerializerFactory BaseFactory { get; }
+
+	/// <summary>The protocol's own serializer factory, which <see cref="AddSerializers"/> and <see cref="AutoBuildSerializers"/> register into.</summary>
+	public SerializerFactory Factory => _protocol.Factory;
 
 	public ProtocolBuilder SetMode(int mode) {
 		Guard.Argument(mode != 0, nameof(mode), "Handshake (mode 0) cannot be edited directly, use Handshake property.");
@@ -119,16 +125,19 @@ public class ProtocolBuilder {
 		return this;
 	}
 
-	/// <summary>Immediately applies the supplied serializer-factory configuration callback.</summary>
+	/// <summary>Immediately applies the supplied serializer-factory configuration callback to the protocol's own <see cref="Factory"/>.</summary>
 	public ProtocolBuilder AddSerializers(Action<SerializerFactory> serializerFactoryConfig) {
-		serializerFactoryConfig(BaseFactory);
+		// The callback configures the factory the built protocol uses
+		serializerFactoryConfig(Factory);
 		return this;
 	}
 
+	/// <summary>Registers an automatically built serializer in the protocol's own <see cref="Factory"/> for every mode message type that has none.</summary>
 	public ProtocolBuilder AutoBuildSerializers() {
-		foreach(var type in _protocol.Modes.SelectMany(x => x.GetAllUsedMessageTypes())) 
-			if (!BaseFactory.ContainsSerializer(type))
-				BaseFactory.RegisterAutoBuild(type);
+		// Every message type a mode uses gets a built serializer unless the factory already has one
+		foreach(var type in _protocol.Modes.SelectMany(x => x.GetAllUsedMessageTypes()))
+			if (!Factory.ContainsSerializer(type))
+				Factory.RegisterAutoBuild(type);
 		return this;
 	}
 

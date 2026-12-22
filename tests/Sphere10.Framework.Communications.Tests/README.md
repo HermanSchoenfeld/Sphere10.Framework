@@ -1,6 +1,6 @@
 # Sphere10.Framework.Communications.Tests
 
-NUnit tests for [Sphere10.Framework.Communications](../../src/Sphere10.Framework.Communications/README.md). They cover anonymous-pipe and TCP channels, the TCP connection-count policy, endpoint messages, the JSON-RPC service layer, the UDP server, `ProtocolChannel` disposal, typed protocol dispatch and the orchestrator queue, the `Tools.Network` diagnostics and decoders, the network probe data sources, PCAPNG packet capture files, the JSON converter that selects a subtype by a discriminator and `Tools.Mail` delivery.
+NUnit tests for [Sphere10.Framework.Communications](../../src/Sphere10.Framework.Communications/README.md). They cover anonymous-pipe and TCP channels, the TCP connection-count policy, endpoint messages, the JSON-RPC service layer, the UDP server, `ProtocolChannel` disposal, typed protocol dispatch, the orchestrator queue and awaited requests, the `Tools.Network` diagnostics and decoders, the network probe data sources, PCAPNG packet capture files, the JSON converter that selects a subtype by a discriminator and `Tools.Mail` delivery.
 
 ## Run the tests
 
@@ -24,7 +24,7 @@ dotnet test tests/Sphere10.Framework.Communications.Tests/Sphere10.Framework.Com
 
 ## Requirements
 
-- The TCP and UDP cases bind ephemeral loopback ports. They need no external network or service. `ChannelAndRpcTests` is not parallelizable because `TcpSecurityPolicies` holds process-wide state.
+- The TCP, UDP and protocol request cases bind ephemeral loopback ports. They need no external network or service. `ChannelAndRpcTests` is not parallelizable because `TcpSecurityPolicies` holds process-wide state.
 - `MailTlsIntegrationTests` talks to an in-process loopback SMTP listener. It temporarily changes the process-wide SMTP certificate policy, so the fixture is non-parallel.
 - `NetworkDiagnosticsTests` resolves `localhost` and traces the route to `127.0.0.1`. `MacAddressTests` reads the local network interfaces. `NetworkToolProbeTests` connects to listeners it opens on the loopback address, and its closed-port case waits about two seconds for Windows to refuse the connection. None of them sends public network traffic.
 
@@ -102,4 +102,13 @@ Tests for the [protocol domain](../../src/Sphere10.Framework.Communications/Prot
 | Fixture | Purpose |
 | --- | --- |
 | [ProtocolOrchestratorQueueTests](Protocol/ProtocolOrchestratorQueueTests.cs) | Outgoing messages wait for orchestrator startup and keep their order, and a failing message reports its envelope while the queue continues. |
+| [ProtocolRequestTests](Protocol/ProtocolRequestTests.cs) | The envelope's calculated size, the builder's own serializer factory, and awaited requests over loopback UDP with wrong response types, a forged response refused by the sender's filter, timeouts and `Finish`. |
 | [TypedProtocolAdapterTests](Protocol/TypedProtocolAdapterTests.cs) | Typed command, request, response, handshake and generator dispatch, and `ProtocolBuilder` composition. |
+
+### UDP
+
+Tests for the [UDP domain](../../src/Sphere10.Framework.Communications/UDP/README.md).
+
+| Fixture | Purpose |
+| --- | --- |
+| [UDPServerTests](UDP/UDPServerTests.cs) | One client channel per endpoint from `GetChannel`, datagrams reaching their sender's channel, a closed channel replaced by the next datagram, the channel limit dropping new endpoints and `Stop` destroying every channel. |
