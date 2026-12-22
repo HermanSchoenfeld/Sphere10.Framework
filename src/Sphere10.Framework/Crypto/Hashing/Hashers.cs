@@ -232,10 +232,13 @@ public static class Hashers {
 		return result;
 	}
 
+	/// <summary>Borrows a reset hasher for <paramref name="algorithm"/> through a scope that returns it to its pool when disposed.</summary>
+	/// <param name="hasher">The scope's <see cref="HasherScope.Item"/>. Use it only until the scope is disposed.</param>
 	public static HasherScope EnterBorrowHasherScope(CHF algorithm, out IHashFunction hasher) {
-		var pool = GetPool(algorithm);
-		hasher = pool.Borrow();
-		return new HasherScope(pool, hasher);
+		// Hand out the hasher the scope borrowed, which is the one its disposal returns
+		var scope = new HasherScope(GetPool(algorithm));
+		hasher = scope.Item;
+		return scope;
 	}
 
 	public static void RegisterDefaultAlgorithms() {
@@ -262,20 +265,24 @@ public static class Hashers {
 		return pool;
 	}
 
-	/// <summary>Returns a borrowed hasher to its pool when disposed.</summary>
+	/// <summary>Borrows a hasher from a pool when created and returns it to the pool when disposed.</summary>
 	/// <remarks>Keep one concrete using local. Copies must not independently return the same hasher.</remarks>
-	public readonly struct HasherScope : IScope {
+	public readonly struct HasherScope : IScope<IHashFunction> {
 		private readonly HasherPool _pool;
-		private readonly IHashFunction _hasher;
 
-		internal HasherScope(HasherPool pool, IHashFunction hasher) {
+		/// <summary>Borrows a reset hasher from <paramref name="pool"/>.</summary>
+		internal HasherScope(HasherPool pool) {
+			// The guard runs before the borrow, so a rejected call takes nothing from the pool
 			Guard.ArgumentNotNull(pool, nameof(pool));
-			Guard.ArgumentNotNull(hasher, nameof(hasher));
 			_pool = pool;
-			_hasher = hasher;
+			Item = pool.Borrow();
 		}
 
-		public void Dispose() => _pool.Return(_hasher);
+		/// <summary>The borrowed hasher. Use it only until the scope is disposed.</summary>
+		public IHashFunction Item { get; }
+
+		/// <summary>Returns <see cref="Item"/> to its pool.</summary>
+		public void Dispose() => _pool.Return(Item);
 
 		/// <summary>Disposes at once in the calling thread, as <see cref="Dispose"/> does, and returns a completed task.</summary>
 		public ValueTask DisposeAsync() {

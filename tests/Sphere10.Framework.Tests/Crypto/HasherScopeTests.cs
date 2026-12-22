@@ -16,24 +16,34 @@ namespace Sphere10.Framework.Tests;
 [NonParallelizable]
 public class HasherScopeTests {
 	[Test]
-	public void ConstructionRequiresBothPoolAndHasher([Values] bool missingPool) {
-		using var hasher = new ConcatBytes();
+	public void ConstructionRequiresAPool()
+		=> Assert.That(() => new Hashers.HasherScope(null), Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo("pool"));
+
+	[Test]
+	public void ScopeBorrowsItsHasherWhenCreatedAndReturnsItWhenDisposed() {
+		// A hasher returned to the pool waits there for the next borrow
+		using var idle = new ConcatBytes();
 		var pool = new Hashers.HasherPool(() => new ConcatBytes());
-		Assert.That(() => new Hashers.HasherScope(missingPool ? null : pool, missingPool ? hasher : null),
-			Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo(missingPool ? "pool" : "hasher"));
+		pool.Return(idle);
+
+		// Creating the scope takes the idle hasher, so the next borrow makes a new one
+		var scope = new Hashers.HasherScope(pool);
+		Assert.That(scope.Item, Is.SameAs(idle));
+		using var made = pool.Borrow();
+		Assert.That(made, Is.Not.SameAs(idle));
+
+		// Disposing the scope returns its hasher once
+		scope.Dispose();
+		Assert.That(pool.Borrow(), Is.SameAs(idle));
+		using var another = pool.Borrow();
+		Assert.That(another, Is.Not.SameAs(idle));
 	}
 
 	[Test]
-	public void OwnedScopeReturnsItsHasher() {
-		using var hasher = new ConcatBytes();
-		var pool = new Hashers.HasherPool(() => new ConcatBytes());
-		var scope = new Hashers.HasherScope(pool, hasher);
-		scope.Dispose();
-		Assert.That(pool.Borrow(), Is.SameAs(hasher));
-
-		// The pool held the returned hasher once, so the next borrow is a new one
-		using var made = pool.Borrow();
-		Assert.That(made, Is.Not.SameAs(hasher));
+	public void EnterBorrowHasherScopeHandsOutTheScopesHasher() {
+		// The hasher handed out is the one the scope returns
+		using (var scope = Hashers.EnterBorrowHasherScope(CHF.SHA2_256, out var hasher))
+			Assert.That(hasher, Is.SameAs(scope.Item));
 	}
 
 	[Test]
