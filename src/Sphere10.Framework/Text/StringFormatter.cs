@@ -24,11 +24,16 @@ namespace Sphere10.Framework;
 /// </para>
 /// <para>
 /// The static members are for text the whole process formats, whose resolvers modules plug in and out while it runs. A token is answered
-/// by the caller's resolver, when one is given, and then by the registered <see cref="ITokenResolver"/> instances in the order they were
-/// registered. The built-in resolver, registered first, answers <c>CurrentDate</c>, <c>CurrentYear</c> and <c>StartPath</c>. A started
-/// Framework registers its application module's resolvers (the product, company and data folders) and unregisters them when it ends.
+/// by the caller's resolver, when one is given, then, when formatting recursively, by a token name built from tokens, and then by the
+/// registered <see cref="ITokenResolver"/> instances in the order they were registered, whose value is written without the token's
+/// format. Without a caller's resolver the registered resolvers also answer first. The built-in resolver, registered first, answers
+/// <c>CurrentDate</c>, <c>CurrentYear</c> and <c>StartPath</c>. A started Framework registers its application module's resolvers (the
+/// product, company and data folders) and unregisters them when it ends.
 /// </para>
-/// <para>A token that nothing answers is left as written.</para>
+/// <para>
+/// The first resolver to return true decides a token, and a null value writes nothing. A caller's function returns null for a token it
+/// does not know. A token that nothing answers is left as written.
+/// </para>
 /// </remarks>
 public class StringFormatter {
 	private static readonly char TokenStartChar = '{';
@@ -39,6 +44,7 @@ public class StringFormatter {
 	private static readonly SynchronizedList<ITokenResolver> _registeredResolvers = new(new List<ITokenResolver> { new DefaultTokenResolver() });
 
 	private readonly ITokenResolver[] _resolvers;
+	private readonly ITokenResolver[] _fallbackResolvers;
 
 	/// <summary>Creates a formatter that answers tokens from <paramref name="resolvers"/> only, and does not format a resolved value again.</summary>
 	/// <param name="resolvers">The resolvers to ask, in order.</param>
@@ -49,10 +55,17 @@ public class StringFormatter {
 	/// <summary>Creates a formatter that answers tokens from <paramref name="resolvers"/> only.</summary>
 	/// <param name="resolvers">The resolvers to ask, in order.</param>
 	/// <param name="recursive">Whether a resolved value, and a token name built from tokens, is formatted again.</param>
-	public StringFormatter(IEnumerable<ITokenResolver> resolvers, bool recursive = false) {
+	public StringFormatter(IEnumerable<ITokenResolver> resolvers, bool recursive = false)
+		: this(resolvers, Array.Empty<ITokenResolver>(), recursive) {
+	}
+
+	// The static members ask the registered resolvers after the caller's function and a nested token name, as they always have,
+	// and write their value as it is.
+	private StringFormatter(IEnumerable<ITokenResolver> resolvers, ITokenResolver[] fallbackResolvers, bool recursive) {
 		Guard.ArgumentNotNull(resolvers, nameof(resolvers));
 		_resolvers = resolvers.ToArray();
 		Guard.Argument(_resolvers.All(resolver => resolver != null), nameof(resolvers), "A resolver is null");
+		_fallbackResolvers = fallbackResolvers;
 		Recursive = recursive;
 	}
 
@@ -95,7 +108,11 @@ public class StringFormatter {
 	public static void UnregisterResolver(ITokenResolver resolver)
 		=> UnregisterResolvers(new[] { resolver });
 
-	public static string FormatEx(string formatString, params object[] formatArgs) => new StringFormatter(GetRegisteredResolvers(), true).Format(formatString, formatArgs);
+	public static string FormatEx(string formatString, params object[] formatArgs) {
+		// Without a function of the caller's, the registered resolvers answer first, and again after a nested token name.
+		var registered = GetRegisteredResolvers();
+		return CreateRegisteredFormatter(token => TryResolveToken(registered, token, out var value) ? value : null, registered, true).Format(formatString, formatArgs);
+	}
 
 	public static string FormatWithDictionary(string formatString, IDictionary<string, object> userTokenResolver, bool recursive, params object[] formatArgs) {
 		return FormatEx(
@@ -114,8 +131,8 @@ public class StringFormatter {
 		Guard.ArgumentNotNull(@string, nameof(@string));
 		Guard.ArgumentNotNull(userTokenResolver, nameof(userTokenResolver));
 
-		// The caller's function answers first and the registered resolvers the tokens it does not know.
-		return new StringFormatter([new ActionTokenResolver(userTokenResolver), .. GetRegisteredResolvers()], recursive).Format(@string, formatArgs);
+		// The caller's function answers first, then a nested token name, and then the registered resolvers.
+		return CreateRegisteredFormatter(userTokenResolver, GetRegisteredResolvers(), recursive).Format(@string, formatArgs);
 	}
 
 	private string FormatText(string formatString, Dictionary<string, object> alreadyResolved, object[] formatArgs) {
@@ -236,12 +253,11 @@ public class StringFormatter {
 			formatOptions = ":" + tokenSplits.Skip(1).Select(s => s.Trim()).ToDelimittedString(":");
 		}
 
-		// Lookup the token
-		value = ResolveToken(token);
-
-		// Found token, pass it through string.Format with any formatting options if specified
-		if (value != null) {
-			value = string.Format("{0" + (formatOptions ?? string.Empty) + "}", value);
+		// Lookup the token. The first resolver to know it decides it, and pass a value through string.Format with any formatting
+		// options; a null value writes nothing.
+		if (TryResolveToken(_resolvers, token, out value)) {
+			if (value != null)
+				value = string.Format("{0" + (formatOptions ?? string.Empty) + "}", value);
 			return true;
 		}
 
@@ -263,17 +279,22 @@ public class StringFormatter {
 			return true;
 		}
 
-		// None of this formatter's resolvers knows the token, so it stays as written.
-		return false;
-
+		// Only the static members have fallback resolvers, the registered ones, whose value is written as it is. A token no resolver
+		// knows stays as written.
+		return TryResolveToken(_fallbackResolvers, token, out value);
 	}
 
-	// Asks the resolvers in order, so that the first to know a token decides it. A resolver that answers null passes the token on.
-	private object ResolveToken(string token) {
-		foreach (var resolver in _resolvers)
-			if (resolver.TryResolve(token, out var value) && value != null)
-				return value;
-		return null;
+	// The registered resolvers come after the caller's function, which returns null for a token it does not know.
+	private static StringFormatter CreateRegisteredFormatter(Func<string, object> userTokenResolver, ITokenResolver[] registered, bool recursive)
+		=> new([new ActionTokenResolver(userTokenResolver)], registered, recursive);
+
+	// Asks the resolvers in order, so that the first to know a token decides it, even without a value.
+	private static bool TryResolveToken(ITokenResolver[] resolvers, string token, out object value) {
+		foreach (var resolver in resolvers)
+			if (resolver.TryResolve(token, out value))
+				return true;
+		value = null;
+		return false;
 	}
 
 	private static bool IsStandardFormatIndex(string token, out int number, out string formatOptions) {
