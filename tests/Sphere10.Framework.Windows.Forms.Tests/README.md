@@ -93,7 +93,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [ColorMatricesTests](ColorMatricesTests.cs) | Colour matrix identity, multiplication, contrast, interpolation, array conversion and image application. |
 | [ComboBoxSelectionAppearanceTests](ComboBoxSelectionAppearanceTests.cs) | A focused toolbar combo box keeps a grey selection and native keyboard selection. |
 | [ControlCatalogTests](ControlCatalogTests.cs) | Every exported control and form has one named catalogue example, and sample images are released. |
-| [ControlRenderingScopeTests](ControlRenderingScopeTests.cs) | Redraw suppression scopes, nested scopes, reparenting, deferred layout and failure recovery. |
+| [ControlRenderingScopeTests](ControlRenderingScopeTests.cs) | Redraw suppression and paint hold scopes, nested scopes, reparenting, windows replaced or destroyed during a hold, deferred layout and failure recovery. |
 | [ControlStateEventProviderManagerTests](ControlStateEventProviderManagerTests.cs) | State event provider registration, lazy resolution, inheritance and construction failures. |
 | [ControlStateEventProviderTests](ControlStateEventProviderTests.cs) | State event providers for common inputs, containers, combo boxes and split panels attach and detach correctly. |
 | [VisualGridDropDownSizingTests](VisualGridDropDownSizingTests.cs) | CRUD reference dropdown popup dimensions, stretch columns, automatic page size, search and paging. |

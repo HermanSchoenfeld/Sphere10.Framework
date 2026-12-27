@@ -10,6 +10,7 @@ using System;
 using System.Collections;
 using System.ComponentModel;
 using System.Drawing;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -581,6 +582,34 @@ public class ControlRenderingScopeTests {
 		Assert.That(child.NativePaintCount, Is.EqualTo(1));
 	}
 
+	/// <summary>A window destroyed while its paint is held, with no window created in its place during the scope, leaves the hold as it is
+	/// destroyed. The hold then names no window, so it neither treats a later window that reuses the handle as already held nor releases
+	/// and redraws a window that no longer exists.</summary>
+	[Test]
+	public void AWindowDestroyedWhileItsPaintIsHeldLeavesTheHold() {
+		// A shown panel and child with nothing left to paint
+		using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-19000, -19000), ClientSize = new Size(300, 200) };
+		using var parent = new CountingPanel { Dock = DockStyle.Fill };
+		using var child = new CountingPanel { Bounds = new Rectangle(10, 10, 120, 60) };
+		form.Controls.Add(parent);
+		parent.Controls.Add(child);
+		form.Show();
+		System.Windows.Forms.Application.DoEvents();
+		var original = child.Handle;
+
+		// The child's window is destroyed inside the scope, the message loop runs, and nothing asks for another window
+		using (parent.EnterRenderingScope(RenderingSuppression.Paint)) {
+			Assert.That(HeldWindow(child), Is.EqualTo(original), "The scope must hold the child's window.");
+			child.DestroyWindow();
+			for (var pump = 0; pump < 5; pump++)
+				System.Windows.Forms.Application.DoEvents();
+			Assert.Multiple(() => {
+				Assert.That(child.IsHandleCreated, Is.False, "The fixture needs a window that is not created again.");
+				Assert.That(HeldWindow(child), Is.EqualTo(IntPtr.Zero), "The hold must not name a destroyed window.");
+			});
+		}
+	}
+
 	/// <summary>An inner paint scope under an outer redraw scope leaves the release to the outer one, which repaints the whole tree once.</summary>
 	[Test]
 	public void OuterRedrawScopeRepaintsTheWholeTreeOverAnInnerPaintScope() {
@@ -692,6 +721,17 @@ public class ControlRenderingScopeTests {
 		System.Windows.Forms.Application.Run(owner);
 		Assert.That(failure, Is.Null, failure?.ToString());
 		Assert.That(completed, Is.True);
+	}
+
+	// Answers the window the control's paint hold names, or zero when nothing holds the control's paint.
+	private static IntPtr HeldWindow(Control control) {
+		// The scope keeps each control's state in a private table, and the state keeps its hold in a private field
+		var states = typeof(ControlRenderingScope).GetField("_states", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+		var lookup = new object[] { control, null };
+		if (!(bool)states.GetType().GetMethod("TryGetValue").Invoke(states, lookup))
+			return IntPtr.Zero;
+		var hold = lookup[1].GetType().GetField("_paintHold", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(lookup[1]);
+		return hold == null ? IntPtr.Zero : (IntPtr)hold.GetType().GetProperty("Handle").GetValue(hold);
 	}
 
 	private sealed class DefaultHiddenComboBox : ComboBox {
@@ -836,6 +876,9 @@ public class ControlRenderingScopeTests {
 
 		// Destroys the control's window and creates another, as a style change does.
 		public void ReplaceWindow() => RecreateHandle();
+
+		// Destroys the control's window and leaves it without one until something asks for its handle.
+		public void DestroyWindow() => DestroyHandle();
 
 		protected override void WndProc(ref Message message) {
 			if (message.Msg == WinAPI.USER32.WM_ERASEBKGND)
