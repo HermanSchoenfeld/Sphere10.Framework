@@ -9,7 +9,7 @@
 using System;
 using System.Threading.Tasks;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// Refers to one workflow instance of a <see cref="WorkflowOrchestrator"/> by its ID, for code that fires triggers at it. A handle loads

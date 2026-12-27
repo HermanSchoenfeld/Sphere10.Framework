@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// One block of a workflow as its builder recorded it: <c>Main</c>, a command or a trigger block, with the steps directly inside it.

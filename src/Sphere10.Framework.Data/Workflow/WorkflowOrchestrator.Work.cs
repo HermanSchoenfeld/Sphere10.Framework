@@ -13,7 +13,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 // The work: the loop that runs the instances, the units of work with their commit and rollback, and the schedule in memory. The orchestrator
 // has no thread of its own. What has to wait awaits, so an orchestrator whose instances all sleep is one timer. The lock guards the phase, the

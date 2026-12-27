@@ -12,7 +12,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Stateless;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 // The engine: applies the definition to Stateless machines and performs the units of work on an instance's record. It knows nothing of
 // storage. The orchestrator gives each unit its transaction and stores what the unit changed.

@@ -9,9 +9,8 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Sphere10.Framework.Data;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 // The orchestrator's file store: how the files of the instances are created, read and deleted, how the jobs of sleeping instances get into the
 // stored schedule and out of it, and the copy of instances from another store.
@@ -76,12 +75,14 @@ public sealed partial class WorkflowOrchestrator {
 
 	// Matches an instance with its workflow, unless that was done. The caller holds the instance.
 	private void Identify(StoredInstance instance, IWorkflowInstance record = null) {
-		// A workflow whose state class has other members than the instance was written with cannot read its state
+		// A workflow whose state class has other members than the instance was written with cannot read its state. A file written before the
+		// library moved into Sphere10.Framework.Data names the library's classes in their former namespace, which is read as the current one.
 		if (instance.IsIdentified)
 			return;
 		record ??= ReadRecord(instance.ID);
+		var layout = WorkflowLayout.Read(record.Layout);
 		instance.Definition = _definitions.FirstOrDefault(
-			candidate => candidate.Name == record.WorkflowName && candidate.Version == record.WorkflowVersion && candidate.Layout == record.Layout
+			candidate => candidate.Name == record.WorkflowName && candidate.Version == record.WorkflowVersion && candidate.Layout == layout
 		);
 		instance.CanRun = instance.Definition?.StepFingerprint == record.StepFingerprint;
 		instance.IsIdentified = true;
@@ -181,9 +182,10 @@ public sealed partial class WorkflowOrchestrator {
 		var definition = _definitions.FirstOrDefault(candidate => candidate.Name == record.WorkflowName && candidate.Version == record.WorkflowVersion);
 		if (definition == null)
 			return subject + ", which was not added to the orchestrator.";
-		if (definition.Layout == record.Layout)
+		var layout = WorkflowLayout.Read(record.Layout);
+		if (definition.Layout == layout)
 			return subject + " with other steps than the orchestrator has.";
-		var written = record.Layout.Split('\n');
+		var written = layout.Split('\n');
 		var wanted = definition.Layout.Split('\n');
 		return subject + " with other stored members than the orchestrator has, and ImportFrom copies it to a new folder. " +
 			$"Only in the file: {string.Join(" | ", written.Except(wanted))}. Only in the orchestrator: {string.Join(" | ", wanted.Except(written))}.";

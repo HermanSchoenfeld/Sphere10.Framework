@@ -9,7 +9,7 @@
 using System;
 using System.Threading.Tasks;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// What every workflow definition has in common whatever the class of its state: its name, version, fingerprint and listings, and the

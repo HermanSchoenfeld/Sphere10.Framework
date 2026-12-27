@@ -4,9 +4,9 @@
 		<TargetFrameworks>$(FrameworkTargetFrameworks)</TargetFrameworks>
 		<IsPackable>true</IsPackable>
 		<PackageReadmeFile>README.md</PackageReadmeFile>
-		<Description>Universal data access abstraction layer providing ADO.NET enhancements, schema management, connection/transaction scoping, and database-agnostic persistence. Includes DAC helpers, SQL execution and query building, CSV support, and common extensions used by provider packages (SQLite, SQL Server, Firebird, MySQL, PostgreSQL, Oracle, NHibernate).</Description>
+		<Description>Universal data access abstraction layer providing ADO.NET enhancements, schema management, connection/transaction scoping, and database-agnostic persistence. Includes DAC helpers, SQL execution and query building, CSV support, file stores, data-declared forms (definitions in XML or JSON, binding, checking, validation rules, data sources and submission stores), named service registrations, durable workflows (a fluent builder atop Stateless, run by an orchestrator that keeps every instance in an Object Space file of its own), and common extensions used by provider packages (SQLite, SQL Server, Firebird, MySQL, PostgreSQL, Oracle, NHibernate).</Description>
 		<PackageReleaseNotes>Initial public release</PackageReleaseNotes>
-		<PackageTags>ado.net dac sql sql-builder database schema csv</PackageTags>
+		<PackageTags>ado.net dac sql sql-builder database schema csv forms validation workflow orchestration state-machine stateless</PackageTags>
 	</PropertyGroup>
 
 	<ItemGroup>

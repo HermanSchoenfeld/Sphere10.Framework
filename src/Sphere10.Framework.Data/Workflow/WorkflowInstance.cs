@@ -9,7 +9,7 @@
 using System;
 using Sphere10.Framework.Generators;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// The stored record of one workflow instance, and the object the workflow's state machine works on. It holds where the instance is, when

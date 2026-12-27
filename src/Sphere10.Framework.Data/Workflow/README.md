@@ -1,14 +1,16 @@
-# Sphere10.Framework.Workflow
+# Workflows
 
 Durable workflows for Sphere10 Framework. A workflow is written once with a fluent builder, and an orchestrator runs any number of instances of it. Every instance is an Object Space file of its own, and every start, step and trigger is one transaction, so a process that stops at any moment loses at most the units of work in progress. Use it for work that waits for days between steps and has to survive restarts: subscriptions, purchases, reminders and retries.
 
 ## Reference
 
 ```xml
-<PackageReference Include="Sphere10.Framework.Workflow" />
+<PackageReference Include="Sphere10.Framework.Data" />
 ```
 
-In a source checkout, reference `src/Sphere10.Framework.Workflow/Sphere10.Framework.Workflow.csproj`. The library builds on [Object Spaces](../Sphere10.Framework/ObjectSpaces/README.md), on the `GuidFileStore` of [Sphere10.Framework.Data](../Sphere10.Framework.Data/README.md) and on [Stateless](https://github.com/dotnet-state-machine/stateless), which is the only package it references itself.
+The workflows are part of [Sphere10.Framework.Data](../README.md), in the namespace `Sphere10.Framework.Data.Workflow`. In a source checkout, reference `src/Sphere10.Framework.Data/Sphere10.Framework.Data.csproj`. They build on [Object Spaces](../../Sphere10.Framework/ObjectSpaces/README.md), on the `GuidFileStore` of the [file stores](../FileStore/README.md) and on [Stateless](https://github.com/dotnet-state-machine/stateless).
+
+Up to Framework 3.2.9 they were the package `Sphere10.Framework.Workflow`, in the namespace of the same name. A folder written by that package opens unchanged, as [Storage](#storage) describes.
 
 ## A workflow
 
@@ -136,6 +138,8 @@ The schedule is an Object Space of the orchestrator's own. A job says which inst
 
 In memory the schedule is a list of the active instances, sorted by when they are due, which names each by its ID. The loop awaits the first of them.
 
+Each instance's record stores the layout it was written with, which names the classes of the record and the state with their namespaces and members. An instance runs only with a workflow whose layout is the same. A file written before the workflows moved into Sphere10.Framework.Data names the library's own classes in the namespace `Sphere10.Framework.Workflow`, and those names are read as the current ones. The classes of a product keep their names, so renaming a state class or its namespace changes the layout like any other change of its members.
+
 ### Failures
 
 - A process that stops during a unit of work leaves the instance as it was before the unit, and the next start runs the step again.
@@ -172,10 +176,10 @@ var copied = next.ImportFrom(previous, state => state is OldData old ? new Workf
 ## Tests
 
 ```powershell
-dotnet test tests/Sphere10.Framework.Workflow.Tests/Sphere10.Framework.Workflow.Tests.csproj -c Release -p:BuildRevision=0
+dotnet test tests/Sphere10.Framework.Data.Tests/Sphere10.Framework.Data.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~Sphere10.Framework.Data.Tests.Workflow"
 ```
 
-The [tests](../../tests/Sphere10.Framework.Workflow.Tests) cover the builder, the engine, triggers, the subscription demo, the orchestrator with restarts, interrupted work and concurrent instances, the stored schedule, the import, and a folder written by the first build of the library (`Fixtures/workflows-build1`), which every later build has to open.
+The [tests](../../../tests/Sphere10.Framework.Data.Tests/Workflow) cover the builder, the engine, triggers, the subscription demo, the orchestrator with restarts, interrupted work and concurrent instances, the stored schedule, the import, and a folder written by the first build of the library (`Workflow/Fixtures/workflows-build1`), which every later build has to open. That folder was written by the package `Sphere10.Framework.Workflow`, so its tests also prove that the former names of the library's classes are read.
 
 ## Contents
 

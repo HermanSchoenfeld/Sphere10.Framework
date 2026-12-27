@@ -8,8 +8,9 @@
 
 using System;
 using System.Collections.Generic;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>The state the test workflows share: a log of what ran, and the values their conditions and delays read.</summary>
 public class TestState {

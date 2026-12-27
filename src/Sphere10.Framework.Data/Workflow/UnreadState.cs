@@ -6,7 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// Stands in for the state class of an instance whose file is opened for its record alone. The class of the state is known only once the

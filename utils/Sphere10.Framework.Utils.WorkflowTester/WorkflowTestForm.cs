@@ -7,8 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Data.Workflow;
 using Sphere10.Framework.Windows.Forms;
-using Sphere10.Framework.Workflow;
 
 namespace Sphere10.Framework.Utils.WorkflowTester;
 

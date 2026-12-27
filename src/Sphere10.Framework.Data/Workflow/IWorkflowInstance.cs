@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// What a <see cref="WorkflowInstance{TState}"/> holds besides the class of its state, for code that handles instances of every workflow

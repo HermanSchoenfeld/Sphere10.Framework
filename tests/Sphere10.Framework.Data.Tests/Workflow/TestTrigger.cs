@@ -6,7 +6,9 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Workflow.Tests;
+using Sphere10.Framework.Data.Workflow;
+
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>The triggers the test workflows are fired with.</summary>
 public enum TestTrigger {

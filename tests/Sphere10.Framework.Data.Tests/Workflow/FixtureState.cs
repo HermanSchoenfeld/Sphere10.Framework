@@ -10,7 +10,8 @@ namespace Sphere10.Framework.Workflow.Tests;
 
 /// <summary>
 /// The state class of the stored fixture file. Its members are part of that file's layout, so they never change. A test of a new layout
-/// gets a class of its own.
+/// gets a class of its own. Its full name is part of the layout too, as a product's state class is part of the files of its instances, so it
+/// keeps the namespace of the test project that wrote the file before the library moved into Sphere10.Framework.Data.
 /// </summary>
 public class FixtureState {
 

@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// What a step method asks its workflow to do next. A step that returns nothing asks for <see cref="Next"/>.

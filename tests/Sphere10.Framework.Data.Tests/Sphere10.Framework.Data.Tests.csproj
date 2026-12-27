@@ -7,6 +7,9 @@
 
 	<ItemGroup>
 		<None Remove="Resources\TestsDatabase.db3" />
+		<None Update="Workflow\Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+		<None Update="Forms\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+		<None Include="..\..\src\Sphere10.Framework.Data\Forms\Model\form-definition.schema.json" Link="Forms\Fixtures\form-definition.schema.json" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
 	<ItemGroup>

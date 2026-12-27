@@ -7,8 +7,9 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>The workflows that the tests of the orchestrator, its store and its concurrency share.</summary>
 internal static class SampleWorkflows {

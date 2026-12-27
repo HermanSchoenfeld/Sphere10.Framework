@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 // The storage side: the layout an instance of the workflow is stored with, and how its record and state are read from and added to its
 // file. The orchestrator handles instances of every state class through these members.

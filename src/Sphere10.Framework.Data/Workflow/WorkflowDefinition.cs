@@ -12,7 +12,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// A workflow as <see cref="WorkflowBuilder{TState}.Build"/> checked it: its name and version, its blocks and its numbered steps. It is

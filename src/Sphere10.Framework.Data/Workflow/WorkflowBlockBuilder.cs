@@ -13,7 +13,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Stateless;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// Adds the steps of one block of a workflow. A <c>Main</c>, <c>Command</c>, <c>OnTrigger</c>, <c>If</c> or <c>While</c> callback receives

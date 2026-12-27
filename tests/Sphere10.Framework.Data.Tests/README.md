@@ -1,6 +1,6 @@
 # Sphere10.Framework.Data.Tests
 
-NUnit tests for the data-access library: `IDAC` scopes and transactions, the SQLite and SQL Server providers, SQL builder dialects and bulk inserts, the CSV, `DataSet`, object-text and XML helpers, and the NHibernate integration. The project references [Sphere10.Framework.Data](../../src/Sphere10.Framework.Data/README.md), [Sphere10.Framework.Data.NHibernate](../../src/Sphere10.Framework.Data.NHibernate/README.md) and [Sphere10.Framework.NUnit.DB](../../src/Sphere10.Framework.NUnit.DB/README.md), whose `DACTestFixture` creates a temporary database for each database-backed case.
+NUnit tests for the data-access library: `IDAC` scopes and transactions, the SQLite and SQL Server providers, SQL builder dialects and bulk inserts, the CSV, `DataSet`, object-text and XML helpers, the NHibernate integration, the durable workflows and the forms. The project references [Sphere10.Framework.Data](../../src/Sphere10.Framework.Data/README.md), [Sphere10.Framework.Data.NHibernate](../../src/Sphere10.Framework.Data.NHibernate/README.md) and [Sphere10.Framework.NUnit.DB](../../src/Sphere10.Framework.NUnit.DB/README.md), whose `DACTestFixture` creates a temporary database for each database-backed case.
 
 ## Run the tests
 
@@ -79,6 +79,25 @@ JSON serializer tests.
 ### Resources
 
 [TestDatabase.db3](Resources/TestDatabase.db3) is the SQLite database embedded through `Properties/Resource.resx` and copied out by `SqliteDACTests`. The folder contains no fixtures.
+
+### Workflow
+
+The workflow fixtures, moved from the former Sphere10.Framework.Workflow.Tests. `FixtureState` keeps the namespace
+`Sphere10.Framework.Workflow.Tests`, because the stored files of `Workflow/Fixtures/workflows-build1` name it. Run them with
+`--filter "FullyQualifiedName~Sphere10.Framework.Data.Tests.Workflow"`.
+
+| Fixture | Purpose |
+| --- | --- |
+| [WorkflowBuilderTests](Workflow/WorkflowBuilderTests.cs) | What the workflow builder records and what `Build` rejects. |
+| [WorkflowEngineTests](Workflow/WorkflowEngineTests.cs) | The units of work of a start and of a step of Main, one verb and one step result at a time. |
+| [WorkflowTriggerTests](Workflow/WorkflowTriggerTests.cs) | The unit of work of a trigger: its block, the While rule and a step's own handling of a trigger. |
+| [SubscriptionDemoTests](Workflow/SubscriptionDemoTests.cs) | The subscription workflow of the design demo from start to end, left alone and cancelled by each of its two triggers. |
+| [WorkflowOrchestratorTests](Workflow/WorkflowOrchestratorTests.cs) | Workflows on an orchestrator over a folder: starts, steps, triggers, failures with their rollback, the schedule, and what the folder holds afterwards. |
+| [WorkflowConcurrencyTests](Workflow/WorkflowConcurrencyTests.cs) | Several instances side by side, calls while a step runs, starts while the orchestrator starts or stops, and what a blocking step or trigger leaves running. |
+| [WorkflowStoreTests](Workflow/WorkflowStoreTests.cs) | The instance files: their names, what a start makes of files an interrupted process, another build or damage left, and what decides whether a unit of work happened. |
+| [WorkflowScheduleTests](Workflow/WorkflowScheduleTests.cs) | The scheduler's Object Space: a job for exactly the sleeping instances, a start that trusts it, and its rebuilding when lost, damaged or behind. |
+| [FixtureStoreTests](Workflow/FixtureStoreTests.cs) | Opens and continues `Workflow/Fixtures/workflows-build1`, a folder written by the Sphere10.Framework.Workflow package, so a build that can no longer read it fails. |
+| [StatelessBehaviourTests](Workflow/StatelessBehaviourTests.cs) | Pins the Stateless behaviours the engine leans on, so a package upgrade that changes one fails here. |
 
 ### Xml
 

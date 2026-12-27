@@ -12,8 +12,10 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using Sphere10.Framework.Data.Workflow;
+using Sphere10.Framework.Workflow.Tests;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>
 /// Opens a store that the first build of the library wrote, so a later build that can no longer read it fails here. The folder
@@ -82,10 +84,49 @@ public class FixtureStoreTests {
 		Assert.That(await run.Orchestrator.GetWorkflowsAsync(WorkflowStatus.Suspended), Is.Empty);
 	}
 
+	/// <summary>
+	/// The files name the library's classes in the namespace they had before the library moved into Sphere10.Framework.Data, and they match
+	/// their workflow only because those names are read as the current ones. The name of the state class, which is the test's own, stays.
+	/// </summary>
+	[Test]
+	public void StoreOfTheFirstBuild_NamesTheLibraryClassesInTheirFormerNamespace() {
+		// Every instance file holds a layout in the former names
+		var folder = CopyFixture(out var cleanup);
+		using var scope = cleanup;
+		var files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(path => Path.GetFileName(path) != "scheduler.db").ToArray();
+		Assert.That(files, Has.Length.EqualTo(2));
+		var definition = Sleeper();
+		foreach (var path in files) {
+			string stored;
+			using (var space = WorkflowInstanceFile.Open<UnreadState>(path, null))
+				stored = space.GetAll<WorkflowInstance<UnreadState>>().Single().Layout;
+			Assert.That(stored, Does.StartWith("Sphere10.Framework.Workflow.WorkflowInstance`1[Sphere10.Framework.Workflow.Tests.FixtureState]: "));
+			Assert.That(stored, Does.Contain(" Sphere10.Framework.Workflow.WorkflowHistoryRecord[]"));
+
+			// The layout differs from this build's as it is stored, and equals it as it is read
+			Assert.That(stored, Is.Not.EqualTo(definition.Layout));
+			Assert.That(WorkflowLayout.Read(stored), Is.EqualTo(definition.Layout));
+			Assert.That(definition.Layout, Does.Contain("Sphere10.Framework.Data.Workflow.WorkflowInstance`1[Sphere10.Framework.Workflow.Tests.FixtureState]: "));
+		}
+	}
+
+	/// <summary>Only the classes the library had in its former namespace are renamed. A product's classes and a longer namespace are not.</summary>
+	[Test]
+	public void LayoutOfTheFirstBuild_RenamesOnlyTheLibraryClasses() {
+		Assert.That(
+			WorkflowLayout.Read("Sphere10.Framework.Workflow.WorkflowInstance`1[Product.State]: Status Sphere10.Framework.Workflow.WorkflowStatus, History Sphere10.Framework.Workflow.WorkflowHistoryRecord[]\n"),
+			Is.EqualTo("Sphere10.Framework.Data.Workflow.WorkflowInstance`1[Product.State]: Status Sphere10.Framework.Data.Workflow.WorkflowStatus, History Sphere10.Framework.Data.Workflow.WorkflowHistoryRecord[]\n")
+		);
+		var product = "Sphere10.Framework.Workflow.Tests.FixtureState: Text System.String, Kind Sphere10.Framework.Workflow.Unknown, Other My.Sphere10.Framework.Workflow.WorkflowStatus\n";
+		Assert.That(WorkflowLayout.Read(product), Is.EqualTo(product));
+		Assert.That(WorkflowLayout.Read(Sleeper().Layout), Is.EqualTo(Sleeper().Layout));
+		Assert.That(WorkflowLayout.Read(null), Is.Null);
+	}
+
 	// Copies the fixture into a new folder, because a test never writes to the stored files, and gives the scope that deletes the folder.
 	private static string CopyFixture(out IDisposable cleanup) {
 		var folder = OrchestratorRun.NewFolder(out cleanup);
-		Tools.FileSystem.CopyDirectory(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "workflows-build1"), folder, true);
+		Tools.FileSystem.CopyDirectory(Path.Combine(TestContext.CurrentContext.TestDirectory, "Workflow", "Fixtures", "workflows-build1"), folder, true);
 		return folder;
 	}
 

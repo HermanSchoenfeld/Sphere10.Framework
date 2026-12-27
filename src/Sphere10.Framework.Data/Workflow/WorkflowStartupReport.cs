@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// What a <see cref="WorkflowOrchestrator"/> found in its file store when it began to run. It has read the record of every instance once

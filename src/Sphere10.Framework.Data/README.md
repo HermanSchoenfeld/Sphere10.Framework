@@ -2,7 +2,7 @@
 
 <!-- Copyright (c) 2018-Present Herman Schoenfeld. All rights reserved. Author: Herman Schoenfeld (sphere10.com) -->
 
-**Database-agnostic data access layer** providing the `IDAC` interface, SQL builders, transaction scopes, schema introspection, and data format utilities for CSV, JSON, and XML.
+**Database-agnostic data access layer** providing the `IDAC` interface, SQL builders, transaction scopes, schema introspection, data format utilities for CSV, JSON, and XML, file stores, durable workflows, forms declared as data and named service registrations.
 
 ## 📦 Installation
 
@@ -45,6 +45,7 @@ Every folder of `Sphere10.Framework.Data` is a domain with its own README, which
 | [SQLBuilder](SQLBuilder/README.md) | A fluent, dialect-aware SQL script builder with provider dialects, decorators for batching, paging and table-based variables, and command and specification objects. | [source](SQLBuilder/) |
 | [Schema](Schema/README.md) | An in-memory model of a relational database schema with tables, columns, keys, constraints, triggers and dependency analysis. | [source](Schema/) |
 | [Scopes](Scopes/README.md) | `DACScope`, the ambient connection and transaction scope that every [DAC](DAC/README.md) command runs inside. | [source](Scopes/) |
+| [Workflow](Workflow/README.md) | Durable workflows written with a fluent builder over Stateless state machines, run by an orchestrator that keeps every instance in an Object Space file of its own and the schedule in another. | [source](Workflow/) |
 | [XML](XML/README.md) | XML serialization through `Tools.Xml`, a deep object-graph serializer, an XML-file-backed dictionary and supporting XML value types. | [source](XML/) |
 
 ### Project root
@@ -508,6 +509,37 @@ using var stream = store.Open(key, FileMode.Open, FileAccess.Read);
 - `KeyTransformedFileStore<TFromKey, TToKey>` - Exposes another store under a different key type
 
 A `GuidFileStore` also keeps large or binary data outside a database, with each row storing only the file's `Guid` key. The [File Store README](FileStore/README.md) describes that pattern and the stores' pitfalls.
+
+## 🔁 Workflows
+
+The namespace `Sphere10.Framework.Data.Workflow` runs durable workflows. A workflow is written once with `WorkflowBuilder`, and a `WorkflowOrchestrator` over a `GuidFileStore` keeps each of its instances in an Object Space file of its own, so work that waits for days between steps survives restarts:
+
+```csharp
+var orchestrator = new WorkflowOrchestrator(new GuidFileStore(folder));
+orchestrator.AddWorkflow(subscription);
+var running = orchestrator.RunAsync(cancel);
+orchestrator.StartWorkflow("NewSubscription", new SubscriptionState { Active = true }, out var id);
+```
+
+The workflows reference [Stateless](https://github.com/dotnet-state-machine/stateless). Up to Framework 3.2.9 they were the package `Sphere10.Framework.Workflow`, and folders that package wrote open unchanged. The [Workflow README](Workflow/README.md) describes the builder, the orchestrator, the storage and its constraints.
+
+## 🧾 Forms
+
+The namespace `Sphere10.Framework.Data.Forms` processes forms declared as data. A form is written once, in markup whose root is `<Form>` or in JSON, as a data model of its own (`Form`, `FormSection`, the fields, the rules and `<Success>`). `FormMarkup` reads and writes it and names each problem with its line and column, `FormBinder` binds it with values and options, `FormValidator` checks a submission, and `FormProcessor` stores it:
+
+```csharp
+services.AddSingleton<IFormDefinitionStore>(new FileFormDefinitionStore("forms"));
+services.AddSingleton<IFormSubmissionStore>(new FileFormSubmissionStore("submissions"));
+services.AddSingleton<IFileStore<Guid>>(new GuidFileStore("uploads"));
+services.AddFormDataProcessor();
+
+var read = FormMarkup.ReadXml(markup, FormMarkupOptions.Safe);
+var form = await provider.GetRequiredService<FormBinder>().BindAsync(read.Form, new FormBindContext());
+```
+
+`AddFormDataServices` registers what reading, binding and validating need, and `AddFormDataProcessor` adds the processor for a host that registers the stores. A host that draws forms references `Sphere10.Framework.Web.VisualRenderer` as well and calls its `AddFormServices` or `AddFormProcessor`, which add the preparer and the content writer. Up to Framework 3.2.9 the forms were the package `Sphere10.Framework.Forms`, and every form written for it reads, writes and hashes the same. The [Forms README](Forms/README.md) describes the vocabulary, data sources, repeaters, tokens, validation rules and messages, the success message and the stores.
+
+The forms name their providers, sources, rule sets and evaluators through the [named service registrations](IoC/README.md) (`AddNamedSingleton`, `GetNamedService`), which this package holds with their namespaces unchanged. The forms and the named registrations are why the package references `Sphere10.Framework.Communications` (for `JsonSubTypeConverter`) and `Microsoft.Extensions.DependencyInjection.Abstractions`.
 
 ## 🔌 Database-Specific Packages
 

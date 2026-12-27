@@ -9,7 +9,7 @@
 using System;
 using Sphere10.Framework.Generators;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// What the stored schedule holds of a sleeping instance. These members are the layout of the schedule's file. A build that changes them

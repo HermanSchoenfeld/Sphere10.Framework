@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// What a <see cref="WorkflowOrchestrator"/> tells about one stored workflow instance at the time it was asked. It is a copy for screens,

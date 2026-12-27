@@ -10,7 +10,7 @@ using System;
 using System.Threading.Tasks;
 using Stateless;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// One step of a workflow as its builder recorded it: its number, the verb that added it and what that verb was given. The definition

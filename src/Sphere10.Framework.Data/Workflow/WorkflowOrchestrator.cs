@@ -11,9 +11,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Sphere10.Framework.Data;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// Runs workflows. Every instance is an Object Space file of its own in a file store, named by the instance's ID, and the schedule of the

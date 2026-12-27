@@ -13,8 +13,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Stateless;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>
 /// Pins the behaviours of the Stateless package that the workflow engine leans on, so an upgrade of the package that changes one of them

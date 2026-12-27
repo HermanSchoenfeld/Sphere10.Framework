@@ -8,7 +8,7 @@
 
 using System.IO;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>What the Object Space files of the orchestrator have in common, which are those of the instances and that of the schedule.</summary>
 internal static class WorkflowFile {

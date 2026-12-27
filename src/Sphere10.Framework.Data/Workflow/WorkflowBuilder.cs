@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Stateless.Reflection;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>The entry point of the workflow builder. <see cref="CreateBuilder{TState}"/> starts the definition of a workflow.</summary>
 public static class WorkflowBuilder {

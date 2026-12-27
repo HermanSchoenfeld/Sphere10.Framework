@@ -162,7 +162,7 @@ Folder guides inside these projects:
 
 | Project | Description | README |
 |---------|-------------|--------|
-| **Sphere10.Framework.Data** | Database-agnostic `IDAC` contract, SQL builders, transaction scopes, schema metadata and CSV, JSON and XML utilities | [View](../src/Sphere10.Framework.Data/README.md) |
+| **Sphere10.Framework.Data** | Database-agnostic `IDAC` contract, SQL builders, transaction scopes, schema metadata, CSV, JSON and XML utilities, durable workflows, forms declared in markup or JSON (inspection with line and column, binding, validation, submissions and stores) and named service registrations | [View](../src/Sphere10.Framework.Data/README.md) |
 | **Sphere10.Framework.Data.Sqlite** | SQLite provider for file and in-memory databases | [View](../src/Sphere10.Framework.Data.Sqlite/README.md) |
 | **Sphere10.Framework.Data.MSSQL** | SQL Server provider | [View](../src/Sphere10.Framework.Data.MSSQL/README.md) |
 | **Sphere10.Framework.Data.Firebird** | Firebird provider for server and embedded databases | [View](../src/Sphere10.Framework.Data.Firebird/README.md) |

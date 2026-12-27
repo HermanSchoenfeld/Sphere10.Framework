@@ -9,8 +9,9 @@
 using System;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>Drives a workflow's engine in tests the way the orchestrator drives it for a due instance.</summary>
 internal static class WorkflowTestExtensions {

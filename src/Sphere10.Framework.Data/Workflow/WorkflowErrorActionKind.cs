@@ -6,7 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>What a <see cref="WorkflowErrorAction"/> asks for after a step of <c>Main</c> has thrown.</summary>
 public enum WorkflowErrorActionKind {

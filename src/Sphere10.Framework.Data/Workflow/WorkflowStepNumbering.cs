@@ -8,7 +8,7 @@
 
 using System.Collections.Generic;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// Hands out the numbers of a workflow's steps and keeps the lookup from string label to number. One numbering serves the workflow builder

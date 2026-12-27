@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// What a workflow's <c>OnError</c> handler asks for after a step of <c>Main</c> has thrown and its transaction has been rolled back.

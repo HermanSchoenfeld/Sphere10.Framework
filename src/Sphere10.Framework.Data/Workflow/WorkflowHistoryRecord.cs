@@ -9,7 +9,7 @@
 using System;
 using Sphere10.Framework.Generators;
 
-namespace Sphere10.Framework.Workflow;
+namespace Sphere10.Framework.Data.Workflow;
 
 /// <summary>
 /// One entry in the history a workflow instance keeps of its own units of work: its start, each step of <c>Main</c>, each trigger and each
