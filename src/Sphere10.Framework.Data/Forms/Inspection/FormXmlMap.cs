@@ -13,9 +13,8 @@ using System.Reflection;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Serialization;
-using Sphere10.Framework.Web.VisualRenderer;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Pairs the objects of a form that the markup reader read with the elements they were read from, so that a problem with an object can be
@@ -23,19 +22,16 @@ namespace Sphere10.Framework.Forms;
 /// of the vocabulary, which is how the reader reads markup. What the markup holds that is not read the reader reports itself.
 /// </summary>
 internal sealed class FormXmlMap : FormMapBase {
-	private readonly VisualMarkupVocabulary _vocabulary;
+	private readonly FormMarkupVocabulary _vocabulary = FormMarkupVocabulary.Instance;
 	private readonly XElement _root;
 	private readonly Dictionary<XElement, object> _objects = new(ReferenceEqualityComparer.Instance);
 
 	/// <summary>Maps a form to the markup it was read from.</summary>
 	/// <param name="root">The form as it was read, with its old shapes kept.</param>
 	/// <param name="element">The form's element, parsed with its line information.</param>
-	/// <param name="vocabulary">The vocabulary it was read with.</param>
-	public FormXmlMap(object root, XElement element, VisualMarkupVocabulary vocabulary) {
+	public FormXmlMap(object root, XElement element) {
 		Guard.ArgumentNotNull(root, nameof(root));
 		Guard.ArgumentNotNull(element, nameof(element));
-		Guard.ArgumentNotNull(vocabulary, nameof(vocabulary));
-		_vocabulary = vocabulary;
 		_root = element;
 		Map(root, element);
 	}
@@ -87,13 +83,13 @@ internal sealed class FormXmlMap : FormMapBase {
 		var declared = (list != null
 				? property.GetCustomAttributes<XmlArrayItemAttribute>(true).Select(item => (Name: item.ElementName, Type: item.Type ?? itemType))
 				: property.GetCustomAttributes<XmlElementAttribute>(true).Select(item => (Name: item.ElementName, Type: item.Type ?? itemType)))
-			.Select(kind => (Name: !string.IsNullOrEmpty(kind.Name) ? kind.Name : list != null ? kind.Type.Name : property.Name, kind.Type))
+			.Select(kind => (Name: !string.IsNullOrEmpty(kind.Name) ? kind.Name : list != null ? FormMarkupVocabulary.ElementNameOf(kind.Type) : property.Name, kind.Type))
 			.ToArray();
 		var kinds = (declared.Length > 0
 				? declared
 				: itemType.IsAbstract
-					? _vocabulary.Types.Where(itemType.IsAssignableFrom).Select(type => (type.Name, Type: type)).ToArray()
-					: [(property.PropertyType.IsArray ? itemType.Name : property.Name, itemType)])
+					? _vocabulary.Types.Where(itemType.IsAssignableFrom).Select(type => (Name: FormMarkupVocabulary.ElementNameOf(type), Type: type)).ToArray()
+					: [(property.PropertyType.IsArray ? FormMarkupVocabulary.ElementNameOf(itemType) : property.Name, itemType)])
 			.GroupBy(kind => kind.Name, StringComparer.Ordinal)
 			.ToDictionary(group => group.Key, group => group.Select(kind => kind.Type).ToHashSet(), StringComparer.Ordinal);
 		return holder.Elements()

@@ -6,6 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using Sphere10.Framework.Data.Forms;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -91,6 +92,7 @@ public abstract partial class RecursiveRendererBase<TOutput> : IRenderer<TOutput
 				FormView item => Render(item),
 				FormSectionView item => Render(item),
 				FieldView item => Render(item),
+				CaptchaView item => Render(item),
 
 				BulletedList items => RenderBulletedList(items),
 				NumberedList items => RenderNumberedList(items),

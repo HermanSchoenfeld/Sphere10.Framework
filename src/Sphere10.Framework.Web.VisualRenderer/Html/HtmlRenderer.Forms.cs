@@ -76,15 +76,7 @@ public partial class HtmlRenderer {
 					new RenderTokens { ["control_id"] = GetControlId(anchor, field), ["text"] = Render(field.Error) }
 				))),
 				["contents"] = RenderChildPageItems(),
-				["captcha"] = form.CaptchaSiteKey.IsNullOrWhiteSpace() && form.CaptchaFrameUrl.IsNullOrWhiteSpace()
-					? string.Empty
-					: RenderTemplate(
-						"form_captcha",
-						new RenderTokens {
-							["site_key"] = Encode(form.CaptchaSiteKey ?? string.Empty, true, false, false),
-							["frame_url"] = Encode(form.CaptchaFrameUrl ?? string.Empty, true, false, false)
-						}
-					),
+				["captcha"] = form.SubmitCaptcha == null ? string.Empty : RenderCaptcha(form.SubmitCaptcha),
 				["errors_hidden"] = form.Errors.Length == 0 ? " hidden" : string.Empty,
 				["errors"] = form.Errors.Select(Render).ToDelimittedString("<br />"),
 				["submit"] = RenderTemplate(
@@ -112,6 +104,26 @@ public partial class HtmlRenderer {
 				["contents"] = RenderChildPageItems()
 			}
 		);
+
+	/// <summary>Renders a captcha that stands among the fields, where its author wrote it. A form drawn as answers shows none.</summary>
+	/// <param name="captcha">The captcha.</param>
+	protected override string Render(CaptchaView captcha) => IsFormView() ? string.Empty : RenderCaptcha(captcha);
+
+	/// <summary>
+	/// Renders the holder of a captcha, which the forms runtime fills with the captcha or with the receiver's frame, or nothing when the host
+	/// supplied no captcha. It is drawn among the fields or, for the form's <see cref="FormView.SubmitCaptcha"/>, after the submit button.
+	/// </summary>
+	/// <param name="captcha">The captcha.</param>
+	protected virtual string RenderCaptcha(CaptchaView captcha)
+		=> !captcha.IsShown
+			? string.Empty
+			: RenderTemplate(
+				"form_captcha",
+				new RenderTokens {
+					["site_key"] = Encode(captcha.SiteKey ?? string.Empty, true, false, false),
+					["frame_url"] = Encode(captcha.FrameUrl ?? string.Empty, true, false, false)
+				}
+			);
 
 	/// <summary>Renders a typed input: a line, a text area or a hidden value, with the native constraints of its kind and rules.</summary>
 	/// <param name="input">The input.</param>
@@ -275,6 +287,35 @@ public partial class HtmlRenderer {
 		if (file.Kind == FormFileKind.Photo)
 			attributes.Append(" capture=\"environment\"");
 		return RenderFormField(anchor, file, RenderTemplate("form_file", GetControlTokens(anchor, file, attributes)), true);
+	}
+
+	/// <summary>
+	/// Renders a signature: a box to draw in as with a pen, with Redo, Finish, which signs it, and Type instead, each named after the field for
+	/// screen readers, and the line that shows when it was signed. The signature script, which the page loads
+	/// only when it holds a signature, brings it to life, and the forms script posts it as it posts any attachment. A form drawn as answers
+	/// shows the stored drawing, when the host gives its address, and when it was signed.
+	/// </summary>
+	/// <param name="signature">The signature field.</param>
+	protected virtual string RenderSignature(FileView signature) {
+		if (IsFormView()) {
+			var text = Render(SignatureBoxChecker.DescribeSigned(signature.SignedUtc, signature.SignedZone));
+			return RenderFormValue(
+				signature,
+				signature.Value.IsNullOrEmpty() ? null :
+				signature.FileUrl.IsNullOrWhiteSpace() || !Tools.Url.IsNavigable(signature.FileUrl) ? text :
+				RenderTemplate("form_value_signature", new RenderTokens {
+					["url"] = Encode(signature.FileUrl, true, false, false),
+					["alt"] = Encode(signature.Label ?? signature.Name, true, false, false),
+					["text"] = text
+				})
+			);
+		}
+		var anchor = GetFormAnchor();
+		var attributes = GetCommonAttributes(anchor, signature).Replace(" required", " aria-required=\"true\"");
+		var tokens = GetControlTokens(anchor, signature, attributes);
+		tokens["placeholder"] = Render(signature.Placeholder.IsNullOrWhiteSpace() ? "Sign here" : signature.Placeholder);
+		tokens["runtime"] = SignatureRuntimeMarker;
+		return RenderFormField(anchor, signature, RenderTemplate("form_signature", tokens), false);
 	}
 
 	/// <summary>Renders the frame of a field to fill in: its label, its control, its help and the slot of its message.</summary>

@@ -25,5 +25,11 @@
 		<None Update="Forms\forms-script-harness.js" CopyToOutputDirectory="PreserveNewest" />
 		<None Update="Forms\forms-captcha-harness.js" CopyToOutputDirectory="PreserveNewest" />
 		<None Update="Forms\forms-success-harness.js" CopyToOutputDirectory="PreserveNewest" />
+		<None Update="Forms\forms-redirect-harness.js" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<!-- The forms drawn before the form model moved to Sphere10.Framework.Data, which the split must draw the same. -->
+	<ItemGroup>
+		<None Update="Forms\golden-forms-html.json" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 </Project>

@@ -179,8 +179,8 @@ Every type in the following table derives from `Block`, either directly or throu
 | `TableOfContents` | `Block` | `Color`, `Entries`: navigation marker plus optional prepared text entries. |
 | `Database` | `Block` | `Properties`, `Records`: ordered typed records and values. `Title`, `Icon`, `Views` and `Sources` show them through [database views](database-views.md). |
 | `LibraryNavigation` | `Block` | `Library`, `Title`, `Url`, `Current`, `Items`: the navigation of a `LibraryPage`. |
-| `Form` | `Block` | A form as its author writes it, in markup or JSON: `Name`, `Version`, `Title`, `Description`, `Summary`, `DataSources`, `ValidationRules`, `Sections`, `Submit` and `Success`. Plain data in `Sphere10.Framework.Web.VisualRenderer.Forms`; `Sphere10.Framework.Forms` prepares it into a `FormView`. See [forms](forms.md). |
-| `FormView` | `Container` | `Name`, `Version`, `Hash`, `Mode`, `Action`, submit text and outcome messages, `Errors`: a prepared form drawn to fill in, edit or read. Its children are `FormSectionView`s, columns, fields and other blocks. See [forms](forms.md). |
+| `EmbeddedForm` | `Block` | `Form`, `Problems`: the `<Form>` element of page markup, holding a form of the form model (`Sphere10.Framework.Data.Forms`), which `FormMarkup` reads and writes. `FormPreparer` replaces it with a `FormView` when `VisualPagePreparer` prepares the page. See [forms](forms.md). |
+| `FormView` | `Container` | `Name`, `Version`, `Hash`, `Mode`, `Action`, submit text and outcome messages, `SubmitCaptcha`, `Errors`: a prepared form drawn to fill in, edit or read. Its children are `FormSectionView`s, columns, fields and other blocks. See [forms](forms.md). |
 | `FormSectionView` | `Container` | `Title`, `Description`: a titled group of fields and blocks in a form. |
 | `FieldView` | `Block` | The abstract base of `InputView`, `ChoiceView`, `CheckBoxView` and `FileView`: `Name`, `Label`, `Help`, `Placeholder`, `Required`, resolved messages, `Value`, `Rules` and the server's `Error`. See [forms](forms.md). |
 | `Html` | `Block` | `Markup`: explicit trusted HTML. Its text output is its `PlainText`. |
@@ -414,7 +414,7 @@ These types consume the model or describe its output; they are not page children
 | `DatabaseViewContent` | The `Database`, `View`, `Columns`, `Rows` and `Groups` that one view shows, resolved from its keys. Both renderers build their views from it, and a subclass can do the same. |
 | `VisualRenderingContext` | Per-call `Page`, `Options`, `RenderingStack`, `CurrentRenderingNode`, `CurrentIndex`, `GetParentRenderingNode()` and `GetAnchor(...)`. |
 | `VisualMarkup`, `VisualMarkupOptions`, `VisualMarkupResult`, `VisualMarkupProblem` | Read markup into the model and write it back, with each problem at its line and column. `VisualMarkupOptions.Full` reads every element; `Safe` is for markup that strangers write. |
-| `VisualPagePreparer`, `IVisualNodePreparer`, `VisualNodePreparerBase<TNode>`, `VisualPrepareContext` | Replace each block that needs preparing, such as a `Form`, with what it prepares into before rendering. |
+| `VisualPagePreparer`, `IVisualNodePreparer`, `VisualNodePreparerBase<TNode>`, `VisualPrepareContext` | Replace each block that needs preparing, such as an `EmbeddedForm`, with what it prepares into before rendering. |
 
 `RenderSnippet` renders the supplied node without a page frame. A block is rendered inside a page made for it, without a title; a `Page` is rendered with `Frame = false` and `ShowTitle = false`, and another page with `Frame = false`. A `Record` cannot be rendered on its own. HTML snippets still need a host that loads the chosen styles/scripts.
 

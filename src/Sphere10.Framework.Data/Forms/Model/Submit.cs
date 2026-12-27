@@ -10,11 +10,16 @@ using System.ComponentModel;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>How a form is submitted and what follows: the button's text, the message of a sent form or the page shown instead.</summary>
 [JsonObject(MemberSerialization.OptIn)]
 public sealed record Submit {
+
+	/// <summary>The name of the submit button, which a <see cref="CaptchaBlock"/> gives to stand in the button's row, or null for none.</summary>
+	[XmlAttribute("name")]
+	[JsonProperty("name", NullValueHandling = NullValueHandling.Ignore)]
+	public string Name { get; init; }
 
 	/// <summary>The text of the submit button, or null for the renderer's default.</summary>
 	[XmlAttribute("text")]

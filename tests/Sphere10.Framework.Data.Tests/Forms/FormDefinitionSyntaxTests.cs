@@ -14,13 +14,10 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Sphere10.Framework.Communications;
-using Sphere10.Framework.Forms;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 using File = System.IO.File;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
 /// A form definition reads and writes as XML and as JSON with one vocabulary. The fixtures are the forms of the plan, a form that
@@ -106,7 +103,7 @@ public class FormDefinitionSyntaxTests {
 				"DropDownList Country", "DropDownList Budget", "TextBox Question", "HiddenField Page"
 			})
 		);
-		Assert.That(form.Sections[0].Children.Take(3), Is.All.InstanceOf<Columns>());
+		Assert.That(form.Sections[0].Children.Take(3), Is.All.InstanceOf<FormColumns>());
 		Assert.That(form.GetAllFields().Where(field => field.Required).Select(field => field.Id),
 			Is.EqualTo(new[] { "FirstName", "LastName", "Phone", "Email", "Country", "Budget", "Question" }));
 		Assert.That(form.Field("FirstName").Label, Is.EqualTo("First name"));
@@ -129,7 +126,7 @@ public class FormDefinitionSyntaxTests {
 		// A few members of each kind.
 		Assert.That(form.Version, Is.EqualTo("3"));
 		Assert.That(form.Summary, Is.EqualTo("{FullName} ({Email})"));
-		Assert.That(form.GetAllBlocks().OfType<Column>().Select(column => column.Width), Is.EqualTo(new[] { 2d, 1d }));
+		Assert.That(form.GetAllBlocks().OfType<FormColumn>().Select(column => column.Width), Is.EqualTo(new[] { 2d, 1d }));
 		Assert.That(states.Provider, Is.EqualTo(DataSource.UrlProvider));
 		Assert.That(states.Resolve, Is.EqualTo(FormDataSourceResolve.Load));
 		Assert.That(states.ValueField + "/" + states.TextField, Is.EqualTo("code/name"));
@@ -138,10 +135,33 @@ public class FormDefinitionSyntaxTests {
 		Assert.That(seats.Min + ".." + seats.Max, Is.EqualTo("1..500"));
 		Assert.That(form.Sections[0].Display, Is.EqualTo(FormDisplayPolicy.HiddenWhenEmpty));
 		Assert.That(((CheckBox)form.Field("Consent")).Convention, Is.EqualTo(FormCheckBoxDisplayConvention.TrueFalse));
-		Assert.That(form.GetAllBlocks().OfType<Paragraph>().Single(paragraph => paragraph.Id == "Intro").Content, Is.EqualTo(new object[] { "Tell us about yourself." }));
+		Assert.That(form.GetAllBlocks().OfType<FormParagraph>().Single(paragraph => paragraph.Id == "Intro").Content, Is.EqualTo(new object[] { "Tell us about yourself." }));
 		Assert.That(form.Field("ConfirmEmail").Rules.Select(rule => rule.GetType().Name), Is.EqualTo(new[] { nameof(EqualToRule), nameof(CustomRule) }));
 		Assert.That(((FileField)form.Field("Resume")).Accept, Is.EqualTo(".pdf,.docx"));
 		Assert.That(form.ValidationRules.Single().Rules.Select(rule => rule.GetType().Name), Is.EqualTo(new[] { nameof(LengthRule), nameof(PatternRule) }));
+		Assert.That(form.GetAllBlocks().OfType<CaptchaBlock>().Select(captcha => $"{captcha.Id} {captcha.Submit}"), Is.EqualTo(new[] { "Robot send" }));
+		Assert.That(form.Submit.Name, Is.EqualTo("send"));
+	}
+
+	/// <summary>
+	/// A captcha is the element <c>Captcha</c> and the JSON type <c>captcha</c>, though its class is <see cref="CaptchaBlock"/>. Both syntaxes
+	/// write it under that name, and the class's own name is no element.
+	/// </summary>
+	[Test]
+	public void ACaptchaIsWrittenAsCaptcha() {
+		// A captcha that names the form's submit button, and one written under the class's name.
+		var form = FormMarkup.Read("""
+			<Form name="f"><Section><TextBox id="Name" /><Captcha submit="send" /></Section><Submit name="send" text="Send" /></Form>
+			""");
+		var misnamed = FormMarkup.ReadXml("""<Form name="f"><Section><CaptchaBlock /></Section></Form>""");
+
+		// The first reads as the block with the button's name and is written as Captcha and captcha. The class's name reads as nothing.
+		Assert.That(form.GetAllBlocks().OfType<CaptchaBlock>().Select(captcha => captcha.Submit), Is.EqualTo(new[] { "send" }));
+		Assert.That(FormMarkup.WriteXml(form), Does.Contain("<Captcha submit=\"send\"").And.Not.Contain("CaptchaBlock"));
+		Assert.That(FormMarkup.WriteJson(form), Does.Match("\"type\":\\s*\"captcha\"").And.Not.Contain("captchaBlock"));
+		Assert.That(FormMarkup.WriteXml(FormMarkup.ReadJson(FormMarkup.WriteJson(form))), Is.EqualTo(FormMarkup.WriteXml(form)));
+		Assert.That(misnamed.Form?.GetAllBlocks().OfType<CaptchaBlock>() ?? [], Is.Empty);
+		Assert.That(misnamed.Problems, Is.Not.Empty);
 	}
 
 	/// <summary><see cref="FormMarkup.Read"/> takes either syntax, also when blank lines lead the text.</summary>
@@ -202,13 +222,13 @@ public class FormDefinitionSyntaxTests {
 	public void EveryControlOfALegacyFormIsRead(string name) {
 		// Count the controls and options the file writes. An element is a control when it is named after one.
 		var document = XDocument.Parse(FormFixtures.ReadText(name));
-		var controlNames = typeof(Block).GetCustomAttributes<JsonSubTypeAttribute>(false).Select(subType => (string)subType.DiscriminatorValue)
+		var controlNames = typeof(FormBlock).GetCustomAttributes<JsonSubTypeAttribute>(false).Select(subType => (string)subType.DiscriminatorValue)
 			.ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var writtenControls = document.Descendants().Count(element => controlNames.Contains(element.Name.LocalName));
 		var writtenOptions = document.Descendants("Option").Count();
 
 		// The model, as it was read before old shapes are made current, holds as many of each, with the sources and the title.
-		var form = (Form)FormMarkup.ReadXml(FormFixtures.ReadText(name), upgrade: false).Root;
+		var form = FormMarkup.ReadXml(FormFixtures.ReadText(name), upgrade: false).Form;
 		var heldOptions = form.GetAllBlocks().OfType<ChoiceField>().Sum(choice => choice.Options?.Length ?? 0) + form.DataSources.Sum(source => source.Options?.Length ?? 0);
 		Assert.That(form.GetAllBlocks().Count(), Is.EqualTo(writtenControls));
 		Assert.That(heldOptions, Is.EqualTo(writtenOptions));
@@ -221,13 +241,13 @@ public class FormDefinitionSyntaxTests {
 	[Test]
 	public void TheGalleryHoldsEveryLegacyControl() {
 		// Read the gallery.
-		var kinds = ((Form)FormMarkup.ReadXml(FormFixtures.ReadText("Legacy/Gallery.xml"), upgrade: false).Root).GetAllBlocks().Select(control => control.GetType()).Distinct().ToArray();
+		var kinds = FormMarkup.ReadXml(FormFixtures.ReadText("Legacy/Gallery.xml"), upgrade: false).Form.GetAllBlocks().Select(control => control.GetType()).Distinct().ToArray();
 
 		// Each kind the gallery shows is there. SH2 had no attachment box in it.
 		Assert.That(
 			kinds,
 			Is.SupersetOf(new[] {
-				typeof(Section), typeof(Label), typeof(Image), typeof(HtmlBox), typeof(TextBox), typeof(DropDownList), typeof(CheckBox),
+				typeof(FormSection), typeof(Label), typeof(FormImage), typeof(HtmlBox), typeof(TextBox), typeof(DropDownList), typeof(CheckBox),
 				typeof(DateBox), typeof(TimeBox), typeof(DateTimeBox), typeof(PhotoBox), typeof(VideoBox)
 			})
 		);

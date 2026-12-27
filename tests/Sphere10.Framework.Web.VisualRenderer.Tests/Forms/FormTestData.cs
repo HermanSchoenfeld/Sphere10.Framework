@@ -146,7 +146,7 @@ internal static class FormTestData {
 				Title = "Editable form",
 				Description = "A form in an editable page.",
 				Action = Action,
-				CaptchaSiteKey = "site-key",
+				SubmitCaptcha = new CaptchaView { SiteKey = "site-key" },
 				Errors = ["The form is closed"],
 				Children = [new FormSectionView { Title = "Section", Description = "About the section", Children = fields }]
 			},

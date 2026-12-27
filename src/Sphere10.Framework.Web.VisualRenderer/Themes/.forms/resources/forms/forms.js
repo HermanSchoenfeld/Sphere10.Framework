@@ -48,6 +48,13 @@
         return (value || "").split("\n").map(item => item.trim()).filter(item => item.length > 0);
     }
 
+    // Whether a form's address may take the visitor away from the page: a web address, or a path of the page's own site. A browser reads a
+    // path that starts with two slashes, or a slash and a backslash, as another site's address, and drops tabs and line breaks before it
+    // reads any address, so an address with a control character is not followed either.
+    function isSafeRedirect(address) {
+        return !/[\u0000-\u001F\u007F]/.test(address) && /^(https?:\/\/|\/(?![\/\\]))/i.test(address);
+    }
+
     function moment(year, month, day, hours, minutes, seconds, milliseconds) {
         const y = +year, m = +month, d = +day;
         if (y < 1 || m < 1 || m > 12 || d < 1) return null;
@@ -457,8 +464,9 @@
 
         function check(field) {
             const values = valuesOf(body, fields);
-            const message = validate(field.spec, values[field.spec.name], values, uploadOf(field.element, field.spec));
+            const message = messageOf(field, values);
             showMessage(field.element, message);
+            followSummary(field, message);
             return message;
         }
 
@@ -571,7 +579,7 @@
             const failures = [];
             for (const field of fields) {
                 touched.add(field.spec.name);
-                const message = validate(field.spec, values[field.spec.name], values, uploadOf(field.element, field.spec));
+                const message = messageOf(field, values);
                 showMessage(field.element, message);
                 if (message !== null) failures.push({ field: field, message: message });
             }
@@ -623,7 +631,7 @@
                             return;
                         }
                         const redirect = body.dataset.lnFormRedirect;
-                        if (redirect && /^(https?:\/\/|\/)/i.test(redirect)) {
+                        if (redirect && isSafeRedirect(redirect)) {
                             window.location.assign(redirect);
                             return;
                         }

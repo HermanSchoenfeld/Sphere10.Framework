@@ -6,6 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using Sphere10.Framework.Data.Forms;
 using System;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Forms;
@@ -13,7 +14,7 @@ namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 /// <summary>
 /// A form ready to draw. It is one bound form, with its sources fetched, its repeaters expanded, its display policies applied, its
 /// values filled in and every message resolved, so drawing it needs no callback. Its children are its sections, and any other visual
-/// node may stand among them. The form preparer of <c>Sphere10.Framework.Forms</c> makes it from a <see cref="Form"/>.
+/// node may stand among them. The <see cref="FormPreparer"/> makes it from a <see cref="Form"/> of the form model.
 /// </summary>
 public sealed record FormView : Container {
 	/// <summary>The name the form is stored and submitted under.</summary>
@@ -55,14 +56,11 @@ public sealed record FormView : Container {
 	/// <summary>Whether the visitor's browser keeps a half-filled form for a later visit.</summary>
 	public bool KeepDraft { get; init; }
 
-	/// <summary>The site key of the captcha the form shows before it is sent, or null for a form without one.</summary>
-	public string CaptchaSiteKey { get; init; }
-
 	/// <summary>
-	/// The address of a page of the receiver that shows the captcha in a frame and tells the form its token, or null for a form that
-	/// shows the captcha itself. When it is given, the frame is used and the site key is not.
+	/// The captcha that stands in the row of the submit button, from a <see cref="CaptchaBlock"/> that names the button, or null. A captcha
+	/// that names no button is a <see cref="CaptchaView"/> among the form's children.
 	/// </summary>
-	public string CaptchaFrameUrl { get; init; }
+	public CaptchaView SubmitCaptcha { get; init; }
 
 	/// <summary>A text of the receiver's own that the page posts back unchanged with the values, or null for none.</summary>
 	public string ReceiverState { get; init; }

@@ -14,7 +14,7 @@ using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using Sphere10.Framework.Forms;
+using Sphere10.Framework.Data.Forms;
 using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;
@@ -204,24 +204,24 @@ public class FormRenderingTests {
 	}
 
 	/// <summary>
-	/// A form shows its captcha itself from a site key, or in a frame of the receiver when the host gives the frame's address. The holder
-	/// carries whichever the host gave, and a form with neither has no captcha.
+	/// A form's captcha shows itself from a site key, or in a frame of the receiver when the host gives the frame's address. The holder
+	/// carries whichever the host gave, and with neither the form has no captcha.
 	/// </summary>
 	[TestCase(null, null)]
 	[TestCase("site-key", null)]
 	[TestCase(null, "https://forms.example.test/captcha?form=f&theme=\"dark\"")]
 	[TestCase("site-key", "https://forms.example.test/captcha")]
 	public async Task ACaptchaIsShownByThePageOrInAFrameOfTheReceiver(string siteKey, string frameUrl) {
-		// Build the form with what the host gave, and draw it to read and to edit.
+		// Build a form with a captcha beside its button with what the host gave, and draw it to read and to edit.
 		var options = new FormViewOptions { Action = FormTestData.Action, CaptchaSiteKey = siteKey, CaptchaFrameUrl = frameUrl };
-		var form = await FormTestData.BuildAsync(FormTestData.GalleryJson, options: options);
+		var form = await FormTestData.BuildAsync(CaptchaJson("\"submit\": \"send\""), options: options);
 		var page = Render(form);
 		var editing = new RenderOptions { Mode = RenderMode.Editable };
 		var editable = new HtmlParser().ParseDocument(new HtmlRenderer().Render(FormTestData.CreatePage(form), editing).Html);
 
-		// The block carries both, and the one holder carries both for the runtime, which uses the frame when it has an address.
+		// The view carries both, and the one holder carries both for the runtime, which uses the frame when it has an address.
 		(string, string)[] expected = siteKey == null && frameUrl == null ? [] : [(siteKey ?? string.Empty, frameUrl ?? string.Empty)];
-		Assert.That((form.CaptchaSiteKey, form.CaptchaFrameUrl), Is.EqualTo((siteKey, frameUrl)));
+		Assert.That((form.SubmitCaptcha.SiteKey, form.SubmitCaptcha.FrameUrl), Is.EqualTo((siteKey, frameUrl)));
 		Assert.That(
 			page.QuerySelectorAll("form.ln-form-body [data-ln-form-captcha]").Select(holder => (holder.GetAttribute("data-sitekey"), holder.GetAttribute("data-frame"))),
 			Is.EqualTo(expected)
@@ -233,6 +233,60 @@ public class FormRenderingTests {
 
 		// The page draws no frame itself. The runtime does, so a page without scripts loads nothing from the receiver.
 		Assert.That(page.QuerySelectorAll("iframe"), Is.Empty);
+	}
+
+	/// <summary>
+	/// A captcha that names the submit button stands in the button's row, after the button, and one that names no button stands among the
+	/// fields where it is written. Either way the form has one holder. One that names a button the form does not have is a mistake the binder
+	/// refuses.
+	/// </summary>
+	[TestCase("\"submit\": \"send\"", true)]
+	[TestCase("\"id\": \"Robot\"", false)]
+	public async Task ACaptchaStandsBesideTheButtonItNamesOrWhereItIsWritten(string members, bool besideTheButton) {
+		// Draw a form whose captcha is written after its one field.
+		var options = new FormViewOptions { Action = FormTestData.Action, CaptchaFrameUrl = "https://forms.example.test/captcha" };
+		var form = await FormTestData.BuildAsync(CaptchaJson(members), options: options);
+		var page = Render(form);
+
+		// The holder stands in the button's row right after the button, or in the section right after the field, never both.
+		Assert.That(form.SubmitCaptcha != null, Is.EqualTo(besideTheButton));
+		Assert.That(page.QuerySelectorAll("[data-ln-form-captcha]"), Has.Length.EqualTo(1));
+		Assert.That(page.QuerySelectorAll(".ln-form-actions > .ln-form-submit + [data-ln-form-captcha]"), Has.Length.EqualTo(besideTheButton ? 1 : 0));
+		Assert.That(page.QuerySelectorAll(".ln-form-section [data-ln-form-field='Name'] + [data-ln-form-captcha]"), Has.Length.EqualTo(besideTheButton ? 0 : 1));
+	}
+
+	/// <summary>A captcha that names the button and is written as a cell of a row of columns leaves no empty cell behind, and a cell written empty stays.</summary>
+	[Test]
+	public async Task ACaptchaBesideTheButtonLeavesNoCellInItsRow() {
+		// A row of a field, the captcha and an empty column.
+		var options = new FormViewOptions { Action = FormTestData.Action, CaptchaSiteKey = "site-key" };
+		var form = await FormTestData.BuildAsync(
+			"""{ "name": "f", "sections": [ { "fields": [ { "type": "columns", "fields": [ { "type": "textBox", "id": "Name" }, { "type": "captcha", "submit": "send" }, { "type": "column" } ] } ] } ], "submit": { "name": "send" } }""",
+			options: options
+		);
+
+		// The row keeps the field's cell and the empty one, and the captcha stands beside the button.
+		var row = form.Children.OfType<FormSectionView>().Single().Children.OfType<Columns>().Single();
+		Assert.That(row.Children, Has.Length.EqualTo(2));
+		Assert.That(((Column)row.Children[0]).Children.OfType<FieldView>().Single().Name, Is.EqualTo("Name"));
+		Assert.That(((Column)row.Children[1]).Children, Is.Empty);
+		Assert.That(form.SubmitCaptcha, Is.Not.Null);
+	}
+
+	/// <summary>A form without a captcha shows none, whatever captcha the host supplies, and a form drawn as answers shows none either.</summary>
+	[Test]
+	public async Task OnlyAFormToFillInWithACaptchaShowsOne() {
+		// A form without a captcha and the answers of a form with one, both drawn with a captcha the host supplies.
+		var options = new FormViewOptions { Action = FormTestData.Action, CaptchaSiteKey = "site-key", CaptchaFrameUrl = "https://forms.example.test/captcha" };
+		var without = await FormTestData.BuildAsync("""{ "name": "f", "sections": [ { "fields": [ { "type": "textBox", "id": "Name" } ] } ] }""", options: options);
+		var unlinked = await FormTestData.BuildAsync(CaptchaJson("\"id\": \"Robot\""), new FormBindContext { Mode = FormMode.View }, options);
+		var linked = await FormTestData.BuildAsync(CaptchaJson("\"submit\": \"send\""), new FormBindContext { Mode = FormMode.View }, options);
+
+		// None of them has a holder.
+		Assert.That(without.SubmitCaptcha, Is.Null);
+		Assert.That(Render(without).QuerySelectorAll("[data-ln-form-captcha]"), Is.Empty);
+		Assert.That(Render(unlinked).QuerySelectorAll("[data-ln-form-captcha]"), Is.Empty);
+		Assert.That(Render(linked).QuerySelectorAll("[data-ln-form-captcha]"), Is.Empty);
 	}
 
 	/// <summary>A form carries the receiver's own text as it was given, and a form without one has no trace of it.</summary>
@@ -436,6 +490,10 @@ public class FormRenderingTests {
 		using var services = FormTestData.CreateServices();
 		Assert.That(() => services.GetRequiredService<FormPreparer>().Build(definition, FormMode.New), Throws.InvalidOperationException.With.Message.Contains("not expanded"));
 	}
+
+	// A form of one field and a captcha with the given members after it, and a submit button named send.
+	private static string CaptchaJson(string members)
+		=> $$"""{ "name": "f", "sections": [ { "fields": [ { "type": "textBox", "id": "Name" }, { "type": "captcha", {{members}} } ] } ], "submit": { "name": "send", "text": "Send" } }""";
 
 	/// <summary>Renders a form on a page of its own and parses the page.</summary>
 	/// <param name="form">The form.</param>

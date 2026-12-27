@@ -14,7 +14,7 @@ using System.Xml.Serialization;
 using Newtonsoft.Json;
 using Sphere10.Framework.Communications;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// A form as its author writes it: the sections with their fields and blocks, the data sources and the shared validation rules the
@@ -22,13 +22,16 @@ namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 /// form or a block of a page. <see cref="FormMarkup"/> reads and writes it as XML and as JSON.
 /// </summary>
 /// <remarks>
-/// A form holds no values of a submission, and it is plain data. Binding, checking and drawing it are done by
-/// <c>Sphere10.Framework.Forms</c>, whose preparer turns it into the <see cref="FormView"/> the renderer draws.
+/// A form holds no values of a submission, and it is plain data. <see cref="FormBinder"/> binds it and <see cref="FormValidator"/> checks
+/// it. Drawing it is the Visual Renderer's, whose <c>FormPreparer</c> turns it into the <c>FormView</c> the renderer draws.
 /// </remarks>
 [XmlRoot("Form")]
 [JsonObject(MemberSerialization.OptIn)]
 [JsonConverter(typeof(JsonSubTypeConverter))]
-public sealed record Form : Block {
+public sealed record Form : FormBlock {
+
+	/// <summary>The name <see cref="WithCaptcha"/> gives a submit button that has none, so that the captcha it adds can name the button.</summary>
+	public const string CaptchaSubmitName = "send";
 
 	/// <summary>The name the form is stored and submitted under.</summary>
 	[XmlAttribute("name")]
@@ -69,7 +72,7 @@ public sealed record Form : Block {
 	/// <summary>The sections of the form, in the order they are drawn.</summary>
 	[XmlElement("Section")]
 	[JsonProperty("sections")]
-	public Section[] Sections { get; init; } = [];
+	public FormSection[] Sections { get; init; } = [];
 
 	/// <summary>How the form is submitted, or null for the renderer's defaults.</summary>
 	[XmlElement("Submit")]
@@ -107,8 +110,38 @@ public sealed record Form : Block {
 	public bool ShouldSerializeValidationRules() => ValidationRules is { Length: > 0 };
 
 	/// <summary>Every block of the form's sections, the sections included, in the order a reader meets them.</summary>
-	public IEnumerable<Block> GetAllBlocks() => Sections.Where(section => section != null).SelectMany(FormTree.SelfAndDescendants);
+	public IEnumerable<FormBlock> GetAllBlocks() => Sections.Where(section => section != null).SelectMany(FormTree.SelfAndDescendants);
 
 	/// <summary>Every field of the form, in the order a reader meets them.</summary>
 	public IEnumerable<Field> GetAllFields() => GetAllBlocks().OfType<Field>();
+
+	/// <summary>Whether the form holds a <see cref="CaptchaBlock"/>, which makes a form to fill in show a captcha.</summary>
+	public bool HasCaptcha() => GetAllBlocks().OfType<CaptchaBlock>().Any();
+
+	/// <summary>
+	/// Returns the form with a captcha: the form itself when it holds one, and otherwise the form with a captcha beside its submit button.
+	/// A host whose forms service checks a captcha for every form adds it this way before binding, so that a form written without one still
+	/// shows it.
+	/// </summary>
+	/// <remarks>
+	/// The captcha joins the last section a visitor sees, though it is drawn in the button's row, so the form reads as an author would write
+	/// it. A section shown <see cref="FormDisplayPolicy.Hidden"/> is left out of a form to fill in with all it holds, so a form whose sections
+	/// are all hidden gets a section of its own. A submit button without a name is named <see cref="CaptchaSubmitName"/>.
+	/// </remarks>
+	public Form WithCaptcha() {
+		if (HasCaptcha())
+			return this;
+		var submit = Submit ?? new Submit();
+		if (string.IsNullOrWhiteSpace(submit.Name))
+			submit = submit with { Name = CaptchaSubmitName };
+		var captcha = new CaptchaBlock { Submit = submit.Name };
+		var sections = Sections ?? [];
+		var last = Array.FindLastIndex(sections, section => section is { Display: not FormDisplayPolicy.Hidden });
+		return this with {
+			Submit = submit,
+			Sections = last < 0
+				? [.. sections, new FormSection { Children = [captcha] }]
+				: sections.Select((section, index) => index == last ? section with { Children = [.. section.Children ?? [], captcha] } : section).ToArray()
+		};
+	}
 }

@@ -169,6 +169,12 @@
           "$ref": "#/$defs/attachmentBox"
         },
         {
+          "$ref": "#/$defs/signatureBox"
+        },
+        {
+          "$ref": "#/$defs/captcha"
+        },
+        {
           "$ref": "#/$defs/paragraph"
         },
         {
@@ -1551,6 +1557,78 @@
         "type"
       ]
     },
+    "signatureBox": {
+      "type": "object",
+      "description": "A box the visitor signs by drawing with a mouse, a finger or a pen. The page posts the drawing as a PNG file and the moment it was finished; the value kept is the key of the stored drawing.",
+      "properties": {
+        "type": {
+          "const": "signatureBox"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier. A field is stored and submitted under it, and a section description may quote it as a token."
+        },
+        "display": {
+          "enum": [
+            "always",
+            "hidden",
+            "hiddenWhenEmpty"
+          ],
+          "description": "When the control is drawn. Default always."
+        },
+        "label": {
+          "type": "string",
+          "description": "The text beside the field, which messages name the field by."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the field must have a value."
+        },
+        "value": {
+          "type": "string",
+          "description": "The default value, in the invariant format of the kind of field. It may use the tokens of the host."
+        },
+        "placeholder": {
+          "type": "string",
+          "description": "The hint drawn in the empty box. Default Sign here."
+        },
+        "accept": {
+          "not": {},
+          "description": "Not allowed: a signature is always a PNG image."
+        },
+        "help": {
+          "type": "string",
+          "description": "A hint shown with the field."
+        },
+        "validation": {
+          "type": "string",
+          "description": "The names of the shared validation rules the field uses, separated by spaces."
+        },
+        "requiredMessage": {
+          "type": "string",
+          "description": "The message for an empty required field, in place of the default."
+        },
+        "invalidMessage": {
+          "type": "string",
+          "description": "The message for a value the kind of field rejects, in place of the default."
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rule"
+          },
+          "description": "The rules of this field, applied after the shared rules it names."
+        },
+        "maxSize": {
+          "type": "string",
+          "description": "The largest accepted drawing, such as 100KB. Default 256KB."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
     "lengthRule": {
       "type": "object",
       "description": "Limits the number of characters. Tokens {Min} and {Max}.",
@@ -1815,6 +1893,10 @@
       "type": "object",
       "description": "How the form is submitted and what follows.",
       "properties": {
+        "name": {
+          "type": "string",
+          "description": "The name of the submit button, which a captcha names to stand in the button's row."
+        },
         "text": {
           "type": "string",
           "description": "The text of the submit button."
@@ -1989,6 +2071,27 @@
             "$ref": "#/$defs/control"
           },
           "description": "The blocks it holds."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "captcha": {
+      "type": "object",
+      "description": "The captcha a visitor passes before the form is sent, drawn where it is written or beside the submit button it names. A form without one shows no captcha. In markup the element is Captcha.",
+      "properties": {
+        "type": {
+          "const": "captcha"
+        },
+        "id": {
+          "type": "string",
+          "description": "The identifier of the captcha block. Nothing is stored or submitted under it."
+        },
+        "submit": {
+          "type": "string",
+          "description": "The name of the submit button the captcha stands beside. Without it the captcha stands where it is written."
         }
       },
       "additionalProperties": false,

@@ -13,18 +13,15 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Serialization;
 using NUnit.Framework;
-using Sphere10.Framework.Forms;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 using File = System.IO.File;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
 /// <see cref="FormInspector.Inspect"/> reads the text an author typed and names every problem with its block and its place in
 /// that text, and <see cref="FormExtensions.GetProblems"/> names the block of each problem of a form. What the markup holds that
-/// is not read is named by the visual markup reader, whose own tests check it in full; these tests check that it reaches the inspection.
+/// is not read is named by the form markup reader (FormMarkup), whose own tests check it in full; these tests check that it reaches the inspection.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.Children)]
@@ -137,6 +134,16 @@ public class FormDefinitionInspectionTests {
 		}));
 	}
 
+	/// <summary>A mistaken captcha stands at the line of its element, which is Captcha though its class is <see cref="CaptchaBlock"/>.</summary>
+	[Test]
+	public void AMistakenCaptchaStandsAtItsElement() {
+		// A captcha that names a submit button the form does not have.
+		var inspection = FormInspector.Inspect("<Form name=\"f\">\n <Section>\n  <TextBox id=\"A\" />\n  <Captcha id=\"Robot\" submit=\"send\" />\n </Section>\n</Form>");
+
+		// The one problem stands at the captcha's element.
+		Assert.That(inspection.Problems.Select(Describe), Is.EqualTo(new[] { "Error 4,3 [Robot] The captcha names the submit button 'send', which the form does not have" }));
+	}
+
 	/// <summary>
 	/// What the markup holds that is not read is a warning at its own place, after the block it stands in, in the markup reader's words, and
 	/// the form can still be bound.
@@ -161,7 +168,7 @@ public class FormDefinitionInspectionTests {
 		}));
 	}
 
-	/// <summary>Markup whose root is not a form names what it holds instead and that it holds no form.</summary>
+	/// <summary>Markup whose root is not a form says that it holds no form, and is read no further.</summary>
 	[Test]
 	public void MarkupWithoutAFormSaysSo() {
 		// Inspect markup with another element at its root.
@@ -170,8 +177,7 @@ public class FormDefinitionInspectionTests {
 		// There is no form, and the problems say why.
 		Assert.That(inspection.Form, Is.Null);
 		Assert.That(inspection.Problems.Select(Describe), Is.EqualTo(new[] {
-			"Error 1,1 [] The markup holds no form: its root has to be one <Form>.",
-			"Warning 1,2 [] <Other> is not allowed in <Page>. It is left out."
+			"Error 1,1 [] The markup holds no form: its root has to be one <Form>."
 		}));
 	}
 
@@ -204,8 +210,8 @@ public class FormDefinitionInspectionTests {
 	[TestCase("<Form>\n <Section display=\"sometimes\"/>\n</Form>", 2, 11, "'sometimes' is not a value of FormDisplayPolicy")]
 	[TestCase("<!DOCTYPE Form [<!ENTITY a \"b\">]>\n<Form><Title>&a;</Title></Form>", 1, 3, "Unexpected DTD declaration.")]
 	[TestCase("{ \"name\": \"x\",\n  \"sections\": [ { \"fields\" [ ] } ] }", 2, 27, "The JSON cannot be read. ")]
-	[TestCase("{ \"sections\": [ {\n \"fields\": [ { \"type\": \"nopeBox\" } ] } ] }", 2, 32, "The JSON cannot be read. The type 'nopeBox' names no Block. ")]
-	[TestCase("{ \"sections\": [ { \"fields\": [\n { \"id\": \"A\" } ] } ] }", 2, 2, "The JSON cannot be read. An object has no 'type', so no Block can be read from it. ")]
+	[TestCase("{ \"sections\": [ {\n \"fields\": [ { \"type\": \"nopeBox\" } ] } ] }", 2, 32, "The JSON cannot be read. The type 'nopeBox' names no FormBlock. ")]
+	[TestCase("{ \"sections\": [ { \"fields\": [\n { \"id\": \"A\" } ] } ] }", 2, 2, "The JSON cannot be read. An object has no 'type', so no FormBlock can be read from it. ")]
 	[TestCase("{ \"sections\": [ { \"fields\": [\n { \"type\": \"textBox\", \"required\": \"maybe\" } ] } ] }", 2, 41, "The JSON cannot be read. ")]
 	[TestCase("", 0, 0, "The text holds no form")]
 	[TestCase(" \r\n\t", 0, 0, "The text holds no form")]

@@ -37,6 +37,9 @@ public partial class TextRenderer {
 
 	protected override string Render(CheckBoxView checkBox) => RenderField(checkBox, checkBox.DisplayText);
 
+	// A captcha is passed in a browser, and text has nothing to show of it.
+	protected override string Render(CaptchaView captcha) => string.Empty;
+
 	protected override string Render(FileView file)
 		=> RenderField(file, file.Value.IsNullOrEmpty() ? null : file.FileName.IsNullOrWhiteSpace() ? "Attached file" : file.FileName);
 

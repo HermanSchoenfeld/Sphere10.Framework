@@ -71,6 +71,7 @@
           <File maxSize="2MB" />
         </Rules>
       </AttachmentBox>
+      <SignatureBox id="Signature" label="Signature" required="true" maxSize="500KB" />
       <FieldRepeater id="Shifts" datasource="Sizes">
         <Fields>
           <CheckBox id="Shift{@}" label="{Text}" />
@@ -85,7 +86,8 @@
           </TextBox>
         </Fields>
       </Section>
+      <Captcha id="Robot" submit="send" />
     </Fields>
   </Section>
-  <Submit text="Send" message="Thank you." redirect="https://example.test/thanks" />
+  <Submit name="send" text="Send" message="Thank you." redirect="https://example.test/thanks" />
 </Form>

@@ -18,8 +18,9 @@ namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
 /// Prepares a <see cref="Form"/> for drawing: it binds the form and turns the bound form into the <see cref="FormView"/> the renderer draws.
-/// A section becomes a <see cref="FormSectionView"/>, each field the view of its kind with its rules and messages, and every other block,
-/// such as a paragraph, a picture or a row of columns, stays the block it is with the fields inside it prepared.
+/// A section becomes a <see cref="FormSectionView"/>, each field the view of its kind with its rules and messages, a captcha a
+/// <see cref="CaptchaView"/>, and every other block, such as a paragraph, a picture or a row of columns, the visual block that
+/// <see cref="Mapper"/> maps it to, with the fields inside it prepared.
 /// </summary>
 /// <remarks>
 /// The form is the data model of <see cref="Sphere10.Framework.Data.Forms"/>, and the view is the renderer's: the preparer is where one
@@ -27,19 +28,24 @@ namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 /// blocks through <see cref="VisualPagePreparer"/>, reading the <see cref="FormBindContext"/> and the <see cref="FormViewOptions"/> of the
 /// <see cref="VisualPrepareContext"/>. A product changes how a block is drawn by overriding the build step of its kind.
 /// </remarks>
-public class FormPreparer : VisualNodePreparerBase<Form> {
+public class FormPreparer : VisualNodePreparerBase<EmbeddedForm> {
 
 	private static readonly Regex TokenPattern = new(@"\{([^{}]+)\}", RegexOptions.CultureInvariant);
 
 	/// <summary>Creates a preparer.</summary>
 	/// <param name="binder">The binder that fetches a form's sources and fills in its values.</param>
-	public FormPreparer(FormBinder binder) {
+	/// <param name="mapper">Maps the content among the fields to visual blocks, or null for a <see cref="FormContentMapper"/>.</param>
+	public FormPreparer(FormBinder binder, FormContentMapper mapper = null) {
 		Guard.ArgumentNotNull(binder, nameof(binder));
 		Binder = binder;
+		Mapper = mapper ?? new FormContentMapper();
 	}
 
 	/// <summary>The binder that fetches a form's sources and fills in its values.</summary>
 	public FormBinder Binder { get; }
+
+	/// <summary>Maps the content among the fields, such as paragraphs and pictures, to visual blocks.</summary>
+	public FormContentMapper Mapper { get; }
 
 	/// <summary>The texts of the form's own sentences, such as the summary heading and the message of a sent form, which are the binder's.</summary>
 	public FormMessages Messages => Binder.Messages;
@@ -68,8 +74,12 @@ public class FormPreparer : VisualNodePreparerBase<Form> {
 	}
 
 	/// <inheritdoc />
-	public override async Task<Block> PrepareAsync(Form node, VisualPrepareContext context, CancellationToken cancellationToken = default)
-		=> await PrepareAsync(node, context?.Get<FormBindContext>(), context?.Get<FormViewOptions>(), cancellationToken);
+	public override async Task<Block> PrepareAsync(EmbeddedForm node, VisualPrepareContext context, CancellationToken cancellationToken = default) {
+		Guard.ArgumentNotNull(node, nameof(node));
+		if (node.Form == null)
+			throw new InvalidOperationException("The <Form> holds no form, so there is nothing to prepare. Its problems say why it could not be read.");
+		return await PrepareAsync(node.Form, context?.Get<FormBindContext>(), context?.Get<FormViewOptions>(), cancellationToken);
+	}
 
 	/// <summary>Builds the view of a bound form.</summary>
 	/// <param name="form">The form as <see cref="FormBinder"/> bound it.</param>
@@ -93,15 +103,16 @@ public class FormPreparer : VisualNodePreparerBase<Form> {
 			NeedsAttentionMessage = Messages.NeedsAttention,
 			SubmitFailedMessage = Messages.SubmitFailed,
 			KeepDraft = form.Submit?.KeepDraft ?? false,
-			CaptchaSiteKey = options.CaptchaSiteKey,
-			CaptchaFrameUrl = options.CaptchaFrameUrl,
+			// The captcha that names the submit button stands in its row, so it leaves the blocks it was written among
+			SubmitCaptcha = form.GetAllBlocks().OfType<CaptchaBlock>().Where(captcha => IsBesideSubmit(captcha, form)).Select(captcha => BuildCaptcha(captcha, form, options))
+				.FirstOrDefault(),
 			ReceiverState = options.ReceiverState,
 			// A message that names no field of the form concerns the form as a whole.
 			Errors = options.Errors
 				.Where(error => string.IsNullOrEmpty(error.Field) || !form.GetAllFields().Any(field => field.Id == error.Field))
 				.Select(error => error.Message)
 				.ToArray(),
-			Children = (form.Sections ?? []).Select(section => BuildBlock(section, form, mode, options)).ToArray()
+			Children = BuildBlocks(form.Sections, form, mode, options)
 		};
 	}
 
@@ -110,36 +121,59 @@ public class FormPreparer : VisualNodePreparerBase<Form> {
 	/// <param name="form">The bound form it belongs to.</param>
 	/// <param name="mode">The mode the form was bound for.</param>
 	/// <param name="options">The page and receiver details.</param>
-	protected virtual Block BuildBlock(Block block, Form form, FormMode mode, FormViewOptions options)
+	/// <returns>The node, or null for a block that is drawn elsewhere or not at all, such as a captcha that stands beside the submit button.</returns>
+	protected virtual Block BuildBlock(FormBlock block, Form form, FormMode mode, FormViewOptions options)
 		=> block switch {
-			Section section => BuildSection(section, form, mode, options),
-			Columns columns => BuildColumns(columns, form, mode, options),
+			FormSection section => BuildSection(section, form, mode, options),
+			FormColumns columns => BuildColumns(columns, form, mode, options),
 			Field field => BuildField(field, form, mode, options),
+			CaptchaBlock captcha => IsBesideSubmit(captcha, form) ? null : BuildCaptcha(captcha, form, options),
 			FieldRepeater repeater => throw new InvalidOperationException($"The FieldRepeater '{repeater.Id}' was not expanded. Build a form the binder has bound."),
-			Container container => container with { Children = (container.Children ?? []).Select(child => BuildBlock(child, form, mode, options)).ToArray() },
-			_ => block
-		};
-
-	/// <summary>Builds a section with the nodes of its blocks.</summary>
-	protected virtual FormSectionView BuildSection(Section section, Form form, FormMode mode, FormViewOptions options)
-		=> new() {
-			Id = section.Id,
-			Title = section.Title,
-			Description = section.Description,
-			Children = (section.Children ?? []).Select(block => BuildBlock(block, form, mode, options)).ToArray()
+			_ => BuildContent(block, form, mode, options)
 		};
 
 	/// <summary>
-	/// Builds a row of columns, where a block written directly in the row is a cell of its own. Widths stay as written: they are weights
-	/// of the row, which the renderer shares out.
+	/// Builds a block of content, such as a paragraph or a picture, as the visual block <see cref="Mapper"/> maps it to, with the blocks it
+	/// holds built first. Null for a block that is not content.
 	/// </summary>
-	protected virtual Columns BuildColumns(Columns columns, Form form, FormMode mode, FormViewOptions options)
-		=> columns with {
-			Children = (columns.Children ?? [])
-				.Select(block => block as Column ?? new Column { Children = [block] })
-				.Select(cell => cell with { Children = (cell.Children ?? []).Select(child => BuildBlock(child, form, mode, options)).ToArray() })
-				.ToArray<Block>()
+	protected virtual Block BuildContent(FormBlock block, Form form, FormMode mode, FormViewOptions options)
+		=> Mapper.Map(block, block is FormContainer container ? BuildBlocks(container.Children, form, mode, options) : []);
+
+	/// <summary>
+	/// Builds a section with the nodes of its blocks, or null for a section without a title or description whose blocks are all drawn
+	/// elsewhere, such as the section <see cref="Form.WithCaptcha"/> adds for a captcha that stands beside the submit button.
+	/// </summary>
+	protected virtual FormSectionView BuildSection(FormSection section, Form form, FormMode mode, FormViewOptions options) {
+		var children = BuildBlocks(section.Children, form, mode, options);
+		if (children.Length == 0 && section.Children is { Length: > 0 } && string.IsNullOrEmpty(section.Title) && string.IsNullOrEmpty(section.Description))
+			return null;
+		return new() {
+			Id = section.Id,
+			Title = section.Title,
+			Description = section.Description,
+			Children = children
 		};
+	}
+
+	/// <summary>
+	/// Builds a captcha with what the host supplies to show it. One that names the form's submit button is the form's
+	/// <see cref="FormView.SubmitCaptcha"/>, and any other stands where it is written.
+	/// </summary>
+	protected virtual CaptchaView BuildCaptcha(CaptchaBlock captcha, Form form, FormViewOptions options)
+		=> new() { Id = captcha.Id, SiteKey = options.CaptchaSiteKey, FrameUrl = options.CaptchaFrameUrl };
+
+	/// <summary>
+	/// Builds a row of columns, where a block written directly in the row is a cell of its own. Widths stay as written: they are weights
+	/// of the row, which the renderer shares out. A cell whose every block is drawn elsewhere, such as a captcha beside the submit button,
+	/// leaves the row, and a cell written empty stays. A cell that <see cref="Mapper"/> maps to null leaves the row too.
+	/// </summary>
+	protected virtual Block BuildColumns(FormColumns columns, Form form, FormMode mode, FormViewOptions options)
+		=> Mapper.Map(columns, (columns.Children ?? [])
+			.Select(block => block as FormColumn ?? new FormColumn { Children = [block] })
+			.Select(cell => (Written: cell, Built: Mapper.Map(cell, BuildBlocks(cell.Children, form, mode, options))))
+			.Where(cell => cell.Built != null && (cell.Built is not Container built || (built.Children ?? []).Length > 0 || (cell.Written.Children ?? []).Length == 0))
+			.Select(cell => cell.Built)
+			.ToArray());
 
 	/// <summary>Builds a field as the view of its kind, with what every field shares.</summary>
 	protected virtual FieldView BuildField(Field field, Form form, FormMode mode, FormViewOptions options) {
@@ -260,6 +294,16 @@ public class FormPreparer : VisualNodePreparerBase<Form> {
 			HiddenField => FormInputKind.Hidden,
 			_ => FormInputKind.Text
 		};
+
+	/// <summary>Whether a captcha names the form's submit button, beside which it then stands.</summary>
+	/// <param name="captcha">The captcha.</param>
+	/// <param name="form">The form it belongs to.</param>
+	protected static bool IsBesideSubmit(CaptchaBlock captcha, Form form)
+		=> !string.IsNullOrWhiteSpace(captcha.Submit) && string.Equals(captcha.Submit, form.Submit?.Name, StringComparison.Ordinal);
+
+	// The nodes of a list of blocks, leaving out a block that is drawn elsewhere or not at all.
+	private Block[] BuildBlocks(FormBlock[] blocks, Form form, FormMode mode, FormViewOptions options)
+		=> (blocks ?? []).Select(block => BuildBlock(block, form, mode, options)).Where(node => node != null).ToArray();
 
 	private static string Count(int value) => value > 0 ? value.ToString(CultureInfo.InvariantCulture) : null;
 

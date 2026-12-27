@@ -37,5 +37,7 @@ public abstract partial class RecursiveRendererBase<TOutput> {
 
 	protected virtual string Render(FileView node) => RenderUnsupported(node);
 
+	protected virtual string Render(CaptchaView node) => RenderUnsupported(node);
+
 	#endregion
 }

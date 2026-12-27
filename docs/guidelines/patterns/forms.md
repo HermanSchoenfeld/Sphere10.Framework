@@ -14,7 +14,7 @@ A kind of field, block, rule or data source provider that any product could use 
 | Its own wording | A `FormMessages` instance registered before `AddFormServices` |
 | Its own persistence | An `IFormDefinitionStore`, an `IFormSubmissionStore` and an `IFileStore<Guid>` |
 | Its own steps after a submission | A `FormProcessor` subclass that overrides a step, or a subscriber to `Submitted` |
-| Its own drawing of one kind of block | A `FormPreparer` subclass that overrides that kind's build step |
+| Its own drawing of one kind of block | A `FormPreparer` subclass that overrides that kind's build step, or a `FormContentMapper` subclass that overrides the map of one kind of content |
 
 The split between the two assemblies is fixed. `Sphere10.Framework.Data` holds the form's data model, its markup and JSON (`FormMarkup`), the checkers, inspection, binding, validation, processing and the stores, and draws nothing. The Visual Renderer holds `FormPreparer`, `FormContentMapper`, `FormContentWriter`, `EmbeddedForm` (the `<Form>` of page markup), the view records and their drawing, and no processing. Neither depends on a web framework. A native user interface implements `IFormRenderer`, and the web draws the `FormView` that `FormPreparer` makes.
 
@@ -22,7 +22,7 @@ The form's data model and the renderer's visual model are distinct, even where t
 
 ## One vocabulary, two syntaxes
 
-A form is visual markup: an element is the class of the same name and a plain property is an attribute in camel case. In JSON an element is an object whose `type` is the element's name in camel case, and an attribute is the JSON property of that name. A container's blocks are its content in markup and its `fields` array in JSON. Keep the two syntaxes equal when the model changes.
+Form markup has the syntax of the visual markup. An element is the record of that name and a plain property is an attribute in camel case. A record whose name differs from its element names the element with `[XmlRoot]`. `CaptchaBlock` is written `<Captcha>`, `FormSection` `<Section>`, and each content record drops its `Form` prefix (`FormParagraph` is `<Paragraph>`). Every list of elements takes the name from `FormMarkup.ElementNameOf` for a form and `VisualMarkupVocabulary.ElementNameOf` for a page, never from `Type.Name`. The form's vocabulary (`FormMarkupVocabulary`) is closed, so an element of another model is left out where it stands. In JSON an element is an object whose `type` is the element's name in camel case, and an attribute is the JSON property of that name. A container's blocks are its content in markup and its `fields` array in JSON. Keep the two syntaxes equal when the model changes.
 
 A kind of field is declared in these places, and all of them change together.
 
@@ -30,8 +30,8 @@ A kind of field is declared in these places, and all of them change together.
 2. A `[JsonSubType]` on `FormBlock`.
 3. Its class in the form types of `FormMarkupVocabulary`, from which every list of blocks takes its elements.
 4. A checker derived from `FieldCheckerBase<TField>` and listed in `FieldCheckers`, when its kind implies a check.
-5. A definition in `form-definition.schema.json`.
-6. Its view in `FormPreparer.BuildField` and the renderers, when it draws differently from an existing kind.
+5. A definition in `Model/form-definition.schema.json`.
+6. Its view in `FormPreparer.BuildField` and the renderers of the Visual Renderer, when it draws differently from an existing kind.
 
 A kind of content follows the same pattern with its record in `Model/Content`, a `[JsonSubType]` on `FormBlock` (or on `FormInline` for an inline element), its class in the content or inline types of `FormMarkupVocabulary`, a schema definition and a map in `FormContentMapper` to the visual block it is drawn as.
 
@@ -75,19 +75,19 @@ The server decides. A page may repeat the checks to spare the visitor a round tr
 
 ## Hosting
 
-`AddFormServices`, or `UseFormServices` on the Framework builder, registers the messages, the binder, the validator, the `FormPreparer` (also as an `IVisualNodePreparer`), the `VisualPagePreparer`, the `FormContentWriter` and the `list`, `host` and `url` providers with `TryAdd`, so whatever the host registered first is kept. It registers no processor, so a host that only reads, binds or draws forms needs no store. A host that accepts submissions registers its two stores and its file store itself and calls `AddFormProcessor`, or `UseFormProcessor` on the builder, which registers the same and the shared `FormProcessor`.
+`AddFormDataServices` registers the messages, the binder, the validator and the `list`, `host` and `url` providers with `TryAdd`, so whatever the host registered first is kept. The Visual Renderer's `AddFormServices`, or `UseFormServices` on the Framework builder, registers the same and the `FormContentMapper`, the `FormPreparer` (also as an `IVisualNodePreparer`), the `FormContentWriter` and the `VisualPagePreparer`. Neither registers a processor, so a host that only reads, binds or draws forms needs no store. A host that accepts submissions registers its two stores and its file store itself and calls `AddFormDataProcessor`, or `AddFormProcessor` (`UseFormProcessor` on the builder) when it also draws forms, which registers the same and the shared `FormProcessor`. A host that never draws a form references `Sphere10.Framework.Data` alone.
 
 Register sources, rule sets, providers and evaluators by factory (`AddFormDataSource`, `AddFormValidationRules`, `AddNamedSingleton<TService>(name, factory)`). A factory registration belongs to its service collection, so two hosts in one process, or two tests, do not meet. See the [IoC guide](../../../src/Sphere10.Framework.Data/IoC/README.md) for the difference from a registration by type.
 
 A store is an [`IRepository`](persistence-and-transactions.md) with a [data source](data-sources.md) for listing. `FileFormDefinitionStore` and `FileFormSubmissionStore` suit a small host. A product with a database writes its own stores over its own records.
 
-`FormProcessor` is extended through its protected virtual steps (`Validate`, `StoreFilesAsync`, `CreateSubmission`, `OnSubmitted`) and its `Submitted` event, `FormPreparer` through its build steps and `FormContentWriter` through its virtual members, as the [type hierarchy practice](type-hierarchies.md#event-notifications-and-template-hooks) describes. None of them takes delegates.
+`FormProcessor` is extended through its protected virtual steps (`Validate`, `StoreFilesAsync`, `CreateSubmission`, `OnSubmitted`) and its `Submitted` event, `FormPreparer` through its build steps, `FormContentMapper` through its map of each kind and `FormContentWriter` through its virtual members, as the [type hierarchy practice](type-hierarchies.md#event-notifications-and-template-hooks) describes. None of them takes delegates.
 
 ## Tests
 
 - The forms tests are in `tests/Sphere10.Framework.Data.Tests/Forms` (namespace `Sphere10.Framework.Data.Tests.Forms`), with their definition files under `Forms/Fixtures`. The drawing tests are in `tests/Sphere10.Framework.Web.VisualRenderer.Tests/Forms`. They hold no process-wide state and run in parallel. Build the services with `FormFixtures.CreateServices`, which registers the host's services before `AddFormDataServices` as a product does.
 - Fetch nothing from a network. Override `UrlFormOptionDataSource.DownloadAsync` with a prepared array, and use `RecordingFormDataSourceProvider` where a test has to see what a provider was asked.
-- `Fixtures/validation-cases.json` states a form, the values, optional uploads and the expected message per field. Every behaviour of a rule gets a case there, so that any other implementation of the rules can be run against the same file.
+- `Forms/Fixtures/validation-cases.json` states a form, the values, optional uploads and the expected message per field. Every behaviour of a rule gets a case there, so that any other implementation of the rules can be run against the same file.
 - A field or rule added to the model is added to `Everything.xml` and `Everything.json`. `FormDefinitionSyntaxTests` fails when the two syntaxes disagree, `FormDefinitionSchemaTests` when the schema and the model do, and `FormGoldenTests` when a form written before stops reading with the same meaning.
 - The two serializers order members differently, so compare a rewritten XML document without regard to child order.
 
@@ -97,7 +97,8 @@ A store is an [`IRepository`](persistence-and-transactions.md) with a [data sour
 - `Tools.Memory.GetBytesReadable` writes its unit in lower case. `FileRuleChecker` upper-cases it for a message.
 - A range limit is text in the field's own format, so a JSON number given as a limit is read as text and written back as a string.
 - A choice field without any options accepts any value, because there is nothing to check it against.
-- The form's `Section` and the page's `Section` share a name. The form's has the XML type name `FormSection`, and code that names both uses an alias.
+- The form's section is `FormSection`, written `<Section>`, and its content records carry the `Form` prefix, so code that names the form model and the page model together needs no alias. A record's element comes from its `[XmlRoot]` and its JSON `type` from the `[JsonSubType]` on its base, so a record can be renamed without changing a single definition, which the golden corpus proves.
+- An element written inside a page's `<Form>` is read by the form's vocabulary, not the page's. A page block written there is left out and reported at its place in the page.
 
 Implementation references: [form](../../../src/Sphere10.Framework.Data/Forms/Model/Form.cs),
 [markup and JSON](../../../src/Sphere10.Framework.Data/Forms/Markup/FormMarkup.cs),

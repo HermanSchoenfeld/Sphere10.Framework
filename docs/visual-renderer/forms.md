@@ -8,6 +8,7 @@ flowchart LR
     Preparer --> Binder["FormBinder<br/>(Sphere10.Framework.Data.Forms)<br/>sources, rules, messages"]
     Preparer --> Mapper["FormContentMapper<br/>text and pictures"]
     Preparer --> View["FormView"]
+    Mapper --> View
     View --> Html["HtmlRenderer<br/>form, specification, runtime"]
     View --> Text["TextRenderer<br/>labels or answers"]
     Html -- "POST values" --> Service["Forms service<br/>FormProcessor, FormContentWriter"]
@@ -15,7 +16,7 @@ flowchart LR
 
 ## Drawing a form
 
-`FormPreparer` binds a form and builds its `FormView`, which is drawn like any other block. A form inside a page is prepared with the page by `VisualPagePreparer`, with the `FormBindContext` and `FormViewOptions` given in the `VisualPrepareContext`.
+`FormPreparer` binds a form and builds its `FormView`, which is drawn like any other block. A field becomes the view of its kind, and the form's text, pictures, lists and rows of columns become the renderer's blocks through `FormContentMapper`. `AddFormServices` registers both, with the data services of the forms (`AddFormDataServices`), the `FormContentWriter` and the `VisualPagePreparer`, and `AddFormProcessor` adds the shared `FormProcessor` for a host that registers the stores.
 
 ```csharp
 var services = new ServiceCollection().AddFormServices().BuildServiceProvider();
@@ -50,19 +51,32 @@ var prepared = await services.GetRequiredService<VisualPagePreparer>().PrepareAs
 | `FileUrl` | The address of an uploaded file, with a `{Value}` token, for answers that link to their files. |
 | `Files` | The files of a submission, which give a file answer its name. |
 | `Errors` | The messages of a refused submission. A message with a field goes under that field, and one without goes above the submit button. |
-| `CaptchaSiteKey` | The Cloudflare Turnstile site key, when the host checks a captcha and the form is drawn on a host name the key was issued for. |
+| `CaptchaSiteKey` | The Cloudflare Turnstile site key, when the host checks a captcha and the form is drawn on a host name the key was issued for. The form's `<Captcha>` shows it, and a form without one shows no captcha. |
 | `CaptchaFrameUrl` | The address of a page of the receiver that shows the captcha, for a form drawn in the pages of other sites. The form shows that page in a frame and takes the captcha's token from it. Null shows the captcha in the page itself, and when both are given the frame is used. |
 | `ReceiverState` | A text of the receiver's own that the page posts back unchanged with the values. A receiver that keeps nothing between drawing a form and reading its answers puts here what it has to know again. Visitors can read and change it, so seal it with `ItemSealer<TItem>`. |
 
-The preparer's protected virtual methods (`BuildBlock`, `BuildSection`, `BuildColumns`, `BuildField`, `BuildChoice`, `BuildSource`, `BuildFile`, `BuildRule`) let a host change how one kind of block becomes a view.
+The preparer's protected virtual methods (`BuildBlock`, `BuildContent`, `BuildSection`, `BuildColumns`, `BuildField`, `BuildChoice`, `BuildSource`, `BuildFile`, `BuildRule`, `BuildCaptcha`) let a host change how one kind of block becomes a view. `FormContentMapper` has a virtual map for each kind of content (`MapParagraph`, `MapHeading`, `MapQuote`, `MapListItem`, `MapBulletedList`, `MapNumberedList`, `MapDivider`, `MapImage`, `MapColumns`, `MapColumn`) and for inline elements (`MapInline`). A host registers its own subclass of either before `AddFormServices`. A map that returns null leaves a cell of a row or an item of a list out, and an item mapped to a block that is not a `ListItem` is left out too. `FormContentWriter` maps with the mapper in its own `Mapper` property, which a host sets when the writer is created.
+
+### The captcha
+
+A form shows a captcha only when it has a `<Captcha>`, the record `CaptchaBlock`, written `{ "type": "captcha" }` in JSON. The host decides how it is shown, with `CaptchaSiteKey` or `CaptchaFrameUrl`, and without either nothing is drawn. One whose `submit` names the form's `<Submit name>` stands in the button's row, after the button: the preparer puts it in `FormView.SubmitCaptcha`, and the default theme's `form.html` draws it with the `{captcha}` token inside `.ln-form-actions`. One that names no button stays among the blocks where it is written, as a `CaptchaView`. The checker refuses a second captcha, one in a repeater or a hidden section, one in the success message and one that names a button the form does not have. A linked captcha written as a cell of a row of columns leaves no empty cell behind. `Form.HasCaptcha()` says whether a form holds one, and a host whose forms service checks a captcha for every form calls `Form.WithCaptcha()` before binding: a form without one gets a captcha at the end of its last section that is not hidden (or a section of its own), naming the submit button, which is named `send` (`Form.CaptchaSubmitName`) when it has no name.
+
+```xml
+<Section title="Your message">
+  <TextBox id="Message" label="Message" multiline="true" />
+  <Captcha submit="send" />
+</Section>
+<Submit name="send" text="Send" />
+```
 
 ## The view records
 
-A `<Form>` is markup and plain data; what the renderer draws is the view that preparing it makes. The view records live in `Forms/View`, in the `Sphere10.Framework.Web.VisualRenderer.Forms` namespace, and are not markup.
+A `<Form>` is markup and plain data of the form model, and what the renderer draws is the view that preparing it makes. The view records live in `Forms/View`, in the `Sphere10.Framework.Web.VisualRenderer.Forms` namespace, and are not markup.
 
 | Type | Base | Purpose |
 |------|------|---------|
-| `FormView` | `Container` | The form. `Name`, `Version` and `Hash` name it, `Mode` chooses how it is drawn, `Action`, the submit text and the messages of the outcome configure the page, and `Errors` holds messages of the whole form. |
+| `FormView` | `Container` | The form. `Name`, `Version` and `Hash` name it, `Mode` chooses how it is drawn, `Action`, the submit text and the messages of the outcome configure the page, `SubmitCaptcha` is the captcha beside the button, and `Errors` holds messages of the whole form. |
+| `CaptchaView` | `Block` | A captcha's holder, with the host's `SiteKey` or `FrameUrl`. `IsShown` says whether either is given. Only a form to fill in draws it. |
 | `FormSectionView` | `Container` | A titled group of fields and blocks. |
 | `FieldView` | `Block` | The base of every field: `Name`, `Label`, `Help`, `Placeholder`, `Required`, the resolved messages, `Value`, `Rules` and the server's `Error`. |
 | `InputView` | `FieldView` | Text, multiline, email, phone, web address, number, date, time, date and time, or hidden, chosen by `FormInputKind`. |
@@ -70,7 +84,7 @@ A `<Form>` is markup and plain data; what the renderer draws is the view that pr
 | `CheckBoxView` | `FieldView` | One box to tick. |
 | `FileView` | `FieldView` | An attachment, photo or video, chosen by `FormFileKind`, with `Accept`. |
 
-Columns are the renderer's own `Columns` and `Column`, so a form's widths behave exactly as a page's. A `Paragraph`, a `Heading`, an `Image` or any other block among the fields stays the block it is and is drawn in its place. The older `<Label>` and `<HtmlBox>` are read as paragraphs. View records can also be built by hand, without a form, for a form the host composes itself.
+A form's `<Columns>` and `<Column>` (`FormColumns` and `FormColumn`) are mapped to the renderer's own `Columns` and `Column`, so a form's widths behave exactly as a page's. A `<Paragraph>`, `<Heading>`, `<Quote>`, list, `<Divider>` or `<Image>` among the fields is mapped to the renderer's block of the same kind and drawn in its place. The older `<Label>` and `<HtmlBox>` are read as paragraphs. View records can also be built by hand, without a form, for a form the host composes itself.
 
 ## What the page holds
 
@@ -89,12 +103,12 @@ The `.forms` internal theme holds `forms.js` and `forms.css`. A page that holds 
 The runtime makes each form behave as follows.
 
 - A field is checked when the visitor leaves it, a choice or a chosen file as soon as it is made, and a message goes as soon as its value is valid. A field compared with another is checked again when the other changes.
-- On submit every field is checked. When any fails, the summary lists the failures and the first failing field takes the focus.
+- On submit every field is checked. When any fails, the summary lists the failures, is announced, and the first failing field takes the focus. From then on the summary follows the fields: a field that becomes valid leaves it, one that fails again comes back in the order of the form, and the summary hides once it lists nothing. Those changes are not announced again, because each field shows its own message, and the focus stays where the visitor is.
 - A list that depends on another field (`{Country}` in its source's address) is fetched again whenever that field changes, and at load when its fields already have values.
 - With `keepDraft` in the form's submit options, answers are kept in the browser's storage until the form is sent, and come back when the page is opened again.
 - A hidden field written as `{PageUrl}`, `{Referrer}` or `{Query:name}` takes that value from the page, and an empty hidden field takes the query parameter of its own name.
-- A hidden `ln-trap` input catches simple bots. A captcha is drawn in the page when the form has a site key, or in a frame of the receiver when it has a frame address.
-- The values are posted as JSON, or as multipart with a `payload` part and one part per file, named by the field. The reply decides whether the form shows its thank-you message, follows a redirect or shows the server's messages. A reply with `successHtml` shows that HTML in the success panel in place of the message; a receiver writes it from the form's `<Success>` with `FormContentWriter.WriteSuccessHtml`, which fills each `{Field}` token with the answer as text.
+- A hidden `ln-trap` input catches simple bots. The form's captcha, where its `<Captcha>` stands, is drawn in the page with the site key, or in a frame of the receiver when it has a frame address.
+- The values are posted as JSON, or as multipart with a `payload` part and one part per file, named by the field. The reply decides whether the form shows its thank-you message, follows a redirect or shows the server's messages. A reply with `successHtml` shows that HTML in the success panel in place of the message; a receiver writes it from the form's `<Success>` with `FormContentWriter.WriteSuccessHtml`, which maps the content to visual blocks with `FormContentMapper` and fills each `{Field}` token with the answer as text.
 
 The container's `data-ln-form-state` is `ready`, `submitting`, `submitted` or `error`, for a theme to style.
 

@@ -55,12 +55,14 @@
         { "type": "videoBox", "id": "Clip", "label": "Clip", "display": "hidden" },
         { "type": "attachmentBox", "id": "Resume", "label": "Resume", "accept": ".pdf,.docx",
           "rules": [ { "type": "file", "maxSize": "2MB" } ] },
+        { "type": "signatureBox", "id": "Signature", "label": "Signature", "required": true, "maxSize": "500KB" },
         { "type": "fieldRepeater", "id": "Shifts", "dataSource": "Sizes",
           "fields": [ { "type": "checkBox", "id": "Shift{@}", "label": "{Text}" } ] },
         { "type": "section", "title": "More",
-          "fields": [ { "type": "textBox", "id": "Notes", "label": "Notes", "rules": [ { "type": "length", "max": 2000 } ] } ] }
+          "fields": [ { "type": "textBox", "id": "Notes", "label": "Notes", "rules": [ { "type": "length", "max": 2000 } ] } ] },
+        { "type": "captcha", "id": "Robot", "submit": "send" }
       ]
     }
   ],
-  "submit": { "text": "Send", "message": "Thank you.", "redirect": "https://example.test/thanks" }
+  "submit": { "name": "send", "text": "Send", "message": "Thank you.", "redirect": "https://example.test/thanks" }
 }

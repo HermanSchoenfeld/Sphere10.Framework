@@ -83,7 +83,7 @@ internal static class VisualMarkupScanner {
 				var element = reader.LocalName;
 				if (openNames.TryPeek(out var parent))
 					owners.TryAdd(place, parent);
-				if (VisualMarkupVocabulary.FormOnlyElements.Contains(element) && !openNames.Contains(nameof(Forms.Form))) {
+				if (VisualMarkupVocabulary.FormOnlyElements.Contains(element) && !openNames.Contains(VisualMarkupVocabulary.ElementNameOf(typeof(Forms.EmbeddedForm)))) {
 					// A field has a meaning only in the form that binds, checks and posts it.
 					problems.Add(Error(lineInfo, $"<{element}> stands only inside a <Form>."));
 					canDeserialize = false;

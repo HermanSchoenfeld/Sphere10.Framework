@@ -35,7 +35,10 @@ public sealed record FormViewOptions {
 	/// <summary>The hash of the definition the form was bound from, which <see cref="FormPreparer.Prepare"/> sets itself.</summary>
 	public string Hash { get; init; }
 
-	/// <summary>The site key of the captcha the form shows before it is sent, or null for none.</summary>
+	/// <summary>
+	/// The site key of the captcha that the form's <see cref="CaptchaBlock"/> shows before it is sent, or null for none. A form without the
+	/// block shows no captcha, whatever the host gives here.
+	/// </summary>
 	public string CaptchaSiteKey { get; init; }
 
 	/// <summary>

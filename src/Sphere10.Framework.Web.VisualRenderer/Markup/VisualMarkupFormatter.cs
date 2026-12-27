@@ -12,6 +12,7 @@ using System.Linq;
 using System.Reflection;
 using System.Xml.Linq;
 using System.Xml.Serialization;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
 
@@ -37,6 +38,12 @@ internal static class VisualMarkupFormatter {
 		var type = vocabulary.FindElementType(element.Name.LocalName);
 		if (type != null && VisualMarkupText.IsVerbatim(type))
 			return;
+		if (type == typeof(EmbeddedForm)) {
+			// The form model lays out its own markup from the left margin; here it moves in to the form's depth.
+			foreach (var layout in element.DescendantNodes().OfType<XText>().Where(text => text.Value.Contains('\n') && string.IsNullOrWhiteSpace(text.Value)).ToArray())
+				layout.Value = layout.Value.Replace("\n", NewLine(depth));
+			return;
+		}
 		if (IsTextHolder(element, type, vocabulary)) {
 			FormatText(element, type, vocabulary, depth);
 			return;

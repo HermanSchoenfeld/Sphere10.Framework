@@ -423,9 +423,23 @@ if (!read.HasErrors)
 
 ## Draw a form
 
-A `<Form>` is a block of the markup, with its sections, fields and `<Success>` in the [`Forms`](Forms) namespace `Sphere10.Framework.Web.VisualRenderer.Forms`. The records are plain data; binding, checking, preparing and processing them belong to the [forms library](../Sphere10.Framework.Forms/README.md), `Sphere10.Framework.Forms`. Its `FormPreparer` binds a form and returns the `FormView` this renderer draws. The page holds a real form with native constraints, and its runtime checks each field with the server's own rules and messages, keeps a draft and posts to the host's forms service. The same view draws stored answers read-only, and the text renderer writes them as `Label: answer` lines.
+A form is the data model of the [forms](../Sphere10.Framework.Data/Forms/README.md) in `Sphere10.Framework.Data`, namespace `Sphere10.Framework.Data.Forms`, which reads, binds, checks, validates and stores it. That model is distinct from this renderer's visual model, even where the two look alike. The [`Forms`](Forms) folder, namespace `Sphere10.Framework.Web.VisualRenderer.Forms`, is where a form becomes something this renderer draws.
+
+| Type | Purpose |
+|---|---|
+| `FormPreparer` | Binds a form and builds the `FormView` this renderer draws, a field becoming the view of its kind. It is the `IVisualNodePreparer` of `EmbeddedForm`, and a product overrides the build step of a kind to draw it differently |
+| `FormContentMapper` | Maps the form's text, pictures, lists and rows of columns (`FormParagraph`, `FormImage`, `FormColumns` and the rest) and their inline elements to this renderer's blocks, with a virtual map for each kind |
+| `FormContentWriter` | Fills the `{Field}` tokens of a form's `<Success>`, or of content such as an email body, with the answers and draws it as HTML or text. It takes a form's own content (`FormBlock`) and visual content (`Block`) alike |
+| `EmbeddedForm` | The `<Form>` element of page markup: a `Block` that holds a `Form`, read and written by `FormMarkup`, whose problems `VisualMarkup.Read` reports at their places in the page |
+| `FormViewOptions` | What only the host knows: the action, the source and file addresses, a submission's files and errors, the captcha and the receiver's state |
+| `FormView` and the records in [`Forms/View`](Forms/View) | The view this renderer draws |
+
+`AddFormServices` registers the data services of the forms (`AddFormDataServices`) and, with them, the mapper, the preparer (also as an `IVisualNodePreparer`), the content writer and the `VisualPagePreparer`. `AddFormProcessor` adds the shared `FormProcessor` for a host that registers the stores, and `UseFormServices` and `UseFormProcessor` do the same on a `Sphere10FrameworkBuilder`. Code that draws forms names `Sphere10.Framework.Data.Forms` and `Sphere10.Framework.Web.VisualRenderer.Forms`.
+
+The page holds a real form with native constraints, and its runtime checks each field with the server's own rules and messages, keeps a draft and posts to the host's forms service. The same view draws stored answers read-only, and the text renderer writes them as `Label: answer` lines.
 
 ```csharp
+var services = new ServiceCollection().AddFormServices().BuildServiceProvider();
 var preparer = services.GetRequiredService<FormPreparer>();
 var view = await preparer.PrepareAsync(
 	FormMarkup.Read(formMarkup, FormMarkupOptions.Safe),
@@ -435,7 +449,7 @@ var view = await preparer.PrepareAsync(
 var formHtml = renderer.RenderSnippet(view, options).Html;
 ```
 
-A form inside a page is prepared with the page by `VisualPagePreparer`, which replaces each node that has a registered `IVisualNodePreparer`. A page with a form returns the forms runtime as assets in online mode too. See [forms](../../docs/visual-renderer/forms.md) for the modes, the view records, the runtime and the service contract.
+A form inside a page is prepared with the page by `VisualPagePreparer`, which replaces each node that has a registered `IVisualNodePreparer`, so each `EmbeddedForm` becomes its view. Inside a `<Form>` the page markup holds only the form's own elements. An element the form does not have, such as a `Callout`, is left out and reported as a problem marked `LeftOut`, and a form that cannot be read at all leaves no page. A page with a form returns the forms runtime as assets in online mode too. See [forms](../../docs/visual-renderer/forms.md) for the modes, the view records, the runtime and the service contract.
 
 ## Sizes from the source
 

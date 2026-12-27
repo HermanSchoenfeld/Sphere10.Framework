@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 using AngleSharp.Html.Parser;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using Sphere10.Framework.Forms;
+using Sphere10.Framework.Data.Forms;
 using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;
@@ -166,6 +166,32 @@ public class FormScriptTests {
 		Assert.That((bool)results[0]["success"], Is.True);
 		Assert.That(results.Skip(1).Select(form => (string)form["markup"]), Is.All.Null);
 		Assert.That(results.Skip(1).Select(form => (string)form["text"]), Is.EqualTo(new[] { "Sent", "Your message is on its way." }));
+	}
+
+	/// <summary>
+	/// After an accepted submission the script sends the visitor to the form's address only when it is a web address or a path of the page's
+	/// own site. A path that a browser reads as another site's address, such as <c>//host</c> or <c>/\host</c>, or one with a tab or a line
+	/// break that a browser drops before reading it, leaves the visitor on the page with the success message.
+	/// </summary>
+	[Test]
+	public async Task OnlyAWebAddressOrAPathOfTheSiteIsFollowed() {
+		// Post one form for each address, each accepted with a reply that names no address of its own.
+		if (_unavailable != null)
+			Assert.Ignore(_unavailable);
+		var results = (await RunHarnessAsync("forms-redirect-harness.js", Path.Combine(_folder, "redirect-results.json"))).AsArray()
+			.ToDictionary(result => (string)result["redirect"], result => (string)result["sentTo"]);
+
+		// Web addresses and the site's own paths are followed as they were given, and nothing else is followed at all.
+		Assert.That(results["https://example.org/thanks"], Is.EqualTo("https://example.org/thanks"));
+		Assert.That(results["HTTP://EXAMPLE.ORG/THANKS"], Is.EqualTo("HTTP://EXAMPLE.ORG/THANKS"));
+		Assert.That(results["/thanks"], Is.EqualTo("/thanks"));
+		Assert.That(results["/"], Is.EqualTo("/"));
+		Assert.That(results["//attacker.example/thanks"], Is.Null);
+		Assert.That(results["/\\attacker.example/thanks"], Is.Null);
+		Assert.That(results["/\t/attacker.example/thanks"], Is.Null);
+		Assert.That(results["/\n/attacker.example/thanks"], Is.Null);
+		Assert.That(results["javascript:alert(1)"], Is.Null);
+		Assert.That(results["thanks"], Is.Null);
 	}
 
 	/// <summary>Runs a harness of this folder with Node, giving it the script and the paths it works with, and reads the results it writes.</summary>

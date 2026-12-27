@@ -38,6 +38,19 @@
     border: 0;
 }
 
+/* The submit button's row, where a captcha that names the button follows it on the same line, or on a line of its own when the row is too narrow. */
+.ln-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+}
+
+.ln-form-actions > .ln-form-captcha,
+.ln-form-actions > .ln-logical-form-captcha > .ln-form-captcha {
+    margin: 0 !important;
+}
+
 /* A captcha that a page of the receiver shows sits in a frame, which that page may make taller. */
 .ln-form-captcha-frame {
     display: block;

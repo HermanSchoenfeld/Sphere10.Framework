@@ -8,11 +8,8 @@
 
 using System.Collections.Generic;
 using System.Linq;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Names everything an author has to fix before a form can be bound: a field without an identifier, an identifier used twice, a row with too
@@ -41,7 +38,7 @@ public static class FormChecker {
 		// Collect the blocks once, since every check reads them.
 		var problems = new List<FormProblem>();
 		var blocks = form.GetAllBlocks().ToArray();
-		var containers = blocks.OfType<Container>().ToArray();
+		var containers = blocks.OfType<FormContainer>().ToArray();
 		if ((form.Sections ?? []).Contains(null))
 			problems.Add(FormProblem.About(null, "A list of sections or fields holds an empty entry"));
 		foreach (var container in containers.Where(container => (container.Children ?? []).Contains(null)))
@@ -66,13 +63,13 @@ public static class FormChecker {
 		}
 
 		// A row holds a limited number of cells and no further row, and a cell exists only in a row.
-		foreach (var row in blocks.OfType<Columns>()) {
+		foreach (var row in blocks.OfType<FormColumns>()) {
 			if ((row.Children ?? []).Length > MaxCells)
 				problems.Add(FormProblem.About(row, $"A row of columns holds {row.Children.Length} cells, and the most is {MaxCells}"));
-			if (FormTree.SelfAndDescendants(row).Skip(1).OfType<Columns>().FirstOrDefault() is { } inner)
+			if (FormTree.SelfAndDescendants(row).Skip(1).OfType<FormColumns>().FirstOrDefault() is { } inner)
 				problems.Add(FormProblem.About(inner, "A row of columns holds another row of columns, which is not supported"));
 		}
-		foreach (var column in containers.Where(container => container is not Columns).SelectMany(container => (container.Children ?? []).OfType<Column>()))
+		foreach (var column in containers.Where(container => container is not FormColumns).SelectMany(container => (container.Children ?? []).OfType<FormColumn>()))
 			problems.Add(FormProblem.About(column, "A column stands outside a row of columns"));
 
 		// A repeater has to name the source whose rows it is repeated for.
@@ -82,8 +79,24 @@ public static class FormChecker {
 		// A form inside a form has no receiver of its own, and the success message shows text, not fields.
 		foreach (var inner in blocks.OfType<Form>())
 			problems.Add(FormProblem.About(inner, "A form holds another form, which is not supported"));
-		foreach (var misplaced in FormTree.SelfAndDescendants(form.Success).Where(block => block is Field or FieldRepeater or Form))
-			problems.Add(FormProblem.About(misplaced, $"The success message holds a {misplaced.GetType().Name}, and it may hold text and pictures only"));
+		foreach (var misplaced in FormTree.SelfAndDescendants(form.Success).Where(block => block is Field or FieldRepeater or Form or CaptchaBlock))
+			problems.Add(FormProblem.About(misplaced, $"The success message holds a {FormMarkup.ElementNameOf(misplaced.GetType())}, and it may hold text and pictures only"));
+
+		// A form shows one captcha, which a repeater would show once for each row and a hidden section never, and one that names a submit
+		// button stands beside the button of that name.
+		var captchas = blocks.OfType<CaptchaBlock>().ToArray();
+		foreach (var extra in captchas.Skip(1))
+			problems.Add(FormProblem.About(extra, $"The form holds {captchas.Length} captchas, and it shows one"));
+		foreach (var repeated in blocks.OfType<FieldRepeater>().SelectMany(repeater => FormTree.SelfAndDescendants(repeater).OfType<CaptchaBlock>()).Distinct())
+			problems.Add(FormProblem.About(repeated, "A FieldRepeater holds the captcha, which the form shows once"));
+		foreach (var hidden in blocks.OfType<FormSection>().Where(section => section.Display == FormDisplayPolicy.Hidden).SelectMany(section => FormTree.SelfAndDescendants(section).OfType<CaptchaBlock>()).Distinct())
+			problems.Add(FormProblem.About(hidden, "A hidden section holds the captcha, which the form would never show"));
+		foreach (var captcha in captchas.Where(captcha => !string.IsNullOrWhiteSpace(captcha.Submit) && captcha.Submit != form.Submit?.Name))
+			problems.Add(FormProblem.About(captcha, $"The captcha names the submit button '{captcha.Submit}', which the form does not have"));
+
+		// A signature is always a PNG image, so it names no kinds of file.
+		foreach (var signature in blocks.OfType<SignatureBox>().Where(signature => !string.IsNullOrEmpty(signature.Accept)))
+			problems.Add(FormProblem.About(signature, $"The SignatureBox '{signature.Id}' names the files it accepts, and a signature is always a PNG image"));
 
 		// Each rule checks its own parameters, whether it is written in a field or in a shared set, and is named after what holds it.
 		var rules = blocks.OfType<Field>().SelectMany(field => (field.Rules ?? []).Select(rule => (Rule: rule, Owner: (object)field)))

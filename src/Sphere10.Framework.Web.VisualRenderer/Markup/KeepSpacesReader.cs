@@ -18,13 +18,17 @@ namespace Sphere10.Framework.Web.VisualRenderer;
 /// </summary>
 internal sealed class KeepSpacesReader : XmlTextReader {
 
-	public KeepSpacesReader(TextReader input)
-		: base(input) {
+	public KeepSpacesReader(string text)
+		: base(new StringReader(text)) {
+		Text = text;
 		WhitespaceHandling = WhitespaceHandling.All;
 		DtdProcessing = DtdProcessing.Prohibit;
 		XmlResolver = null;
 		Normalization = true;
 	}
+
+	/// <summary>The markup being read, by whose places an element that reads itself finds its own text.</summary>
+	public string Text { get; }
 
 	public override XmlNodeType NodeType
 		=> base.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace && Depth > 0 ? XmlNodeType.Text : base.NodeType;

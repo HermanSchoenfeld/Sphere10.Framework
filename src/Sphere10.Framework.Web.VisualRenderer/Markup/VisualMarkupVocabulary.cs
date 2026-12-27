@@ -11,14 +11,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Xml.Serialization;
+using Sphere10.Framework.Data.Forms;
 using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
 
 /// <summary>
-/// The elements that <see cref="VisualMarkup"/> reads and writes. Each element is the model class of the same name. Where the model holds a
-/// list of an abstract type (a container's blocks, a text's inline elements, a record's values), the list takes every class of this vocabulary
-/// that the type admits.
+/// The elements that <see cref="VisualMarkup"/> reads and writes. Each element is the model class of the same name, or of the name its
+/// <see cref="XmlRootAttribute"/> gives, as <see cref="EmbeddedForm"/> is <c>Form</c>. Where the model holds a list of an abstract type (a
+/// container's blocks, a text's inline elements, a record's values), the list takes every class of this vocabulary that the type admits.
 /// </summary>
 /// <remarks>
 /// A vocabulary builds one <see cref="XmlSerializer"/> per page kind on first use and keeps it, because each serializer built with attribute
@@ -49,18 +50,11 @@ public sealed class VisualMarkupVocabulary {
 
 	private static readonly Type[] LibraryTypes = [typeof(Entry), typeof(Book), typeof(Topic)];
 
-	private static readonly Type[] FormTypes = [
-		typeof(Form), typeof(Forms.Section), typeof(FieldRepeater), typeof(Success), typeof(TextBox), typeof(EmailBox), typeof(PhoneBox),
-		typeof(UrlBox), typeof(NumberBox), typeof(HiddenField), typeof(DateBox), typeof(TimeBox), typeof(DateTimeBox), typeof(CheckBox),
-		typeof(DropDownList), typeof(RadioList), typeof(CheckList), typeof(PhotoBox), typeof(VideoBox), typeof(AttachmentBox), typeof(Label),
-		typeof(HtmlBox)
-	];
+	// A form in a page is one block, whose element the form model reads and writes itself.
+	private static readonly Type[] FormTypes = [typeof(EmbeddedForm)];
 
-	/// <summary>The elements that stand only inside a <see cref="Form"/>: its fields, its repeaters and the old shapes of its text and links.</summary>
-	internal static readonly IReadOnlySet<string> FormOnlyElements = FormTypes
-		.Where(type => type != typeof(Form) && type != typeof(Forms.Section) && type != typeof(Success))
-		.Select(type => type.Name)
-		.ToHashSet(StringComparer.Ordinal);
+	/// <summary>The elements that stand only inside a <c>&lt;Form&gt;</c>: its fields, its repeaters, its captcha and the old shapes of its text and links.</summary>
+	internal static IReadOnlySet<string> FormOnlyElements => FormMarkup.FormOnlyElements;
 
 	private readonly Dictionary<string, Type> _types;
 	private readonly Dictionary<string, Type> _elementTypes = new(StringComparer.Ordinal);
@@ -68,7 +62,7 @@ public sealed class VisualMarkupVocabulary {
 	private readonly XmlAttributeOverrides _overrides;
 
 	/// <summary>Creates a vocabulary of the given classes.</summary>
-	/// <param name="types">The classes, each of which becomes the element of its name. Two classes may not share a name.</param>
+	/// <param name="types">The classes, each of which becomes the element of its name (<see cref="ElementNameOf"/>). Two classes may not share a name.</param>
 	/// <param name="isSafe">Whether markup read with the vocabulary is held to the rules for markup that strangers write.</param>
 	public VisualMarkupVocabulary(IEnumerable<Type> types, bool isSafe) {
 		ArgumentNullException.ThrowIfNull(types);
@@ -76,8 +70,8 @@ public sealed class VisualMarkupVocabulary {
 		foreach (var type in types) {
 			if (type.IsAbstract || !type.IsPublic)
 				throw new ArgumentException($"{type.Name} is not a public concrete class.", nameof(types));
-			if (!_types.TryAdd(type.Name, type) && _types[type.Name] != type)
-				throw new ArgumentException($"Two classes are named {type.Name}.", nameof(types));
+			if (!_types.TryAdd(ElementNameOf(type), type) && _types[ElementNameOf(type)] != type)
+				throw new ArgumentException($"Two classes are named {ElementNameOf(type)}.", nameof(types));
 		}
 		IsSafe = isSafe;
 		_overrides = BuildOverrides();
@@ -107,6 +101,17 @@ public sealed class VisualMarkupVocabulary {
 	/// <summary>The classes of the vocabulary.</summary>
 	public IEnumerable<Type> Types => _types.Values;
 
+	/// <summary>
+	/// The name of a class's element: the element name its <see cref="XmlRootAttribute"/> gives, or else the class's own name. A class names
+	/// its element only where the owner chose a name that differs from the class, as <see cref="EmbeddedForm"/> is <c>Form</c>.
+	/// </summary>
+	/// <param name="type">The class.</param>
+	public static string ElementNameOf(Type type) {
+		ArgumentNullException.ThrowIfNull(type);
+		var root = type.GetCustomAttribute<XmlRootAttribute>(false)?.ElementName;
+		return string.IsNullOrEmpty(root) ? type.Name : root;
+	}
+
 	/// <summary>Whether an element of this name is a page, which may be the root of markup.</summary>
 	/// <param name="name">The element's name.</param>
 	public bool IsPage(string name) => _types.TryGetValue(name ?? string.Empty, out var type) && _serializers.ContainsKey(type);
@@ -131,8 +136,8 @@ public sealed class VisualMarkupVocabulary {
 		var overrides = new XmlAttributeOverrides();
 		var visited = new HashSet<Type>();
 		var pending = new Queue<Type>(_types.Values);
-		foreach (var type in _types.Values)
-			NameElement(type.Name, type);
+		foreach (var (name, type) in _types)
+			NameElement(name, type);
 		while (pending.TryDequeue(out var type)) {
 			// Each class and its bases describe their own members, as the serializer reads them.
 			for (var current = type; current != null && current != typeof(object) && IsModelType(current); current = current.BaseType) {
@@ -153,7 +158,7 @@ public sealed class VisualMarkupVocabulary {
 					else if (IsModelType(itemType) && !itemType.IsEnum) {
 						pending.Enqueue(itemType);
 						var elementName = property.GetCustomAttribute<XmlElementAttribute>()?.ElementName;
-						NameElement(!string.IsNullOrEmpty(elementName) ? elementName : property.PropertyType.IsArray ? itemType.Name : property.Name, itemType);
+						NameElement(!string.IsNullOrEmpty(elementName) ? elementName : property.PropertyType.IsArray ? ElementNameOf(itemType) : property.Name, itemType);
 						var itemName = property.GetCustomAttribute<XmlArrayItemAttribute>()?.ElementName;
 						if (!string.IsNullOrEmpty(itemName))
 							NameElement(itemName, itemType);
@@ -179,14 +184,14 @@ public sealed class VisualMarkupVocabulary {
 		var wrapper = property.GetCustomAttribute<XmlArrayAttribute>();
 		if (wrapper != null) {
 			attributes.XmlArray = new XmlArrayAttribute(wrapper.ElementName);
-			foreach (var choice in choices.OrderBy(choice => choice.Name, StringComparer.Ordinal))
-				attributes.XmlArrayItems.Add(new XmlArrayItemAttribute(choice.Name, choice));
+			foreach (var choice in choices.OrderBy(ElementNameOf, StringComparer.Ordinal))
+				attributes.XmlArrayItems.Add(new XmlArrayItemAttribute(ElementNameOf(choice), choice));
 			return attributes;
 		}
 		if (itemType == typeof(object))
 			attributes.XmlText = new XmlTextAttribute(typeof(string));
-		foreach (var choice in choices.OrderBy(choice => choice.Name, StringComparer.Ordinal))
-			attributes.XmlElements.Add(new XmlElementAttribute(choice.Name, choice));
+		foreach (var choice in choices.OrderBy(ElementNameOf, StringComparer.Ordinal))
+			attributes.XmlElements.Add(new XmlElementAttribute(ElementNameOf(choice), choice));
 		return attributes;
 	}
 
@@ -199,5 +204,5 @@ public sealed class VisualMarkupVocabulary {
 
 	// The model is the renderer's namespace and its forms.
 	internal static bool IsModelType(Type type)
-		=> type.Assembly == typeof(Node).Assembly && (type.Namespace == typeof(Node).Namespace || type.Namespace == typeof(Form).Namespace);
+		=> type.Assembly == typeof(Node).Assembly && (type.Namespace == typeof(Node).Namespace || type.Namespace == typeof(EmbeddedForm).Namespace);
 }

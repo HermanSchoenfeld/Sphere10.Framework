@@ -10,11 +10,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Serialization;
+using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer;
 
@@ -57,7 +59,7 @@ public static class VisualMarkup {
 		var context = new ReadContext(options, shift, scan.Places, scan.Owners, problems);
 		Node root;
 		try {
-			using var reader = new KeepSpacesReader(new StringReader(text));
+			using var reader = new KeepSpacesReader(text);
 			root = (Node)options.Vocabulary.GetSerializer(rootType).Deserialize(reader, context.Events);
 		} catch (InvalidOperationException exception) {
 			var (line, column) = ParsePlace(exception.Message);
@@ -66,7 +68,18 @@ public static class VisualMarkup {
 			return Result(null, isImplicit, problems);
 		}
 		VisualMarkupText.Normalize(root);
-		return Result(root, isImplicit, problems);
+
+		// A form the page holds was read by the form model, which found its own problems at their places in the markup that was read.
+		var forms = EmbeddedFormsOf(root).ToArray();
+		foreach (var form in forms)
+			problems.AddRange(form.Problems.Select(problem => {
+				var (line, column) = problem.Line > 0 ? shift.Apply(problem.Line, problem.Column) : (0, 0);
+				return new VisualMarkupProblem(Enum.Parse<VisualMarkupSeverity>(problem.Severity.ToString()), line, column, problem.Message) { LeftOut = problem.LeftOut };
+			}));
+
+		// A form that could not be read leaves no page, as an element the serializer cannot read does, so the page is never drawn or written
+		// back without it.
+		return Result(forms.Any(form => form.Form == null) ? null : root, isImplicit, problems);
 	}
 
 	/// <summary>Writes a page as markup.</summary>
@@ -89,7 +102,7 @@ public static class VisualMarkup {
 	}
 
 	private static XElement Serialize(PageBase page, VisualMarkupVocabulary vocabulary, int depth = 0) {
-		if (!vocabulary.IsPage(page.GetType().Name))
+		if (!vocabulary.IsPage(VisualMarkupVocabulary.ElementNameOf(page.GetType())))
 			throw new ArgumentException($"{page.GetType().Name} is not a page of the vocabulary.", nameof(page));
 		var output = new StringBuilder();
 		var settings = new XmlWriterSettings { OmitXmlDeclaration = true, Indent = false, NewLineHandling = NewLineHandling.Entitize };
@@ -123,6 +136,31 @@ public static class VisualMarkup {
 			IsImplicit = isImplicit,
 			Problems = problems.OrderBy(problem => problem.Line).ThenBy(problem => problem.Column).ToArray()
 		};
+
+	// The forms anywhere in a model just read.
+	private static IEnumerable<EmbeddedForm> EmbeddedFormsOf(Node root) {
+		var pending = new Stack<object>();
+		pending.Push(root);
+		while (pending.TryPop(out var current)) {
+			if (current is EmbeddedForm form) {
+				yield return form;
+				continue;
+			}
+			if (current == null || !VisualMarkupVocabulary.IsModelType(current.GetType()))
+				continue;
+			foreach (var property in current.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(property => property.GetIndexParameters().Length == 0)) {
+				switch (property.GetValue(current)) {
+					case Node node:
+						pending.Push(node);
+						break;
+					case Array items when items.GetType().GetElementType() is { IsPrimitive: false } element && element != typeof(string):
+						foreach (var item in items)
+							pending.Push(item);
+						break;
+				}
+			}
+		}
+	}
 
 	private static string Explain(InvalidOperationException exception) {
 		// The serializer says where in its outer message and what in its inner one.
@@ -221,7 +259,7 @@ public static class VisualMarkup {
 
 		// The element that holds what is at a place, by the name the author wrote, or by the class being read when the scan has none.
 		private string OwnerAt((int Line, int Column) place, object node)
-			=> _owners.TryGetValue(place, out var owner) ? owner : node?.GetType().Name ?? "markup";
+			=> _owners.TryGetValue(place, out var owner) ? owner : node == null ? "markup" : VisualMarkupVocabulary.ElementNameOf(node.GetType());
 
 		private static string Shorten(string text) => text.Length <= 40 ? text : text[..37] + "...";
 	}

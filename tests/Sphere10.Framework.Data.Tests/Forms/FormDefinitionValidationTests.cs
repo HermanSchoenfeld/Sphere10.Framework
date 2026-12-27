@@ -8,13 +8,10 @@
 
 using System.Linq;
 using NUnit.Framework;
-using Sphere10.Framework.Forms;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 using File = System.IO.File;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
 /// <see cref="Form.Validate"/> names what an author has to fix before a definition can be bound, and
@@ -52,6 +49,10 @@ public class FormDefinitionValidationTests {
 	[TestCase("""{ "type": "photoBox", "id": "A", "rules": [ { "type": "file" } ] }""", "A File rule has neither accept nor maxSize")]
 	[TestCase("""{ "type": "photoBox", "id": "A", "rules": [ { "type": "file", "maxSize": "big" } ] }""", "The File rule's maxSize 'big' is not a size such as 5MB")]
 	[TestCase("""{ "type": "textBox", "id": "A", "rules": [ { "type": "custom" } ] }""", "A Custom rule has no name")]
+	[TestCase("""{ "type": "captcha" }, { "type": "columns", "fields": [ { "type": "captcha" } ] }""", "The form holds 2 captchas, and it shows one")]
+	[TestCase("""{ "type": "captcha", "submit": "send" }""", "The captcha names the submit button 'send', which the form does not have")]
+	[TestCase("""{ "type": "fieldRepeater", "id": "R", "dataSource": "Countries", "fields": [ { "type": "captcha" } ] }""", "A FieldRepeater holds the captcha, which the form shows once")]
+	[TestCase("""{ "type": "section", "display": "hidden", "fields": [ { "type": "captcha" } ] }""", "A hidden section holds the captcha, which the form would never show")]
 	public void AMistakeAmongTheControlsIsNamed(string fields, string expected) {
 		// A form of one section that holds the mistaken controls.
 		var form = FormMarkup.ReadJson($$"""{ "sections": [ { "fields": [ {{fields}} ] } ] }""");
@@ -60,6 +61,14 @@ public class FormDefinitionValidationTests {
 		Assert.That(form.Validate().IsFailure, Is.True);
 		Assert.That(form.Validate().ErrorMessages, Has.Some.Contains(expected));
 	}
+
+	/// <summary>The success message shows text and pictures, so a captcha in it is named, by its element.</summary>
+	[Test]
+	public void ACaptchaInTheSuccessMessageIsNamed()
+		=> Assert.That(
+			FormMarkup.Read("""<Form name="f"><Section><TextBox id="A" /></Section><Success><Captcha /></Success></Form>""").Validate().ErrorMessages,
+			Has.Some.EqualTo("The success message holds a Captcha, and it may hold text and pictures only")
+		);
 
 	/// <summary>A mistake among the declarations of a form is named as well.</summary>
 	[TestCase("""{ "dataSources": [ { "provider": "url" } ], "sections": [] }""", "A data source or a set of validation rules has no name")]
@@ -86,8 +95,8 @@ public class FormDefinitionValidationTests {
 	[TestCase(13, false)]
 	public void ARowTakesUpToTwelveCells(int cells, bool expected) {
 		// A row of that many text boxes.
-		var boxes = Enumerable.Range(0, cells).Select(index => new TextBox { Id = "Cell" + index }).ToArray<Block>();
-		var result = FormFixtures.Form(new Columns { Children = boxes }).Validate();
+		var boxes = Enumerable.Range(0, cells).Select(index => new TextBox { Id = "Cell" + index }).ToArray<FormBlock>();
+		var result = FormFixtures.Form(new FormColumns { Children = boxes }).Validate();
 
 		// The thirteenth cell is the mistake.
 		Assert.That(result.IsSuccess, Is.EqualTo(expected));
