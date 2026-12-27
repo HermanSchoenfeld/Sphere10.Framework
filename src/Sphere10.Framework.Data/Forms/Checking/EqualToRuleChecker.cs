@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System.Linq;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The meaning of an <see cref="EqualToRule"/>: the value equals the named field's.</summary>
 public sealed class EqualToRuleChecker : RuleCheckerBase<EqualToRule> {

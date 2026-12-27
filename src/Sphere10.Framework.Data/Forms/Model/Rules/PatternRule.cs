@@ -9,7 +9,7 @@
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Requires a value to match a regular expression as a whole, read in the ECMAScript flavour as a browser's <c>pattern</c> attribute

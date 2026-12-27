@@ -13,11 +13,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Turns a form as its author wrote it into a bound form, which a renderer can draw without asking for anything. The binder repeats each
@@ -152,8 +149,8 @@ public class FormBinder {
 		);
 
 	// Each row yields one copy of the template, with the row's tokens replaced wherever a template may use them.
-	private static IEnumerable<Block> Expand(FieldRepeater repeater, Option[] rows) {
-		var copies = new List<Block>();
+	private static IEnumerable<FormBlock> Expand(FieldRepeater repeater, Option[] rows) {
+		var copies = new List<FormBlock>();
 		for (var index = 0; index < rows.Length; index++) {
 			var row = rows[index];
 			var rowIndex = index.ToString(CultureInfo.InvariantCulture);
@@ -170,14 +167,14 @@ public class FormBinder {
 	}
 
 	// Replaces a row's tokens in the parts of a block that a template may write them in.
-	private static Block ResolveRowTokens(Block block, Func<string, string> resolve) {
+	private static FormBlock ResolveRowTokens(FormBlock block, Func<string, string> resolve) {
 		var resolved = block with { Id = Format(block.Id, resolve) };
 		return resolved switch {
 			ChoiceField choice => choice with { Label = Format(choice.Label, resolve), DataSource = Format(choice.DataSource, resolve) },
 			Field field => field with { Label = Format(field.Label, resolve) },
 			FieldRepeater nested => nested with { DataSource = Format(nested.DataSource, resolve) },
-			Section section => section with { Title = Format(section.Title, resolve), Description = Format(section.Description, resolve) },
-			TextBlock text => text with { Content = FormatContent(text.Content, resolve) },
+			FormSection section => section with { Title = Format(section.Title, resolve), Description = Format(section.Description, resolve) },
+			FormTextBlock text => text with { Content = FormatContent(text.Content, resolve) },
 			_ => resolved
 		};
 	}
@@ -194,7 +191,7 @@ public class FormBinder {
 
 		// Replace the tokens of each section description, innermost section first, so that a section can quote one inside it.
 		var descriptions = ResolveDescriptions(withFields);
-		var described = withFields with { Sections = (withFields.Sections ?? []).Select(section => (Section)Describe(section, descriptions)).ToArray() };
+		var described = withFields with { Sections = (withFields.Sections ?? []).Select(section => (FormSection)Describe(section, descriptions)).ToArray() };
 
 		// Apply the display policies, then mark everything as always shown, since nothing is left to decide.
 		return ApplyDisplay(described, context.Mode == FormMode.View);
@@ -230,8 +227,8 @@ public class FormBinder {
 				throw new InvalidOperationException($"The field '{bound.Id}' names the validation rules '{name}', which neither the form nor the host declares");
 			rules.AddRange(shared.Rules ?? []);
 		}
-		if (bound is FileField file && (FileFieldChecker.GetAccept(file) != null || file.MaxSize != null))
-			rules.Add(new FileRule { Accept = FileFieldChecker.GetAccept(file), MaxSize = file.MaxSize });
+		if (bound is FileField file && (FileFieldChecker.GetAccept(file) != null || FileFieldChecker.GetMaxSize(file) != null))
+			rules.Add(new FileRule { Accept = FileFieldChecker.GetAccept(file), MaxSize = FileFieldChecker.GetMaxSize(file) });
 		rules.AddRange(bound.Rules ?? []);
 		var ruleContext = new FormRuleContext(form, bound, Messages, _services);
 		var invalidMessage = bound.InvalidMessage ?? FieldCheckers.For(bound).GetInvalidMessage(bound, Messages);
@@ -245,17 +242,17 @@ public class FormBinder {
 
 	// The description of each section with its tokens replaced. A token names a field, which gives its value, or a section, which gives
 	// its own resolved description; the sections are resolved innermost and last first.
-	private static Dictionary<Section, string> ResolveDescriptions(Form form) {
+	private static Dictionary<FormSection, string> ResolveDescriptions(Form form) {
 		var blocks = form.GetAllBlocks().ToArray();
 		var named = blocks.Where(block => !string.IsNullOrEmpty(block.Id)).GroupBy(block => block.Id).ToDictionary(group => group.Key, group => group.First());
-		var resolved = new Dictionary<Section, string>(ReferenceEqualityComparer.Instance);
-		foreach (var section in blocks.OfType<Section>().Reverse())
+		var resolved = new Dictionary<FormSection, string>(ReferenceEqualityComparer.Instance);
+		foreach (var section in blocks.OfType<FormSection>().Reverse())
 			resolved[section] = Format(
 				section.Description,
 				token => named.TryGetValue(token, out var block)
 					? block switch {
 						Field field => string.IsNullOrEmpty(field.Value) ? "?" : field.Value,
-						Section inner => resolved.TryGetValue(inner, out var text) ? text ?? string.Empty : inner.Description ?? string.Empty,
+						FormSection inner => resolved.TryGetValue(inner, out var text) ? text ?? string.Empty : inner.Description ?? string.Empty,
 						_ => null
 					}
 					: null
@@ -264,11 +261,11 @@ public class FormBinder {
 	}
 
 	// Gives each section its resolved description, looking each up before it is copied, since the descriptions are keyed by the sections read.
-	private static Block Describe(Block block, Dictionary<Section, string> descriptions) {
-		if (block is not Container container)
+	private static FormBlock Describe(FormBlock block, Dictionary<FormSection, string> descriptions) {
+		if (block is not FormContainer container)
 			return block;
 		var children = (container.Children ?? []).Select(child => Describe(child, descriptions)).ToArray();
-		return container is Section section && descriptions.TryGetValue(section, out var text)
+		return container is FormSection section && descriptions.TryGetValue(section, out var text)
 			? section with { Description = text, Children = children }
 			: container with { Children = children };
 	}
@@ -294,15 +291,15 @@ public class FormBinder {
 		});
 		return FormTree.Rewrite(shown, block => [block switch {
 			Field field => field with { Display = FormDisplayPolicy.Always },
-			Section section => section with { Display = FormDisplayPolicy.Always },
+			FormSection section => section with { Display = FormDisplayPolicy.Always },
 			_ => block
 		}]);
 	}
 
-	private static FormDisplayPolicy GetDisplay(Block block)
+	private static FormDisplayPolicy GetDisplay(FormBlock block)
 		=> block switch {
 			Field field => field.Display,
-			Section section => section.Display,
+			FormSection section => section.Display,
 			FieldRepeater repeater => repeater.Display,
 			_ => FormDisplayPolicy.Always
 		};
@@ -317,8 +314,8 @@ public class FormBinder {
 	private static object[] FormatContent(object[] content, Func<string, string> resolver)
 		=> content?.Select(item => item switch {
 			string text => Format(text, resolver),
-			Link link => link with { Url = Format(link.Url, resolver), Content = FormatContent(link.Content, resolver) },
-			InlineContainer inline => inline with { Content = FormatContent(inline.Content, resolver) },
+			FormLink link => link with { Url = Format(link.Url, resolver), Content = FormatContent(link.Content, resolver) },
+			FormInlineContainer inline => inline with { Content = FormatContent(inline.Content, resolver) },
 			_ => item
 		}).ToArray();
 

@@ -15,13 +15,10 @@ using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Serialization;
 using NUnit.Framework;
 using Sphere10.Framework.Communications;
-using Sphere10.Framework.Forms;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 using File = System.IO.File;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
 /// The JSON Schema file published with the forms module states the same vocabulary as the model. A member added to one side only
@@ -33,7 +30,7 @@ public class FormDefinitionSchemaTests {
 
 	/// <summary>The controls and rules the model declares, each with the name of its schema definition and its discriminator.</summary>
 	public static IEnumerable<TestCaseData> TypedDefinitions
-		=> typeof(Block).GetCustomAttributes<JsonSubTypeAttribute>(false)
+		=> typeof(FormBlock).GetCustomAttributes<JsonSubTypeAttribute>(false)
 			.Select(subType => new TestCaseData((string)subType.DiscriminatorValue, (string)subType.DiscriminatorValue, subType.SubType))
 			.Concat(typeof(Rule).GetCustomAttributes<JsonSubTypeAttribute>(false)
 				.Select(subType => new TestCaseData(subType.DiscriminatorValue + "Rule", (string)subType.DiscriminatorValue, subType.SubType)));
@@ -77,12 +74,12 @@ public class FormDefinitionSchemaTests {
 		Assert.That(((JObject)schema["properties"]).Properties().Select(property => property.Name), Is.EquivalentTo(ListMembers(typeof(Form))));
 		Assert.That((bool)schema["additionalProperties"], Is.False);
 		Assert.That(((JObject)section["properties"]).Properties().Select(property => property.Name).Where(name => name != "type"),
-			Is.EquivalentTo(ListMembers(typeof(Section))));
+			Is.EquivalentTo(ListMembers(typeof(FormSection))));
 		Assert.That(section["required"], Is.Null);
 	}
 
 	/// <summary>A control is one of every kind of control, and a rule one of every kind of rule.</summary>
-	[TestCase("control", typeof(Block), "")]
+	[TestCase("control", typeof(FormBlock), "")]
 	[TestCase("rule", typeof(Rule), "Rule")]
 	public void EveryKindIsOneOfTheChoices(string definitionName, Type baseType, string suffix) {
 		// The choices the schema offers and the kinds the model declares.

@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System.Linq;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>What <see cref="FormInspector.Inspect"/> found in the text of a form.</summary>
 /// <param name="Form">The form as it was read, with its old shapes turned into current ones, or null when the text could not be read.</param>

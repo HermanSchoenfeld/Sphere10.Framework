@@ -12,13 +12,13 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// A template of fields and blocks that is repeated once for each row of a data source when the form is bound. The template's
 /// identifiers, labels and titles take the row's tokens: <c>{@}</c> for its index, <c>{Value}</c>, <c>{Text}</c> and its columns.
 /// </summary>
-public sealed record FieldRepeater : Container {
+public sealed record FieldRepeater : FormContainer {
 
 	/// <summary>The name of the data source whose rows the template is repeated for.</summary>
 	[XmlAttribute("dataSource")]
@@ -41,5 +41,5 @@ public sealed record FieldRepeater : Container {
 
 	/// <summary>The blocks written inside a <c>&lt;Fields&gt;</c> element, as repeaters were written before their blocks became their content.</summary>
 	[XmlArray("Fields"), EditorBrowsable(EditorBrowsableState.Never)]
-	public Block[] FieldsElement { get => null; init => WrappedChildren = [.. WrappedChildren ?? [], .. value ?? []]; }
+	public FormBlock[] FieldsElement { get => null; init => WrappedChildren = [.. WrappedChildren ?? [], .. value ?? []]; }
 }

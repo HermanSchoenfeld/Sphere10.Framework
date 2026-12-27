@@ -12,17 +12,17 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
-/// A block of a form that holds a value under its <see cref="Node.Id"/>. The value is always text, in one invariant format per kind of
+/// A block of a form that holds a value under its <see cref="FormBlock.Id"/>. The value is always text, in one invariant format per kind of
 /// field, so that it is stored and compared the same way whatever drew the form.
 /// </summary>
 /// <remarks>
 /// A field is plain data. What its kind accepts, how its values compare and how a visitor reads them is decided by the field checkers
-/// of <c>Sphere10.Framework.Forms</c>.
+/// of this module.
 /// </remarks>
-public abstract record Field : Block {
+public abstract record Field : FormBlock {
 
 	/// <summary>When the field is shown.</summary>
 	[XmlIgnore]

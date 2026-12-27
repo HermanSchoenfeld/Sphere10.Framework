@@ -7,9 +7,9 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>What the host tells <see cref="FormPreparer"/> about the page a form is drawn in and the receiver it posts to.</summary>
 public sealed record FormViewOptions {

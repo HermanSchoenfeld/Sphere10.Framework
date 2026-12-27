@@ -9,23 +9,24 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using Sphere10.Framework.Data.Forms;
 using Sphere10.Framework.Data;
-using Sphere10.Framework.Forms;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 using File = System.IO.File;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
 /// The forms module is registered by one call, keeps what the host registered before it and finds its providers, sources and
-/// shared rules by name. The <c>url</c> provider is tested here without a network.
+/// shared rules by name. The <c>url</c> provider is tested here without a network, its requests answered on this machine.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.Children)]
@@ -51,7 +52,7 @@ public class FormServicesTests {
 	[Test]
 	public void TheModuleRegistersNoProcessorUnlessAsked() {
 		// A host that draws forms and keeps none, built with the checks a web host applies to its services.
-		var collection = new ServiceCollection().AddFormServices();
+		var collection = new ServiceCollection().AddFormDataServices();
 		using var services = collection.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
 		// Nothing asks for a store, and there is no processor.
@@ -70,8 +71,8 @@ public class FormServicesTests {
 			.AddSingleton<IFormDefinitionStore, MemoryFormDefinitionStore>()
 			.AddSingleton<IFormSubmissionStore, MemoryFormSubmissionStore>()
 			.AddSingleton<IFileStore<Guid>>(new GuidFileStore(folder));
-		using var asked = WithStores().AddFormProcessor().BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
-		using var own = WithStores().AddSingleton<FormProcessor, OwnProcessor>().AddFormProcessor().AddFormProcessor().BuildServiceProvider();
+		using var asked = WithStores().AddFormDataProcessor().BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
+		using var own = WithStores().AddSingleton<FormProcessor, OwnProcessor>().AddFormDataProcessor().AddFormDataProcessor().BuildServiceProvider();
 
 		// The first has the module and its processor, and the second has its own processor once.
 		Assert.That(asked.GetService<FormProcessor>(), Is.Not.Null.And.SameAs(asked.GetService<FormProcessor>()));
@@ -89,7 +90,7 @@ public class FormServicesTests {
 		using var services = FormFixtures.CreateServices(collection => {
 			collection.AddSingleton(messages);
 			collection.AddNamedSingleton<IFormDataSourceProvider>(DataSource.UrlProvider, _ => provider);
-			collection.AddFormServices();
+			collection.AddFormDataServices();
 		});
 
 		// Both are what the module uses.
@@ -116,7 +117,7 @@ public class FormServicesTests {
 			collection.AddSingleton<IFormDefinitionStore, MemoryFormDefinitionStore>();
 			collection.AddSingleton<IFormSubmissionStore, MemoryFormSubmissionStore>();
 			collection.AddSingleton<IFileStore<Guid>>(new GuidFileStore(folder));
-			collection.AddFormProcessor();
+			collection.AddFormDataProcessor();
 		});
 
 		// The source is created when it is first asked for and then kept, and the rules and the processor resolve.
@@ -178,6 +179,43 @@ public class FormServicesTests {
 		// The default members are used.
 		Assert.That(rows.Select(row => $"{row.Value}={row.Text}"), Is.EqualTo(new[] { "1=One" }));
 		Assert.That(source.ValueField + "/" + source.TextField, Is.EqualTo("value/text"));
+	}
+
+	/// <summary>
+	/// The address is fetched over HTTP: an answer of success gives the rows, and any other answer fails the fetch with an
+	/// <see cref="HttpRequestException"/>.
+	/// </summary>
+	[TestCase("200 OK", true)]
+	[TestCase("500 Internal Server Error", false)]
+	public async Task AnAddressIsFetchedOverHttp(string status, bool succeeds) {
+		using var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var answer = AnswerOnceAsync(listener, status, """[ { "value": "1", "text": "One" } ]""");
+		var source = new UrlFormOptionDataSource($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/options");
+
+		if (succeeds)
+			Assert.That((await Tools.DataSources.ReadAllAsync(source)).Select(row => $"{row.Value}={row.Text}"), Is.EqualTo(new[] { "1=One" }));
+		else
+			Assert.That(async () => await Tools.DataSources.ReadAllAsync(source), Throws.InstanceOf<HttpRequestException>());
+		await answer;
+	}
+
+	// Answers one request with the status and body given, and closes the connection.
+	private static async Task AnswerOnceAsync(TcpListener listener, string status, string body) {
+		using var client = await listener.AcceptTcpClientAsync();
+		var stream = client.GetStream();
+		var request = new byte[8192];
+		var read = 0;
+		while (!Encoding.ASCII.GetString(request, 0, read).Contains("\r\n\r\n") && read < request.Length) {
+			var count = await stream.ReadAsync(request.AsMemory(read));
+			if (count == 0)
+				break;
+			read += count;
+		}
+		var content = Encoding.UTF8.GetBytes(body);
+		var head = Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {content.Length}\r\nConnection: close\r\n\r\n");
+		await stream.WriteAsync(head);
+		await stream.WriteAsync(content);
 	}
 
 	#region Inner Types

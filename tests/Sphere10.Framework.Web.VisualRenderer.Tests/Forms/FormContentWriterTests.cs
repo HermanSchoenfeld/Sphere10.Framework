@@ -11,10 +11,10 @@ using System.Threading.Tasks;
 using AngleSharp.Html.Parser;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using Sphere10.Framework.Web.VisualRenderer;
+using Sphere10.Framework.Data.Forms;
 using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Web.VisualRenderer.Tests;
 
 /// <summary>
 /// A form's success message, and any content that speaks of a submission, is filled with the answers and drawn by the server: an answer
@@ -148,7 +148,7 @@ public class FormContentWriterTests {
 		var (writer, form) = await BindAsync(new FormValues { ["FirstName"] = "Ada" });
 		var filled = writer.Fill(form.Success.Children, form);
 		Assert.That(((Heading)filled[0]).Content, Is.EqualTo(new object[] { "Thanks, Ada" }));
-		Assert.That(((Heading)form.Success.Children[0]).Content, Is.EqualTo(new object[] { "Thanks, {FirstName}" }));
+		Assert.That(((FormHeading)form.Success.Children[0]).Content, Is.EqualTo(new object[] { "Thanks, {FirstName}" }));
 	}
 
 	/// <summary>A paragraph written among the fields is drawn in its place between them.</summary>

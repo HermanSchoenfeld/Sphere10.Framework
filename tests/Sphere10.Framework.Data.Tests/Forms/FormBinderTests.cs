@@ -13,13 +13,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using Sphere10.Framework.Forms;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 using File = System.IO.File;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
 /// <see cref="FormBinder"/> turns a definition into a form a renderer can draw without asking for anything. It fills in values,
@@ -196,7 +193,7 @@ public class FormBinderTests {
 				{ "type": "textBox", "id": "After" } ] } ] }
 			""");
 		var bound = await services.GetRequiredService<FormBinder>().BindAsync(definition, new FormBindContext { Values = new FormValues { ["DT01 Operator"] = "Ann" } });
-		var sections = bound.GetAllBlocks().OfType<Section>().Skip(1).ToArray();
+		var sections = bound.GetAllBlocks().OfType<FormSection>().Skip(1).ToArray();
 
 		// The copies stand between the neighbours of the repeater, in row order, and the repeater is gone.
 		Assert.That(
@@ -249,7 +246,7 @@ public class FormBinderTests {
 		// Wrap one text box in that many repeaters over a source of one row.
 		var one = new ListDataSource<Option>([new Option("1", "One")]);
 		using var services = FormFixtures.CreateServices(collection => collection.AddFormDataSource("One", _ => one));
-		Block control = new TextBox { Id = "Innermost" };
+		FormBlock control = new TextBox { Id = "Innermost" };
 		for (var level = 0; level < depth; level++)
 			control = new FieldRepeater { DataSource = "One", Children = [control] };
 		var definition = FormFixtures.Form(control);
@@ -416,7 +413,7 @@ public class FormBinderTests {
 		var withBraces = await binder.BindAsync(definition, new FormBindContext { Values = new FormValues { ["Truck"] = "{Operator}", ["Operator"] = "Ann" } });
 
 		// A field without a value reads as a question mark, an unknown token stays, and a quoted value is not read for tokens again.
-		Assert.That(bound.Sections[0].Children[0], Has.Property(nameof(Section.Description)).EqualTo("DT01 - ? @ {Missing}"));
+		Assert.That(bound.Sections[0].Children[0], Has.Property(nameof(FormSection.Description)).EqualTo("DT01 - ? @ {Missing}"));
 		Assert.That(bound.Sections[0].Description, Is.EqualTo("Trucks: DT01 - ? @ {Missing}"));
 		Assert.That(withBraces.Sections[0].Description, Is.EqualTo("Trucks: {Operator} - Ann @ {Missing}"));
 	}
@@ -608,10 +605,10 @@ public class FormBinderTests {
 	#endregion
 
 	// The display of a block that has one, and Always for one that has none.
-	private static FormDisplayPolicy DisplayOf(Block block)
+	private static FormDisplayPolicy DisplayOf(FormBlock block)
 		=> block switch {
 			Field field => field.Display,
-			Section section => section.Display,
+			FormSection section => section.Display,
 			FieldRepeater repeater => repeater.Display,
 			Label label => label.Display,
 			HtmlBox link => link.Display,

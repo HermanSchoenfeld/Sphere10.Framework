@@ -11,7 +11,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A field that is ticked or not, whose value is <see cref="TrueValue"/> or <see cref="FalseValue"/>.</summary>
 public sealed record CheckBox : Field {

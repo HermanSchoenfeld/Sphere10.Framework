@@ -12,15 +12,15 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// A section of a form, with a heading and the fields and blocks it holds, which may include sections of their own. Its blocks are its
 /// content: <c>&lt;Section title="About you"&gt;&lt;TextBox id="Name" /&gt;&lt;/Section&gt;</c>.
 /// </summary>
-/// <remarks>Its XML type name is <c>FormSection</c>, so that it never meets the page's <see cref="VisualRenderer.Section"/> in a serializer.</remarks>
-[XmlType("FormSection")]
-public sealed record Section : Container {
+/// <remarks>Its XML type name is <c>FormSection</c>, so that it never meets a page's <c>Section</c> in a serializer.</remarks>
+[XmlRoot("Section"), XmlType("FormSection")]
+public sealed record FormSection : FormContainer {
 
 	/// <summary>The heading of the section.</summary>
 	[XmlAttribute("title")]
@@ -44,5 +44,5 @@ public sealed record Section : Container {
 
 	/// <summary>The blocks written inside a <c>&lt;Fields&gt;</c> element, as sections were written before their blocks became their content.</summary>
 	[XmlArray("Fields"), EditorBrowsable(EditorBrowsableState.Never)]
-	public Block[] FieldsElement { get => null; init => WrappedChildren = [.. WrappedChildren ?? [], .. value ?? []]; }
+	public FormBlock[] FieldsElement { get => null; init => WrappedChildren = [.. WrappedChildren ?? [], .. value ?? []]; }
 }

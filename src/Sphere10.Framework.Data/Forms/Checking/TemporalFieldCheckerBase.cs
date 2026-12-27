@@ -8,9 +8,8 @@
 
 using System;
 using System.Globalization;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The checks of a field of dates or times: a value is a moment in one of the kind's formats, and moments compare in time order.</summary>
 /// <typeparam name="TField">The kind of field.</typeparam>

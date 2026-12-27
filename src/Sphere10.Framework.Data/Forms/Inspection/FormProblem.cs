@@ -7,10 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System.Linq;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Something an author has to fix or look at in a form. It names the block it concerns and, when the definition was
@@ -54,7 +52,7 @@ public sealed record FormProblem {
 		// The nearest object an author knows by an identifier or a name gives the problem its own.
 		var named = owners.Prepend(subject)
 			.Select(candidate => candidate switch {
-				Block block => (Found: true, ID: block.Id),
+				FormBlock block => (Found: true, ID: block.Id),
 				DataSource source => (Found: true, ID: source.Name),
 				ValidationRules rules => (Found: true, ID: rules.Name),
 				_ => (Found: false, ID: null)

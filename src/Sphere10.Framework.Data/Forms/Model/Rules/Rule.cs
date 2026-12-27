@@ -10,11 +10,11 @@ using System.Xml.Serialization;
 using Newtonsoft.Json;
 using Sphere10.Framework.Communications;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// A validation rule of a field, written in the field's <c>&lt;Rules&gt;</c> or in a shared <see cref="ValidationRules"/>. A rule is
-/// plain data: the rule checkers of <c>Sphere10.Framework.Forms</c> test a value against it and write its message.
+/// plain data: the rule checkers of this module test a value against it and write its message.
 /// </summary>
 [JsonObject(MemberSerialization.OptIn)]
 [JsonConverter(typeof(JsonSubTypeConverter), "type", true)]

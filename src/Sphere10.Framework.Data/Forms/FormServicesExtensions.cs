@@ -9,52 +9,29 @@
 using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Sphere10.Framework.Application;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
-/// Registers the forms module with an application. The module is opt-in. A host that uses forms calls
-/// <see cref="UseFormServices"/> on the Framework builder, or <see cref="AddFormServices"/> on its own service collection, and then
-/// names its data sources and shared validation rules with the other members. A host that also accepts submissions into the
-/// module's stores calls <see cref="UseFormProcessor"/> or <see cref="AddFormProcessor"/> instead.
+/// Registers the data services of forms with a service collection: what reads, binds, checks, validates and processes a form. A host that
+/// also draws forms calls the Visual Renderer's <c>AddFormServices</c>, which registers these with the preparer and the content writer. A
+/// host names its data sources and shared validation rules with the other members.
 /// </summary>
 public static class FormServicesExtensions {
 
-	/// <summary>Registers the forms services with the application the builder starts.</summary>
-	/// <param name="builder">The Framework builder.</param>
-	public static Sphere10FrameworkBuilder UseFormServices(this Sphere10FrameworkBuilder builder) {
-		Guard.ArgumentNotNull(builder, nameof(builder));
-		return builder.AddServices(services => services.AddFormServices());
-	}
-
-	/// <summary>Registers the forms services and the shared processor with the application the builder starts.</summary>
-	/// <param name="builder">The Framework builder.</param>
-	public static Sphere10FrameworkBuilder UseFormProcessor(this Sphere10FrameworkBuilder builder) {
-		Guard.ArgumentNotNull(builder, nameof(builder));
-		return builder.AddServices(services => services.AddFormProcessor());
-	}
-
 	/// <summary>
-	/// Registers the message texts, the binder, the validator, the form preparer (also as an <see cref="IVisualNodePreparer"/>), the <see cref="FormContentWriter"/>, the
-	/// <see cref="VisualPagePreparer"/> and the <c>list</c>, <c>host</c> and <c>url</c> data source providers, each unless the host
-	/// registered its own. That is all a host needs to read, bind, check, prepare and draw forms. It registers no
-	/// <see cref="FormProcessor"/>, which <see cref="AddFormProcessor"/> adds for a host that has the stores a processor needs.
+	/// Registers the message texts, the binder, the validator and the <c>list</c>, <c>host</c> and <c>url</c> data source providers, each
+	/// unless the host registered its own. That is all a host needs to read, bind, check and validate forms. It registers no
+	/// <see cref="FormProcessor"/>, which <see cref="AddFormDataProcessor"/> adds for a host that has the stores a processor needs.
 	/// </summary>
 	/// <param name="services">The service collection.</param>
-	public static IServiceCollection AddFormServices(this IServiceCollection services) {
+	public static IServiceCollection AddFormDataServices(this IServiceCollection services) {
 		Guard.ArgumentNotNull(services, nameof(services));
 
 		// The services a host may replace by registering its own first.
 		services.TryAddSingleton<FormMessages>();
 		services.TryAddSingleton<FormBinder>();
 		services.TryAddSingleton<FormValidator>();
-		services.TryAddSingleton<FormPreparer>();
-		services.TryAddSingleton<FormContentWriter>();
-		services.TryAddEnumerable(ServiceDescriptor.Singleton<IVisualNodePreparer, FormPreparer>(provider => provider.GetRequiredService<FormPreparer>()));
-		services.TryAddSingleton(provider => new VisualPagePreparer(provider.GetServices<IVisualNodePreparer>()));
 
 		// The providers every form may name. A product adds its own under further names.
 		if (!services.HasNamedImplementationFor<IFormDataSourceProvider>(DataSource.ListProvider))
@@ -67,16 +44,16 @@ public static class FormServicesExtensions {
 	}
 
 	/// <summary>
-	/// Registers what <see cref="AddFormServices"/> registers and the shared <see cref="FormProcessor"/>, unless the host registered
+	/// Registers what <see cref="AddFormDataServices"/> registers and the shared <see cref="FormProcessor"/>, unless the host registered
 	/// its own. The processor needs a definition store, a submission store and a file store, which are the host's to register, so a
-	/// host without them calls <see cref="AddFormServices"/> and is never asked for them.
+	/// host without them calls <see cref="AddFormDataServices"/> and is never asked for them.
 	/// </summary>
 	/// <param name="services">The service collection.</param>
-	public static IServiceCollection AddFormProcessor(this IServiceCollection services) {
+	public static IServiceCollection AddFormDataProcessor(this IServiceCollection services) {
 		Guard.ArgumentNotNull(services, nameof(services));
 
 		// The processor is built from the binder and the validator of the module, so the module is registered with it.
-		services.AddFormServices();
+		services.AddFormDataServices();
 		services.TryAddSingleton<FormProcessor>();
 		return services;
 	}

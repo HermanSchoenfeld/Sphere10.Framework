@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The checks of a file field: a value is the key, a GUID, that the receiver stored the file under.</summary>
 public sealed class FileFieldChecker : FieldCheckerBase<FileField> {

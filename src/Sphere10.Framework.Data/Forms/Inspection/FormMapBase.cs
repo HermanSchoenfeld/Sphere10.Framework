@@ -8,9 +8,8 @@
 
 using System;
 using System.Collections.Generic;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Pairs the objects of a definition with their places in the text they were read from, and collects what the text holds that was

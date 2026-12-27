@@ -11,13 +11,10 @@ using System.IO;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
-using Sphere10.Framework.Forms;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 using File = System.IO.File;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
 /// What the forms fixtures share, which is the definition files under <c>Forms/Fixtures</c> and the services a host of the forms
@@ -29,7 +26,7 @@ internal static class FormFixtures {
 	public static readonly string[] PairedForms = ["ServicesEnquiry", "Membership", "Everything"];
 
 	/// <summary>The folder the definition files are copied to beside the test assembly.</summary>
-	public static string Folder => Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures");
+	public static string Folder => Path.Combine(TestContext.CurrentContext.TestDirectory, "Forms", "Fixtures");
 
 	/// <summary>The SH2 definitions, converted to the module's vocabulary, as paths under <see cref="Folder"/>.</summary>
 	public static string[] LegacyForms
@@ -45,7 +42,7 @@ internal static class FormFixtures {
 
 	/// <summary>A form of one section that holds the given controls.</summary>
 	/// <param name="fields">The controls of the section.</param>
-	public static Form Form(params Block[] fields) => new() { Name = "test", Sections = [new Section { Children = fields }] };
+	public static Form Form(params FormBlock[] fields) => new() { Name = "test", Sections = [new FormSection { Children = fields }] };
 
 	/// <summary>The field of a form with the given identifier.</summary>
 	/// <param name="form">The form.</param>
@@ -58,7 +55,7 @@ internal static class FormFixtures {
 		// The module keeps whatever the host registered before it.
 		var services = new ServiceCollection();
 		configure?.Invoke(services);
-		services.AddFormServices();
+		services.AddFormDataServices();
 		return services.BuildServiceProvider();
 	}
 }

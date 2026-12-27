@@ -1,6 +1,6 @@
 # Declarative forms
 
-A form is declared as data, in the Visual Renderer's markup or in JSON. Its records (`Form`, its sections, fields, rules, data sources and `<Success>`) are plain data in `Sphere10.Framework.Web.VisualRenderer.Forms`, and the forms library `Sphere10.Framework.Forms` binds a form, checks it, prepares it for drawing, validates a submission, stores it and writes its success message. The [forms guide](../../../src/Sphere10.Framework.Forms/README.md) is the reference for the vocabulary, the tokens, the data sources, the rules, the messages and the stores. This topic states the practices to keep when a product hosts forms or when the library is extended.
+A form is declared as data, in markup or in JSON. Its records (`Form`, its sections, fields, rules, data sources, content and `<Success>`) are the form's own data model in `Sphere10.Framework.Data.Forms`, part of the `Sphere10.Framework.Data` package, which reads a form, checks it, binds it, validates a submission and stores it. The Visual Renderer prepares a form for drawing and writes its success message, in `Sphere10.Framework.Web.VisualRenderer.Forms`. The [forms guide](../../../src/Sphere10.Framework.Data/Forms/README.md) is the reference for the vocabulary, the tokens, the data sources, the rules, the messages and the stores. This topic states the practices to keep when a product hosts forms or when the library is extended.
 
 ## Who owns a change
 
@@ -16,7 +16,9 @@ A kind of field, block, rule or data source provider that any product could use 
 | Its own steps after a submission | A `FormProcessor` subclass that overrides a step, or a subscriber to `Submitted` |
 | Its own drawing of one kind of block | A `FormPreparer` subclass that overrides that kind's build step |
 
-The split between the two assemblies is fixed. The Visual Renderer holds the form's records, their markup and JSON, the view records and their drawing, and no processing. `Sphere10.Framework.Forms` holds binding, the checkers, inspection, preparing, processing, the content writer and the stores, and no markup elements. Neither depends on a web framework. A native user interface implements `IFormRenderer`, and the web draws the `FormView` that `FormPreparer` makes.
+The split between the two assemblies is fixed. `Sphere10.Framework.Data` holds the form's data model, its markup and JSON (`FormMarkup`), the checkers, inspection, binding, validation, processing and the stores, and draws nothing. The Visual Renderer holds `FormPreparer`, `FormContentMapper`, `FormContentWriter`, `EmbeddedForm` (the `<Form>` of page markup), the view records and their drawing, and no processing. Neither depends on a web framework. A native user interface implements `IFormRenderer`, and the web draws the `FormView` that `FormPreparer` makes.
+
+The form's data model and the renderer's visual model are distinct, even where they are alike. A form's text and pictures are the form's own records (`FormParagraph`, `FormHeading`, `FormImage`, `FormColumns`, `FormBold`, `FormLink` and the rest), and `FormContentMapper` maps them to the renderer's blocks when a form is prepared or its success message is written. Never put a visual block in a form or a form record in a page. A page holds a form through `EmbeddedForm`.
 
 ## One vocabulary, two syntaxes
 
@@ -24,14 +26,16 @@ A form is visual markup: an element is the class of the same name and a plain pr
 
 A kind of field is declared in these places, and all of them change together.
 
-1. Its record in `src/Sphere10.Framework.Web.VisualRenderer/Forms`, with an `[XmlAttribute]` and a `[JsonProperty]` on every written member.
-2. A `[JsonSubType]` on `Block`.
-3. Its class in the form types of `VisualMarkupVocabulary`, from which every list of blocks takes its elements.
+1. Its record in `src/Sphere10.Framework.Data/Forms/Model`, with an `[XmlAttribute]` and a `[JsonProperty]` on every written member.
+2. A `[JsonSubType]` on `FormBlock`.
+3. Its class in the form types of `FormMarkupVocabulary`, from which every list of blocks takes its elements.
 4. A checker derived from `FieldCheckerBase<TField>` and listed in `FieldCheckers`, when its kind implies a check.
 5. A definition in `form-definition.schema.json`.
 6. Its view in `FormPreparer.BuildField` and the renderers, when it draws differently from an existing kind.
 
-A kind of rule follows the same pattern with its record in `Forms/Rules`, `[JsonSubType]` on `Rule`, `[XmlArrayItem]` on `Field.Rules`, `[XmlElement]` on `ValidationRules.Rules`, a checker derived from `RuleCheckerBase<TRule>` and listed in `RuleCheckers`, a default text in `FormMessages` and a schema definition.
+A kind of content follows the same pattern with its record in `Model/Content`, a `[JsonSubType]` on `FormBlock` (or on `FormInline` for an inline element), its class in the content or inline types of `FormMarkupVocabulary`, a schema definition and a map in `FormContentMapper` to the visual block it is drawn as.
+
+A kind of rule follows the same pattern with its record in `Model/Rules`, `[JsonSubType]` on `Rule`, `[XmlArrayItem]` on `Field.Rules`, `[XmlElement]` on `ValidationRules.Rules`, a checker derived from `RuleCheckerBase<TRule>` and listed in `RuleCheckers`, a default text in `FormMessages` and a schema definition.
 
 - The records are immutable and hold no logic. What a field accepts and what a rule checks lives in its checker.
 - Members are opt-in for JSON, so every written member carries `[JsonProperty]` beside its XML attribute.
@@ -39,7 +43,7 @@ A kind of rule follows the same pattern with its record in `Forms/Rules`, `[Json
 - A collection member is an array that is never null, with a `ShouldSerialize<Name>` method so that an empty list is not written by either serializer.
 - An older shape keeps reading through a property hidden from code (`[EditorBrowsable(Never)]`) whose getter returns nothing, so the writers write only the current shape. `FormMarkup.Upgrade` turns old blocks (`Label`, `HtmlBox`) into current ones, and the binder upgrades every form it is given.
 - `FormChecker.GetProblems` is where a mistake is named for the author, so a new field or rule that can be written wrongly gets a check and a sentence there, through `FormProblem.About` with the object it concerns. `Validate` returns those sentences, and `FormInspector.Inspect` gives them with their lines in the text, with what the reader left out as warnings.
-- `FormInspector` finds its lines through the model's own XML attributes and the JSON text, so a new member needs nothing there. Text from a source that is not trusted is read through `Inspect` with `VisualMarkupOptions.Safe`, which refuses a document type declaration, raw HTML, templates, databases, embeds, tokens and links that are not `http`, `https`, `mailto` or an anchor.
+- `FormInspector` finds its lines through the model's own XML attributes and the JSON text, so a new member needs nothing there. Text from a source that is not trusted is read through `Inspect` with `FormMarkupOptions.Safe`, which refuses tokens and links that are not `http`, `https`, `mailto` or an anchor. A document type declaration is refused with either option, and raw HTML, templates, databases, embeds and any other element a form does not have are left out because the vocabulary is closed. `FormMarkupOptions.Themes` limits the themes a form may name.
 - `JsonSubTypeConverter` writes the discriminator only for a hierarchy that asks for it with `[JsonConverter(typeof(JsonSubTypeConverter), "type", true)]`. Hierarchies that declare the converter without the last argument are read and never written with a discriminator.
 
 ## Values are text
@@ -73,7 +77,7 @@ The server decides. A page may repeat the checks to spare the visitor a round tr
 
 `AddFormServices`, or `UseFormServices` on the Framework builder, registers the messages, the binder, the validator, the `FormPreparer` (also as an `IVisualNodePreparer`), the `VisualPagePreparer`, the `FormContentWriter` and the `list`, `host` and `url` providers with `TryAdd`, so whatever the host registered first is kept. It registers no processor, so a host that only reads, binds or draws forms needs no store. A host that accepts submissions registers its two stores and its file store itself and calls `AddFormProcessor`, or `UseFormProcessor` on the builder, which registers the same and the shared `FormProcessor`.
 
-Register sources, rule sets, providers and evaluators by factory (`AddFormDataSource`, `AddFormValidationRules`, `AddNamedSingleton<TService>(name, factory)`). A factory registration belongs to its service collection, so two hosts in one process, or two tests, do not meet. See the [IoC guide](../../../src/Sphere10.Framework.Application/IoC/README.md) for the difference from a registration by type.
+Register sources, rule sets, providers and evaluators by factory (`AddFormDataSource`, `AddFormValidationRules`, `AddNamedSingleton<TService>(name, factory)`). A factory registration belongs to its service collection, so two hosts in one process, or two tests, do not meet. See the [IoC guide](../../../src/Sphere10.Framework.Data/IoC/README.md) for the difference from a registration by type.
 
 A store is an [`IRepository`](persistence-and-transactions.md) with a [data source](data-sources.md) for listing. `FileFormDefinitionStore` and `FileFormSubmissionStore` suit a small host. A product with a database writes its own stores over its own records.
 
@@ -81,7 +85,7 @@ A store is an [`IRepository`](persistence-and-transactions.md) with a [data sour
 
 ## Tests
 
-- The forms tests are in `tests/Sphere10.Framework.Forms.Tests`. They hold no process-wide state and run in parallel. Build the services with `FormFixtures.CreateServices`, which registers the host's services before the library as a product does.
+- The forms tests are in `tests/Sphere10.Framework.Data.Tests/Forms` (namespace `Sphere10.Framework.Data.Tests.Forms`), with their definition files under `Forms/Fixtures`. The drawing tests are in `tests/Sphere10.Framework.Web.VisualRenderer.Tests/Forms`. They hold no process-wide state and run in parallel. Build the services with `FormFixtures.CreateServices`, which registers the host's services before `AddFormDataServices` as a product does.
 - Fetch nothing from a network. Override `UrlFormOptionDataSource.DownloadAsync` with a prepared array, and use `RecordingFormDataSourceProvider` where a test has to see what a provider was asked.
 - `Fixtures/validation-cases.json` states a form, the values, optional uploads and the expected message per field. Every behaviour of a rule gets a case there, so that any other implementation of the rules can be run against the same file.
 - A field or rule added to the model is added to `Everything.xml` and `Everything.json`. `FormDefinitionSyntaxTests` fails when the two syntaxes disagree, `FormDefinitionSchemaTests` when the schema and the model do, and `FormGoldenTests` when a form written before stops reading with the same meaning.
@@ -95,17 +99,22 @@ A store is an [`IRepository`](persistence-and-transactions.md) with a [data sour
 - A choice field without any options accepts any value, because there is nothing to check it against.
 - The form's `Section` and the page's `Section` share a name. The form's has the XML type name `FormSection`, and code that names both uses an alias.
 
-Implementation references: [form](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/Form.cs),
-[markup and JSON](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/FormMarkup.cs),
-[field vocabulary](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/Field.cs),
-[rule vocabulary](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/Rules/Rule.cs),
-[checker](../../../src/Sphere10.Framework.Forms/Checking/FormChecker.cs),
-[inspector](../../../src/Sphere10.Framework.Forms/Inspection/FormInspector.cs),
-[binder](../../../src/Sphere10.Framework.Forms/Processing/FormBinder.cs),
-[validator](../../../src/Sphere10.Framework.Forms/Rules/FormValidator.cs),
-[processor](../../../src/Sphere10.Framework.Forms/Processing/FormProcessor.cs),
-[content writer](../../../src/Sphere10.Framework.Forms/Processing/FormContentWriter.cs),
-[preparer](../../../src/Sphere10.Framework.Forms/Preparing/FormPreparer.cs),
-[registration](../../../src/Sphere10.Framework.Forms/FormServicesExtensions.cs),
-[schema](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/form-definition.schema.json)
-and the [forms fixtures](../../../tests/Sphere10.Framework.Forms.Tests).
+Implementation references: [form](../../../src/Sphere10.Framework.Data/Forms/Model/Form.cs),
+[markup and JSON](../../../src/Sphere10.Framework.Data/Forms/Markup/FormMarkup.cs),
+[field vocabulary](../../../src/Sphere10.Framework.Data/Forms/Model/Field.cs),
+[content](../../../src/Sphere10.Framework.Data/Forms/Model/Content),
+[rule vocabulary](../../../src/Sphere10.Framework.Data/Forms/Model/Rules/Rule.cs),
+[checker](../../../src/Sphere10.Framework.Data/Forms/Checking/FormChecker.cs),
+[inspector](../../../src/Sphere10.Framework.Data/Forms/Inspection/FormInspector.cs),
+[binder](../../../src/Sphere10.Framework.Data/Forms/Processing/FormBinder.cs),
+[validator](../../../src/Sphere10.Framework.Data/Forms/Rules/FormValidator.cs),
+[processor](../../../src/Sphere10.Framework.Data/Forms/Processing/FormProcessor.cs),
+[registration](../../../src/Sphere10.Framework.Data/Forms/FormServicesExtensions.cs),
+[schema](../../../src/Sphere10.Framework.Data/Forms/Model/form-definition.schema.json),
+[preparer](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/FormPreparer.cs),
+[content mapper](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/FormContentMapper.cs),
+[content writer](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/FormContentWriter.cs),
+[form in a page](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/EmbeddedForm.cs),
+[drawing registration](../../../src/Sphere10.Framework.Web.VisualRenderer/Forms/FormRenderingServicesExtensions.cs),
+the [forms fixtures](../../../tests/Sphere10.Framework.Data.Tests/Forms)
+and the [drawing fixtures](../../../tests/Sphere10.Framework.Web.VisualRenderer.Tests/Forms).

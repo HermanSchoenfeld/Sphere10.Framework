@@ -6,21 +6,25 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
-using Sphere10.Framework.Application;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// The options an address returns as a JSON array of objects. Two named members of each object become the option's value and
 /// text, and every member becomes a column of the row that a repeater's template may use.
 /// </summary>
 public class UrlFormOptionDataSource : AsyncListDataSource<Option> {
+
+	// One client for every source, so that fetching options holds no sockets open after the call, whose connections are renewed, so that a
+	// host that runs for long follows a change of address.
+	private static readonly HttpClient Client = new(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
 
 	/// <summary>The member read as an option's value when the declaration names none.</summary>
 	public const string DefaultValueField = "value";
@@ -63,9 +67,11 @@ public class UrlFormOptionDataSource : AsyncListDataSource<Option> {
 
 	/// <summary>Downloads the JSON array from the address.</summary>
 	/// <param name="cancellationToken">Cancels the download.</param>
+	/// <exception cref="HttpRequestException">The address cannot be reached or does not answer with success.</exception>
 	protected virtual async Task<JArray> DownloadAsync(CancellationToken cancellationToken) {
 		// The address is complete, so the call adds nothing to it.
-		using var client = new RestClient(Address);
-		return await client.GetAsync<JArray>(string.Empty, cancellationToken: cancellationToken);
+		using var response = await Client.GetAsync(Address, cancellationToken);
+		response.EnsureSuccessStatusCode();
+		return JArray.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
 	}
 }

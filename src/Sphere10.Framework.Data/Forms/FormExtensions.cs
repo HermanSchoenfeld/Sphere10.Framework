@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System.Text;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>What the processing of forms adds to a <see cref="Form"/>: its checks and its hash.</summary>
 public static class FormExtensions {

@@ -9,7 +9,7 @@
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A field whose value is a date, a time or both, written in the kind's invariant format.</summary>
 public abstract record TemporalField : Field {

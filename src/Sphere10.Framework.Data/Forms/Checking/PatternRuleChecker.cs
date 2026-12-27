@@ -8,9 +8,8 @@
 
 using System;
 using System.Text.RegularExpressions;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The meaning of a <see cref="PatternRule"/>: the value matches the expression as a whole, as a browser's <c>pattern</c> decides it.</summary>
 public sealed class PatternRuleChecker : RuleCheckerBase<PatternRule> {

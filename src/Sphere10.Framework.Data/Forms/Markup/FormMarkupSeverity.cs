@@ -1,0 +1,19 @@
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld <herman@sphere10.com>
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
+namespace Sphere10.Framework.Data.Forms;
+
+/// <summary>How much a problem in form markup matters.</summary>
+public enum FormMarkupSeverity {
+
+	/// <summary>The markup reads, but something in it may not be what its author meant.</summary>
+	Warning,
+
+	/// <summary>Part of the markup was left out or could not be read.</summary>
+	Error
+}

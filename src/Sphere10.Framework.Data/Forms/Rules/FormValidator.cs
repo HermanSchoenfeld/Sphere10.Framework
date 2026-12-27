@@ -9,9 +9,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Checks the values of a bound form on the server. Each field yields at most one message, from the first check that fails, in the

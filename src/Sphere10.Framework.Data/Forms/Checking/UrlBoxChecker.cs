@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The checks of a <see cref="UrlBox"/>: a value is an absolute http or https address.</summary>
 public sealed class UrlBoxChecker : FieldCheckerBase<UrlBox> {

@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>An option of a choice field or a row of a data source: the value stored, the text shown and, for a row, its other columns.</summary>
 [JsonObject(MemberSerialization.OptIn)]

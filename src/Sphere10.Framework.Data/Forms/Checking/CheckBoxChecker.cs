@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The checks of a <see cref="CheckBox"/>: a value is <see cref="CheckBox.TrueValue"/> or <see cref="CheckBox.FalseValue"/>.</summary>
 public sealed class CheckBoxChecker : FieldCheckerBase<CheckBox> {

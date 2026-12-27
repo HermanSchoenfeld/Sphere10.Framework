@@ -10,15 +10,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
 /// Writes content that speaks of a submission, such as a form's <c>&lt;Success&gt;</c> or the body of the email a submission sends.
 /// Each <c>{Field}</c> token in the content's text and links is filled with that field's answer, as the form shows it when read, and the
-/// content is then drawn as HTML or as plain text. An answer always goes in as text, so what a visitor typed is never read as markup;
+/// content is then drawn as HTML or as plain text. A form's own content is of its data model, which <see cref="Mapper"/> maps to the
+/// visual blocks that are filled and drawn. An answer always goes in as text, so what a visitor typed is never read as markup;
 /// in a link it is escaped as a part of an address. A host that has tokens of its own, such as the address of the page, adds them to the
 /// answers it passes. A token that names nothing stays as it was written. The registered token resolvers are not asked, because the
 /// content is often written by strangers, who must not read the values of the host, such as its folders, through a token.
@@ -48,6 +48,9 @@ public class FormContentWriter {
 		_themes = themes;
 	}
 
+	/// <summary>Maps a form's content, such as its success message, to the visual blocks that are filled and drawn.</summary>
+	public FormContentMapper Mapper { get; init; } = new();
+
 	/// <summary>Writes the success message of a bound form as an HTML snippet, or returns null when the form has none.</summary>
 	/// <param name="form">The form, bound with the answers its tokens are filled with.</param>
 	public virtual string WriteSuccessHtml(Form form) {
@@ -62,8 +65,44 @@ public class FormContentWriter {
 		return form.Success?.Children is { Length: > 0 } content ? WriteText(content, form) : null;
 	}
 
+	/// <summary>Fills the tokens of a form's own content, such as the blocks of its <c>&lt;Success&gt;</c>, and draws it as an HTML snippet.</summary>
+	/// <param name="content">The blocks of the form model.</param>
+	/// <param name="form">The form, bound with the answers the tokens are filled with.</param>
+	/// <param name="options">The rendering options, or null for the renderer's.</param>
+	public string WriteHtml(IEnumerable<FormBlock> content, Form form, RenderOptions options = null) {
+		Guard.ArgumentNotNull(form, nameof(form));
+		return WriteHtml(content, GetAnswers(form), options);
+	}
+
+	/// <summary>Fills the tokens of a form's own content from answers and draws it as an HTML snippet.</summary>
+	/// <param name="content">The blocks of the form model.</param>
+	/// <param name="answers">The text each token is filled with, by its name.</param>
+	/// <param name="options">The rendering options, or null for the renderer's.</param>
+	public string WriteHtml(IEnumerable<FormBlock> content, IReadOnlyDictionary<string, string> answers, RenderOptions options = null) {
+		Guard.ArgumentNotNull(content, nameof(content));
+		return WriteHtml(Mapper.Map(content), answers, options);
+	}
+
+	/// <summary>Fills the tokens of a form's own content and draws it as plain text, one block after another.</summary>
+	/// <param name="content">The blocks of the form model.</param>
+	/// <param name="form">The form, bound with the answers the tokens are filled with.</param>
+	/// <param name="options">The rendering options, or null for the renderer's.</param>
+	public string WriteText(IEnumerable<FormBlock> content, Form form, RenderOptions options = null) {
+		Guard.ArgumentNotNull(form, nameof(form));
+		return WriteText(content, GetAnswers(form), options);
+	}
+
+	/// <summary>Fills the tokens of a form's own content from answers and draws it as plain text, one block after another.</summary>
+	/// <param name="content">The blocks of the form model.</param>
+	/// <param name="answers">The text each token is filled with, by its name.</param>
+	/// <param name="options">The rendering options, or null for the renderer's.</param>
+	public string WriteText(IEnumerable<FormBlock> content, IReadOnlyDictionary<string, string> answers, RenderOptions options = null) {
+		Guard.ArgumentNotNull(content, nameof(content));
+		return WriteText(Mapper.Map(content), answers, options);
+	}
+
 	/// <summary>Fills the tokens of some content and draws it as an HTML snippet.</summary>
-	/// <param name="content">The blocks, such as the children of a <c>&lt;Success&gt;</c> or of an email's implicit page.</param>
+	/// <param name="content">The blocks, such as the children of an email's implicit page.</param>
 	/// <param name="form">The form, bound with the answers the tokens are filled with.</param>
 	/// <param name="options">The rendering options, or null for the renderer's.</param>
 	public string WriteHtml(IEnumerable<Block> content, Form form, RenderOptions options = null) {
@@ -113,6 +152,18 @@ public class FormContentWriter {
 		Guard.ArgumentNotNull(content, nameof(content));
 		var renderer = CreateTextRenderer();
 		return string.Join(Environment.NewLine + Environment.NewLine, content.Select(block => renderer.RenderSnippet(block, options).Trim()).Where(text => text.Length > 0));
+	}
+
+	/// <summary>
+	/// Returns a form's own content, such as the blocks of its success message, as visual blocks with every token in its text and links
+	/// filled from the answers of the bound form. The form is left as it was written.
+	/// </summary>
+	/// <param name="content">The blocks of the form model.</param>
+	/// <param name="form">The form, bound with its answers.</param>
+	public Block[] Fill(IEnumerable<FormBlock> content, Form form) {
+		Guard.ArgumentNotNull(content, nameof(content));
+		Guard.ArgumentNotNull(form, nameof(form));
+		return Fill(Mapper.Map(content), GetAnswers(form));
 	}
 
 	/// <summary>Returns the content with every token in its text and links filled from the answers of a bound form.</summary>

@@ -12,11 +12,9 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
+using Sphere10.Framework.Data.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
 /// Prepares a <see cref="Form"/> for drawing: it binds the form and turns the bound form into the <see cref="FormView"/> the renderer draws.
@@ -24,9 +22,10 @@ namespace Sphere10.Framework.Forms;
 /// such as a paragraph, a picture or a row of columns, stays the block it is with the fields inside it prepared.
 /// </summary>
 /// <remarks>
-/// As a <see cref="VisualNodePreparerBase{TNode}"/> it prepares the forms of a page through <see cref="VisualPagePreparer"/>, reading the
-/// <see cref="FormBindContext"/> and the <see cref="FormViewOptions"/> of the <see cref="VisualPrepareContext"/>. A product changes how a
-/// block is drawn by overriding the build step of its kind.
+/// The form is the data model of <see cref="Sphere10.Framework.Data.Forms"/>, and the view is the renderer's: the preparer is where one
+/// becomes the other. As a <see cref="VisualNodePreparerBase{TNode}"/> it prepares the forms a page holds as <see cref="EmbeddedForm"/>
+/// blocks through <see cref="VisualPagePreparer"/>, reading the <see cref="FormBindContext"/> and the <see cref="FormViewOptions"/> of the
+/// <see cref="VisualPrepareContext"/>. A product changes how a block is drawn by overriding the build step of its kind.
 /// </remarks>
 public class FormPreparer : VisualNodePreparerBase<Form> {
 

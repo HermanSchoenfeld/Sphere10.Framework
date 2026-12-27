@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The checks of a field that implies nothing about its values, such as a text box or a hidden field.</summary>
 public sealed class PlainFieldChecker : FieldCheckerBase<Field>;

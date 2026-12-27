@@ -10,9 +10,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// A definition store over a folder, for a small host. A definition is the file named after it, with the extension <c>.xml</c> or

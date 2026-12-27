@@ -28,7 +28,7 @@ Every folder of `Sphere10.Framework.Application` is a domain with its own README
 | [Environment](Environment/README.md) | The running processes as a read-only, searchable and sortable data source. | [source](Environment/) |
 | [Extensions](Extensions/README.md) | Extension methods for service collections and service providers, processes, JSON HTTP responses and configuration connection strings. | [source](Extensions/) |
 | [Framework](Framework/README.md) | The module contract that lets a library register its services before the framework builds the service provider. | [source](Framework/) |
-| [IoC](IoC/README.md) | Registration and lookup of several implementations of one service type by name, on top of Microsoft.Extensions.DependencyInjection. | [source](IoC/) |
+| IoC | Type forwards of the [named service registrations](../Sphere10.Framework.Data/IoC/README.md), which moved to Sphere10.Framework.Data with their namespaces unchanged, so that assemblies built against this library still load. | [source](IoC/) |
 | [Lifecycle](Lifecycle/README.md) | Startup and shutdown task contracts with synchronous and asynchronous bases, the `Tools.Application` task runners, progress reporting, automatic-start helpers and the application version type. | [source](Lifecycle/) |
 | [Logging](Logging/README.md) | A rolling-file logger configured from a `LoggingConfiguration` section of an `app.config` or `web.config` file. | [source](Logging/) |
 | [Product](Product/README.md) | Product identity read from assembly attributes or supplied in code, usage counters, running-instance counts, string-token resolvers and the records of support requests. | [source](Product/) |
@@ -900,7 +900,7 @@ else
 
 ## 🧾 Forms
 
-Forms are not part of this library. A form is written in the Visual Renderer's markup or in JSON, its records live in `Sphere10.Framework.Web.VisualRenderer.Forms`, and the opt-in [forms library](../Sphere10.Framework.Forms/README.md), `Sphere10.Framework.Forms`, binds, validates, prepares and stores it. A host calls `UseFormServices()` on this library's builder and names its data sources, or `UseFormProcessor()` when it also registers the stores that accept submissions. The forms README covers the vocabulary, data sources, repeaters, validation rules and their messages, the success message, submissions and stores.
+Forms are not part of this library. A form is written in markup or in JSON as the data model of the [forms](../Sphere10.Framework.Data/Forms/README.md) in `Sphere10.Framework.Data` (namespace `Sphere10.Framework.Data.Forms`), which reads, binds, validates and stores it, and the Visual Renderer (`Sphere10.Framework.Web.VisualRenderer.Forms`) prepares and draws it. A host that draws forms calls `UseFormServices()` on this library's builder and names its data sources, or `UseFormProcessor()` when it also registers the stores that accept submissions. A host that never draws a form calls `AddFormDataServices()` or `AddFormDataProcessor()` on its service collection. The forms README covers the vocabulary, data sources, repeaters, validation rules and their messages, the success message, submissions and stores.
 
 ```csharp
 var definition = FormMarkup.Read(File.ReadAllText("enquiry.xml"));

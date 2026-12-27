@@ -9,14 +9,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
+using Sphere10.Framework.Data.Forms;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
-/// Every form written before the visual model, in XML and in JSON, reads with the same meaning now: its fields are the fields it wrote,
-/// its old blocks become the visual blocks that say the same, and what the module writes of it reads back unchanged in either syntax.
+/// Every form written before the current form model, in XML and in JSON, reads with the same meaning now: its fields are the fields it wrote,
+/// its old blocks become the content blocks that say the same, and what the module writes of it reads back unchanged in either syntax.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.Children)]
@@ -63,7 +62,7 @@ public class FormGoldenTests {
 	public void OldBlocksBecomeParagraphsThatSayTheSame(string name) {
 		// The form as it was written and as it is read.
 		var (written, read) = ReadBothWays(name);
-		var paragraphs = read.GetAllBlocks().OfType<Paragraph>().Select(TextOf).ToArray();
+		var paragraphs = read.GetAllBlocks().OfType<FormParagraph>().Select(TextOf).ToArray();
 
 		// What each shown label and link said is said by a paragraph, in the same order, and no old block is left.
 		var said = written.GetAllBlocks()
@@ -86,7 +85,7 @@ public class FormGoldenTests {
 	// The form as its file wrote it, before old shapes are made current, and as the module reads it.
 	private static (Form Written, Form Read) ReadBothWays(string name) {
 		var text = FormFixtures.ReadText(name);
-		return ((Form)FormMarkup.ReadXml(text, upgrade: false).Root, FormFixtures.Read(name));
+		return (FormMarkup.ReadXml(text, upgrade: false).Form, FormFixtures.Read(name));
 	}
 
 	// A field as one line of its kind, identifier, label, value, requirement and rules.
@@ -94,12 +93,12 @@ public class FormGoldenTests {
 		=> $"{field.GetType().Name} {field.Id} '{field.Label}' '{field.Value}' {field.Required} {field.Display} [{string.Join(",", (field.Rules ?? []).Select(rule => rule.GetType().Name))}]";
 
 	// The plain text of a paragraph, links included.
-	private static string TextOf(TextBlock block) => string.Concat((block.Content ?? []).Select(PlainText));
+	private static string TextOf(FormTextBlock block) => string.Concat((block.Content ?? []).Select(PlainText));
 
 	private static string PlainText(object item)
 		=> item switch {
 			string text => text,
-			InlineContainer inline => string.Concat((inline.Content ?? []).Select(PlainText)),
+			FormInlineContainer inline => string.Concat((inline.Content ?? []).Select(PlainText)),
 			_ => string.Empty
 		};
 }

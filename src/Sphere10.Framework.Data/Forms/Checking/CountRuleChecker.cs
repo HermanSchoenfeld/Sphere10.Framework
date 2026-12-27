@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System.Globalization;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The meaning of a <see cref="CountRule"/>: between <c>min</c> and <c>max</c> options of a check list are chosen.</summary>
 public sealed class CountRuleChecker : RuleCheckerBase<CountRule> {

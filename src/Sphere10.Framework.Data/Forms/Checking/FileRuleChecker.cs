@@ -11,9 +11,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The meaning of a <see cref="FileRule"/>: an uploaded file is of an accepted kind and no larger than the limit.</summary>
 public sealed class FileRuleChecker : RuleCheckerBase<FileRule> {

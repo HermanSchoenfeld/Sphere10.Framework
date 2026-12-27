@@ -9,7 +9,7 @@
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A named set of rules that fields share by naming it in their <c>validation</c> attribute.</summary>
 [JsonObject(MemberSerialization.OptIn)]

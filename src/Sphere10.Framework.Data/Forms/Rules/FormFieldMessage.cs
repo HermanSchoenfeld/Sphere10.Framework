@@ -6,9 +6,8 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A validation message for one field of a form, as the visitor reads it under that field.</summary>
 /// <param name="Field">The identifier of the field the message concerns.</param>

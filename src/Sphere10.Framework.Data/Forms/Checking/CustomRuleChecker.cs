@@ -8,9 +8,8 @@
 
 using System;
 using Microsoft.Extensions.DependencyInjection;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The meaning of a <see cref="CustomRule"/>: the host's evaluator registered under the rule's name decides.</summary>
 public sealed class CustomRuleChecker : RuleCheckerBase<CustomRule> {

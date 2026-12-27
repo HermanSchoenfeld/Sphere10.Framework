@@ -12,9 +12,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Sphere10.Framework.Data;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Accepts a submission of a stored form. It binds the submitted values, validates them, keeps the uploaded files, records the

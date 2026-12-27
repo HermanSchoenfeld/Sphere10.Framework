@@ -10,9 +10,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// A submission store over a folder, for a small host. Each submission is one JSON file named after its identity. Listing reads

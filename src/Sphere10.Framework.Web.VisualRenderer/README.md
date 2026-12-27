@@ -428,7 +428,7 @@ A `<Form>` is a block of the markup, with its sections, fields and `<Success>` i
 ```csharp
 var preparer = services.GetRequiredService<FormPreparer>();
 var view = await preparer.PrepareAsync(
-	FormMarkup.Read(formMarkup, VisualMarkupOptions.Safe),
+	FormMarkup.Read(formMarkup, FormMarkupOptions.Safe),
 	new FormBindContext(),
 	new FormViewOptions { Action = "https://forms.example.com/api/forms/v1/enquiry/submissions" }
 );

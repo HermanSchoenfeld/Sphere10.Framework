@@ -38,6 +38,8 @@ Every folder of `Sphere10.Framework.Data` is a domain with its own README, which
 | [Exceptions](Exceptions/README.md) | Data-layer exceptions for lookups that expect exactly one record. | [source](Exceptions/) |
 | [Extensions](Extensions/README.md) | Extension methods for `DataRow`, `DataTable`, `DataSet`, `IDataReader`, schema objects and LINQ queries. | [source](Extensions/) |
 | [FileStore](FileStore/README.md) | Keyed file stores that map application keys to files under a base directory and open them as streams. | [source](FileStore/) |
+| [Forms](Forms/README.md) | Forms declared as data in markup or JSON, with their own data model, inspection with line and column, binding, validation, submissions and stores. The Visual Renderer draws them. | [source](Forms/) |
+| [IoC](IoC/README.md) | Registration and lookup of several implementations of one service type by name, on top of Microsoft.Extensions.DependencyInjection. | [source](IoC/) |
 | [JSON](JSON/README.md) | JSON serialization through `Tools.Json` and a small `IJsonSerializer` abstraction with decorator and encryption support. | [source](JSON/) |
 | [ObjectText](ObjectText/README.md) | One formatter that writes any object graph as Text, Markdown, JSON, XML or CSV, described through its JSON serializer options. | [source](ObjectText/) |
 | [SQLBuilder](SQLBuilder/README.md) | A fluent, dialect-aware SQL script builder with provider dialects, decorators for batching, paging and table-based variables, and command and specification objects. | [source](SQLBuilder/) |

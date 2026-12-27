@@ -88,7 +88,7 @@ The visual model expresses more than the source branches above use. A source ada
 | Link preview | `Bookmark` | The bookmark card; a preview needs no type of its own. |
 | Transparent group | `Group` | Its children, with no markup of its own in HTML or text. |
 | Place | `PlaceValue` | `place`: name, address and coordinates as data. |
-| Form | `FormView`, `FormSectionView` and the `FieldView` kinds, built by `FormPreparer` (`Sphere10.Framework.Forms`) from a bound `Form` | A form to fill in or edit with its runtime, or its answers read-only, and labels or answers in text. See [forms](forms.md). |
+| Form | `FormView`, `FormSectionView` and the `FieldView` kinds, built by `FormPreparer` from a bound `Form` of `Sphere10.Framework.Data.Forms`, with its text and pictures mapped to visual blocks by `FormContentMapper`. A page holds a form as an `EmbeddedForm` | A form to fill in or edit with its runtime, or its answers read-only, and labels or answers in text. See [forms](forms.md). |
 | Unknown block or value | `Unsupported`, `UnsupportedValue` | The fallback text for a reader, the diagnostic hidden in the page and shown in Editable mode. |
 | Views of a database | `Database.Views` and `Sources` | Table, list, gallery, board, calendar, timeline, chart, map, form and dashboard. See [database views](database-views.md). |
 | Authored sizes | `Media.Width`, `Height`, `AspectRatio`, `Align`, `Span`; `PageBase.CoverPosition`; `Column.Width`; `TableColumn.Width` in `Table.Columns`; `ViewColumn.Width` | Kept in place of the theme's fixed sizes, scaling down on a narrow screen. Content without them renders as before. See the [object model](object-model.md#authored-size-and-position). |

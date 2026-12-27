@@ -8,9 +8,8 @@
 
 using System;
 using System.Collections.Generic;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>Finds the checker of a rule's kind and writes a rule's message.</summary>
 public static class RuleCheckers {

@@ -9,7 +9,7 @@
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>Limits a value to a range, compared as its field compares values: numbers, dates or times. <c>&lt;Range min="1" max="10" /&gt;</c>.</summary>
 public sealed record RangeRule : Rule {

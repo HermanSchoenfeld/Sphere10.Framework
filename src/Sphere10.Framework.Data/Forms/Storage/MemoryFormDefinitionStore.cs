@@ -8,9 +8,8 @@
 
 using System.Collections.Generic;
 using System.Linq;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A definition store that keeps its definitions in memory, for tests and for a host that declares its forms in code.</summary>
 /// <remarks>It is not synchronized. A host that shares one across threads wraps it in a <c>SynchronizedRepository</c>.</remarks>

@@ -8,9 +8,8 @@
 
 using System;
 using System.Collections.Generic;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>What a visitor sends to submit a form.</summary>
 public class FormSubmitRequest {

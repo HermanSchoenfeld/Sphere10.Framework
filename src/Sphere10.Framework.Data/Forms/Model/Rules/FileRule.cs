@@ -9,7 +9,7 @@
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>Limits the kind and size of an uploaded file: <c>&lt;File accept="image/*,.pdf" maxSize="5MB" /&gt;</c>.</summary>
 public sealed record FileRule : Rule {

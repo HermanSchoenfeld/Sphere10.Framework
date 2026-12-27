@@ -12,14 +12,14 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// A line of text in a form as forms were written before blocks stood among their fields: <c>&lt;Label&gt;text&lt;/Label&gt;</c>.
 /// Reading a form turns it into a <see cref="Paragraph"/>, so it is never written.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public sealed record Label : Block {
+public sealed record Label : FormBlock {
 
 	/// <summary>The text.</summary>
 	[XmlText]

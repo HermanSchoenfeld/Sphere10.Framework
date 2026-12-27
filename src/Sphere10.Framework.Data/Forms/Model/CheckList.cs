@@ -9,7 +9,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A field whose options are each ticked or not. Its value holds the chosen options' values, one per line.</summary>
 public sealed record CheckList : ChoiceField {

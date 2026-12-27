@@ -1,0 +1,31 @@
+// Copyright (c) Herman Schoenfeld 2018 - Present. All rights reserved. (https://sphere10.com)
+// Author: Herman Schoenfeld <herman@sphere10.com>
+//
+// Distributed under the MIT software license, see the accompanying file
+// LICENSE or visit https://opensource.org/license/mit.
+//
+// This notice must not be removed when duplicating this file or its contents, in whole or in part.
+
+using System.IO;
+using System.Xml;
+
+namespace Sphere10.Framework.Data.Forms;
+
+/// <summary>
+/// Reads markup and reports whitespace inside its root as text. <see cref="System.Xml.Serialization.XmlSerializer"/> drops whitespace-only text
+/// even where it is marked significant, which would lose the space between two inline elements (<c>&lt;Bold&gt;a&lt;/Bold&gt; &lt;Bold&gt;b&lt;/Bold&gt;</c>).
+/// Whitespace outside the root stays whitespace, so the serializer still finds the root.
+/// </summary>
+internal sealed class FormKeepSpacesReader : XmlTextReader {
+
+	public FormKeepSpacesReader(TextReader input)
+		: base(input) {
+		WhitespaceHandling = WhitespaceHandling.All;
+		DtdProcessing = DtdProcessing.Prohibit;
+		XmlResolver = null;
+		Normalization = true;
+	}
+
+	public override XmlNodeType NodeType
+		=> base.NodeType is XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace && Depth > 0 ? XmlNodeType.Text : base.NodeType;
+}

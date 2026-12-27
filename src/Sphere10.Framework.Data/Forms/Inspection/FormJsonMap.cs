@@ -14,9 +14,8 @@ using System.Reflection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using Sphere10.Framework.Communications;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Pairs the objects of a graph that the JSON serializer read with the JSON objects of the text they were read from, so that a

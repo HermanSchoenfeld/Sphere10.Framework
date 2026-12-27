@@ -8,9 +8,8 @@
 
 using System;
 using System.Collections.Generic;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// The values of a form by field identifier. Every value is text in the invariant format of its kind of field, which keeps a

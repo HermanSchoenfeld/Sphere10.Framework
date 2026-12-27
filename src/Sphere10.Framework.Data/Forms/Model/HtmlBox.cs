@@ -12,14 +12,14 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// A link in a form as forms were written before links were inline: <c>&lt;HtmlBox text="the FAQ" url="https://…" /&gt;</c>.
 /// Reading a form turns it into a <see cref="Paragraph"/> holding a <see cref="Link"/>, so it is never written.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public sealed record HtmlBox : Block {
+public sealed record HtmlBox : FormBlock {
 
 	/// <summary>The text of the link.</summary>
 	[XmlAttribute("text")]

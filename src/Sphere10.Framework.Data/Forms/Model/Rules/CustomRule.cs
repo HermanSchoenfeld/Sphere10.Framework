@@ -9,7 +9,7 @@
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A rule the host checks with the evaluator it registered under the rule's name: <c>&lt;Custom name="company-email" /&gt;</c>.</summary>
 public sealed record CustomRule : Rule {

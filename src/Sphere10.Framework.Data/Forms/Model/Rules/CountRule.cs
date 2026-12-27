@@ -10,7 +10,7 @@ using System.ComponentModel;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>Limits how many options of a check list may be chosen: <c>&lt;Count min="1" max="3" /&gt;</c>. It applies to an empty value too.</summary>
 public sealed record CountRule : Rule {

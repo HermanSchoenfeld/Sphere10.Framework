@@ -6,7 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// What a visitor sees once a form is sent: blocks whose text and links hold <c>{Field}</c> tokens. The receiver fills the tokens from
@@ -21,4 +21,4 @@ namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 /// </code>
 /// </example>
 /// <remarks>It stands over <see cref="Submit.Message"/>, and <see cref="Submit.Redirect"/> wins over both.</remarks>
-public sealed record Success : Container;
+public sealed record Success : FormContainer;

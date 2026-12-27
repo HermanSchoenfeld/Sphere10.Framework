@@ -14,11 +14,8 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Newtonsoft.Json;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Reads a form from the text an author typed, in markup or JSON, and names every problem with its place in that text. Text that cannot be
@@ -36,11 +33,11 @@ public static class FormInspector {
 
 	/// <summary>Reads a form and names its problems.</summary>
 	/// <param name="text">The form as markup or JSON, as it was typed.</param>
-	/// <param name="options">How to read markup; <see cref="VisualMarkupOptions.Full"/> when null.</param>
+	/// <param name="options">How to read markup; <see cref="FormMarkupOptions.Full"/> when null.</param>
 	/// <returns>The form with its old shapes turned into current ones, or null when the text could not be read, and the problems in the order of the text.</returns>
-	public static FormInspection Inspect(string text, VisualMarkupOptions options = null) {
+	public static FormInspection Inspect(string text, FormMarkupOptions options = null) {
 		Guard.ArgumentNotNull(text, nameof(text));
-		options ??= VisualMarkupOptions.Full;
+		options ??= FormMarkupOptions.Full;
 		var problems = new List<FormProblem>();
 		Form form = null;
 		FormMapBase map = null;
@@ -50,11 +47,11 @@ public static class FormInspector {
 			// An XML declaration after white space is blanked, so that the reader accepts it and every place stays where it was typed.
 			text = BlankDeclaration(text);
 			var read = FormMarkup.ReadXml(text, options, upgrade: false);
-			form = read.Root as Form;
+			form = read.Form;
 			if (form != null && TryParse(text) is { } root)
-				map = new FormXmlMap(form, root, options.Vocabulary);
+				map = new FormXmlMap(form, root);
 			problems.AddRange(read.Problems.Select(problem => FormProblem.About(null, problem.Message, map?.OwnersAt((problem.Line, problem.Column)) ?? []) with {
-				Severity = problem.Severity == VisualMarkupSeverity.Error && !problem.LeftOut ? LogLevel.Error : LogLevel.Warning,
+				Severity = problem.Severity == FormMarkupSeverity.Error && !problem.LeftOut ? LogLevel.Error : LogLevel.Warning,
 				Line = problem.Line,
 				Column = problem.Column
 			}));

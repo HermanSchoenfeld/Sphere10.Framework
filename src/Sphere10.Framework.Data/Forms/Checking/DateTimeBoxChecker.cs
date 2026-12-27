@@ -7,9 +7,8 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>The checks of a <see cref="DateTimeBox"/>: a value is written <c>yyyy-MM-ddTHH:mm</c>, with or without seconds.</summary>
 public sealed class DateTimeBoxChecker : TemporalFieldCheckerBase<DateTimeBox> {

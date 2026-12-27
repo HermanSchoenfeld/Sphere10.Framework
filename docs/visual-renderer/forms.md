@@ -1,11 +1,12 @@
 # Forms
 
-The renderer draws a form written in the visual markup, `<Form>` with its sections, fields and `<Success>`, whose records are in `Sphere10.Framework.Web.VisualRenderer.Forms`. The [forms library](../../src/Sphere10.Framework.Forms/README.md), `Sphere10.Framework.Forms`, binds and prepares a form for drawing and processes its submissions; the renderer holds no forms processing. A visitor fills a form in on a web page, a host edits stored answers in it, and an administrator reads a submission as answers under their labels. The page checks values with the same rules and the same messages as the server, so a visitor sees a problem as soon as they leave a field, and the server still checks every submission.
+The renderer draws a form, `<Form>` with its sections, fields and `<Success>`, whose data model is the [forms](../../src/Sphere10.Framework.Data/Forms/README.md) of `Sphere10.Framework.Data`, namespace `Sphere10.Framework.Data.Forms`. That model reads, checks and binds a form and processes its submissions, and it is distinct from the renderer's visual model even where the two look alike. The renderer's `Forms` folder, namespace `Sphere10.Framework.Web.VisualRenderer.Forms`, prepares a bound form for drawing and holds no forms processing. A visitor fills a form in on a web page, a host edits stored answers in it, and an administrator reads a submission as answers under their labels. The page checks values with the same rules and the same messages as the server, so a visitor sees a problem as soon as they leave a field, and the server still checks every submission.
 
 ```mermaid
 flowchart LR
-    Definition["Form<br/>markup or JSON"] --> Preparer["FormPreparer<br/>(Sphere10.Framework.Forms)"]
-    Preparer --> Binder["FormBinder<br/>sources, rules, messages"]
+    Definition["Form<br/>markup or JSON"] --> Preparer["FormPreparer"]
+    Preparer --> Binder["FormBinder<br/>(Sphere10.Framework.Data.Forms)<br/>sources, rules, messages"]
+    Preparer --> Mapper["FormContentMapper<br/>text and pictures"]
     Preparer --> View["FormView"]
     View --> Html["HtmlRenderer<br/>form, specification, runtime"]
     View --> Text["TextRenderer<br/>labels or answers"]
@@ -19,13 +20,25 @@ flowchart LR
 ```csharp
 var services = new ServiceCollection().AddFormServices().BuildServiceProvider();
 var preparer = services.GetRequiredService<FormPreparer>();
-var form = FormMarkup.Read(File.ReadAllText("enquiry.xml"), VisualMarkupOptions.Safe);
+var form = FormMarkup.Read(File.ReadAllText("enquiry.xml"), FormMarkupOptions.Safe);
 
 var view = await preparer.PrepareAsync(form, new FormBindContext(), new FormViewOptions {
 	Action = "https://forms.example.com/api/forms/v1/enquiry/submissions",
 	SourceUrl = "https://forms.example.com/api/forms/v1/enquiry/sources/{Name}"
 });
 var result = new HtmlRenderer().Render(new Page { Title = "Contact us", Children = [view] });
+```
+
+A form inside a page is the `<Form>` element of page markup, read as an `EmbeddedForm`: a block that holds the form, read and written by the form's own `FormMarkup`. `VisualMarkup.Read` reports the form's problems at their places in the page, and an element the form does not have, such as a `Callout` written inside it, is left out and reported. A form that cannot be read at all, such as one with `required="maybe"`, leaves no page: `Root` is null and the problems say why. `VisualPagePreparer` replaces each `EmbeddedForm` with its view, with the `FormBindContext` and `FormViewOptions` given in the `VisualPrepareContext`.
+
+```csharp
+var read = VisualMarkup.Read(pageMarkup, VisualMarkupOptions.Safe);
+if (read.Root is not Page page)
+	return read.Problems;   // the markup, or a form in it, could not be read
+var context = VisualPrepareContext.Empty
+	.With(new FormBindContext())
+	.With(new FormViewOptions { Action = "https://forms.example.com/api/forms/v1/enquiry/submissions" });
+var prepared = await services.GetRequiredService<VisualPagePreparer>().PrepareAsync(page, context);
 ```
 
 `FormBindContext` chooses the mode and supplies values. `FormMode.New` draws an empty form to fill in, `FormMode.Edit` draws it with the values given, and `FormMode.View` draws the answers. `FormViewOptions` supplies what only the host knows.
@@ -63,7 +76,7 @@ Columns are the renderer's own `Columns` and `Column`, so a form's widths behave
 
 A form to fill in is a real `<form>` that posts to its action, `multipart/form-data` when it has a file field. Each control has its native type and constraints (`required`, `minlength`, `maxlength`, `min`, `max`, `pattern`, `accept`, `inputmode`, `autocomplete`), a label tied to it, and its help and message slot named by `aria-describedby`. A radio or check list is a group named by its label.
 
-Each field also carries `data-ln-form-spec`, a JSON specification of its kind, its required and invalid messages, its rules with their resolved messages, and the values of its options. The runtime checks values with these, so the page holds no rule or message table of its own. The form carries its name, version and the form's hash (`GetHash()` of `Sphere10.Framework.Forms`, the SHA-256 of its JSON) so that the service can tell which edition of the form a submission was filled in against.
+Each field also carries `data-ln-form-spec`, a JSON specification of its kind, its required and invalid messages, its rules with their resolved messages, and the values of its options. The runtime checks values with these, so the page holds no rule or message table of its own. The form carries its name, version and the form's hash (`GetHash()` of `Sphere10.Framework.Data.Forms`, the SHA-256 of its JSON) so that the service can tell which edition of the form a submission was filled in against.
 
 A form sent back with the server's messages shows them without any script. The failing fields are marked `is-invalid` with their message under them, and a summary at the top links to each one.
 

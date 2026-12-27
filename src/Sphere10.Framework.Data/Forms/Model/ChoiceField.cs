@@ -10,7 +10,7 @@ using System.ComponentModel;
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A field whose value is chosen from options, written in it or read from a data source when the form is bound.</summary>
 public abstract record ChoiceField : Field {

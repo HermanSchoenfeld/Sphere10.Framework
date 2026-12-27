@@ -13,14 +13,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Sphere10.Framework.Data.Forms;
 using Sphere10.Framework.Data;
-using Sphere10.Framework.Forms;
-using Sphere10.Framework.Web.VisualRenderer;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 using File = System.IO.File;
-using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;
 
-namespace Sphere10.Framework.Forms.Tests;
+namespace Sphere10.Framework.Data.Tests.Forms;
 
 /// <summary>
 /// <see cref="FormProcessor"/> accepts a submission of a stored form. It binds and validates the values, keeps the uploads,
@@ -233,7 +230,7 @@ public class FormProcessorTests {
 			collection.AddSingleton<IFileStore<Guid>>(new GuidFileStore(folder));
 			collection.AddFormDataSource("Countries", _ => new ListDataSource<Option>([new Option("au", "Australia"), new Option("nz", "New Zealand")]));
 			collection.AddNamedSingleton(DataSource.UrlProvider, _ => urlProvider ?? new RecordingFormDataSourceProvider());
-			collection.AddFormProcessor();
+			collection.AddFormDataProcessor();
 		});
 	}
 

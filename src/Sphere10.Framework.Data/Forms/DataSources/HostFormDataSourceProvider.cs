@@ -8,9 +8,8 @@
 
 using System;
 using Microsoft.Extensions.DependencyInjection;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// The <c>host</c> provider, which is the default. Its rows come from the data source of options that the host registered under the

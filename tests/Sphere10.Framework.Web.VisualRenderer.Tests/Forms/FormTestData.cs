@@ -8,7 +8,7 @@
 
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
-using Sphere10.Framework.Forms;
+using Sphere10.Framework.Data.Forms;
 using Sphere10.Framework.Web.VisualRenderer.Forms;
 
 namespace Sphere10.Framework.Web.VisualRenderer.Tests;

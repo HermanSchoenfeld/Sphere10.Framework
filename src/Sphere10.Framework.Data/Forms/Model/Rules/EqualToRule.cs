@@ -9,7 +9,7 @@
 using System.Xml.Serialization;
 using Newtonsoft.Json;
 
-namespace Sphere10.Framework.Web.VisualRenderer.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>Requires a value to equal another field's, such as a repeated password: <c>&lt;EqualTo field="Password" /&gt;</c>. It applies to an empty value too.</summary>
 public sealed record EqualToRule : Rule {

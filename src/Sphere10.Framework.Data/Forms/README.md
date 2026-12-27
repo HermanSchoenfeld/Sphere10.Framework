@@ -4,12 +4,13 @@ The processing of forms that are declared as data. An author writes a form once,
 
 The library is light. A form is a plain, immutable record tree, a data source is any `IDataSource<Option>`, a store is an `IRepository`, and a host swaps each of them by registering its own. A host that does not call `AddFormServices` carries none of it.
 
-Code that uses a form names three namespaces: `Sphere10.Framework.Forms` (this library), `Sphere10.Framework.Web.VisualRenderer.Forms` (the form's records and `FormMarkup`) and `Sphere10.Framework.Web.VisualRenderer` (the blocks, the markup reader and the renderers). The form's `Section` has the same name as the page's `Section`, so code that names both uses an alias (`using Section = Sphere10.Framework.Web.VisualRenderer.Forms.Section;`).
+The forms are a folder of the `Sphere10.Framework.Data` package. Code that reads, binds, validates or stores a form names `Sphere10.Framework.Data.Forms`. Code that also prepares or draws one names `Sphere10.Framework.Web.VisualRenderer.Forms` (the preparer, the content writer and the view records) and `Sphere10.Framework.Web.VisualRenderer` (the page model, the page markup and the renderers). A form's section is `FormSection`, written `<Section>`, so it never collides with the page's `Section`. Up to Framework 3.2.9 the forms were the package `Sphere10.Framework.Forms`, with their records in the Visual Renderer. Every form written for it reads, writes and hashes the same now.
 
 ```mermaid
 flowchart LR
-    D[Form<br/>markup or JSON] --> I[FormInspector]
-    D --> B[FormBinder]
+    D[Form<br/>markup or JSON] --> M[FormMarkup]
+    D --> I[FormInspector]
+    M --> B[FormBinder]
     S[(data sources)] --> B
     V[values and tokens] --> B
     B --> F[bound Form]
@@ -23,7 +24,7 @@ flowchart LR
 
 ## A form in markup and in JSON
 
-The markup is the visual markup of `Sphere10.Framework.Web.VisualRenderer`, in which an element is the class of the same name and a plain property is an attribute in camel case. A form's sections hold their fields and blocks directly, and any block of the markup may stand among the fields, such as a `Paragraph` with inline `Bold` or `Link` text.
+Form markup has the syntax of the Visual Renderer's markup, in which an element is the record of that name and a plain property is an attribute in camel case. Its root is exactly one `<Form>`. A form's sections hold their fields and blocks directly, and among the fields a form may show text and pictures: `Paragraph`, `Heading`, `Quote`, `BulletedList` and `NumberedList` with their `ListItem`s, `Divider`, `Image`, and the rows `Columns` and `Column`, with the inline `Bold`, `Italic`, `Underline`, `Strikethrough`, `Code`, `Highlight`, `Link` and `Break` in their text. Each of these is a record of the form model named after its element (`FormParagraph`, `FormHeading`, `FormColumns` and the rest), so the form never holds a block of the page model. Any other element, such as a `Callout`, an `Html` or a `Pdf`, is left out and reported at its place, as a warning when the form is [inspected](#checking-what-an-author-typed).
 
 ```xml
 <Form name="services-enquiry" title="Services Enquiry">
@@ -103,14 +104,14 @@ Forms written in the older shape still read, and reading turns them into the cur
 - `<Label>text</Label>`, which becomes a `Paragraph`, and `<HtmlBox text url>`, which becomes a paragraph holding a `Link`. One marked `hidden` is left out, and one marked `hiddenWhenEmpty` is put in an untitled section with that policy;
 - `<Image file>`, which becomes an image of that address.
 
-JSON written before reads the same way (`label`, `htmlBox`, an image's `file`).
+JSON written before reads the same way (`label`, `htmlBox`, an image's `file`). `FormMarkup.Upgrade` makes the same change to a form that is already an object.
 
 ### Checking what an author typed
 
-`FormInspector.Inspect` takes the text of a form, in either syntax, and returns the form with every problem and its place in that text. It never throws for text it cannot read, so an editor calls it on every change and lists what it returns. Text written by strangers is read with `VisualMarkupOptions.Safe`, which leaves out raw HTML, templates, databases and embeds, refuses tokens and embedded pages, and lets a link go only to `http`, `https`, `mailto` or an anchor of the page.
+`FormInspector.Inspect` takes the text of a form, in either syntax, and returns the form with every problem and its place in that text. It never throws for text it cannot read, so an editor calls it on every change and lists what it returns. Text written by strangers is read with `FormMarkupOptions.Safe`.
 
 ```csharp
-var inspection = FormInspector.Inspect(text, VisualMarkupOptions.Safe);
+var inspection = FormInspector.Inspect(text, FormMarkupOptions.Safe);
 foreach (var problem in inspection.Problems)
 	Console.WriteLine($"{problem.Severity} at line {problem.Line}, column {problem.Column} ({problem.BlockId}): {problem.Message}");
 if (!inspection.HasErrors)
@@ -134,17 +135,18 @@ What is reported depends on what was found. The problems come in the order of th
 | A value that cannot be read, such as `required="maybe"` or `display="sometimes"` | One error where the reader stopped, and no form |
 | A root other than one `<Form>` | An error at the start, beside what the reader found there, and no form |
 | An element or attribute in a namespace | An error at its place, and no form. A schema location attribute is left alone |
-| An element the safe vocabulary leaves out, read with `VisualMarkupOptions.Safe` | An error at its place, and the form is read without it |
-| A link or picture address, a token or an embedded page that safe markup refuses | An error at its place |
+| A `<Token>`, read with `FormMarkupOptions.Safe` | An error at its place, and no form |
+| A link or picture address that safe markup refuses | An error at its place |
 | A mistake `FormChecker` names | An error at the line of the block, the rule or the declaration to fix. A duplicate `id` or name stands at the second use |
-| An element or attribute the vocabulary does not know, such as a misspelt attribute or a second `<Title>` | A warning at its place, and the form is read without it |
+| An element a form does not have, such as `<Callout>`, `<Html>` or `<Pdf>`, a misspelt attribute or a second `<Title>` | A warning at its place, such as `<Callout> is not allowed in <Section>. It is left out.`, and the form is read without it |
+| A theme that `FormMarkupOptions.Themes` does not hold | A warning at its place |
 | Text in an element that holds none | A warning at the text |
 | JSON that cannot be read, or an object whose `type` is missing or not known | One error where the reader stopped, and no form |
 | A JSON property the vocabulary does not know | A warning at its name |
 | A JSON property written twice | A warning at the one that is not read, which is the first |
 | Text after the end of a JSON form | A warning at the text |
 
-An unknown element is a warning in markup, whose reader passes over it, and an error in JSON, whose reader cannot tell what to create. The markup reader itself reports an unknown element or attribute as an error marked `VisualMarkupProblem.LeftOut`; the inspector reports those as warnings, because forms have always been read leniently and one written before is still used as it was.
+An unknown element is a warning in markup, whose reader passes over it, and an error in JSON, whose reader cannot tell what to create. `FormMarkup.ReadXml` itself reports an unknown element or attribute as an error marked `FormMarkupProblem.LeftOut`. The inspector reports those as warnings, because forms have always been read leniently and one written before is still used as it was. A form that holds an element of another model is therefore read without it, and it can always be hashed and drawn.
 
 `FormChecker.GetProblems`, also the extension `form.GetProblems()`, gives the same errors for a form that is already an object, each with its `BlockId` and without a place, and `FormChecker.Validate` (`form.Validate()`) returns their messages as a `Result`. The checks name a field without an `id`, an `id` used twice, a data source or a rule set without a name or with a name used twice, a row of more than twelve cells, a row inside a row, a column outside a row, a repeater without a data source, a form inside a form, a field in the success message, and a rule whose parameters make no sense, such as a pattern rule without a message.
 
@@ -158,7 +160,7 @@ The `submit` options name the button, the one-line message shown once a submissi
 using Microsoft.Extensions.DependencyInjection;
 using Sphere10.Framework;
 using Sphere10.Framework.Data;
-using Sphere10.Framework.Forms;
+using Sphere10.Framework.Data.Forms;
 using Sphere10.Framework.Web.VisualRenderer;
 using Sphere10.Framework.Web.VisualRenderer.Forms;
 
@@ -193,7 +195,7 @@ var view = await preparer.PrepareAsync(definition, context, new FormViewOptions 
 var formHtml = new HtmlRenderer().RenderSnippet(view).Html;
 ```
 
-A form inside a page is prepared with the page. `VisualPagePreparer` replaces every `<Form>` with its view, reading the bind context and the view options from the `VisualPrepareContext`.
+A form inside a page is prepared with the page. Page markup reads its `<Form>` as an `EmbeddedForm`, a block that holds the form read by `FormMarkup` and places the form's problems among the page's. `VisualPagePreparer` replaces every `EmbeddedForm` with its view, reading the bind context and the view options from the `VisualPrepareContext`.
 
 ```csharp
 var read = VisualMarkup.Read(pageMarkup, VisualMarkupOptions.Safe);
@@ -232,6 +234,16 @@ The library's types, by folder. The form's records are in the Visual Renderer, l
 |---|---|---|
 | [`FormServicesExtensions`](FormServicesExtensions.cs) | static class | `UseFormServices`, `UseFormProcessor`, `AddFormServices`, `AddFormProcessor`, `AddFormDataSource` and `AddFormValidationRules` |
 | [`FormExtensions`](FormExtensions.cs) | static class | `Validate`, `GetProblems` and `GetHash` on a `Form` |
+
+### Markup
+
+| Type | Kind | Purpose |
+|---|---|---|
+| [`FormMarkup`](Markup/FormMarkup.cs) | static class | `Read`, `ReadXml`, `ReadJson`, `WriteXml`, `WriteJson`, `Upgrade`, `ElementNameOf` and `FormOnlyElements` |
+| [`FormMarkupOptions`](Markup/FormMarkupOptions.cs) | record | How markup is read: `Full`, `Safe` and the `Themes` it may name |
+| [`FormMarkupResult`](Markup/FormMarkupResult.cs) | record | What `ReadXml` gave: the form, its problems and `HasErrors` |
+| [`FormMarkupProblem`](Markup/FormMarkupProblem.cs) | record | A problem of the markup with its severity, line, column and message, and `LeftOut` for a part that was only left out |
+| [`FormMarkupSeverity`](Markup/FormMarkupSeverity.cs) | enum | `Warning` or `Error` |
 
 ### Inspection
 
@@ -393,7 +405,7 @@ A choice field or a repeater names a data source. A source is declared in the fo
 
 A declaration with options and no `provider` is a `list` source. A `{FieldID}` token in a `url` source is replaced by that field's value, encoded, and the source has no rows until the field has a value. `resolve="load"` leaves a source to the page, which fetches it when it loads or when the field it depends on changes. The binder then fetches it only when `FormBindContext.ResolveAllSources` is set, which the processor does so that a submitted choice is checked against the rows. A choice field that ends up with no options at all accepts any value.
 
-A product adds a provider under a name of its own. The provider returns a data source, so every existing data source and decorator can supply rows.
+A product adds a provider under a name of its own. The provider returns a data source, so every existing data source and decorator can supply rows. Providers, sources, rule sets and evaluators are [named registrations](../IoC/README.md) of the same package.
 
 ```csharp
 public class EditionsFormDataSourceProvider : IFormDataSourceProvider {

@@ -8,9 +8,8 @@
 
 using System;
 using System.Globalization;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// The checks of one kind of field. Each method has the behaviour of a field that implies nothing: every value is well formed, and

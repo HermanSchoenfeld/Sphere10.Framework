@@ -9,9 +9,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Sphere10.Framework.Web.VisualRenderer.Forms;
 
-namespace Sphere10.Framework.Forms;
+namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>A submission store that keeps its submissions in memory, for tests.</summary>
 /// <remarks>It is not synchronized. A host that shares one across threads wraps it in a <c>SynchronizedRepository</c>.</remarks>
