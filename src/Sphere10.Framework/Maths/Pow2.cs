@@ -9,20 +9,22 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 
 namespace Sphere10.Framework;
 
 public static class Pow2 {
 
+	/// <summary>
+	/// Partitions a number into distinct powers of two, largest first, and gives back their exponents. A number below one has none.
+	/// </summary>
 	public static IEnumerable<int> CalculatePow2Partition(long number) {
+		// Take the largest power of two in what is left until nothing is left, with an integer logarithm
 		while (number >= 1) {
-			var log2 = Tools.Maths.EpsilonTrunc(Math.Log(number, 2));
-			var x = Math.Floor(log2); // x of 2^x of this term
-			yield return (int)x;
+			var exponent = BitOperations.Log2((ulong)number);
+			yield return exponent;
 
-			if (log2 == x) // safe FP comparison due to trunc & floor
-				yield break; // end of sum (no more terms detected)
-			number -= 1 << (int)x; // (int)Math.Pow(2, x);
+			number -= 1L << exponent;
 		}
 	}
 

@@ -23,7 +23,7 @@ A Q31.32 fixed-point type, running statistics, numerical integration and arc len
 | [`IFunction`](IFunction.cs) | interface | Real function of one variable with `Eval(double)`. |
 | [`Mersenne32Algorithm`](Mersenne32Algorithm.cs) | class | Seeded 32-bit Mersenne Twister producing integers and floats. |
 | [`Metric`](Metric.cs) | enum | Euclidean, timelike Minkowski or spacelike Minkowski metric for arc-length calculations. |
-| [`Pow2`](Pow2.cs) | static class | Splits a number into power-of-two exponents and adds or multiplies such partitions. |
+| [`Pow2`](Pow2.cs) | static class | Splits a number into the power-of-two exponents of its set bits, largest first, and adds or multiplies such partitions. |
 | [`SchoenfeldFunctions`](SchoenfeldFunctions.cs) | static class | Base-10 digit count, first, last and n-th digit, and decimal shift functions. |
 | [`SpacelikeMinkowskiDerivativeFunction`](SpacelikeMinkowskiDerivativeFunction.cs) | class | `IFunction` for the arc-length integrand under the spacelike Minkowski metric. |
 | [`Statistics`](Statistics.cs) | class | Running sample statistics with optional bounded history for trends over the last N data. |

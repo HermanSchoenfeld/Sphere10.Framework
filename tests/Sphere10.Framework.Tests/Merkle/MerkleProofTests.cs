@@ -146,8 +146,8 @@ public class MerkleProofTests {
 	private static readonly TimeSpan VerificationTimeLimit = TimeSpan.FromSeconds(30);
 
 	/// <summary>
-	/// Checks that no existence proof verifies for a leaf past the end of the tree, for a level above its root or for the null coordinate
-	/// with a proof. Verification runs under a time limit, because it once never returned for such a coordinate.
+	/// Checks that no existence proof verifies for a leaf past the end of the tree, for a level above its root or for the null coordinate,
+	/// with a proof or with an empty one. Verification runs under a time limit, because it once never returned for such a coordinate.
 	/// </summary>
 	[Test]
 	public async Task ExistenceProof_NodeOutsideTree_DoesNotVerify([Values(CHF.ConcatBytes, CHF.SHA2_256)] CHF chf, [Values(1, 2, 3, 5, 8, 13)] int leafCount) {
@@ -172,11 +172,12 @@ public class MerkleProofTests {
 			Assert.That(verified, Is.False, $"The proof verified at {node} of {leafCount} leaves");
 		}
 
-		// The null coordinate verifies only with an empty proof
-		var nullProof = new[] { tree.Leafs[0] };
-		var nullVerified = await Task.Run(() => MerkleMath.VerifyExistenceProof(chf, root, tree.Size, MerkleCoordinate.Null, tree.Leafs[last], nullProof))
-			.WaitAsync(VerificationTimeLimit);
-		Assert.That(nullVerified, Is.False, "A proof verified at the null coordinate");
+		// The null coordinate is outside the tree too, so neither a proof nor an empty one verifies at it
+		foreach (var nullProof in new[] { new[] { tree.Leafs[0] }, Array.Empty<byte[]>() }) {
+			var nullVerified = await Task.Run(() => MerkleMath.VerifyExistenceProof(chf, root, tree.Size, MerkleCoordinate.Null, tree.Leafs[last], nullProof))
+				.WaitAsync(VerificationTimeLimit);
+			Assert.That(nullVerified, Is.False, $"A proof of {nullProof.Length} hashes verified at the null coordinate of {leafCount} leaves");
+		}
 	}
 
 	/// <summary>

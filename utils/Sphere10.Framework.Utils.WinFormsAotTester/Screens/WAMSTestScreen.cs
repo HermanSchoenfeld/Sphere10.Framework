@@ -128,7 +128,7 @@ public partial class WAMSTestScreen : ApplicationScreen {
 				AMS scheme = sharp ? new WAMSSharp(h, w, algorithm) : new WAMS(h, w, algorithm);
 				var key = scheme.GeneratePrivateKey();
 				var publicKey = scheme.DerivePublicKeyForBatch(key, 0);
-				var digest = Hashers.Hash(algorithm, Encoding.UTF8.GetBytes("WAMS parameter comparison"));
+				var digest = scheme.CalculateMessageDigest(Encoding.UTF8.GetBytes("WAMS parameter comparison"));
 				var signature = scheme.SignDigest(key, digest, 0, 0);
 				Guard.Ensure(scheme.VerifyDigest(signature, digest, publicKey), "Generated signature failed verification.");
 				var watch = Stopwatch.StartNew();
@@ -152,7 +152,7 @@ public partial class WAMSTestScreen : ApplicationScreen {
 		var privateKey = wams.GeneratePrivateKey();
 		cancellationToken.ThrowIfCancellationRequested();
 		var publicValue = wams.DerivePublicKeyForBatch(privateKey, 0);
-		var messageDigest = Hashers.Hash(hash, Encoding.UTF8.GetBytes("WAMS signature demonstration"));
+		var messageDigest = wams.CalculateMessageDigest(Encoding.UTF8.GetBytes("WAMS signature demonstration"));
 		var signed = wams.SignDigest(privateKey, messageDigest, 0, 0);
 		if (mode == 2) {
 			var altered = messageDigest.ToArray();

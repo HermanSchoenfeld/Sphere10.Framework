@@ -48,12 +48,26 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 	public OTSKeyPair GenerateKeys()
 		=> GenerateKeys(Tools.Crypto.GenerateCryptographicallyRandomBytes(Config.DigestSize - 1));
 
+	/// <summary>
+	/// Generates a one-time key pair from a seed. Each private row is the double hash of the row number followed by the seed. Row
+	/// numbers below 256 take one byte and higher row numbers two bytes, little endian, so that no two rows of a key share their input.
+	/// </summary>
 	public OTSKeyPair GenerateKeys(ReadOnlySpan<byte> seed) {
-		var enumeratedSeed = new byte[seed.Length + 1];
-		seed.CopyTo(enumeratedSeed.AsSpan(1));
-		return GenerateKeys(i => {
-			enumeratedSeed[0] = (byte)i;
-			return Hashers.Iterate(Config.HashFunction, enumeratedSeed, 2);
+		// Prepare inputs with room for a one-byte and a two-byte row number before the seed
+		var shortInput = new byte[seed.Length + 1];
+		var longInput = new byte[seed.Length + 2];
+		seed.CopyTo(shortInput.AsSpan(1));
+		seed.CopyTo(longInput.AsSpan(2));
+
+		// Hash each row number with the seed
+		return GenerateKeys(row => {
+			if (row < 256) {
+				shortInput[0] = (byte)row;
+				return Hashers.Iterate(Config.HashFunction, shortInput, 2);
+			}
+			longInput[0] = (byte)row;
+			longInput[1] = (byte)(row >> 8);
+			return Hashers.Iterate(Config.HashFunction, longInput, 2);
 		});
 	}
 
@@ -164,9 +178,10 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 		return publicKeyHash;
 	}
 
+	/// <summary>Hashes a message to the digest that the scheme signs, under <see cref="OTSConfig.MessageDigestHashFunction"/>.</summary>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public byte[] ComputeMessageDigest(ReadOnlySpan<byte> message)
-		=> Hashers.Hash(Config.HashFunction, message);
+		=> Hashers.Hash(Config.MessageDigestHashFunction, message);
 
 
 	public class Configuration : OTSConfig {
@@ -181,20 +196,21 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 			: this(
 				CheckW(w),
 				hasher,
+				hasher,
 				usePubKeyHashOptimization,
 				AMSOTS.WOTS,
 				Hashers.GetDigestSizeBytes(hasher),
 				new OTSKeySize(
 					Hashers.GetDigestSizeBytes(hasher),
-					(int)Math.Ceiling(256.0 / w) + (int)Math.Floor(Math.Log(((1 << w) - 1) * (256 / w), 1 << w)) + 1
+					CalculateKeyRows(w, Hashers.GetDigestSizeBytes(hasher))
 				),
 				new OTSKeySize(
 					Hashers.GetDigestSizeBytes(hasher),
-					usePubKeyHashOptimization ? 1 : (int)Math.Ceiling(256.0 / w) + (int)Math.Floor(Math.Log(((1 << w) - 1) * (256 / w), 1 << w)) + 1
+					usePubKeyHashOptimization ? 1 : CalculateKeyRows(w, Hashers.GetDigestSizeBytes(hasher))
 				),
 				new OTSKeySize(
 					Hashers.GetDigestSizeBytes(hasher),
-					(int)Math.Ceiling(256.0 / w) + (int)Math.Floor(Math.Log(((1 << w) - 1) * (256 / w), 1 << w)) + 1
+					CalculateKeyRows(w, Hashers.GetDigestSizeBytes(hasher))
 				)
 			) {
 		}
@@ -208,13 +224,41 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 			return w;
 		}
 
-		protected Configuration(int w, CHF hasher, bool usePubKeyHashOptimization, AMSOTS id, int digestSize, OTSKeySize keySize, OTSKeySize publicKeySize, OTSKeySize signatureSize)
-			: base(id, hasher, digestSize, usePubKeyHashOptimization, keySize, publicKeySize, signatureSize) {
+		/// <summary>
+		/// Calculates how many digits of <paramref name="w"/> bits cover a digest of <paramref name="digestSize"/> bytes, the last digit
+		/// padded with zeros when the bits do not divide evenly.
+		/// </summary>
+		protected static int CalculateSignatureDigits(int w, int digestSize) => (digestSize * 8 + w - 1) / w;
+
+		/// <summary>
+		/// Calculates how many digits of <paramref name="w"/> bits hold the largest checksum, which is every signature digit at zero, so
+		/// the number of signature digits times the length of a chain.
+		/// </summary>
+		protected static int CalculateChecksumDigits(int w, int signatureDigits) {
+			// Count the digits of the largest checksum in base 2^w
+			var digits = 0;
+			for (var remaining = (long)signatureDigits * ((1 << w) - 1); remaining > 0; remaining >>= w)
+				digits++;
+			return digits;
+		}
+
+		/// <summary>
+		/// Calculates how many rows a key has, one per signature digit and one per checksum digit, for a digest of
+		/// <paramref name="digestSize"/> bytes.
+		/// </summary>
+		protected static int CalculateKeyRows(int w, int digestSize) {
+			var signatureDigits = CalculateSignatureDigits(w, digestSize);
+			return signatureDigits + CalculateChecksumDigits(w, signatureDigits);
+		}
+
+		protected Configuration(int w, CHF hasher, CHF messageDigestHasher, bool usePubKeyHashOptimization, AMSOTS id, int digestSize, OTSKeySize keySize,
+			OTSKeySize publicKeySize, OTSKeySize signatureSize)
+			: base(id, hasher, messageDigestHasher, digestSize, usePubKeyHashOptimization, keySize, publicKeySize, signatureSize) {
 			Guard.ArgumentInRange(w, 1, 16, nameof(w));
 			W = (byte)w;
 			ChainLength = (1 << w) - 1; // 2^w - 1 (length of Winternitz chain)
-			SignatureDigits = (int)Math.Ceiling(256.0 / w); // how many chains required; 
-			ChecksumDigits = (int)Math.Floor(Math.Log(((1 << w) - 1) * (256 / w), 1 << w)) + 1; // floor ( log_b (2^w - 1) * (256/w) ) where b = 2^w
+			SignatureDigits = CalculateSignatureDigits(w, digestSize); // one chain per digit of the digest
+			ChecksumDigits = CalculateChecksumDigits(w, SignatureDigits); // digits of the largest checksum in base 2^w
 		}
 
 		public int W { get; }
@@ -225,7 +269,8 @@ public class WOTS : IOTSAlgorithm<WOTS.Configuration> {
 
 		public int ChecksumDigits { get; }
 
-		public override object Clone() => new Configuration(W, HashFunction, UsePublicKeyHashOptimization, AMSID, DigestSize, KeySize, PublicKeySize, SignatureSize);
+		public override object Clone()
+			=> new Configuration(W, HashFunction, MessageDigestHashFunction, UsePublicKeyHashOptimization, AMSID, DigestSize, KeySize, PublicKeySize, SignatureSize);
 
 	}
 

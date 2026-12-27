@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace Sphere10.Framework;
@@ -35,13 +36,18 @@ public static class MerkleMath {
 	#region Base math
 
 	/// <summary>
-	/// Calculates the merkle tree height required to cover a leaf count.
+	/// Calculates the merkle tree height required to cover a leaf count, which is one more than the logarithm of the count rounded up.
+	/// A negative count throws <see cref="ArgumentOutOfRangeException"/>.
 	/// </summary>
 	/// <param name="leafCount">The number of leaves.</param>
 	public static int CalculateHeight(long leafCount) {
-		if (leafCount == 0)
-			return 0;
-		return (int)Math.Ceiling(Tools.Maths.EpsilonTrunc(Math.Log(leafCount, 2))) + 1;
+		// Refuse a negative count, then round the logarithm up with an integer logarithm, exact for every count
+		Guard.ArgumentInRange(leafCount, 0, long.MaxValue, nameof(leafCount));
+		return leafCount switch {
+			0 => 0,
+			1 => 1,
+			_ => BitOperations.Log2((ulong)(leafCount - 1)) + 2
+		};
 	}
 
 	/// <summary>
@@ -666,13 +672,10 @@ public static class MerkleMath {
 	/// <param name="nodeHash">The node hash.</param>
 	/// <param name="proof">The proof hashes.</param>
 	public static bool VerifyExistenceProof(CHF hashAlgorithm, ReadOnlySpan<byte> root, MerkleSize treeSize, MerkleCoordinate nodeCoordinate, ReadOnlySpan<byte> nodeHash, IEnumerable<byte[]> proof) {
-		var proofArr = proof as byte[][] ?? proof.ToArray();
-		if (treeSize.LeafCount > 0 && nodeCoordinate.Equals(MerkleCoordinate.Null) && !proofArr.Any())
-			return true; // proof-of-null (emptiness exists is something)
-
-		// A node outside the tree does not exist in it
+		// A node outside the tree, the null coordinate included, does not exist in it
 		if (!ContainsNode(treeSize, nodeCoordinate))
 			return false;
+		var proofArr = proof as byte[][] ?? proof.ToArray();
 
 		// Verify the hash-proof, fetch direction flags by rebuilding proof-path
 		return VerifyProof(hashAlgorithm, nodeHash, proofArr, CalculateDirFlags(treeSize, CalculateExistenceProofPath(treeSize, nodeCoordinate)), root);

@@ -119,7 +119,6 @@ public class Schnorr : StatelessDigitalSignatureScheme<Schnorr.PrivateKey, Schno
 		var sk = privateKey.AsInteger;
 		var message = messageDigest.ToArray();
 		ValidatePrivateKeyRange(sk);
-		ValidateArray(message);
 
 		byte[] t = null;
 		byte[] rand = null;
@@ -163,16 +162,12 @@ public class Schnorr : StatelessDigitalSignatureScheme<Schnorr.PrivateKey, Schno
 	}
 
 	/// <summary>
-	/// Returns whether a BIP 340 signature of a message digest verifies under a public key. An empty digest, which signing refuses, and a
-	/// signature of any other length than two key sizes return false.
+	/// Returns whether a BIP 340 signature of a message digest verifies under a public key. The message may have any length, the empty
+	/// message included, as BIP 340 allows. A signature of any other length than two key sizes returns false.
 	/// </summary>
 	public override bool VerifyDigest(ReadOnlySpan<byte> signature, ReadOnlySpan<byte> messageDigest, ReadOnlySpan<byte> publicKey) {
 		// https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki#verification
 		if (signature.Length != 2 * KeySize)
-			return false;
-
-		// Refuse an empty digest, which signing refuses
-		if (messageDigest.IsEmpty)
 			return false;
 
 		try {
@@ -202,7 +197,7 @@ public class Schnorr : StatelessDigitalSignatureScheme<Schnorr.PrivateKey, Schno
 	public bool BatchVerifyDigest(byte[][] signatures, byte[][] messageDigests, byte[][] publicKeys) {
 		// https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki#Batch_Verification
 		ValidateJaggedArray(signatures);
-		ValidateJaggedArray(messageDigests);
+		ValidateJaggedArray(messageDigests, allowEmptyElements: true);
 		ValidateJaggedArray(publicKeys);
 		var leftSide = BigInteger.Zero;
 		ECPoint rightSide = null;
@@ -347,10 +342,14 @@ public class Schnorr : StatelessDigitalSignatureScheme<Schnorr.PrivateKey, Schno
 		Guard.Argument(buffer.Length > 0, nameof(buffer), "Array must not be empty");
 	}
 
-	internal static void ValidateJaggedArray<T>(T[][] buffer) {
+	/// <summary>
+	/// Refuses a null or empty array and any null element, and an empty element unless <paramref name="allowEmptyElements"/> is set, as
+	/// for messages, which BIP 340 allows to be empty.
+	/// </summary>
+	internal static void ValidateJaggedArray<T>(T[][] buffer, bool allowEmptyElements = false) {
 		ValidateArray(buffer);
 		for (var i = 0; i < buffer.Length; i++)
-			Guard.Argument(buffer[i]?.Length > 0, nameof(buffer), $"Element [{i}] must not be null or empty");
+			Guard.Argument(buffer[i] is not null && (allowEmptyElements || buffer[i].Length > 0), nameof(buffer), $"Element [{i}] must not be null or empty");
 	}
 
 	/// <summary>

@@ -68,7 +68,7 @@ All fixtures, their abstract bases and the set-up fixture.
 | [RandomHashFastTest](RandomHashTests.cs) | `RandomHashFast.Compute` against the RandomHash vectors. |
 | [RandomHashTests](RandomHashTests.cs) | Abstract base holding the RandomHash input lengths and expected digests. |
 | [RegisterCryptoExModule](RegisterCryptoExModule.cs) | Set-up fixture that initializes and finalizes the CryptoEx module around the run. |
-| [SchnorrSecurityTests](SchnorrSecurityTests.cs) | Schnorr traits, IES round trips, rejection of malformed, forged and transplanted signatures, refusal of empty digests, key parsing, auxiliary randomness and batch verification. |
+| [SchnorrSecurityTests](SchnorrSecurityTests.cs) | Schnorr traits, IES round trips, rejection of malformed, forged and transplanted signatures, signing and verifying the empty message as BIP-340 test vector 15, key parsing, auxiliary randomness and batch verification. |
 | [VerifiableRandomTests](VerifiableRandomTests.cs) | `VerfiableRandom` output reproduced from a public key and proof with a uniform byte distribution, and rejection of altered seeds, across signature schemes and hash functions. |
 | [VRFTests](VRFTests.cs) | `VRF.CreateCryptographicVRF` proofs and outputs, and rejection of bad, empty, null or altered proofs and outputs, across signature schemes and hash functions. |
 

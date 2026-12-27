@@ -18,7 +18,19 @@ public class ItemSigner<TItem> : IItemSigner<TItem> {
 		: this(digestor, Signers.Create(dss)) {
 	}
 
+	/// <summary>
+	/// Creates an item signer that signs the digest of an item. A scheme whose message digest length is 0 salts the message itself, as
+	/// W-OTS# and WAMS# do, and takes only a digestor of <see cref="CHF.ConcatBytes"/>, which gives the serialized item, since a hash of
+	/// the item taken before the salt would carry its collisions into the signature.
+	/// </summary>
 	public ItemSigner(IItemHasher<TItem> digestor, IDigitalSignatureScheme digitalSignatureScheme) {
+		// Refuse a digestor that hashes the item for a scheme that salts the message itself
+		Guard.ArgumentNotNull(digestor, nameof(digestor));
+		Guard.ArgumentNotNull(digitalSignatureScheme, nameof(digitalSignatureScheme));
+		Guard.Argument(digitalSignatureScheme.MessageDigestLength > 0 || digestor.DigestLength == 0, nameof(digestor),
+			"A scheme that salts the message itself signs the serialized item, so its digestor must use CHF.ConcatBytes");
+
+		// Keep the digestor and the scheme
 		Digestor = digestor;
 		DigitalSignatureScheme = digitalSignatureScheme;
 	}

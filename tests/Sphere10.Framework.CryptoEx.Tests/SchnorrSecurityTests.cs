@@ -26,6 +26,16 @@ namespace Sphere10.Framework.CryptoEx.Tests;
 [Parallelizable(ParallelScope.Children)]
 public class SchnorrSecurityTests {
 
+    /// <summary>The secret key of BIP 340 test vectors 15 to 18, which sign messages of other lengths than 32 bytes.</summary>
+    private const string Vector15SecretKey = "0340034003400340034003400340034003400340034003400340034003400340";
+
+    /// <summary>The public key of BIP 340 test vectors 15 to 18.</summary>
+    private const string Vector15PublicKey = "778CAA53B4393AC467774D09497A87224BF9FAB6F6E68B23086497324D6FD117";
+
+    /// <summary>The signature of BIP 340 test vector 15, which signs the empty message with zero auxiliary bytes.</summary>
+    private const string Vector15Signature =
+        "71535DB165ECD9FBBC046E5FFAEA61186BB6AD436732FCCC25291A55895464CF6069CE26BF03466228F19A3A62DB8A649F2D560FAC652827D1AF0574E427AB63";
+
     private static Schnorr CreateSchnorr() => new(ECDSAKeyType.SECP256K1);
 
     private static byte[] RandomBytes(int length) =>
@@ -123,27 +133,39 @@ public class SchnorrSecurityTests {
 
     #region Empty Digests
 
-    /// <summary>Checks that signing refuses an empty digest.</summary>
+    /// <summary>
+    /// Checks that signing the empty message, which BIP 340 allows, gives test vector 15 with its zero auxiliary bytes, and that a
+    /// signature with random auxiliary bytes verifies too.
+    /// </summary>
     [Test]
-    public void SignDigest_EmptyDigest_Throws() {
-        // Sign an empty digest
+    public void SignDigest_EmptyDigest_GivesBip340Vector15() {
+        // Sign the empty message with the secret key and the zero auxiliary bytes of the vector
         var schnorr = CreateSchnorr();
-        var sk = schnorr.GeneratePrivateKey();
-        Assert.That(() => schnorr.SignDigest(sk, ReadOnlySpan<byte>.Empty), Throws.ArgumentException);
+        Assert.That(schnorr.TryParsePrivateKey(Vector15SecretKey.ToHexByteArray(), out var sk), Is.True);
+        Assert.That(schnorr.DerivePublicKey(sk).RawBytes, Is.EqualTo(Vector15PublicKey.ToHexByteArray()));
+        Assert.That(schnorr.SignDigestWithAuxRandomData(sk, ReadOnlySpan<byte>.Empty, new byte[32]), Is.EqualTo(Vector15Signature.ToHexByteArray()));
+
+        // Sign it with random auxiliary bytes
+        var sig = schnorr.SignDigest(sk, ReadOnlySpan<byte>.Empty);
+        Assert.That(schnorr.VerifyDigest(sig, ReadOnlySpan<byte>.Empty, Vector15PublicKey.ToHexByteArray()), Is.True, "A signature of the empty message did not verify");
     }
 
-    /// <summary>Checks that verification refuses an empty digest, even under a signature that is valid for the empty message.</summary>
+    /// <summary>
+    /// Checks that test vector 15 of BIP 340, a signature of the empty message, verifies alone and in a batch, and that it does not verify
+    /// a one-byte message.
+    /// </summary>
     [Test]
-    public void VerifyDigest_EmptyDigest_ReturnsFalse() {
-        // Take test vector 15 of BIP 340, a signature of the empty message, and confirm that it satisfies the verification equation
+    public void VerifyDigest_EmptyDigest_VerifiesBip340Vector15() {
+        // Confirm independently that the vector satisfies the verification equation
         var schnorr = CreateSchnorr();
-        var pk = "778CAA53B4393AC467774D09497A87224BF9FAB6F6E68B23086497324D6FD117".ToHexByteArray();
-        var sig = ("71535DB165ECD9FBBC046E5FFAEA61186BB6AD436732FCCC25291A55895464CF" +
-                   "6069CE26BF03466228F19A3A62DB8A649F2D560FAC652827D1AF0574E427AB63").ToHexByteArray();
+        var pk = Vector15PublicKey.ToHexByteArray();
+        var sig = Vector15Signature.ToHexByteArray();
         Assert.That(SatisfiesVerificationEquation(sig, Array.Empty<byte>(), pk), Is.True, "The vector is not a signature of the empty message");
 
-        // Verify the empty digest against that signature
-        Assert.That(schnorr.VerifyDigest(sig, ReadOnlySpan<byte>.Empty, pk), Is.False, "The signature verified an empty digest");
+        // Verify it for the empty message, in a batch, and for a one-byte message
+        Assert.That(schnorr.VerifyDigest(sig, ReadOnlySpan<byte>.Empty, pk), Is.True, "The signature of the empty message did not verify");
+        Assert.That(schnorr.BatchVerifyDigest(new[] { sig }, new[] { Array.Empty<byte>() }, new[] { pk }), Is.True, "Batch verification refused it");
+        Assert.That(schnorr.VerifyDigest(sig, new byte[1], pk), Is.False, "The signature verified a one-byte message");
     }
 
     #endregion

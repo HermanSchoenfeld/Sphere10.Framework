@@ -6,6 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -42,6 +43,26 @@ public class MerkleMathTests {
 			if (x != 1)
 				Assert.That(MerkleMath.IsPerfectTree(MerkleSize.FromLeafCount((1 << x) - 1)), Is.False);
 		}
+	}
+
+	/// <summary>
+	/// Checks that the height of a tree is exact around every power of two, where a floating-point logarithm once rounded counts just
+	/// above 2^21 and beyond down a level, and that a negative count is refused.
+	/// </summary>
+	[Test]
+	public void CalculateHeight_AroundEveryPowerOfTwo_IsExact() {
+		// A count of 2^k leaves needs k + 1 levels, one leaf fewer as many (from k = 2) and one more a level more
+		for (var k = 0; k < 63; k++) {
+			var power = 1L << k;
+			Assert.That(MerkleMath.CalculateHeight(power), Is.EqualTo(k + 1), $"2^{k} leaves");
+			Assert.That(MerkleMath.CalculateHeight(power + 1), Is.EqualTo(k + 2), $"2^{k} + 1 leaves");
+			if (k >= 2)
+				Assert.That(MerkleMath.CalculateHeight(power - 1), Is.EqualTo(k + 1), $"2^{k} - 1 leaves");
+		}
+
+		// The largest count needs 64 levels, and a negative count is refused
+		Assert.That(MerkleMath.CalculateHeight(long.MaxValue), Is.EqualTo(64));
+		Assert.That(() => MerkleMath.CalculateHeight(-1), Throws.TypeOf<ArgumentOutOfRangeException>());
 	}
 
 	[Test]
@@ -220,7 +241,8 @@ public class MerkleMathTests {
 		// Perfect tree with 2**31 leafs plus one extra item
 		// results in last leaf bubbling up until it becomes right child of root node
 		var size = MerkleSize.FromLeafCount((1 << 30) + 1);
-		for (var level = 0; level < size.Height - 1; level++) {
+		// The right child of the root is at the level below the root, so the bubbling levels end below it
+		for (var level = 0; level < size.Height - 2; level++) {
 			var nodeCoord = MerkleCoordinate.Last(size, level);
 			var nodeTraits = MerkleMath.GetTraits(size, nodeCoord);
 			AssertEx.HasFlags(MerkleNodeTraits.BubblesUp, nodeTraits);
@@ -237,7 +259,8 @@ public class MerkleMathTests {
 		// results in last node of second level bubbling up until it becomes right child of root node
 		var size = MerkleSize.FromLeafCount((1 << 30) + 2);
 		AssertEx.NotHasFlags(MerkleNodeTraits.BubblesUp, MerkleMath.GetTraits(size, MerkleCoordinate.Last(size, 0)));
-		for (var level = 1; level < size.Height - 1; level++) {
+		// The right child of the root is at the level below the root, so the bubbling levels end below it
+		for (var level = 1; level < size.Height - 2; level++) {
 			var nodeCoord = MerkleCoordinate.Last(size, level);
 			var nodeTraits = MerkleMath.GetTraits(size, nodeCoord);
 			AssertEx.HasFlags(MerkleNodeTraits.BubblesUp, nodeTraits);
@@ -262,8 +285,8 @@ public class MerkleMathTests {
 		AssertEx.HasFlags(MerkleNodeTraits.BubbledUp, MerkleMath.GetTraits(size, MerkleCoordinate.Last(size, 1)));
 		AssertEx.NotHasFlags(MerkleNodeTraits.BubblesUp, MerkleMath.GetTraits(size, MerkleCoordinate.Last(size, 1)));
 
-		// Last node of level 2 bubbles up to root right child
-		for (var level = 2; level < size.Height - 1; level++) {
+		// Last node of level 2 bubbles up to root right child, which is at the level below the root
+		for (var level = 2; level < size.Height - 2; level++) {
 			var nodeCoord = MerkleCoordinate.Last(size, level);
 			var nodeTraits = MerkleMath.GetTraits(size, nodeCoord);
 			AssertEx.HasFlags(MerkleNodeTraits.BubblesUp, nodeTraits);

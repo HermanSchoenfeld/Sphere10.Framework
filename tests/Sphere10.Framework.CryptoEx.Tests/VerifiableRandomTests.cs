@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Linq;
 using NUnit.Framework;
 
 namespace Sphere10.Framework.CryptoEx.Tests;
@@ -46,26 +47,18 @@ public class VerifiableRandomTests {
 		// Ensure bytes generated same
 		Assert.That(destBytes, Is.EqualTo(sourceBytes).Using(ByteArrayEqualityComparer.Instance));
 
-		// Ensure statistically random
-		var globalStats = new Statistics();
-		var stats = new Statistics[256];
-		for(var i = 0; i < 256; i++) {
-			globalStats.AddDatum(sourceBytes[i]);
-			stats[i] = new Statistics();
-			for (var j = 0; j < 256; j++) { 
-				stats[i].AddDatum(i == j ? 1 : 0);
-			}
-		}
-
-		// NOTE: error margin of 20 is used here but this is due to loss of precision in global stats, there's lots of doubles being aggregated
-		// the below stats are more accurate
-		Assert.That((decimal)globalStats.Mean, Is.EqualTo(128M).Using(new ErrorBandEqualityComparer(20M)), $"Expected mean 128 (+/- 20) but was {globalStats.Mean}"); 
-
-		// Ensure every byte occured with equal probability
-		var byteStatComparer = new ErrorBandEqualityComparer(0.000001M);
-		for(var i = 0; i < 256; i++) 
-			Assert.That((decimal)stats[i].Mean, Is.EqualTo(1/256M).Using(byteStatComparer), $"Byte {i} expected mean 1/256 (+/- 0.000001) but was {stats[i].Mean}");
-		
+		// The bytes are random: the mean of a megabyte of uniform bytes is 127.5 with a standard deviation of 0.072, so a band of one is
+		// about 14 deviations, and the 256 byte counts pass a chi-square test of 255 degrees of freedom at a bound of 400, which a uniform
+		// source exceeds about once in sixty million runs. The keys and ECDSA signatures are random each run, so the bounds, not the
+		// bytes, keep the test repeatable
+		var counts = new long[256];
+		foreach (var value in sourceBytes)
+			counts[value]++;
+		var mean = sourceBytes.Sum(value => (double)value) / sourceBytes.Length;
+		Assert.That(mean, Is.EqualTo(127.5).Within(1.0), "The mean of the random bytes");
+		var expected = sourceBytes.Length / 256.0;
+		var chiSquare = counts.Sum(count => (count - expected) * (count - expected) / expected);
+		Assert.That(chiSquare, Is.LessThan(400.0), "The chi-square statistic of the 256 byte counts");
 	}
 
 

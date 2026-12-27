@@ -217,7 +217,7 @@ var signature = schnorr.SignDigest(privateKey, digest);
 Console.WriteLine(schnorr.VerifyDigest(signature, digest, publicKey.RawBytes)); // True
 ```
 
-`SignDigest` mixes 32 random bytes into each signature, as BIP-340 recommends, so repeated signatures of the same digest differ. `SignDigestWithAuxRandomData` takes those bytes from the caller, and `BatchVerifyDigest` checks several signatures together. Signing throws an `ArgumentException` for an empty digest, and `VerifyDigest` returns `false` for one.
+`SignDigest` mixes 32 random bytes into each signature, as BIP-340 recommends, so repeated signatures of the same digest differ. `SignDigestWithAuxRandomData` takes those bytes from the caller, and `BatchVerifyDigest` checks several signatures together. Signing and verification take a message of any length, the empty message included, as BIP-340 allows.
 
 ### MuSig multi-signatures
 

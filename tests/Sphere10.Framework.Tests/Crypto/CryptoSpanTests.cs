@@ -197,6 +197,44 @@ public class CryptoSpanTests {
 		Assert.That(wots.VerifyDigest(signature, keys.PublicKey, digest), Is.True);
 	}
 
+	[TestCase(false, 1, CHF.SHA2_256, 265,
+		"53e975c5a19b4a4d183c319361eeba959eaa8d009522598c155d4723f60edcac", "2c61dfeb4f29866ba58f3e224bdf18c8390e3a870f44562831308ca07a47a347")]
+	[TestCase(false, 2, CHF.SHA2_512, 261,
+		"23d94d624793c6c2303ac728fee1eec7cb7c32d84b0128bf89c3fd0168ea8036", "12b51d464e5688a3ebf5b279bb1421c92ded4c1876bb93771360db957580f700")]
+	[TestCase(false, 4, CHF.Blake2b_128, 35,
+		"e9b64424f412608aefef826f00a640acb71fc5ab500e78a7d1a5404c5f1ca263", "a34bea06a50e1c394be693d04bc507807dd53cf7eba6ee05581540f590278463")]
+	[TestCase(true, 4, CHF.Blake2b_128, 35,
+		"e9b64424f412608aefef826f00a640acb71fc5ab500e78a7d1a5404c5f1ca263", "fbb8e01ca437b66ec7fff8176ad55cd4d5699e8e1a232dfc328f6f4517457b63")]
+	public void DeterministicWotsVectorAcrossDigestSizes(bool sharp, int w, CHF algorithm, int rows, string expectedPublicHash, string expectedSignatureHash) {
+		var wots = sharp ? new WOTSSharp(w, algorithm, false) : new WOTS(w, algorithm, false);
+		var keys = wots.GenerateKeys(new byte[] { 3, 1, 4, 1, 5 });
+		var digest = wots.ComputeMessageDigest(new byte[] { 2, 7, 1, 8 });
+		var signature = wots.SignDigest(keys.PrivateKey, digest);
+		var publicHash = Hashers.Hash(CHF.SHA2_256, keys.PublicKey.AsFlatSpan());
+		var signatureHash = Hashers.Hash(CHF.SHA2_256, signature.AsFlatSpan());
+		TestContext.Out.WriteLine($"{(sharp ? "WOTS#" : "WOTS")} w={w} {algorithm}: public={publicHash.ToHexString()}, signature={signatureHash.ToHexString()}");
+		Assert.That(keys.PrivateKey.GetLength(0), Is.EqualTo(rows));
+		Assert.That(publicHash, Is.EqualTo(expectedPublicHash.ToHexByteArray()));
+		Assert.That(signatureHash, Is.EqualTo(expectedSignatureHash.ToHexByteArray()));
+		Assert.That(wots.VerifyDigest(signature, keys.PublicKey, digest), Is.True);
+	}
+
+	[Test]
+	public void DeterministicWamsSharpWireVector() {
+		var scheme = new WAMSSharp(3, 4, CHF.Blake2b_128);
+		var key = scheme.GeneratePrivateKey(Enumerable.Range(0, 32).Select(i => (byte)i).ToArray());
+		var publicKey = scheme.DerivePublicKeyForBatch(key, 123, true);
+		var digest = scheme.CalculateMessageDigest(new byte[] { 1, 2, 3 });
+		var signature = scheme.SignDigest(key, digest, 123, 7);
+		var publicHash = Hashers.Hash(CHF.SHA2_256, publicKey.RawBytes);
+		var signatureHash = Hashers.Hash(CHF.SHA2_256, signature);
+		TestContext.Out.WriteLine($"WAMS#: public={publicHash.ToHexString()}, signature={signatureHash.ToHexString()}");
+		Assert.That(signature.Length, Is.EqualTo(643));
+		Assert.That(publicHash, Is.EqualTo("2bf2e1d2f92e420f115b5403978eda5c44f83f4c87c53fe3603b4686eaf141d3".ToHexByteArray()));
+		Assert.That(signatureHash, Is.EqualTo("4ff5666967f58817fffb5900b619fb930afb667149f05bfe6c6331d789f7a6c9".ToHexByteArray()));
+		Assert.That(scheme.VerifyDigest(signature, digest, publicKey.RawBytes), Is.True);
+	}
+
 	[TestCase(false, "971d286a6e3d718fd8a98c27abec3ce520520f67701ede58be6514be749dff41")]
 	[TestCase(true, "9cbffcef5c6ec3b3cd021dc7fe41497849d27cd26739b64e3d648c5b9a15ca7c")]
 	public void DeterministicAmsWireVector(bool optimized, string expectedSignatureHash) {

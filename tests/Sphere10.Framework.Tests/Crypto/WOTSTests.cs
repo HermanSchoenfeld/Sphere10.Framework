@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 namespace Sphere10.Framework.Tests;
@@ -250,7 +251,7 @@ public class WOTSTests {
 	/// <summary>Checks that a signature stops verifying when any bit of its digest is inverted.</summary>
 	[Test]
 	public void VerifyDigest_AnyDigestBitFlipped_ReturnsFalse(
-		[Values(CHF.SHA2_256, CHF.Blake2b_160)] CHF algorithm,
+		[Values(CHF.SHA2_256, CHF.Blake2b_160, CHF.SHA2_512)] CHF algorithm,
 		[Values(1, 3, 4, 8)] int w,
 		[Values] bool optimized) {
 		// Sign a digest of the scheme's digest length
@@ -358,6 +359,106 @@ public class WOTSTests {
 		// Sign and verify with it
 		var digest = random.NextBytes(wots.Config.DigestSize);
 		Assert.That(wots.VerifyDigest(wots.SignDigest(keys.PrivateKey, digest), keys.PublicKey, digest), Is.True);
+	}
+
+	#endregion
+
+	#region Rows And Digits
+
+	/// <summary>
+	/// Checks that a key has one digit for every w bits of the digest, whatever the digest size, and as many checksum digits as the largest
+	/// checksum needs, worked out here by counting.
+	/// </summary>
+	[Test]
+	public void Configuration_AnyDigestSize_HasADigitForEveryDigestBit(
+		[Values(CHF.Blake2b_128, CHF.Blake2b_160, CHF.SHA2_256, CHF.SHA2_512)] CHF algorithm,
+		[Range(1, 16)] int w) {
+		// Count the digits that cover the digest, the last of which may hold fewer than w bits
+		var config = new WOTS.Configuration(w, algorithm, false);
+		var digestBits = Hashers.GetDigestSizeBytes(algorithm) * 8;
+		var signatureDigits = 0;
+		while (signatureDigits * w < digestBits)
+			signatureDigits++;
+
+		// Count the digits of the largest checksum, every signature digit at zero
+		var largestChecksum = (long)signatureDigits * ((1 << w) - 1);
+		var checksumDigits = 1;
+		while (largestChecksum >= 1L << (w * checksumDigits))
+			checksumDigits++;
+
+		// Compare the configuration
+		Assert.That(config.SignatureDigits, Is.EqualTo(signatureDigits), "Signature digits");
+		Assert.That(config.ChecksumDigits, Is.EqualTo(checksumDigits), "Checksum digits");
+		Assert.That(config.KeySize.Length, Is.EqualTo(signatureDigits + checksumDigits), "Key rows");
+		Assert.That(config.PublicKeySize.Length, Is.EqualTo(signatureDigits + checksumDigits), "Public key rows");
+		Assert.That(config.SignatureSize.Length, Is.EqualTo(signatureDigits + checksumDigits), "Signature rows");
+		Assert.That(new WOTS.Configuration(w, algorithm, true).PublicKeySize.Length, Is.EqualTo(1), "Hashed public key rows");
+	}
+
+	/// <summary>
+	/// Checks that a key generated from a seed gives every row its own input, the row number in one byte below row 256 and in two bytes,
+	/// little endian, from row 256 on, followed by the seed. Keys of more than 256 rows come from w = 1, and from w = 2 with a 512-bit hash.
+	/// </summary>
+	[Test]
+	public void GenerateKeys_SeedForKeyOfManyRows_GivesEveryRowItsOwnInput(
+		[Values(CHF.SHA2_256, CHF.SHA2_512)] CHF algorithm,
+		[Values(1, 2, 4)] int w) {
+		// Generate a key from a seed
+		var wots = new WOTS(w, algorithm, false);
+		var seed = new Random(31337).NextBytes(40);
+		var keys = wots.GenerateKeys(seed);
+
+		// Work out every row from its row number and the seed
+		var rows = keys.PrivateKey.GetLength(0);
+		for (var row = 0; row < rows; row++) {
+			var rowNumber = row < 256 ? new[] { (byte)row } : new[] { (byte)row, (byte)(row >> 8) };
+			var expected = Hashers.Iterate(algorithm, Tools.Array.Concat<byte>(rowNumber, seed), 2);
+			Assert.That(keys.PrivateKey.GetRow(row).ToArray(), Is.EqualTo(expected), $"Row {row} of {rows}");
+		}
+
+		// No two rows are the same
+		var distinct = new HashSet<byte[]>(ByteArrayEqualityComparer.Instance);
+		for (var row = 0; row < rows; row++)
+			Assert.That(distinct.Add(keys.PrivateKey.GetRow(row).ToArray()), Is.True, $"Row {row} repeats an earlier row");
+	}
+
+	/// <summary>
+	/// Checks that a w = 1 signature cannot be turned into a signature of another digest. Each digest bit of one reveals its private row,
+	/// so with the first checksum-many digest bits at one a forger clears a later digest bit, hashes its row once, and fills the checksum
+	/// rows that change from the revealed rows. That forgery verified while the checksum rows repeated the first private rows.
+	/// </summary>
+	[Test]
+	public void VerifyDigest_W1ChecksumRowsTakenFromDigestRows_ReturnsFalse([Values(CHF.SHA2_256, CHF.SHA2_512)] CHF algorithm) {
+		// Sign a digest whose first checksum-many bits are one
+		var wots = new WOTS(1, algorithm, false);
+		var keys = wots.GenerateKeys(new byte[] { 9, 9, 9 });
+		var checksumDigits = wots.Config.ChecksumDigits;
+		var digest = new Random(31337).NextBytes(wots.Config.DigestSize);
+		for (var bit = 0; bit < checksumDigits; bit++)
+			digest[bit / 8] |= (byte)(0x80 >> (bit % 8));
+		var signature = wots.SignDigest(keys.PrivateKey, digest);
+		Assert.That(wots.VerifyDigest(signature, keys.PublicKey, digest), Is.True, "The genuine signature did not verify");
+
+		// Clear the first later digest bit that is one, which raises the checksum by one
+		int Bit(byte[] bytes, int index) => (bytes[index / 8] >> (7 - index % 8)) & 1;
+		long Checksum(byte[] bytes) => Enumerable.Range(0, wots.Config.SignatureDigits).Sum(index => 1 - Bit(bytes, index));
+		var forgedDigest = (byte[])digest.Clone();
+		var cleared = Enumerable.Range(checksumDigits, wots.Config.SignatureDigits - checksumDigits).First(index => Bit(digest, index) == 1);
+		forgedDigest[cleared / 8] ^= (byte)(0x80 >> (cleared % 8));
+
+		// Forge the signature from the genuine one, the row of each checksum bit that changes taken from the digest row of that number
+		var forged = (byte[,])signature.Clone();
+		forged.SetRow(cleared, Hashers.Hash(algorithm, signature.GetRow(cleared)));
+		var checksum = Checksum(digest);
+		var forgedChecksum = Checksum(forgedDigest);
+		for (var bit = 0; bit < checksumDigits; bit++) {
+			var newBit = (forgedChecksum >> bit) & 1;
+			if (((checksum >> bit) & 1) != newBit) {
+				var revealedRow = signature.GetRow(bit);
+				forged.SetRow(wots.Config.SignatureDigits + bit, newBit == 1 ? revealedRow : Hashers.Hash(algorithm, revealedRow));
+			}
+		}
+		Assert.That(wots.VerifyDigest(forged, keys.PublicKey, forgedDigest), Is.False, "A signature forged from the genuine one verified");
 	}
 
 	#endregion

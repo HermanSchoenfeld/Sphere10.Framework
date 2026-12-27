@@ -57,7 +57,7 @@ Quote filter expressions so the shell does not interpret `|` or `&`. Add
 | `StorageIntegration` category | Run by default locally; in GitHub only the Integration tests workflow runs it | The B-tree, buffer, paged, stream-mapped, stream-mapped Merkle, stream-paged and transactional collection fixtures, the BSOB fixtures, the clustered-stream fixtures and every ObjectSpaces fixture. |
 | `Packaging` category | Run by default | `PackageScriptTests` only. It needs PowerShell, as described in [Requirements](#requirements). |
 | `Performance` category | `[Explicit]`, so a filter must select it | `BufferedStreamPerformanceTests` only. It writes JSON and CSV results to a new folder under the temporary directory, or to the `BufferedStreamPerformanceDirectory` test parameter. |
-| Ignored | Never run | `FastMarshalStructSerializerTests`, one `StringFormatterTests` case and one `ScopeAllocationDiagnostics` case. |
+| Ignored | Never run | `FastMarshalStructSerializerTests` and one `StringFormatterTests` case. |
 
 ## Requirements
 
@@ -186,7 +186,7 @@ Tests for byte buffers.
 | [BufferSpanTests](Collections/Buffer/BufferSpanTests.cs) | Span reads and writes on memory, paged, stream-mapped and transactional buffers, adapters and decorators, including caller-storage reads and allocations. |
 | [BufferTests](Collections/Buffer/BufferTests.cs) | Page, removal, rewind and integration cases, with inserts and removes anywhere, across the buffer storage types. |
 | [FileMappedBufferTests](Collections/Buffer/FileMappedBufferTests.cs) | `FileMappedBuffer` save, load, growth, partial pages and read-only mode. |
-| [MemoryBufferTests](Collections/Buffer/MemoryBufferTests.cs) | `MemoryBuffer` search, aliased insertion, enumerator invalidation, `CopyTo` and allocations. |
+| [MemoryBufferTests](Collections/Buffer/MemoryBufferTests.cs) | `MemoryBuffer` search, aliased insertion, enumerator invalidation, `CopyTo`, allocations and zeros grown after a remove or clear. |
 | [MerklePagedBufferTest](Collections/Buffer/MerklePagedBufferTest.cs) | `MerklePagedBuffer` roots against `SimpleMerkleTree` as pages are added and updated, and as bytes are inserted and removed inside. |
 | [PagedBufferImplementationHelperTests](Collections/Buffer/PagedBufferImplementationHelperTests.cs) | Span reads across pages, and inserts and removes whose following bytes take more than one copy block to move. |
 | [PagedBufferInsertRemoveTests](Collections/Buffer/PagedBufferInsertRemoveTests.cs) | Inserts and removes anywhere in paged byte buffers against `List<byte>`, inserts from the buffer's own page bytes, and transactional rollback and commit of inner changes. |
@@ -217,13 +217,14 @@ Tests for extended and adapted lists.
 
 | Fixture | Purpose |
 |---|---|
-| [ColumnarListTests](Collections/Lists/ColumnarListTests.cs) | `ColumnarList` integration run. |
+| [CircularListTests](Collections/Lists/CircularListTests.cs) | `CircularList` order after it overwrote its oldest items, and changes that stop a running enumeration. |
+| [ColumnarListTests](Collections/Lists/ColumnarListTests.cs) | `ColumnarList` integration run, and changes that stop a running enumeration. |
 | [ExtendedListMemoryTests](Collections/Lists/ExtendedListMemoryTests.cs) | `ExtendedList` releases references on clear and range removal. |
-| [ExtendedListSpanTests](Collections/Lists/ExtendedListSpanTests.cs) | `ExtendedList` span reads and writes, aliased sources, enumeration checks, derived overrides and allocations. |
+| [ExtendedListSpanTests](Collections/Lists/ExtendedListSpanTests.cs) | `ExtendedList` span reads and writes, aliased sources, enumeration checks from the first and the last item, derived overrides and allocations. |
 | [ExtendedListTests](Collections/Lists/ExtendedListTests.cs) | `ExtendedList` integration run. |
 | [ListAdapterTests](Collections/Lists/ListAdapterTests.cs) | `ExtendedListAdapter` integration run. |
 | [RecyclableListAdapterTests](Collections/Lists/RecyclableListAdapterTests.cs) | Runs the recyclable list suite on `RecyclableListAdapter`. |
-| [RecyclableListTestsBase](Collections/Lists/RecyclableListTestsBase.cs) | Abstract walkthrough of the `IRecyclableList<T>` contract. |
+| [RecyclableListTestsBase](Collections/Lists/RecyclableListTestsBase.cs) | Abstract walkthrough of the `IRecyclableList<T>` contract, and changes that stop a running enumeration. |
 | [SortedListTests](Collections/Lists/SortedListTests.cs) | `SortedList` ascending and descending ordering. |
 | [UpdateOnlyListTests](Collections/Lists/UpdateOnlyListTests.cs) | `UpdateOnlyList` add, insert and remove under the fixed, by-block and minimum-required preallocation policies. |
 
@@ -233,7 +234,7 @@ Tests for lookups.
 
 | Fixture | Purpose |
 |---|---|
-| [CompactLookupTests](Collections/Lookup/CompactLookupTests.cs) | `CompactLookup` grouping, removal of one value and of a whole key, keys sharing a bucket, growth, clearing, failed enumeration after a change and random changes checked against `ToLookup`. |
+| [CompactLookupTests](Collections/Lookup/CompactLookupTests.cs) | `CompactLookup` grouping, removal of one value and of a whole key, keys sharing a bucket, growth, clearing, failed enumeration after a change, including an add, remove, key removal or clear made from the last value or group, and random changes checked against `ToLookup`. |
 
 ### Collections/Observable
 
@@ -289,12 +290,12 @@ Tests for stream-mapped collections. An internal serializer (`BrokenConstantLeng
 | Fixture | Purpose |
 |---|---|
 | [ReadOnlyStreamMappedDictionaryTests](Collections/StreamMapped/ReadOnlyStreamMappedDictionaryTests.cs) | Dictionaries and hash sets opened as read-only can be read and refuse every change, through the factory, the Merkle dictionary and a file opened for reading. |
-| [StreamMappedBufferTests](Collections/StreamMapped/StreamMappedBufferTests.cs) | `StreamMappedBuffer` insert, remove and integration. |
+| [StreamMappedBufferTests](Collections/StreamMapped/StreamMappedBufferTests.cs) | `StreamMappedBuffer` insert, remove, updates that stop a running enumeration, refused shrinking through growth, and integration. |
 | [StreamMappedDictionaryCLKTests](Collections/StreamMapped/StreamMappedDictionaryCLKTests.cs) | Runs the dictionary suite on a constant-length-key dictionary and checks its header. |
 | [StreamMappedDictionaryTests](Collections/StreamMapped/StreamMappedDictionaryTests.cs) | Runs the dictionary suite on a key-value-pair dictionary and checks keys with colliding checksums. |
-| [StreamMappedDictionaryTestsBase](Collections/StreamMapped/StreamMappedDictionaryTestsBase.cs) | Abstract stream-mapped dictionary suite for add, record reuse, membership, removal and integration. |
+| [StreamMappedDictionaryTestsBase](Collections/StreamMapped/StreamMappedDictionaryTestsBase.cs) | Abstract stream-mapped dictionary suite for add, record reuse, membership, removal, changes that stop a running enumeration of entries, keys or values, and integration. |
 | [StreamMappedHashSetTests](Collections/StreamMapped/StreamMappedHashSetTests.cs) | Runs the set suite on a stream-mapped hash set. |
-| [StreamMappedListTests](Collections/StreamMapped/StreamMappedListTests.cs) | Stream-mapped list ranges, argument validation, null and empty items, reload and integration. |
+| [StreamMappedListTests](Collections/StreamMapped/StreamMappedListTests.cs) | Stream-mapped list ranges, argument validation, null and empty items, changes that stop a running enumeration, reload and integration. |
 | [StreamMappedListTestsBase](Collections/StreamMapped/StreamMappedListTestsBase.cs) | Abstract list suite with two add cases. No fixture derives from it. |
 | [StreamMappedRecyclableListTests](Collections/StreamMapped/StreamMappedRecyclableListTests.cs) | Runs the recyclable list suite on a stream-mapped recyclable list. |
 | [StreamMappedRecyclableListWithIndexTests](Collections/StreamMapped/StreamMappedRecyclableListWithIndexTests.cs) | Runs the recyclable list suite on a stream-mapped recyclable list with a checksum index. |
@@ -320,7 +321,7 @@ Tests for stream-paged lists. `StreamPagedListTests_Bug1.cs` is commented out.
 
 | Fixture | Purpose |
 |---|---|
-| [StreamPagedListTests](Collections/StreamPaged/StreamPagedListTests.cs) | `StreamPagedList` add, update, read, fixed-size pages, dynamic pages through a reopen, an append after removal and a read during enumeration, raw item reads and integration across storage types. |
+| [StreamPagedListTests](Collections/StreamPaged/StreamPagedListTests.cs) | `StreamPagedList` add, update, read, fixed-size pages, dynamic pages through a reopen, an append after removal and a read during enumeration, a reopen in either byte order, raw item reads and integration across storage types. |
 | [StreamPagedSpanTests](Collections/StreamPaged/StreamPagedSpanTests.cs) | Caller-storage reads, short reads, page-local indexing, allocations and repeated page-scope disposal. |
 
 ### Collections/Transactional
@@ -381,6 +382,7 @@ Tests for the [crypto domain](../../src/Sphere10.Framework/Crypto). `SubRootTree
 | [PasswordPolicyTests](Crypto/PasswordPolicyTests.cs) | The default policy's rules and messages, configured policies and a subclass adding a rule. |
 | [RaceConditionTests](Crypto/RaceConditionTests.cs) | Parallel borrowed hashers return correct digests for each standard hash function. |
 | [SeedGeneratorTests](Crypto/SeedGeneratorTests.cs) | `SeedGenerator` entropy policies, digest lengths and span overloads. |
+| [SipHashTests](Crypto/SipHashTests.cs) | `SIPHASH_2_4` reference outputs for inputs of 0, 1, 8 and 15 bytes, different hashes under different keys and the refusal of a key of another size. |
 | [TypedCryptoInterfaceTests](Crypto/TypedCryptoInterfaceTests.cs) | Typed and base digital signature scheme contracts and configuration cloning. |
 | [WAMSTests](Crypto/WAMSTests.cs) | `WAMS` and `WAMSSharp` signing, verification and key checks. The private key layout and its height, batches of two to the power of the height one-time keys against an independently built Merkle root, private key parsing and key equality. Signing with successive nonces across batches, the nonce as batch and one-time key index, and rejection of digests of another length when signing and verifying, altered digests, malformed or altered signatures, another height, another one-time key index inside or outside the batch when signing and verifying, public keys of another length and other public keys. |
 | [WOTSSharpTests](Crypto/WOTSSharpTests.cs) | `WOTSSharp` signing and verification. Repeated signing with fresh keys, distinct salted signatures of one digest, repeatable signatures with a caller's salt, and rejection of a digest or salt of another length when signing and verifying, altered digests, altered signatures, other public keys, Winternitz parameters out of range and key generator rows of another length. |
@@ -471,6 +473,7 @@ Tests for the [IO domain](../../src/Sphere10.Framework/IO).
 |---|---|
 | [EndianBinaryOwnershipTests](IO/EndianBinaryOwnershipTests.cs) | `EndianBinaryReader` and `EndianBinaryWriter` close or borrow the underlying stream. |
 | [EndianCharSpanTests](IO/EndianCharSpanTests.cs) | Fixed-size character span writes, padding, encoding overflow and disposal. |
+| [FileLockScopeTests](IO/FileLockScopeTests.cs) | `FileLockScope` holders of one lock file taking turns, and a scope that cannot have the lock in time, or at all, saying so. |
 
 ### Iterator
 
@@ -505,6 +508,7 @@ Tests for the [maths domain](../../src/Sphere10.Framework/Maths).
 | Fixture | Purpose |
 |---|---|
 | [ModTests](Maths/ModTests.cs) | `Tools.Maths.Mod` remainders and modulus validation. |
+| [Pow2Tests](Maths/Pow2Tests.cs) | `Pow2.CalculatePow2Partition` exponents around every power of two, for random numbers and below one. |
 | [StatisticsTests](Maths/StatisticsTests.cs) | `Statistics` population variance over long runs. |
 
 ### Memory
@@ -523,12 +527,12 @@ Tests for the [Merkle domain](../../src/Sphere10.Framework/Merkle). `MerkleListT
 | Fixture | Purpose |
 |---|---|
 | [FlatMerkleTreeRegressionTests](Merkle/FlatMerkleTreeRegressionTests.cs) | `FlatMerkleTree` roots after mutations, detached returned roots and retry after a failed write. This fixture is non-parallel. |
-| [FlatMerkleTreeTests](Merkle/FlatMerkleTreeTests.cs) | `FlatMerkleTree` against `SimpleMerkleTree` for add, insert, remove, node access and empty roots. |
+| [FlatMerkleTreeTests](Merkle/FlatMerkleTreeTests.cs) | `FlatMerkleTree` against `SimpleMerkleTree` for add, insert, remove, node access and empty roots, and leaf changes that stop a running enumeration of the leaves. |
 | [LongMerkleTreeTests](Merkle/LongMerkleTreeTests.cs) | `LongMerkleTree` against `SimpleMerkleTree` for add and node access. |
 | [MerkleListAdapterTests](Merkle/MerkleListAdapterTests.cs) | Runs the Merkle list suite on `MerkleListAdapter`. |
 | [MerkleListTestsBase](Merkle/MerkleListTestsBase.cs) | Abstract Merkle list suite for roots, null and empty items, inserts and integration. |
-| [MerkleMathTests](Merkle/MerkleMathTests.cs) | `MerkleMath` heights, level lengths and node traits, which coordinates are nodes of a tree, and refusal of proof paths from a coordinate outside it. |
-| [MerkleProofTests](Merkle/MerkleProofTests.cs) | Existence, consistency and update proofs, and that existence, contains and update proofs neither verify nor run on for a leaf outside the tree. |
+| [MerkleMathTests](Merkle/MerkleMathTests.cs) | `MerkleMath` heights, exact around every power of two, level lengths and node traits, which coordinates are nodes of a tree, and refusal of proof paths from a coordinate outside it. |
+| [MerkleProofTests](Merkle/MerkleProofTests.cs) | Existence, consistency and update proofs, and that existence, contains and update proofs neither verify nor run on for a leaf outside the tree or the null coordinate. |
 | [MerkleRootPublicationTests](Merkle/MerkleRootPublicationTests.cs) | `MerkleTreeStorageAttachment` root flushing, change notifications, header caching and reopen. |
 | [MerkleTreeTests](Merkle/MerkleTreeTests.cs) | Shared root and proof checks across the Merkle tree implementations, and `SimpleMerkleTree` refusing a coordinate outside its levels. |
 | [SimpleMerkleTreeTests](Merkle/SimpleMerkleTreeTests.cs) | `SimpleMerkleTree` add, insert, update and remove. |
@@ -578,6 +582,7 @@ Tests for the [ObjectSpaces domain](../../src/Sphere10.Framework/ObjectSpaces). 
 | [MerkleizedTests](ObjectSpaces/MerkleizedTests.cs) | Merkle roots change on save, and integrity checks reject corrupt roots. |
 | [ObjectSpaceIntegrationTests](ObjectSpaces/ObjectSpaceIntegrationTests.cs) | CRUD and lookups over the SafeBox-style model with cross-dimension and polymorphic references. |
 | [PersistenceIgnoranceTests](ObjectSpaces/PersistenceIgnoranceTests.cs) | Auto-save of changed objects without explicit saves. |
+| [ReferenceKeyIndexTests](ObjectSpaces/ReferenceKeyIndexTests.cs) | A unique index over a member of a class type with fixed-size fields, in memory and in a file, before and after a reopen. |
 | [RecycledSlotTests](ObjectSpaces/RecycledSlotTests.cs) | Every kind of member index finds objects that changed places in recycled slots and refuses their keys to others, over memory and file storage, at once and after a reopen. |
 | [RehydrationTests](ObjectSpaces/RehydrationTests.cs) | The general cases repeated after reopening the store. |
 | [SafeBoxTestHelper](ObjectSpaces/SafeBoxTestHelper.cs) | Static helper that builds an ObjectSpace over the SafeBox-style model. |
@@ -630,7 +635,6 @@ Tests for the [scopes domain](../../src/Sphere10.Framework/Scopes).
 | [DisposableBaseTests](Scopes/DisposableBaseTests.cs) | `SyncDisposable` and `AsyncDisposable` finalize once, retry and use the right thread. |
 | [ScopeAsyncAdapterTests](Scopes/ScopeAsyncAdapterTests.cs) | Async finalization of synchronous resource scopes. |
 | [ScopeDecoratorConstructionTests](Scopes/ScopeDecoratorConstructionTests.cs) | The transactional scope decorator rejects a null scope. |
-| [ScopeToolAllocationTests](Scopes/ScopeToolAllocationTests.cs) | Warm `Tools.Scope` factories do not allocate. |
 | [ScopeToolTests](Scopes/ScopeToolTests.cs) | `Tools.Scope` callback, lock, access, position, page, wait and hasher factories. |
 | [TransactionalScopeInterfaceTests](Scopes/TransactionalScopeInterfaceTests.cs) | Transactional scope roots, nesting, voting, decorators and async adapters. |
 
@@ -640,9 +644,11 @@ Tests for the [serialization domain](../../src/Sphere10.Framework/Serialization)
 
 | Fixture | Purpose |
 |---|---|
+| [AnnouncedLengthTests](Serialization/AnnouncedLengthTests.cs) | Strings, arrays, collections and reader byte reads refuse a length or count that the stream does not hold, without reserving memory for it. |
 | [AutoSizedSerializerTest](Serialization/AutoSizedSerializerTest.cs) | Auto-sized string serialization and an oversized byte descriptor. |
 | [BinarySerializerTests](Serialization/BinarySerializerTests.cs) | `BinarySerializer` round trips of .NET collections, value types, structs, shared references and deep graphs, and the type codes of collection serializers. |
 | [BoundedStringSerializerTests](Serialization/BoundedStringSerializerTests.cs) | Bounded string serializers reject oversized length prefixes. |
+| [ByteArraySerializerTests](Serialization/ByteArraySerializerTests.cs) | `ByteArraySerializer` round trips and its refusal of a length beyond the stream. |
 | [ConstantSizeCompoundKeySerializerTests](Serialization/ConstantSizeCompoundKeySerializerTests.cs) | `ConstantSizeCompoundKeySerializer` layouts and component validation. |
 | [CyclicReferenceTests](Serialization/CyclicReferenceTests.cs) | Cyclic references and their calculated sizes. |
 | [EmbeddedStorageFormatTests](Serialization/EmbeddedStorageFormatTests.cs) | Shared header and metadata blob layout of self-describing storage. |
@@ -650,10 +656,12 @@ Tests for the [serialization domain](../../src/Sphere10.Framework/Serialization)
 | [FlatStorageMetaDataSerializerTests](Serialization/FlatStorageMetaDataSerializerTests.cs) | ObjectSpace and ObjectStream metadata codecs and legacy factory compatibility. |
 | [FlatStorageObjectStreamTests](Serialization/FlatStorageObjectStreamTests.cs) | ObjectStream reconstruction from stored metadata and attachments. |
 | [KeyValuePairSerializerTests](Serialization/KeyValuePairSerializerTests.cs) | `KeyValuePairSerializer` with empty and null values. |
+| [MinimumSizeTests](Serialization/MinimumSizeTests.cs) | `IItemSizer.MinimumSize` against the smallest item of each serializer that states one, and the count a reader may reserve. |
 | [NullableSerializerTests](Serialization/NullableSerializerTests.cs) | Nullable serialization of primitives, dates, enums and variable integers. |
 | [PaddedSerializerTests](Serialization/PaddedSerializerTests.cs) | `PaddedSerializer` with an empty value. |
 | [PaddingDiscardSpanTests](Serialization/PaddingDiscardSpanTests.cs) | Padding discard on short reads and end of stream. |
 | [PolymorphicSerializerTests](Serialization/PolymorphicSerializerTests.cs) | Abstract, interface and list members serialized polymorphically. |
+| [ReferenceSerializerSizeTests](Serialization/ReferenceSerializerSizeTests.cs) | The constant size a reference serializer reports against the bytes it writes, for each mode and inside composites, tuples and the padding wrapper. |
 | [ReferenceSerializerTests](Serialization/ReferenceSerializerTests.cs) | Reference serializer context reuse and sealed members. |
 | [SerializationAnnotationTests](Serialization/SerializationAnnotationTests.cs) | Transient, get-only, nullable and context-reference annotations. |
 | [SerializationContextAllocationTests](Serialization/SerializationContextAllocationTests.cs) | `SerializationContext` reference tracking, allocations and finalization. |
@@ -662,7 +670,7 @@ Tests for the [serialization domain](../../src/Sphere10.Framework/Serialization)
 | [SerializerFactorySerializerTests](Serialization/SerializerFactorySerializerTests.cs) | Serialized `SerializerFactory` registrations and reconstruction limits. |
 | [SerializerFactoryTests](Serialization/SerializerFactoryTests.cs) | `SerializerFactory` resolution, open generics, hierarchies and registration rules. |
 | [SerializerSerializerTests](Serialization/SerializerSerializerTests.cs) | Serialization of serializer hierarchies. |
-| [StringSerializerSpanTests](Serialization/StringSerializerSpanTests.cs) | String serializer prefixes, short reads and decoding failures. |
+| [StringSerializerSpanTests](Serialization/StringSerializerSpanTests.cs) | String serializer prefixes, short reads, refused truncated payloads and decoding failures. |
 | [TypeSerializerTests](Serialization/TypeSerializerTests.cs) | Assembly, type and type-collection serializers. |
 | [VariousSerializerTests](Serialization/VariousSerializerTests.cs) | Object, collection, null, circular and subclass serialization, and activation flags. |
 
@@ -672,7 +680,7 @@ Tests for the [streams domain](../../src/Sphere10.Framework/Streams).
 
 | Fixture | Purpose |
 |---|---|
-| [BoundedStreamTests](Streams/BoundedStreamTests.cs) | `BoundedStream` seeking, consistency, overwrite, lengths and `ToArray`. |
+| [BoundedStreamTests](Streams/BoundedStreamTests.cs) | `BoundedStream` seeking from each origin, consistency, overwrite, lengths and `ToArray`. |
 | [BufferedStreamPerformanceTests](Streams/BufferedStreamPerformanceTests.cs) | Explicit file-backed `BufferedStream` timing and allocation comparison. |
 | [BufferedStreamTests](Streams/BufferedStreamTests.cs) | `BufferedStream` ownership, read-ahead, cursor synchronization, length caching, async, copy and failure paths. |
 | [ByteArraySpanConsolidationTests](Streams/ByteArraySpanConsolidationTests.cs) | Array and span transport through wrapper streams and endian readers and writers. |
@@ -738,12 +746,11 @@ Tests for the [threading domain](../../src/Sphere10.Framework/Threading). `Produ
 |---|---|
 | [AsyncAutoResetEventTests](Threading/AsyncAutoResetEventTests.cs) | `AsyncAutoResetEvent` kept signals, FIFO wake-up, timeouts, cancellation and signals from many threads. |
 | [AsyncSynchronizedGateTests](Threading/AsyncSynchronizedGateTests.cs) | `AsyncSynchronizedGate` admission handoff and cancellation. |
-| [LeafValueScopeTests](Threading/LeafValueScopeTests.cs) | Semaphore, fast, non-reentrant, producer-consumer and monitor lock scopes. |
+| [LeafValueScopeTests](Threading/LeafValueScopeTests.cs) | Semaphore, fast, non-reentrant, producer-consumer and monitor lock scopes, and the waits that disposing a producer-consumer lock ends. |
 | [SchedulerJobLifecycleTests](Threading/SchedulerJobLifecycleTests.cs) | Removing or pausing a repeating job while it is queued or running. This fixture is non-parallel. |
 | [SchedulerTest](Threading/SchedulerTest.cs) | `Scheduler` start times, repeats, reschedule policies, end dates, errors and serialization. This fixture is non-parallel. |
 | [SchedulerTestErrorJob](Threading/SchedulerTestErrorJob.cs) | Scheduler job that throws when executed. |
 | [SchedulerTestNopJob](Threading/SchedulerTestNopJob.cs) | Scheduler job that does nothing when executed. |
-| [ScopeAllocationDiagnostics](Threading/ScopeAllocationDiagnostics.cs) | Scope types and forwarders avoid boxing and per-acquisition allocation. One case is ignored. |
 | [SerialThreadPoolTests](Threading/SerialThreadPoolTests.cs) | `SerialThreadPool` ordering, rescheduling and failure handling. |
 | [ThreadAffineScopeTests](Threading/ThreadAffineScopeTests.cs) | Thread-affine scopes reject async disposal and capture their lock before open hooks. |
 | [ThrottleTests](Threading/ThrottleTests.cs) | Coalesced callbacks, failure completion and independence from a retired caller dispatcher. |

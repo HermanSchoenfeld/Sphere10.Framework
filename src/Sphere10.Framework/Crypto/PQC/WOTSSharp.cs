@@ -8,12 +8,14 @@
 
 using System;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 
 namespace Sphere10.Framework;
 
 /// <summary>
-/// W-OTS# scheme, a salt-hardened W-OTS variant that facilitates shorter/faster hash functions.
+/// W-OTS# scheme, a salt-hardened W-OTS variant that facilitates shorter/faster hash functions. It signs the hash of a salt followed by the
+/// message itself, of any length, and carries the salt in the last row of the signature. Since the salt precedes the whole message in the
+/// hash, a collision of message hashes found ahead of time does not carry a signature to another message, so forging one takes a second
+/// preimage of the salted hash however short the hash is.
 /// </summary>
 public class WOTSSharp : WOTS {
 
@@ -34,55 +36,36 @@ public class WOTSSharp : WOTS {
 	}
 
 	/// <summary>
-	/// Signs a message digest with a one-time private key and a new random salt. The digest must be exactly
-	/// <see cref="OTSConfig.DigestSize"/> bytes long.
+	/// Signs a message of any length with a one-time private key and a salt derived as the hash of the key followed by the message, so that
+	/// signing one message again gives the same signature and never signs a second salted value with the key. The message digest of
+	/// W-OTS# is the message itself, which <see cref="WOTS.Sign"/> passes here unchanged.
 	/// </summary>
 	public override byte[,] SignDigest(byte[,] privateKey, ReadOnlySpan<byte> digest)
-		=> SignDigest(privateKey, digest, Tools.Crypto.GenerateCryptographicallyRandomBytes(digest.Length));
+		=> SignDigest(privateKey, digest, Hashers.JoinHash(Config.HashFunction, privateKey.AsFlatSpan(), digest));
 
 	/// <summary>
-	/// Signs a message digest with a one-time private key and the caller's salt. The digest and the salt must each be exactly
-	/// <see cref="OTSConfig.DigestSize"/> bytes long.
+	/// Signs a message of any length with a one-time private key and the caller's salt, which must be exactly
+	/// <see cref="OTSConfig.DigestSize"/> bytes long. A caller's salt must never repeat a salt that the key signed another message with.
 	/// </summary>
 	public byte[,] SignDigest(byte[,] privateKey, ReadOnlySpan<byte> digest, ReadOnlySpan<byte> seed) {
-		// Refuse a digest of another length, whose salt would not fill or would not fit the salt row of the signature
-		Guard.Argument(digest.Length == Config.DigestSize, nameof(digest), $"Message digest must be {Config.DigestSize} bytes");
-		Guard.Argument(seed.Length == digest.Length, nameof(seed), "Must be same size as digest");
+		// Refuse a salt that would not fill or would not fit the salt row of the signature
+		Guard.Argument(seed.Length == Config.DigestSize, nameof(seed), $"Salt must be {Config.DigestSize} bytes");
 
-		// Sign the salted digest, then store the salt in the last row of the signature
-		var wotsSig = base.SignDigest(privateKey, HMAC(digest, seed));
+		// Sign the hash of the salt followed by the message as W-OTS, then store the salt in the last row of the signature
+		var wotsSig = base.SignDigest(privateKey, Hashers.JoinHash(Config.HashFunction, seed, digest));
 		Debug.Assert(wotsSig.Length == Config.SignatureSize.Length * Config.SignatureSize.Width);
-		seed.CopyTo(wotsSig.GetRow(Config.SignatureSize.Length - 1)); // concat seed to sig
+		seed.CopyTo(wotsSig.GetRow(Config.SignatureSize.Length - 1));
 		return wotsSig;
 	}
 
 	/// <summary>
-	/// Verifies a signature of a message digest under a one-time public key, with the salt that the signature carries. The digest must
-	/// be exactly <see cref="OTSConfig.DigestSize"/> bytes long, as signing requires.
+	/// Verifies a signature of a message of any length under a one-time public key, with the salt that the signature carries in its last row.
 	/// </summary>
 	public override bool VerifyDigest(byte[,] signature, byte[,] publicKey, ReadOnlySpan<byte> digest) {
-		// Refuse a digest of another length, which no signature covers
-		Guard.Argument(digest.Length == Config.DigestSize, nameof(digest), $"Message digest must be {Config.DigestSize} bytes");
-
-		// Salt the digest with the last row of the signature, then verify as W-OTS
+		// Hash the salt in the last row of the signature followed by the message, then verify as W-OTS
 		Debug.Assert(signature.Length == Config.SignatureSize.Length * Config.SignatureSize.Width);
 		var seed = signature.GetRow(Config.SignatureSize.Length - 1);
-		return base.VerifyDigest(signature, publicKey, HMAC(digest, seed));
-	}
-
-	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private byte[] SMAC(ReadOnlySpan<byte> message, ReadOnlySpan<byte> seed)
-		=> HMAC(ComputeMessageDigest(message), seed);
-
-	private byte[] HMAC(ReadOnlySpan<byte> digest, ReadOnlySpan<byte> seed) {
-		using (Hashers.EnterBorrowHasherScope(Config.HashFunction, out var hasher)) {
-			hasher.Transform(seed);
-			hasher.Transform(digest);
-			var innerHash = hasher.GetResult();
-			hasher.Transform(seed);
-			hasher.Transform(innerHash);
-			return hasher.GetResult();
-		}
+		return base.VerifyDigest(signature, publicKey, Hashers.JoinHash(Config.HashFunction, seed, digest));
 	}
 
 
@@ -99,20 +82,21 @@ public class WOTSSharp : WOTS {
 			: base(
 				CheckW(w),
 				hasher,
+				CHF.ConcatBytes, // The message digest is the message itself, which signing salts and hashes
 				usePubKeyHashOptimization,
 				AMSOTS.WOTS_Sharp,
 				Hashers.GetDigestSizeBytes(hasher),
 				new OTSKeySize(
 					Hashers.GetDigestSizeBytes(hasher),
-					(int)Math.Ceiling(256.0 / w) + (int)Math.Floor(Math.Log(((1 << w) - 1) * (256 / w), 1 << w)) + 1
+					CalculateKeyRows(w, Hashers.GetDigestSizeBytes(hasher))
 				),
 				new OTSKeySize(
 					Hashers.GetDigestSizeBytes(hasher),
-					usePubKeyHashOptimization ? 1 : (int)Math.Ceiling(256.0 / w) + (int)Math.Floor(Math.Log(((1 << w) - 1) * (256 / w), 1 << w)) + 1
+					usePubKeyHashOptimization ? 1 : CalculateKeyRows(w, Hashers.GetDigestSizeBytes(hasher))
 				),
 				new OTSKeySize(
 					Hashers.GetDigestSizeBytes(hasher),
-					(int)Math.Ceiling(256.0 / w) + (int)Math.Floor(Math.Log(((1 << w) - 1) * (256 / w), 1 << w)) + 1 + 1 // Adds extra row for seed here
+					CalculateKeyRows(w, Hashers.GetDigestSizeBytes(hasher)) + 1 // Adds extra row for seed here
 				)
 			) {
 		}
