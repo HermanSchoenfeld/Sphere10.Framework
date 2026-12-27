@@ -589,7 +589,7 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 
 ### Defining Settings Classes
 
-Settings inherit from `SettingsObject` and use `[DefaultValue]` attributes:
+Settings inherit from `SettingsObject` and use `[DefaultValue]` attributes. One or more `[EnvironmentDefault("NAME")]` attributes take a default from environment variables first, as [Settings](Settings/README.md#defaults-from-the-environment) describes:
 
 ```csharp
 using System;

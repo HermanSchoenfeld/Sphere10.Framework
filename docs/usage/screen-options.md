@@ -58,7 +58,9 @@ public partial class UsersScreen : ApplicationScreen {
 ```
 
 `SettingsObject` activation applies `[DefaultValue]` attributes through its
-existing `ObjectWithDefaultValues` base. Reset calls the actual object's
+existing `ObjectWithDefaultValues` base, then each member's `[EnvironmentDefault]`
+variables in declared order, where the first that supplies a value wins and an
+unset or unconvertible one (with a warning) passes. Reset calls the actual object's
 `RestoreDefaultValues()`. For complex nested values, override that existing
 method, call base, and restore the domain's own values there. Activation and
 Reset then use the same defaults. There is no settings factory, captured-default

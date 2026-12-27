@@ -47,7 +47,7 @@ Quote combined filter expressions so the shell does not interpret `|`. Use `--no
 
 ## Contents
 
-`ApplicationDependencyTests` carries the `Architecture` category. `UserSettingsAsyncTests`, `ApplicationProcessLoggingTests` and `ProductUpdateCheckerSchedulerTests` are marked `[NonParallelizable]`. The other fixtures run their cases in parallel.
+`ApplicationDependencyTests` carries the `Architecture` category. `UserSettingsAsyncTests`, `EnvironmentDefaultTests`, `ApplicationProcessLoggingTests`, `ProductUpdateCheckerSchedulerTests` and `ContainerUserSecretsTests` are marked `[NonParallelizable]`. The other fixtures run their cases in parallel.
 
 ### Project root
 
@@ -56,6 +56,7 @@ Settings, user-settings, product-usage and running-application fixtures.
 | Fixture | Purpose |
 | --- | --- |
 | [ApplicationAggregateTests](ApplicationAggregateTests.cs) | Shared running-application contract, defensive command membership, notifications and decorator forwarding. |
+| [EnvironmentDefaultTests](EnvironmentDefaultTests.cs) | Settings defaults from environment variables before `[DefaultValue]` and initializers, stored values first, several variables on one member as a chain in declared order, another `MemberDefaultAttribute` as a link, conversion with the invariant culture and the type's converter, warnings that hide the text whatever the converter threw and pass on to the next default, undefined enumeration numbers, values a setter refuses, link values of another type, a bad variable through a provider, Reset, loading into a defaults object with good and bad variables, the cached provider, and encrypted members. |
 | [ProductUsageServicesTests](ProductUsageServicesTests.cs) | `ProductUsageServices` encrypted user and system properties persisting without company-specific markers, and first-run dates surviving a provider reopen. |
 | [SettingsObjectJsonSerializerTests](SettingsObjectJsonSerializerTests.cs) | Local settings values restoring collections and suppressed values while runtime ownership and the owner's identity stay unchanged. |
 | [SettingsProviderAsyncTests](SettingsProviderAsyncTests.cs) | Asynchronous provider dispatch through the decorator, cache restoration after a failed save, eviction on delete and clear, unpublished cancelled saves and getter-only collections. |

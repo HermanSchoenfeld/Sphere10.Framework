@@ -17,7 +17,11 @@ omits screen registrations without settings. No catalog, profiles, edit sessions
 or settings factories are required.
 
 Declare default values with `[DefaultValue]`. `SettingsObject` already applies
-attributes during activation through `ObjectWithDefaultValues`. Reset calls its
+attributes during activation through `ObjectWithDefaultValues`. A member's
+`[EnvironmentDefault("NAME")]` variables are applied after those defaults, in
+declared order, and the first that supplies a value wins over them. An unset
+variable passes silently, and one that does not convert logs a warning and
+passes. A stored value wins over all of them. Reset calls its
 existing `RestoreDefaultValues()` method. Complex domain defaults can override
 that method, call base and reset their nested values. Do not capture instances
 as immutable defaults or construct hidden copies to implement Reset.

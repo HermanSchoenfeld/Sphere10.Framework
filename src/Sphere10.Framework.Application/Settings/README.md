@@ -62,6 +62,7 @@ public class DatabaseSettings : SettingsObject {
 	[AppSetting("DatabaseName")]
 	public string DatabaseName { get; set; }
 
+	[EnvironmentDefault("MYAPP_DATABASE_PASSWORD")]
 	[EncryptedString]
 	public string Password { get; set; }
 }
@@ -71,10 +72,33 @@ public class DatabaseSettings : SettingsObject {
 - Declare scalar defaults with `[DefaultValue]`. The `SettingsObject` constructor applies them, and `RestoreDefaultValues()`, which the Options dialog's **Reset** calls, applies them again. `RestoreDefaultValues()` does not reapply property initializers.
 - Restore complex defaults, such as nested objects and collections, in an override of `RestoreDefaultValues()` that calls the base method first.
 - `[AppSetting("key")]` is a `[DefaultValue]` that reads its value from `ConfigurationManager.AppSettings`, for hosts that still ship an `app.config` or `web.config` file.
+- `[EnvironmentDefault("NAME")]` takes a member's default from an environment variable, as [Defaults from the environment](#defaults-from-the-environment) describes.
 - `[EncryptedString]` encrypts a string member in storage, as [Encryption](#encryption) describes.
 - Override `Validate()` to reject values that the current version cannot use. The Options dialog checks it, together with data annotations, before it saves. The application adapters check screen, block and plugin settings when they restore them, and they keep the defaults when a stored record is invalid. Standalone code should call `Validate()` after `Get<T>()`, because a stored record can predate the current ranges and choices.
 - Store plain values. The serializer skips members marked `[Transient]`, `[JsonIgnore]`, `[XmlIgnore]` or `[NonSerialized]`, and members that hold delegates, service providers, settings providers, applications, screens or screen hosts.
 - Keep type names and IDs stable, because together they form the storage key.
+
+## Defaults from the environment
+
+`[EnvironmentDefault("NAME")]` on a field or property names an environment variable that can supply the member's default. A member's defaults form a chain. Its `[EnvironmentDefault]` variables come first, in the order they are declared, then `[DefaultValue]` (or `[AppSetting]` or `[DefaultDate]`), and last its initializer. The first link that supplies a value wins, and a value from storage wins over the whole chain.
+
+```csharp
+public class ServerSettings : SettingsObject {
+	[EnvironmentDefault("MYAPP_PORT")]
+	[EnvironmentDefault("PORT")]
+	[DefaultValue(8080)]
+	public int Port { get; set; }
+}
+```
+
+- The constructor and `RestoreDefaultValues()` read the variables each time they run, after the `[DefaultValue]` defaults, so the Options dialog's **Reset** reads them again.
+- An unset or empty variable passes on to the next link.
+- The text is converted to the member's type by the type's converter with the invariant culture. That covers strings, numbers, `bool`, enumerations, `TimeSpan`, `Guid` and nullable types. An enumeration takes a name in any letter case, or a number that names one of its values (any number for a `[Flags]` enumeration). A `[TypeConverter]` on the type is used, and one on the member is not, as for `[DefaultValue]`.
+- Like `[DefaultValue]`, the attribute has no effect on properties without a setter visible to the settings type, such as getter-only properties and properties whose setter is private on a base class, on private members of base classes, or on a type that is not a `SettingsObject`.
+- Text that does not convert, a member type with no converter from text, and a value the member's setter refuses each log a warning through `SystemLog` and pass on to the next link. The warning names the variable and the member and never repeats the text or the setter's message, whatever was thrown. A bad variable never stops a load, a save or a Reset.
+- An `[EncryptedString]` member takes the variable's clear text, and a save encrypts it like any other value.
+- `[EnvironmentDefault]` derives from the abstract `MemberDefaultAttribute`, and every attribute of that type on a member is a link in its chain, in declared order. A subclass overrides `TryGetDefault` to supply a value or pass, and never throws because of its source. A value of another type is converted to the member's type as a `[DefaultValue]` value is, and one that does not convert passes with a warning that names the link's `Source`.
+- A saved record stores every member, including one whose value came from a variable, so from then on the stored value applies and the variable does not. A member that should always come from the variable, such as a server's administrator password, is marked `[Transient]` (without `[EncryptedString]`), so no stored value ever shadows it.
 
 ## Load, save and observe
 
@@ -264,10 +288,10 @@ namespace MyApp {
 
 ## Tests
 
-`SettingsProviderDirectionTests`, `SettingsProviderAsyncTests`, `SettingsProviderPublicationTests` and `SettingsObjectJsonSerializerTests` in the [Application test suite](../../../tests/Sphere10.Framework.Application.Tests/README.md) cover the providers and the serializer. Run them from the repository root:
+`SettingsProviderDirectionTests`, `SettingsProviderAsyncTests`, `SettingsProviderPublicationTests` and `SettingsObjectJsonSerializerTests` in the [Application test suite](../../../tests/Sphere10.Framework.Application.Tests/README.md) cover the providers and the serializer, and `EnvironmentDefaultTests` covers defaults from the environment. Run them from the repository root:
 
 ```powershell
-dotnet test tests/Sphere10.Framework.Application.Tests/Sphere10.Framework.Application.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~SettingsProvider|FullyQualifiedName~SettingsObjectJsonSerializerTests"
+dotnet test tests/Sphere10.Framework.Application.Tests/Sphere10.Framework.Application.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~SettingsProvider|FullyQualifiedName~SettingsObjectJsonSerializerTests|FullyQualifiedName~EnvironmentDefaultTests"
 ```
 
 A persistence test should read the next session through a new provider instance, because a `CachedSettingsProvider` would return its cached object without reading the file.
@@ -282,12 +306,14 @@ A persistence test should read the next session through a new provider instance,
 | [`CachedSettingsProvider`](CachedSettingsProvider.cs) | class | Decorator that keeps one shared settings object per type and ID and attaches itself to the records it creates or loads |
 | [`DirectoryFileSettingsProvider`](DirectoryFileSettingsProvider.cs) | class | Synchronous provider that stores each record as an indented JSON `.setting` file in a directory and still reads XML records |
 | [`DirectorySettingsProviderPolicy`](DirectorySettingsProviderPolicy.cs) | enum | Directory provider options: `CreateDirectoryIfNotExists`, `UseFullyQualifiedTypeNameInFilename` and `Default` |
+| [`EnvironmentDefaultAttribute`](EnvironmentDefaultAttribute.cs) | class | Names an environment variable in a settings member's chain of defaults, after a stored value and before `[DefaultValue]` |
 | [`GenericSectionHandler`](GenericSectionHandler.cs) | class | `IConfigurationSectionHandler` that deserializes a configuration section with `XmlSerializer`, with static `GetConfig<T>` |
 | [`Global<T>`](Global.cs) | class | Service-collection wrapper that marks its `Item` as the machine-wide instance, such as the global `ISettingsProvider` |
 | [`GlobalSettings`](GlobalSettings.cs) | static class | Facade over the machine-wide provider with `Get`, `Has` and `Clear` |
 | [`ISettingsProvider`](ISettingsProvider.cs) | interface | Storage contract for creating, checking, loading, saving, deleting and clearing settings in synchronous and asynchronous forms |
 | [`ISettingsServices`](ISettingsServices.cs) | interface | Injectable access to the `UserSettings` and `SystemSettings` providers with a `ConfigurationChanged` event |
 | [`Local<T>`](Local.cs) | class | Service-collection wrapper that marks its `Item` as the per-user instance, such as the user `ISettingsProvider` |
+| [`MemberDefaultAttribute`](MemberDefaultAttribute.cs) | abstract class | A link in a settings member's chain of defaults, asked in declared order after a stored value and before `[DefaultValue]` |
 | [`ProhibitedSettingsProvider`](ProhibitedSettingsProvider.cs) | class | Provider that rejects every operation with `NotSupportedException`, for hosts that must not store settings |
 | [`SettingsObject`](SettingsObject.cs) | abstract class | Base of every settings record, with `ID`, `Provider`, `Load`, `Save`, `SaveAsync`, `Delete`, `Validate` and `OnChanged` |
 | [`SettingsObjectJsonSerializer`](SettingsObjectJsonSerializer.cs) | class | JSON serializer for settings records that skips transient and runtime members and writes no CLR type names |
