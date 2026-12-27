@@ -7,10 +7,14 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Runtime.CompilerServices;
 
 namespace Sphere10.Framework;
 
+/// <summary>
+/// Decorates a signature scheme to sign the inner scheme's message digest of a fresh salt followed by the message, appending the salt to
+/// the signature. Since the salt precedes the whole message in the hash, a collision of message digests found ahead of time does not carry
+/// a signature to another message. The message digest of this scheme is therefore the message itself, of any length, which signing salts.
+/// </summary>
 public class SaltedSignatureScheme<TPrivateKey, TPublicKey, TScheme> : DigitalSignatureSchemeDecorator<TPrivateKey, TPublicKey, TScheme>
 	where TPrivateKey : IPrivateKey
 	where TPublicKey : IPublicKey
@@ -22,9 +26,17 @@ public class SaltedSignatureScheme<TPrivateKey, TPublicKey, TScheme> : DigitalSi
 		SaltingCHF = saltingCHF;
 		_saltSizeBytes = saltSizeBytes;
 	}
+
+	/// <summary>
+	/// The hash function given at construction. Signing hashes the salted message with the inner scheme's own message digest, so this
+	/// scheme no longer hashes with it.
+	/// </summary>
 	public CHF SaltingCHF { get; }
 
 	public override DigitalSignatureSchemeTraits Traits => Internal.Traits | DigitalSignatureSchemeTraits.Salted;
+
+	/// <summary>The length of the message digest, 0 since the message digest is the message itself, of any length.</summary>
+	public override int MessageDigestLength => 0;
 
 	public virtual byte[] GenerateSalt(ReadOnlySpan<byte> message)
 		=> Tools.Crypto.GenerateCryptographicallyRandomBytes(_saltSizeBytes);
@@ -37,59 +49,34 @@ public class SaltedSignatureScheme<TPrivateKey, TPublicKey, TScheme> : DigitalSi
 		salt = saltedSignature.Slice(^_saltSizeBytes);
 	}
 
-	public override byte[] CalculateMessageDigest(ReadOnlySpan<byte> message) {
-		var salt = GenerateSalt(message);
-		var messageDigest = SMAC(message, salt);
-		// Note: this returns a salted SMAC. The salt is appended to the end of the SMAC
-		// so signature/verification can extract/use it.
-		return JoinSalt(messageDigest, salt);
-	}
+	/// <summary>
+	/// Gives the message itself, which <see cref="SignDigest"/> salts before the inner scheme digests it, so that the salt precedes the
+	/// whole message in the hash.
+	/// </summary>
+	public override byte[] CalculateMessageDigest(ReadOnlySpan<byte> message)
+		=> message.ToArray();
 
-	public override byte[] SignDigest(IPrivateKey privateKey, ReadOnlySpan<byte> saltedSMAC, ulong signerNonce) {
+	/// <summary>
+	/// Signs a message, the message digest of this scheme, with a fresh salt. The inner scheme signs its own message digest of the salt
+	/// followed by the message, and the salt is appended to its signature.
+	/// </summary>
+	public override byte[] SignDigest(IPrivateKey privateKey, ReadOnlySpan<byte> messageDigest, ulong signerNonce) {
+		// Draw a salt, then have the inner scheme sign its digest of the salt followed by the message and append the salt
 		Guard.ArgumentNotNull(privateKey, nameof(privateKey));
-		SplitSalt(saltedSMAC, out var smac, out var salt);
-		var signature = Internal.SignDigest(privateKey, smac, signerNonce);
-		var saltedSignature = JoinSalt(signature, salt);
-		return saltedSignature;
+		var salt = GenerateSalt(messageDigest);
+		var signature = Internal.SignDigest(privateKey, Internal.CalculateMessageDigest(Tools.Array.Concat<byte>(salt, messageDigest)), signerNonce);
+		return JoinSalt(signature, salt);
 	}
-
-	public override bool VerifyDigest(ReadOnlySpan<byte> saltedSignature, ReadOnlySpan<byte> saltedSMAC, ReadOnlySpan<byte> publicKey) {
-		SplitSalt(saltedSMAC, out var messageDigest, out var saltInSMAC);
-		SplitSalt(saltedSignature, out var signature, out var saltInSignature);
-		if (!saltInSMAC.SequenceEqual(saltInSignature))
-			return false;
-		return Internal.VerifyDigest(signature, messageDigest, publicKey);
-	}
-
 
 	/// <summary>
-	/// Returns an SMAC of the argument.
+	/// Verifies a salted signature of a message, the message digest of this scheme, as the inner scheme's signature of its own message
+	/// digest of the salt that the signature carries followed by the message.
 	/// </summary>
-	/// <param name="message"></param>
-	/// <param name="seed"></param>
-	/// <returns>H(seed || H(seed || H(message)))</returns>
-	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private byte[] SMAC(ReadOnlySpan<byte> message, ReadOnlySpan<byte> seed)
-		=> HMAC(Internal.CalculateMessageDigest(message), seed);
-
-	/// <summary>
-	/// Returns an HMAC of the argument.
-	/// </summary>
-	/// <param name="digest"></param>
-	/// <param name="seed"></param>
-	/// <returns>H(seed || H(seed || digest))</returns>
-	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private byte[] HMAC(ReadOnlySpan<byte> digest, ReadOnlySpan<byte> seed) {
-		using (Hashers.EnterBorrowHasherScope(SaltingCHF, out var hasher)) {
-			hasher.Transform(seed);
-			hasher.Transform(digest);
-			var innerHash = hasher.GetResult();
-			hasher.Transform(seed);
-			hasher.Transform(innerHash);
-			return hasher.GetResult();
-		}
+	public override bool VerifyDigest(ReadOnlySpan<byte> saltedSignature, ReadOnlySpan<byte> messageDigest, ReadOnlySpan<byte> publicKey) {
+		// Split the salt off the signature, then verify the inner signature of the inner digest of the salt followed by the message
+		SplitSalt(saltedSignature, out var signature, out var salt);
+		return Internal.VerifyDigest(signature, Internal.CalculateMessageDigest(Tools.Array.Concat(salt, messageDigest)), publicKey);
 	}
-
 
 }
 

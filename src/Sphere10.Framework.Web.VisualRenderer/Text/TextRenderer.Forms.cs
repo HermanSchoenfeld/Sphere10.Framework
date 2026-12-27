@@ -41,7 +41,9 @@ public partial class TextRenderer {
 	protected override string Render(CaptchaView captcha) => string.Empty;
 
 	protected override string Render(FileView file)
-		=> RenderField(file, file.Value.IsNullOrEmpty() ? null : file.FileName.IsNullOrWhiteSpace() ? "Attached file" : file.FileName);
+		=> RenderField(file, file.Value.IsNullOrEmpty() ? null :
+			file.Kind == FormFileKind.Signature ? SignatureBoxChecker.DescribeSigned(file.SignedUtc, file.SignedZone) :
+			file.FileName.IsNullOrWhiteSpace() ? "Attached file" : file.FileName);
 
 	/// <summary>Writes a field: its label alone in a form to fill in, and its label with its answer in a form drawn as answers.</summary>
 	/// <param name="field">The field.</param>

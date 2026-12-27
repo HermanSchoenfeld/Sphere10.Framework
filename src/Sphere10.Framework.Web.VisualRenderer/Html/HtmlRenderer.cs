@@ -6,6 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using Sphere10.Framework.Data.Forms;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -88,6 +89,7 @@ public partial class HtmlRenderer : RecursiveRendererBase<HtmlRenderResult> {
 		var html = Render((Node)document);
 		html = ResolveRuntime(html, _mermaidRuntimeMarker, ".mermaid", "mermaid_runtime");
 		html = ResolveRuntime(html, FormsRuntimeMarker, ".forms", "forms_runtime");
+		html = ResolveRuntime(html, SignatureRuntimeMarker, ".forms-signature", "signature_runtime");
 		if (document.Frame)
 			html = AddDocumentHeaderAndFooter(html, options.DocumentHeader, options.DocumentFooter);
 		return new HtmlRenderResult(html, _assets.Values.OrderBy(asset => asset.RelativePath, StringComparer.Ordinal).ToArray()) {

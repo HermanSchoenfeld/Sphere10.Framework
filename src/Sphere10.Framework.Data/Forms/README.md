@@ -295,7 +295,8 @@ The library's types, by folder. The drawing side, in the Visual Renderer, is lis
 | [`ChoiceFieldChecker`](Checking/ChoiceFieldChecker.cs) | class | One of a drop-down's or radio list's options |
 | [`CheckListChecker`](Checking/CheckListChecker.cs) | class | Any number of a check list's options |
 | [`CheckBoxChecker`](Checking/CheckBoxChecker.cs) | class | `1` or `0`, and `GetDisplayText`, the words of the box's convention |
-| [`FileFieldChecker`](Checking/FileFieldChecker.cs) | class | The key of an uploaded file, and `GetAccept`, the types a file field accepts |
+| [`FileFieldChecker`](Checking/FileFieldChecker.cs) | class | The key of an uploaded file, and `GetAccept` and `GetMaxSize`, the types and size a file field accepts |
+| [`SignatureBoxChecker`](Checking/SignatureBoxChecker.cs) | class | A signature: `IsDrawing`, whether an upload is a PNG that is not blank, `TryReadDrawing`, its clean copy to store or send, and `GetSignedUtc`, the moment it was signed |
 | [`IRuleChecker`](Checking/IRuleChecker.cs) | interface | What a kind of rule decides |
 | [`RuleCheckerBase<TRule>`](Checking/RuleCheckerBase.cs) | abstract class | `IsSatisfiedBy`, `GetDefaultMessage`, `ResolveToken` and `GetDefinitionError` of one kind of rule |
 | [`RuleCheckers`](Checking/RuleCheckers.cs) | static class | `For` finds the checker of a rule's kind, and `GetMessage` writes a rule's message |
@@ -359,14 +360,16 @@ The form's data model, in [`Model`](Model), is plain, immutable data.
 
 | Type | Purpose |
 |---|---|
-| [`Form`](../Sphere10.Framework.Web.VisualRenderer/Forms/Form.cs) | A form as its author writes it, with `GetAllBlocks` and `GetAllFields` |
-| [`FormMarkup`](../Sphere10.Framework.Web.VisualRenderer/Forms/FormMarkup.cs) | `Read`, `ReadXml`, `ReadJson`, `WriteXml`, `WriteJson` and `Upgrade` |
-| [`FormTree`](../Sphere10.Framework.Web.VisualRenderer/Forms/FormTree.cs) | Walks and rebuilds the blocks of a form |
-| [`Section`](../Sphere10.Framework.Web.VisualRenderer/Forms/Section.cs), [`FieldRepeater`](../Sphere10.Framework.Web.VisualRenderer/Forms/FieldRepeater.cs), [`Success`](../Sphere10.Framework.Web.VisualRenderer/Forms/Success.cs) | The form's containers |
-| [`Field`](../Sphere10.Framework.Web.VisualRenderer/Forms/Field.cs), [`ChoiceField`](../Sphere10.Framework.Web.VisualRenderer/Forms/ChoiceField.cs), [`FileField`](../Sphere10.Framework.Web.VisualRenderer/Forms/FileField.cs), [`TemporalField`](../Sphere10.Framework.Web.VisualRenderer/Forms/TemporalField.cs) | The bases of the fields |
-| `TextBox`, `EmailBox`, `PhoneBox`, `UrlBox`, `NumberBox`, `HiddenField`, `DateBox`, `TimeBox`, `DateTimeBox`, `CheckBox`, `DropDownList`, `RadioList`, `CheckList`, `PhotoBox`, `VideoBox`, `AttachmentBox` | The fields, one file each, named after the class |
-| [`Option`](../Sphere10.Framework.Web.VisualRenderer/Forms/Option.cs), [`DataSource`](../Sphere10.Framework.Web.VisualRenderer/Forms/DataSource.cs), [`ValidationRules`](../Sphere10.Framework.Web.VisualRenderer/Forms/ValidationRules.cs), [`Submit`](../Sphere10.Framework.Web.VisualRenderer/Forms/Submit.cs) | An option or row, a data source declaration, a shared rule set and the submit options |
-| [`Rule`](../Sphere10.Framework.Web.VisualRenderer/Forms/Rules/Rule.cs) and `LengthRule`, `PatternRule`, `RangeRule`, `CountRule`, `EqualToRule`, `FileRule`, `CustomRule` in [`Rules`](../Sphere10.Framework.Web.VisualRenderer/Forms/Rules) | The validation rules |
+| [`Form`](Model/Form.cs) | A form as its author writes it, with `GetAllBlocks`, `GetAllFields`, `HasCaptcha` and `WithCaptcha`, which adds a captcha beside the submit button for a host that asks every form for one |
+| [`FormBlock`](Model/FormBlock.cs), [`FormContainer`](Model/FormContainer.cs) | The base of every block, with its `Id` and JSON `type`, and the base of a block that holds others, with its `Children` and `Themes` |
+| [`FormTree`](Model/FormTree.cs) | Walks and rebuilds the blocks of a form |
+| [`FormSection`](Model/FormSection.cs) (`<Section>`), [`FieldRepeater`](Model/FieldRepeater.cs), [`Success`](Model/Success.cs) | The form's containers |
+| [`Field`](Model/Field.cs), [`ChoiceField`](Model/ChoiceField.cs), [`FileField`](Model/FileField.cs), [`TemporalField`](Model/TemporalField.cs) | The bases of the fields |
+| `TextBox`, `EmailBox`, `PhoneBox`, `UrlBox`, `NumberBox`, `HiddenField`, `DateBox`, `TimeBox`, `DateTimeBox`, `CheckBox`, `DropDownList`, `RadioList`, `CheckList`, `PhotoBox`, `VideoBox`, `AttachmentBox`, `SignatureBox` | The fields, one file each, named after the class |
+| [`CaptchaBlock`](Model/CaptchaBlock.cs) | The host's captcha, written as the element `Captcha`, which may name the submit button it stands beside |
+| [`Option`](Model/Option.cs), [`DataSource`](Model/DataSource.cs), [`ValidationRules`](Model/ValidationRules.cs), [`Submit`](Model/Submit.cs) | An option or row, a data source declaration, a shared rule set and the submit options |
+| [`Label`](Model/Label.cs), [`HtmlBox`](Model/HtmlBox.cs) | The older text and link blocks, which reading turns into paragraphs |
+| [`Rule`](Model/Rules/Rule.cs) and `LengthRule`, `PatternRule`, `RangeRule`, `CountRule`, `EqualToRule`, `FileRule`, `CustomRule` in [`Rules`](Model/Rules) | The validation rules |
 | `FormMode`, `FormDisplayPolicy`, `FormDataSourceResolve`, `FormCheckBoxDisplayConvention` | The enumerations |
 
 The text and pictures a form shows, in [`Model/Content`](Model/Content), are the form model's own records, named after their elements.
@@ -427,8 +430,14 @@ Every block takes `id`. Sections, repeaters and fields also take `display` (`alw
 | `PhotoBox` | `photoBox` | `accept`, `maxSize` | The key of the uploaded file. Accepts `image/*` unless `accept` says otherwise |
 | `VideoBox` | `videoBox` | `accept`, `maxSize` | The key of the uploaded file. Accepts `video/*` unless `accept` says otherwise |
 | `AttachmentBox` | `attachmentBox` | `accept`, `maxSize` | The key of the uploaded file |
+| `SignatureBox` | `signatureBox` | `maxSize`, `placeholder` | The key of the stored drawing. The page posts the drawing as a PNG file and, as the value, the moment it was finished |
+| `Captcha` | `captcha` | `submit` | None. The host's captcha: one whose `submit` names the form's submit button stands in the button's row, and one that names none stands where it is written. A form without one shows no captcha, and a form has at most one, outside repeaters, hidden sections and the success message |
+
+The record of a captcha is `CaptchaBlock`, and its element is `Captcha` by its `[XmlRoot]`. The records of the section and of the text and pictures carry a `Form` prefix (`FormSection`, `FormParagraph`, `FormColumns` and the rest) and name their elements the same way, so every element keeps the name it had. The host supplies the site key or the frame address in the Visual Renderer's `FormViewOptions`, and a captcha without either draws nothing.
 
 A container holds its blocks directly. A field holds its options directly and its rules in a `<Rules>` element. In JSON every container has a `fields` array, and a field has `options` and `rules` arrays. `<Label>` and `<HtmlBox>` read as paragraphs, as [above](#a-form-in-markup-and-in-json).
+
+A `SignatureBox` is signed by drawing in a box with a mouse, a finger or a pen. The page posts the drawing as `signature.png`, a PNG file, under the field's `id`, and the moment the drawing was finished, in ISO 8601 universal time, as the field's value. A required signature needs a drawing. A drawing that is not a PNG, is wider than 2048 or taller than 1024 pixels (`SignatureBox.MaxWidth` and `MaxHeight`), is blank or is larger than `maxSize` (256 KB unless the field says otherwise) reads `Draw the signature again`. `SignatureBoxChecker.IsDrawing` checks an upload, reading at most 16 MB of it, and leaves it as it is. `TryReadDrawing` gives the drawing's clean copy, which keeps only the chunks that draw the image; the processor stores that copy as `signature.png` with the type `image/png`, whatever the visitor's file was called, and keeps no signature that is not a drawing. `SignatureBoxChecker.GetSignedUtc` takes the posted moment unless it is missing, unreadable, later than the moment the receiver took the signature or earlier than the moment the page was drawn (`FormSubmitRequest.DrawnUtc`, when the host knows it), and takes the moment of receipt instead, so a signature is never later than its receipt. A drawing posted without a moment, which the signature box of a drawn form never sends but another client may, is kept and dated at receipt. The processor stores the moment as the file's `FormSubmissionFile.SignedUtc`. The field takes no `accept`.
 
 `format` is a .NET date and time format for a read-only view. `convention` names the pair of words a read-only view shows for a check box (`yesNo`, `trueFalse`, `openClosed`, `enabledDisabled`, `onOff`, `oneZero` or `activatedDeactivated`). An option written without a `value` has its text as its value.
 

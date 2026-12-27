@@ -17,5 +17,8 @@ public enum FormFileKind {
 	Photo,
 
 	/// <summary>A video.</summary>
-	Video
+	Video,
+
+	/// <summary>A signature, drawn in a box with a mouse, a finger or a pen.</summary>
+	Signature
 }

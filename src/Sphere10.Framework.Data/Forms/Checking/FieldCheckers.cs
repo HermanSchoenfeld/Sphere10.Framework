@@ -28,7 +28,8 @@ public static class FieldCheckers {
 		[typeof(CheckBox)] = new CheckBoxChecker(),
 		[typeof(PhotoBox)] = new FileFieldChecker(),
 		[typeof(VideoBox)] = new FileFieldChecker(),
-		[typeof(AttachmentBox)] = new FileFieldChecker()
+		[typeof(AttachmentBox)] = new FileFieldChecker(),
+		[typeof(SignatureBox)] = new SignatureBoxChecker()
 	};
 
 	/// <summary>The checker of a field's kind, or one that implies nothing for a kind without checks of its own.</summary>

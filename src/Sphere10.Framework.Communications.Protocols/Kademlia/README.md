@@ -146,7 +146,8 @@ The node raises `ValueStored` when it has put a new pair, or another value for a
 - Persistence. The storages are in memory unless the node is given other `IKademliaStorage` implementations, which the library does not include, and the routing table starts empty.
 - NAT traversal and dual-stack sockets. A node listens on one address family and reaches its peers at the endpoints their datagrams came from.
 - The paper's exponential back-off, which stops sending requests to an unresponsive contact for a growing interval. Here a contact is asked again at once and becomes stale after `EvictionLimit` failures in a row.
-- Defences against Sybil and eclipse attacks and against forged values. Values are opaque and unsigned, and a lookup runs until its shortlist has answered or its token is cancelled, so peers that name fabricated contacts, up to k in each answer, can prolong it.
+- Rate limits. The node bounds the channels and the stored pairs a peer can hold, but not how often it asks.
+- Defences against Sybil and eclipse attacks. Values are opaque and unchecked unless the application gives its nodes a validator, and a lookup runs until its shortlist has answered or its token is cancelled, so peers that name fabricated contacts, up to k in each answer, can prolong it.
 
 ## Contents
 

@@ -29,6 +29,13 @@ public sealed record FormViewOptions {
 	/// <summary>The files of the submission a form drawn as answers shows, which name the files its fields hold.</summary>
 	public FormSubmissionFile[] Files { get; init; } = Array.Empty<FormSubmissionFile>();
 
+	/// <summary>
+	/// The zone of the reader, in which a form drawn as answers states when a signature was signed, such as
+	/// <c>Signed 24 Dec 2026 15:30:12 UTC+10:00</c>. Null states it in UTC, which a server that does not know its reader's zone does. A
+	/// desktop application gives <see cref="TimeZoneInfo.Local"/>.
+	/// </summary>
+	public TimeZoneInfo TimeZone { get; init; }
+
 	/// <summary>The messages of a failed submission. A message without a field concerns the whole form.</summary>
 	public FormFieldMessage[] Errors { get; init; } = Array.Empty<FormFieldMessage>();
 

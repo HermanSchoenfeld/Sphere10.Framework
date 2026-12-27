@@ -89,6 +89,8 @@ These guides cover individual APIs and migrations in more depth than the project
 | [Serializing a serializer factory](usage/serializer-factory-serialization.md) | `SerializerFactorySerializer`, the registrations it preserves and its construction limits |
 | [Buffered streams](usage/buffered-stream.md) | `BufferedStream` read-ahead, optional length caching, stream ownership and measured file performance |
 | [Builder API migration](usage/builder-api-migration.md) | The `Add*`, `With*` and `On*` names that replace earlier builder methods such as `ConfigurePlugin` and `UseModule`, and screen registration with `AddScreen` |
+| [Moving to Framework 3.3](usage/framework-3.3-migration.md) | What a program built on 3.2.8 notices on 3.3: changed signatures and their data, encrypted streams, user secrets, transactions and BSOB stores, data access, workflows, forms and WinForms, with links to the communications and buffer view notes |
+| [Buffer views migration](usage/buffer-views-migration.md) | `EnterSpanScope` and `EnterReadOnlySpanScope` in place of the `IBuffer.AsSpan` that 3.2.8 removed, the rules for open views, inserts and removes inside paged buffers, and the buffer, list and dictionary changes that now stop a running enumeration |
 | [Screen Options](usage/screen-options.md) | Screen, block and plugin settings objects, the Options editors on WinForms and Blazor, and grid column layouts kept in screen settings |
 | [SourceGrid](usage/sourcegrid.md) | When to use SourceGrid directly instead of VisualGrid, component ownership and the raw engine gallery in the WinForms tester |
 | [Process inspection](usage/process-inspection.md) | `WindowsProcess` tokens and mitigations, module details and identity-checked read handles |

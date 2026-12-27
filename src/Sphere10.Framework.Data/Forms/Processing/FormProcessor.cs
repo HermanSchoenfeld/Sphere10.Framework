@@ -92,7 +92,12 @@ public class FormProcessor {
 	/// <returns>One message for each field that failed, or none to accept the submission.</returns>
 	protected virtual FormFieldMessage[] Validate(Form form, FormSubmitRequest request) => _validator.Validate(form, request.Files).Value;
 
-	/// <summary>Keeps each uploaded file in the file store and makes its key the value of its field.</summary>
+	/// <summary>
+	/// Keeps each uploaded file in the file store and makes its key the value of its field. A signature is stored as the clean copy of its
+	/// drawing (<see cref="SignatureBoxChecker.TryReadDrawing"/>), named <see cref="SignatureBox.FileName"/> with the media type
+	/// <see cref="SignatureBox.ContentType"/> whatever the visitor's file was called, and keeps the moment the page posted as its value, as
+	/// <see cref="SignatureBoxChecker.GetSignedUtc"/> takes it. A signature that is not a drawing is not kept.
+	/// </summary>
 	/// <param name="form">The bound form, whose file fields are kept.</param>
 	/// <param name="request">The submission with its uploads.</param>
 	/// <param name="cancellationToken">Cancels the copying.</param>
@@ -104,6 +109,22 @@ public class FormProcessor {
 			var upload = request.Files.FirstOrDefault(candidate => candidate.FieldName == field.Id);
 			if (upload == null)
 				continue;
+			if (field is SignatureBox) {
+				if (!SignatureBoxChecker.TryReadDrawing(upload, out var drawing))
+					continue;
+				var drawingKey = _files.NewFile();
+				await using (var target = _files.OpenWrite(drawingKey))
+					await target.WriteAsync(drawing, cancellationToken);
+				kept.Add(new FormSubmissionFile {
+					Field = field.Id,
+					Key = drawingKey,
+					FileName = SignatureBox.FileName,
+					ContentType = SignatureBox.ContentType,
+					Length = drawing.Length,
+					SignedUtc = SignatureBoxChecker.GetSignedUtc(request.Values.GetValueOrDefault(field.Id), DateTime.UtcNow, request.DrawnUtc)
+				});
+				continue;
+			}
 			var key = _files.NewFile();
 			await using (var target = _files.OpenWrite(key))
 				await upload.Content.CopyToAsync(target, cancellationToken);

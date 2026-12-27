@@ -28,4 +28,10 @@ public class FormSubmitRequest {
 	/// stored with the submission.
 	/// </summary>
 	public Dictionary<string, string> Context { get; set => field = value ?? new Dictionary<string, string>(); } = new();
+
+	/// <summary>
+	/// When the page that was submitted was drawn, in universal time, when the host knows it. A signature's moment is never earlier
+	/// (<see cref="SignatureBoxChecker.GetSignedUtc"/>).
+	/// </summary>
+	public DateTime? DrawnUtc { get; set; }
 }

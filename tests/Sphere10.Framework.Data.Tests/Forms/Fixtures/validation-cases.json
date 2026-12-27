@@ -427,6 +427,19 @@
     "messages": { "Clip": "Clip must be a video no larger than 500 KB" }
   },
   {
+    "name": "A required signature without a drawing",
+    "form": { "sections": [ { "fields": [ { "type": "signatureBox", "id": "Signature", "label": "Signature", "required": true } ] } ] },
+    "values": {},
+    "messages": { "Signature": "Signature is required" }
+  },
+  {
+    "name": "A signature larger than its limit, which is 256 KB unless it says otherwise",
+    "form": { "sections": [ { "fields": [ { "type": "signatureBox", "id": "Signature", "label": "Signature" } ] } ] },
+    "values": {},
+    "uploads": [ { "fieldName": "Signature", "fileName": "signature.png", "contentType": "image/png", "length": 262145 } ],
+    "messages": { "Signature": "Signature must be no larger than 256 KB" }
+  },
+  {
     "name": "A file rule written in the field is checked as well",
     "form": { "sections": [ { "fields": [
       { "type": "attachmentBox", "id": "Resume", "label": "Resume", "accept": ".pdf",

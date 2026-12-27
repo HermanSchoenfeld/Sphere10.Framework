@@ -1,0 +1,104 @@
+/* Sphere10 forms: the signature box, which a page loads only when one of its forms asks for a signature.
+
+   The box keeps the shape of a signing slip at every width, so the strokes keep their shape when it is resized. It is white on every
+   theme, as the drawing it sends is, and the page does not scroll while a finger draws in it. Over the box the cursor is a pen whose nib is
+   where the line is drawn, and a browser that cannot show the picture shows a crosshair. A finished box is locked, so its cursor is plain. */
+.ln-form-signature {
+    position: relative;
+    width: 100%;
+    max-width: 36rem;
+    aspect-ratio: 3 / 1;
+    border: 1px solid var(--bs-border-color, #ced4da);
+    border-radius: var(--bs-border-radius, .375rem);
+    background: #fff;
+    touch-action: none;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l1.6-5.2L15.9 4.5a2.2 2.2 0 0 1 3.1 0l.5.5a2.2 2.2 0 0 1 0 3.1L8.2 19.4z' fill='%23fff' stroke='%23111' stroke-width='1.5' stroke-linejoin='round'/%3E%3Cpath d='M13.8 6.6l3.6 3.6' fill='none' stroke='%23111' stroke-width='1.5'/%3E%3Cpath d='M3 21l1.6-5.2 3.6 3.6z' fill='%23111'/%3E%3C/svg%3E") 3 21, crosshair;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.ln-form-signature::after {
+    content: "";
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    bottom: 26%;
+    border-bottom: 1px dashed #adb5bd;
+    pointer-events: none;
+}
+
+.ln-form-signature:focus-visible {
+    outline: 0;
+    box-shadow: 0 0 0 .25rem rgba(13, 110, 253, .25);
+    border-color: #86b7fe;
+}
+
+.ln-form-signature.ln-form-signature-signed {
+    cursor: default;
+    border-color: var(--bs-success-border-subtle, #a3cfbb);
+}
+
+.ln-form-signature.is-invalid {
+    border-color: var(--bs-form-invalid-border-color, #dc3545);
+}
+
+.ln-form-signature-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+.ln-form-signature-hint {
+    position: absolute;
+    left: 6%;
+    bottom: 8%;
+    color: #6c757d;
+    font-size: .875rem;
+    pointer-events: none;
+}
+
+.ln-form-signature-drawn .ln-form-signature-hint {
+    display: none;
+}
+
+/* The file input that carries the drawing and the words a screen reader hears are in the box, out of sight. */
+.ln-form-signature-file,
+.ln-form-signature-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+/* The moment a box was finished, under it, in the visitor's own time and zone. */
+.ln-form-signature-moment {
+    max-width: 36rem;
+    margin: .375rem 0 0;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: .875rem;
+}
+
+.ln-form-signature-moment[hidden] {
+    display: none;
+}
+
+.ln-form-signature-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin-top: .375rem;
+}
+
+.ln-form-signature-typed {
+    max-width: 36rem;
+    margin-top: .375rem;
+}

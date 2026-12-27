@@ -1,0 +1,14 @@
+<div id="{control_id}" class="ln-form-signature{invalid_class}" data-ln-form-pad tabindex="0" role="group" aria-labelledby="{control_id}-label" aria-roledescription="signature box"{attributes}>
+    <input id="{control_id}-file" class="ln-form-signature-file{invalid_class}" type="file" name="{name}" accept="image/png" tabindex="-1" aria-hidden="true" data-ln-form-pad-file>
+    <input type="hidden" name="{name}" value="" data-ln-form-hidden data-ln-form-pad-moment>
+    <canvas class="ln-form-signature-canvas" aria-hidden="true"></canvas>
+    <span class="ln-form-signature-hint" aria-hidden="true">{placeholder}</span>
+    <span class="ln-form-signature-status" data-ln-form-pad-status aria-live="polite">Not signed. Draw with a mouse, a finger or a pen, or choose Type instead, then Finish.</span>
+</div>
+<p class="ln-form-signature-moment" data-ln-form-pad-signed hidden></p>
+<div class="ln-form-signature-tools">
+    <button type="button" class="btn btn-sm btn-outline-secondary" aria-describedby="{control_id}-label" data-ln-form-pad-redo>Redo</button>
+    <button type="button" class="btn btn-sm btn-outline-primary" aria-describedby="{control_id}-label" data-ln-form-pad-finish disabled>Finish</button>
+    <button type="button" class="btn btn-sm btn-link" aria-describedby="{control_id}-label" data-ln-form-pad-type aria-expanded="false" aria-controls="{control_id}-typed">Type instead</button>
+</div>
+<input id="{control_id}-typed" class="form-control ln-form-signature-typed" type="text" autocomplete="name" aria-label="Type your name to sign" aria-describedby="{control_id}-label" data-ln-form-pad-typed hidden>{runtime}

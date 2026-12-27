@@ -7,7 +7,6 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.Security.Cryptography;
 using System.Text;
 
 namespace Sphere10.Framework.Web.Notion.V1;
@@ -39,8 +38,8 @@ public static class NotionWebhookSignature {
 
 		// A SHA-256 digest is 32 bytes. The comparison takes the same time wherever the two digests differ.
 		return HexEncoding.TryDecode(signature.Substring(SignaturePrefix.Length), out var provided, false)
-			&& provided.Length == HMACSHA256.HashSizeInBytes
-			&& CryptographicOperations.FixedTimeEquals(provided, HMACSHA256.HashData(Encoding.UTF8.GetBytes(verificationToken), body));
+			&& provided.Length == Tools.Crypto.GetHMACSizeBytes(CHF.SHA2_256)
+			&& Tools.Crypto.FixedTimeEquals(provided, Tools.Crypto.HMAC(CHF.SHA2_256, Encoding.UTF8.GetBytes(verificationToken), body));
 	}
 
 	/// <summary>Creates the signature Notion would send for a request body, which lets a webhook handler be tested without Notion.</summary>
@@ -59,6 +58,6 @@ public static class NotionWebhookSignature {
 		// Notion writes the digest in lower-case hex.
 		Guard.ArgumentNotNull(body, nameof(body));
 		Guard.ArgumentNotNullOrEmpty(verificationToken, nameof(verificationToken));
-		return SignaturePrefix + Convert.ToHexString(HMACSHA256.HashData(Encoding.UTF8.GetBytes(verificationToken), body)).ToLowerInvariant();
+		return SignaturePrefix + Convert.ToHexString(Tools.Crypto.HMAC(CHF.SHA2_256, Encoding.UTF8.GetBytes(verificationToken), body)).ToLowerInvariant();
 	}
 }

@@ -19,7 +19,12 @@
      Sphere10Forms.validateAll(specs, values, uploads)    the messages of every failing field, by field name
 
    A specification is the JSON of a field's data-ln-form-spec attribute. The script shows every message itself, in the field's slot and
-   the form's summary, and never in the browser's own bubble or an alert. */
+   the form's summary, and never in the browser's own bubble or an alert.
+
+   A field whose own script has not finished with it, such as a signature drawn but not yet signed, says so with a message in the
+   data-ln-form-incomplete attribute of its data-ln-form-field element. That message is the field's, before any other check, until the
+   script takes the attribute away and tells the field with a change event. The message says what to do, so the banner puts the field's
+   label before it, as "Customer signature: Press Finish to sign", which tells several such fields apart. */
 (function () {
     "use strict";
 

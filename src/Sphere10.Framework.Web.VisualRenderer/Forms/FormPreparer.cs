@@ -244,17 +244,23 @@ public class FormPreparer : VisualNodePreparerBase<EmbeddedForm> {
 		};
 	}
 
-	/// <summary>Builds a file field, which a form drawn as answers shows by the name of the file it holds.</summary>
+	/// <summary>
+	/// Builds a file field, which a form drawn as answers shows by the name of the file it holds. A signature shows when it was signed: the
+	/// moment its stored file records, or the moment that is its value, stated in the zone the host gives.
+	/// </summary>
 	protected virtual FileView BuildFile(FileField file, FormViewOptions options) {
 		var stored = options.Files.FirstOrDefault(candidate => candidate.Field == file.Id || candidate.Key.ToString() == file.Value);
 		return new FileView {
 			Kind = file switch {
 				PhotoBox => FormFileKind.Photo,
 				VideoBox => FormFileKind.Video,
+				SignatureBox => FormFileKind.Signature,
 				_ => FormFileKind.Attachment
 			},
 			Accept = FileFieldChecker.GetAccept(file),
 			FileName = stored?.FileName,
+			SignedUtc = file is not SignatureBox ? null : stored?.SignedUtc ?? (SignatureBoxChecker.TryParseMoment(file.Value, out var signed) ? signed : null),
+			SignedZone = file is SignatureBox ? options.TimeZone : null,
 			FileUrl = string.IsNullOrEmpty(file.Value) || string.IsNullOrWhiteSpace(options.FileUrl)
 				? null
 				: options.FileUrl.Replace("{Value}", Uri.EscapeDataString(file.Value), StringComparison.Ordinal)

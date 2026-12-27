@@ -9,8 +9,8 @@
 namespace Sphere10.Framework.Web.VisualRenderer.Forms;
 
 /// <summary>
-/// A photo, video or attachment field of a form. The file a visitor chooses is posted with the submission, and the accepted types and
-/// the size limit are among its <see cref="FieldView.Rules"/>.
+/// A photo, video, attachment or signature field of a form. The file a visitor chooses, or the drawing of a signature, is posted with the
+/// submission, and the accepted types and the size limit are among its <see cref="FieldView.Rules"/>.
 /// </summary>
 public sealed record FileView : FieldView {
 	/// <summary>What the field takes.</summary>
@@ -24,4 +24,10 @@ public sealed record FileView : FieldView {
 
 	/// <summary>The name of the stored file, which a form drawn as answers shows.</summary>
 	public string FileName { get; init; }
+
+	/// <summary>When a signature was signed, in universal time, which a form drawn as answers shows, or null.</summary>
+	public System.DateTime? SignedUtc { get; init; }
+
+	/// <summary>The zone of the reader, in which a form drawn as answers states <see cref="SignedUtc"/>, or null for UTC.</summary>
+	public System.TimeZoneInfo SignedZone { get; init; }
 }

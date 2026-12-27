@@ -137,7 +137,8 @@ internal static class FormTestData {
 			new ChoiceView { Name = "Tone", Label = "Tone", Kind = FormChoiceKind.Radio, Options = [new FormOptionData { Value = "a", Text = "A" }] },
 			new ChoiceView { Name = "Topics", Label = "Topics", Kind = FormChoiceKind.Check, Options = [new FormOptionData { Value = "x", Text = "X" }] },
 			new CheckBoxView { Name = "Agree", Label = "Agree", Required = true },
-			new FileView { Name = "File", Label = "File", Accept = ".pdf" }
+			new FileView { Name = "File", Label = "File", Accept = ".pdf" },
+			new FileView { Name = "Signature", Label = "Signature", Kind = FormFileKind.Signature, Required = true }
 		];
 		return [
 			new FormView {
@@ -159,7 +160,9 @@ internal static class FormTestData {
 					new InputView { Name = "Name", Label = "Name", Value = "Ada" },
 					new InputView { Name = "Empty", Label = "Empty" },
 					new FileView { Name = "File", Label = "File", Value = "1d1c2b8e-6b7a-4c41-9d0e-2a2f0b8f5c11", FileName = "brief.pdf",
-						FileUrl = "https://example.test/brief.pdf" }
+						FileUrl = "https://example.test/brief.pdf" },
+					new FileView { Name = "Signature", Label = "Signature", Kind = FormFileKind.Signature, Value = "0f8fad5b-d9cb-469f-a165-70867728950e",
+						FileUrl = "https://example.test/signature.png", SignedUtc = new System.DateTime(2026, 12, 24, 5, 30, 12, System.DateTimeKind.Utc) }
 				]
 			}
 		];

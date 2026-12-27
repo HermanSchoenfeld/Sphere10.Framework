@@ -24,6 +24,7 @@ namespace Sphere10.Framework.Web.VisualRenderer;
 public partial class HtmlRenderer {
 
 	private const string FormsRuntimeMarker = "<!--sphere10-forms-runtime-->";
+	private const string SignatureRuntimeMarker = "<!--sphere10-forms-signature-runtime-->";
 
 	#region Forms
 
@@ -269,9 +270,11 @@ public partial class HtmlRenderer {
 		return RenderFormField(anchor, checkBox, control, null);
 	}
 
-	/// <summary>Renders a file field, which offers the accepted types in the file chooser.</summary>
+	/// <summary>Renders a file field, which offers the accepted types in the file chooser, or a signature's box.</summary>
 	/// <param name="file">The file field.</param>
 	protected override string Render(FileView file) {
+		if (file.Kind == FormFileKind.Signature)
+			return RenderSignature(file);
 		if (IsFormView()) {
 			var text = Render(file.FileName.IsNullOrWhiteSpace() ? "Attached file" : file.FileName);
 			return RenderFormValue(
@@ -377,6 +380,11 @@ public partial class HtmlRenderer {
 			["kind"] = GetFieldKind(field),
 			["required"] = field.Required
 		};
+		// The forms script posts a signature as it posts any attachment: the drawing as the field's file, the moment in its hidden value.
+		if (field is FileView { Kind: FormFileKind.Signature }) {
+			specification["kind"] = "attachment";
+			specification["signature"] = true;
+		}
 		// A phone number is checked against the server's own expression, so the two sides cannot accept different numbers.
 		if (field is InputView { Kind: FormInputKind.Phone })
 			specification["pattern"] = PhoneBox.Pattern;

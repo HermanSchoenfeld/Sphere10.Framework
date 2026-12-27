@@ -228,7 +228,7 @@ jobs:
         shell: pwsh
         run: |
           # The UI test suites (Blazor, WinForms) exist only for .NET 10 and later, so run the suites built for this target.
-          $suites = @('Sphere10.Framework.Tests', 'Sphere10.Framework.Application.Tests', 'Sphere10.Framework.CryptoEx.Tests', 'Sphere10.Framework.Data.Tests', 'Sphere10.Framework.Forms.Tests',
+          $suites = @('Sphere10.Framework.Tests', 'Sphere10.Framework.Application.Tests', 'Sphere10.Framework.CryptoEx.Tests', 'Sphere10.Framework.Data.Tests',
             'Sphere10.Framework.Communications.Tests', 'Sphere10.Framework.Communications.Protocols.Tests', 'Sphere10.Framework.Web.AspNetCore.Blazor.Tests',
             'Sphere10.Framework.Web.AspNetCore.Tests',
             'Sphere10.Framework.Web.VisualRenderer.Tests', 'Sphere10.Framework.Web.Notion.Tests')
@@ -250,7 +250,7 @@ jobs:
   browser:
     name: Wizard browser tests
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Setup .NET 10 and 11 SDKs
@@ -276,5 +276,22 @@ jobs:
             ${{ runner.temp }}/wizard-browser/results/**/*.trx
             ${{ runner.temp }}/wizard-browser/results/**/*.png
             ${{ runner.temp }}/wizard-browser/browser/**/*.png
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Run renderer browser regressions
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./scripts/test-renderer-browser.ps1 -outputDirectory "${{ runner.temp }}/renderer-browser"
+      - name: Upload renderer browser reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: renderer-browser-results
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/renderer-browser/*.log
+            ${{ runner.temp }}/renderer-browser/browser.runsettings
+            ${{ runner.temp }}/renderer-browser/results/**/*.trx
+            ${{ runner.temp }}/renderer-browser/screenshots/**/*.png
           if-no-files-found: warn
           retention-days: 14

@@ -63,7 +63,7 @@ public class FormValidatorTests {
 		Assert.That(
 			types,
 			Is.SupersetOf(new[] {
-				"emailBox", "urlBox", "phoneBox", "numberBox", "dateBox", "timeBox", "dateTimeBox", "checkBox", "dropDownList", "radioList", "checkList", "photoBox"
+				"emailBox", "urlBox", "phoneBox", "numberBox", "dateBox", "timeBox", "dateTimeBox", "checkBox", "dropDownList", "radioList", "checkList", "photoBox", "signatureBox"
 			})
 		);
 		Assert.That(types, Does.Not.Contain("custom"));

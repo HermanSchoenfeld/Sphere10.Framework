@@ -27,4 +27,10 @@ public class FormSubmissionFile {
 
 	/// <summary>The size of the file in bytes.</summary>
 	public long Length { get; set; }
+
+	/// <summary>
+	/// When the file is a <see cref="SignatureBox"/>'s drawing, the moment it was signed in universal time, as
+	/// <see cref="SignatureBoxChecker.GetSignedUtc"/> takes it, which is never later than the submission. Null for any other file.
+	/// </summary>
+	public DateTime? SignedUtc { get; set; }
 }

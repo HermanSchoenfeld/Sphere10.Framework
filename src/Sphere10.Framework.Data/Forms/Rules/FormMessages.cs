@@ -109,6 +109,9 @@ public class FormMessages {
 	/// <summary>A value of a file field does not name an uploaded file.</summary>
 	public string InvalidFile { get; set; } = "Upload the file again";
 
+	/// <summary>A signature is not a drawing: a blank, broken or oversized image, or a value without one.</summary>
+	public string InvalidSignature { get; set; } = "Draw the signature again";
+
 	/// <summary>Heads the summary at the top of a form whose submission failed, above the fields that need attention.</summary>
 	public string NeedsAttention { get; set; } = "Please check the fields below";
 

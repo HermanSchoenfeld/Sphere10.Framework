@@ -14,7 +14,8 @@ namespace Sphere10.Framework.Data.Forms;
 
 /// <summary>
 /// Checks the values of a bound form on the server. Each field yields at most one message, from the first check that fails, in the
-/// order a page applies them, which is <c>required</c>, then what the kind of field implies, then the field's rules.
+/// order a page applies them, which is <c>required</c>, then what the kind of field implies, then the field's rules. A signature that
+/// arrives is checked last to be a drawing, once its rules have limited its size.
 /// </summary>
 /// <remarks>
 /// It reads the values and the rules from the fields of the form that <see cref="FormBinder"/> returned, which is where the shared
@@ -58,6 +59,8 @@ public class FormValidator {
 				message = (field.Rules ?? []).FirstOrDefault(rule => (!isEmpty || RuleCheckers.For(rule).AppliesToEmpty) && !RuleCheckers.For(rule).IsSatisfiedBy(rule, context)) is { } failed
 					? RuleCheckers.GetMessage(failed, context)
 					: null;
+			if (message == null && hasUpload && field is SignatureBox && !SignatureBoxChecker.IsDrawing(context.Upload))
+				message = _messages.Resolve(field.InvalidMessage ?? _messages.InvalidSignature, field);
 			if (message != null)
 				failures.Add(new FormFieldMessage(field.Id, message));
 		}

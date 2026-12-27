@@ -19,12 +19,20 @@ public sealed class FileFieldChecker : FieldCheckerBase<FileField> {
 	/// <inheritdoc />
 	public override string GetInvalidMessage(FileField field, FormMessages messages) => messages.InvalidFile;
 
-	/// <summary>The kinds of file a field accepts: its own list, else images for a photo and videos for a video, else any file (null).</summary>
+	/// <summary>
+	/// The kinds of file a field accepts: its own list, else images for a photo and videos for a video, else any file (null). A signature
+	/// has no list, because its drawing is read as a PNG image itself.
+	/// </summary>
 	/// <param name="field">The field.</param>
 	public static string GetAccept(FileField field)
-		=> !string.IsNullOrEmpty(field.Accept) ? field.Accept : field switch {
+		=> field is SignatureBox ? null : !string.IsNullOrEmpty(field.Accept) ? field.Accept : field switch {
 			PhotoBox => "image/*",
 			VideoBox => "video/*",
 			_ => null
 		};
+
+	/// <summary>The largest file a field accepts: its own limit, else <see cref="SignatureBox.DefaultMaxSize"/> for a signature, else none (null).</summary>
+	/// <param name="field">The field.</param>
+	public static string GetMaxSize(FileField field)
+		=> !string.IsNullOrEmpty(field.MaxSize) ? field.MaxSize : field is SignatureBox ? SignatureBox.DefaultMaxSize : null;
 }
