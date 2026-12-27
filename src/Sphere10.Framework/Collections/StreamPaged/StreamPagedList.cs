@@ -191,8 +191,8 @@ public class StreamPagedList<TItem> : PagedListBase<TItem> {
 			var magic = Reader.ReadUInt32();
 			if (magic != MagicID)
 				throw new InvalidDataFormatException($"Incorrect or missing MagicID field");
-			var version = Reader.ReadUInt16();
-			if (version != 1)
+			var version = Reader.ReadByte();
+			if (version != FormatVersion)
 				throw new NotSupportedException($"Version {version} data format not supported");
 			var traits = Reader.ReadUInt32();
 			if (traits != 0)

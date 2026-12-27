@@ -8,8 +8,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using static Sphere10.Framework.Tests.BSOBTestData;
 
@@ -20,6 +24,8 @@ namespace Sphere10.Framework.Tests;
 [Parallelizable(ParallelScope.Children)]
 [Category("StorageIntegration")]
 public class BSOBDictionaryTests {
+	private const string ChildDirectoryVariable = "SPHERE10_BSOB_CHILD_DIRECTORY";
+	private const string ChildReadyFileName = "child.ready";
 
 	/// <summary>Keeps committed values of different sizes over several pages, and reads them back once the file is opened again.</summary>
 	[Test]
@@ -209,10 +215,11 @@ public class BSOBDictionaryTests {
 			var lengthBeforePurge = new FileInfo(fileDescriptor.Path).Length;
 			dictionary.Purge();
 
-			// The file is smaller, no sibling is left, and the latest records follow one another in the file
+			// The file is smaller, no sibling, header or uncommitted page is left, and the latest records follow one another in the file
 			Assert.That(new FileInfo(fileDescriptor.Path).Length, Is.LessThan(lengthBeforePurge));
 			Assert.That(File.Exists(PurgeFilePath(fileDescriptor)), Is.False);
-			Assert.That(File.Exists(PurgeDoneFilePath(fileDescriptor)), Is.False);
+			Assert.That(File.Exists(PurgeTransactionFilePath(fileDescriptor)), Is.False);
+			Assert.That(Directory.GetFiles(fileDescriptor.PagesDirectoryPath), Is.Empty);
 			var lookup = (ILookup<byte[], long>)dictionary;
 			Assert.That(lookup.SelectMany(group => group), Is.EqualTo(Enumerable.Range(0, expected.Count).Select(i => (long)i)));
 			AssertHolds(dictionary, expected);
@@ -244,10 +251,10 @@ public class BSOBDictionaryTests {
 			AssertHolds(dictionary, new Dictionary<byte[], byte[]>(ByteArrayEqualityComparer.Instance) { [Key(2)] = Value(2, 2) });
 	}
 
-	/// <summary>Deletes, on opening, a purge file that was never marked done, so the dictionary reads its own file.</summary>
+	/// <summary>Deletes, on opening, a purge file whose transaction never began, so the dictionary reads its own file.</summary>
 	[Test]
 	public void UnfinishedPurgeIsDiscardedOnOpen() {
-		// Commit a key, then leave a purge file without its mark beside the file
+		// Commit a key, then leave a purge file without a transaction beside the file
 		using var tempFile = CreateTempFile(out var fileDescriptor);
 		using (var dictionary = new BSOBDictionary(fileDescriptor)) {
 			dictionary.Add(Key(1), Value(1, 1));
@@ -261,46 +268,255 @@ public class BSOBDictionaryTests {
 		Assert.That(File.Exists(PurgeFilePath(fileDescriptor)), Is.False);
 	}
 
-	/// <summary>Moves, on opening, a purge file that was marked done over the dictionary's file, so the dictionary reads the purged records.</summary>
+	/// <summary>
+	/// Finishes, on opening, a purge whose file transaction a crash interrupted while committing, so the dictionary reads the purged records and nothing of the purge
+	/// is left.
+	/// </summary>
 	[Test]
-	public void PurgeMarkedDoneIsFinishedOnOpen() {
-		// The dictionary holds two keys, and a purge file holding one of them was marked done before a crash
+	public void PurgeInterruptedWhileCommittingIsFinishedOnOpen() {
+		// The dictionary holds two keys, and a crash interrupted the commit of a purge that keeps one of them
 		using var tempFile = CreateTempFile(out var fileDescriptor);
-		using var purgedTempFile = CreateTempFile(out var purgedFileDescriptor);
-		using (var dictionary = new BSOBDictionary(fileDescriptor)) {
-			dictionary.Add(Key(1), Value(1, 1));
-			dictionary.Add(Key(2), Value(2, 2));
-			dictionary.Commit();
-		}
-		using (var purged = new BSOBDictionary(purgedFileDescriptor)) {
-			purged.Add(Key(2), Value(2, 2));
-			purged.Commit();
-		}
-		File.Copy(purgedFileDescriptor.Path, PurgeFilePath(fileDescriptor));
-		Tools.FileSystem.CreateBlankFile(PurgeDoneFilePath(fileDescriptor));
+		CommitTwoKeys(fileDescriptor);
+		var purgedBytes = PurgedBytes(Key(2), Value(2, 2));
+		LeaveInterruptedPurge(fileDescriptor, purgedBytes, FileTransactionState.Committing);
 
-		// The dictionary reads the purged records, and neither the purge file nor its mark is left
+		// The dictionary reads the purged records, which the file holds committed
 		using (var dictionary = new BSOBDictionary(fileDescriptor))
 			AssertHolds(dictionary, new Dictionary<byte[], byte[]>(ByteArrayEqualityComparer.Instance) { [Key(2)] = Value(2, 2) });
-		Assert.That(File.Exists(PurgeFilePath(fileDescriptor)), Is.False);
-		Assert.That(File.Exists(PurgeDoneFilePath(fileDescriptor)), Is.False);
+		Assert.That(File.ReadAllBytes(fileDescriptor.Path), Is.EqualTo(purgedBytes));
+		AssertNoPurgeLeft(fileDescriptor);
 	}
 
-	/// <summary>Deletes, on opening, a done mark whose purge file was already moved over the dictionary's file.</summary>
+	/// <summary>
+	/// Rolls back, on opening, a purge whose file transaction a crash interrupted before it committed, so the dictionary reads its own records and nothing of the
+	/// purge is left.
+	/// </summary>
 	[Test]
-	public void DoneMarkWithoutPurgeFileIsDeletedOnOpen() {
-		// Commit a key, then leave the mark alone beside the file
+	public void PurgeInterruptedBeforeCommittingIsRolledBackOnOpen() {
+		// The dictionary holds two keys, and a crash interrupted a purge that had written its records into the file without committing them
 		using var tempFile = CreateTempFile(out var fileDescriptor);
-		using (var dictionary = new BSOBDictionary(fileDescriptor)) {
-			dictionary.Add(Key(1), Value(1, 1));
+		CommitTwoKeys(fileDescriptor);
+		var committedBytes = File.ReadAllBytes(fileDescriptor.Path);
+		LeaveInterruptedPurge(fileDescriptor, PurgedBytes(Key(2), Value(2, 2)), FileTransactionState.HasChanges);
+
+		// The dictionary reads both keys from the file as it was committed
+		using (var dictionary = new BSOBDictionary(fileDescriptor))
+			AssertHolds(dictionary, TwoKeys());
+		Assert.That(File.ReadAllBytes(fileDescriptor.Path), Is.EqualTo(committedBytes));
+		AssertNoPurgeLeft(fileDescriptor);
+	}
+
+	/// <summary>
+	/// Rolls back, on opening, the uncommitted pages that a purge left in the file without the header of its transaction, while the purge file remains, so the
+	/// dictionary reads its own records.
+	/// </summary>
+	[Test]
+	public void UncommittedPagesOfAPurgeWithoutHeaderAreRolledBackOnOpen() {
+		// The dictionary holds two keys, and a crash left the uncommitted pages of a purge but not its header
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		CommitTwoKeys(fileDescriptor);
+		var committedBytes = File.ReadAllBytes(fileDescriptor.Path);
+		LeaveInterruptedPurge(fileDescriptor, PurgedBytes(Key(2), Value(2, 2)), null);
+
+		// The dictionary reads both keys from the file as it was committed
+		using (var dictionary = new BSOBDictionary(fileDescriptor))
+			AssertHolds(dictionary, TwoKeys());
+		Assert.That(File.ReadAllBytes(fileDescriptor.Path), Is.EqualTo(committedBytes));
+		AssertNoPurgeLeft(fileDescriptor);
+	}
+
+	/// <summary>
+	/// Keeps its file through purges while another thread keeps trying to open it, as a virus scanner might, so the purges commit and a later commit survives a
+	/// reopen.
+	/// </summary>
+	[Test]
+	public void PurgeKeepsTheFileWhileAnotherHandleTriesToTakeIt() {
+		// The dictionary holds replaced records for the purges to drop
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		var expected = new Dictionary<byte[], byte[]>(ByteArrayEqualityComparer.Instance);
+		using (var dictionary = new BSOBDictionary(fileDescriptor, 3)) {
+			for (var i = 0; i < 30; i++)
+				dictionary[Key(i % 10)] = expected[Key(i % 10)] = Value(i, 12);
+			dictionary.Commit();
+
+			// Another thread tries to open the file throughout the purges, and holds it for a moment whenever it succeeds
+			var timesTaken = 0;
+			using var stop = new CancellationTokenSource();
+			var contender = Task.Run(() => {
+				while (!stop.IsCancellationRequested) {
+					try {
+						using (new FileStream(fileDescriptor.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+							Interlocked.Increment(ref timesTaken);
+							Thread.Sleep(5);
+						}
+					} catch (IOException) {
+					}
+				}
+			});
+			try {
+				for (var purge = 0; purge < 10; purge++)
+					dictionary.Purge();
+			} finally {
+				stop.Cancel();
+				contender.Wait();
+			}
+
+			// The file was never let go, and the purged dictionary takes a commit
+			Assert.That(timesTaken, Is.Zero);
+			dictionary.Add(Key(100), expected[Key(100)] = Value(100, 3));
 			dictionary.Commit();
 		}
-		Tools.FileSystem.CreateBlankFile(PurgeDoneFilePath(fileDescriptor));
 
-		// The mark is gone, and the dictionary holds the committed key
+		// The reopened file holds the purged keys and the key committed after the purges
+		using (var dictionary = new BSOBDictionary(fileDescriptor, 3))
+			AssertHolds(dictionary, expected);
+		AssertNoPurgeLeft(fileDescriptor);
+	}
+
+	/// <summary>
+	/// Reads only the committed records after a child process was killed while it wrote uncommitted records over many pages, discarding the pages it left beside
+	/// the file.
+	/// </summary>
+	[Test]
+	public void KilledWriterLeavesOnlyTheCommittedRecords() {
+		// The child commits two keys, then writes uncommitted records until it is killed, which leaves their pages beside the file
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		var directory = Path.GetDirectoryName(fileDescriptor.Path);
+		using (var child = StartChildTest(nameof(WriteUncommittedRecordsUntilKilled), directory, out var output)) {
+			try {
+				WaitForChildFile(Path.Combine(directory, ChildReadyFileName), child, output);
+				Assert.That(Directory.GetFiles(fileDescriptor.PagesDirectoryPath), Is.Not.Empty);
+			} finally {
+				child.Kill(true);
+				child.WaitForExit();
+			}
+		}
+
+		// The reopened file holds the committed keys, and no uncommitted page is left
 		using (var dictionary = new BSOBDictionary(fileDescriptor))
-			AssertHolds(dictionary, new Dictionary<byte[], byte[]>(ByteArrayEqualityComparer.Instance) { [Key(1)] = Value(1, 1) });
-		Assert.That(File.Exists(PurgeDoneFilePath(fileDescriptor)), Is.False);
+			AssertHolds(dictionary, TwoKeys());
+		Assert.That(Directory.GetFiles(fileDescriptor.PagesDirectoryPath), Is.Empty);
+	}
+
+	/// <summary>
+	/// Commits two keys, then adds keys without committing until the process is killed. <see cref="KilledWriterLeavesOnlyTheCommittedRecords"/> runs it in a child
+	/// process, which it kills.
+	/// </summary>
+	[Test]
+	[Explicit("Runs in the child process that KilledWriterLeavesOnlyTheCommittedRecords starts and kills")]
+	public void WriteUncommittedRecordsUntilKilled() {
+		// The parent names the folder of the file
+		var directory = Environment.GetEnvironmentVariable(ChildDirectoryVariable);
+		Assume.That(directory, Is.Not.Null.And.Not.Empty);
+		var dictionary = new BSOBDictionary(FileDescriptorIn(directory));
+		foreach (var (key, value) in TwoKeys())
+			dictionary.Add(key, value);
+		dictionary.Commit();
+
+		// Enough uncommitted keys spill their pages beside the file before the parent is told, and more keys follow until the process dies
+		for (var i = 0; i < 200; i++)
+			dictionary.Add(Key(1000 + i), Value(i, 16));
+		File.WriteAllText(Path.Combine(directory, ChildReadyFileName), string.Empty);
+		for (var i = 200; ; i++)
+			dictionary[Key(1000 + i % 5000)] = Value(i, 16);
+	}
+
+	/// <summary>
+	/// Rolls back, on opening for writing, the uncommitted pages that a crash left beside the file, whose bytes are no records, so the dictionary reads only its
+	/// committed records.
+	/// </summary>
+	[Test]
+	public void UncommittedPagesACrashLeftAreRolledBackOnOpen() {
+		// The dictionary holds two keys, and a crash left bytes that are no records in uncommitted pages after them
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		CommitTwoKeys(fileDescriptor);
+		var committedBytes = File.ReadAllBytes(fileDescriptor.Path);
+		LeaveUncommittedPages(fileDescriptor, Value(7, 500));
+
+		// The dictionary reads both keys from the file as it was committed, and no page is left
+		using (var dictionary = new BSOBDictionary(fileDescriptor))
+			AssertHolds(dictionary, TwoKeys());
+		Assert.That(File.ReadAllBytes(fileDescriptor.Path), Is.EqualTo(committedBytes));
+		Assert.That(Directory.GetFiles(fileDescriptor.PagesDirectoryPath), Is.Empty);
+	}
+
+	/// <summary>Refuses to open for reading a file beside which a crash left uncommitted pages, which a dictionary opened for writing then discards.</summary>
+	[Test]
+	public void ReadOnlyOpenRefusesUncommittedPagesACrashLeft() {
+		// The dictionary holds two keys, and a crash left uncommitted pages after them
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		CommitTwoKeys(fileDescriptor);
+		LeaveUncommittedPages(fileDescriptor, Value(7, 500));
+
+		// The reader is refused and leaves the pages, which a writer discards, and a reader then reads the committed keys
+		Assert.That(() => new BSOBDictionary(fileDescriptor, accessMode: FileAccessMode.Read | FileAccessMode.AutoLoad), Throws.InvalidOperationException);
+		Assert.That(Directory.GetFiles(fileDescriptor.PagesDirectoryPath), Is.Not.Empty);
+		new BSOBDictionary(fileDescriptor).Dispose();
+		using (var dictionary = new BSOBDictionary(fileDescriptor, accessMode: FileAccessMode.Read | FileAccessMode.AutoLoad))
+			AssertHolds(dictionary, TwoKeys());
+	}
+
+	/// <summary>Releases its file when opening fails, so the file opens again at once.</summary>
+	[Test]
+	public void FailedOpenReleasesTheFile() {
+		// The file holds bytes that are no list of records
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		File.WriteAllBytes(fileDescriptor.Path, Tools.Array.Gen(300, (byte)0xFF));
+
+		// Each dictionary fails to open, and nothing holds the file afterwards
+		Assert.That(() => new BSOBDictionary(fileDescriptor), Throws.InstanceOf<InvalidDataFormatException>());
+		Assert.That(() => new BSOBDictionary<long>(fileDescriptor), Throws.InstanceOf<InvalidDataFormatException>());
+		Assert.That(() => new BSOBHashSet(fileDescriptor), Throws.InstanceOf<InvalidDataFormatException>());
+		using (File.Open(fileDescriptor.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+		}
+	}
+
+	/// <summary>Loads, commits and rolls back through the asynchronous members, each of which runs its synchronous member on the thread pool.</summary>
+	[Test]
+	public async Task AsynchronousMembersLoadCommitAndRollBack() {
+		// A dictionary opened without loading is loaded, committed and rolled back asynchronously
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		using var dictionary = new BSOBDictionary(fileDescriptor, accessMode: FileAccessMode.OpenOrCreate);
+		await dictionary.LoadAsync();
+		dictionary.Add(Key(1), Value(1, 1));
+		await dictionary.CommitAsync();
+		dictionary.Add(Key(2), Value(2, 2));
+		await dictionary.RollbackAsync();
+
+		// The committed key alone is left
+		AssertHolds(dictionary, new Dictionary<byte[], byte[]>(ByteArrayEqualityComparer.Instance) { [Key(1)] = Value(1, 1) });
+	}
+
+	/// <summary>
+	/// Hashes keys by default under a random key of each dictionary's own, so the hashes of the same keys differ between dictionaries and nobody can choose keys
+	/// that share a hash.
+	/// </summary>
+	[Test]
+	public void DefaultKeyChecksumIsKeyedPerDictionary() {
+		// Two dictionaries hash the same keys
+		using var firstFile = CreateTempFile(out var firstDescriptor);
+		using var secondFile = CreateTempFile(out var secondDescriptor);
+		using var first = new BSOBDictionary(firstDescriptor);
+		using var second = new BSOBDictionary(secondDescriptor);
+		var keys = Enumerable.Range(0, 16).Select(i => Key(i)).ToArray();
+		var firstChecksums = keys.Select(key => KeyChecksum(first).CalculateChecksum(key)).ToArray();
+
+		// Each dictionary hashes a key the same way every time, and the two dictionaries hash the keys differently
+		Assert.That(keys.Select(key => KeyChecksum(first).CalculateChecksum(key)), Is.EqualTo(firstChecksums));
+		Assert.That(keys.Select(key => KeyChecksum(second).CalculateChecksum(key)), Is.Not.EqualTo(firstChecksums));
+	}
+
+	/// <summary>Keeps committed values through a reopen whatever byte order the file's descriptor stores numbers in.</summary>
+	[Test]
+	public void CommittedValuesSurviveReopenInEitherByteOrder([Values] Endianness endianness) {
+		// Commit two keys under the descriptor's byte order
+		using var tempFile = CreateTempFile(out var littleEndianDescriptor);
+		var fileDescriptor = littleEndianDescriptor with { Endianness = endianness };
+		CommitTwoKeys(fileDescriptor);
+
+		// The reopened file holds both keys
+		using var dictionary = new BSOBDictionary(fileDescriptor);
+		AssertHolds(dictionary, TwoKeys());
 	}
 
 	/// <summary>Refuses use until a dictionary opened without loading reads its records, raising the load events once.</summary>
@@ -421,6 +637,116 @@ public class BSOBDictionaryTests {
 		} finally {
 			dictionary.Dispose();
 		}
+	}
+
+	// The keys and values that CommitTwoKeys stores
+	private static Dictionary<byte[], byte[]> TwoKeys()
+		=> new(ByteArrayEqualityComparer.Instance) { [Key(1)] = Value(1, 1), [Key(2)] = Value(2, 2) };
+
+	// Commits two keys to the dictionary stored in a file
+	private static void CommitTwoKeys(Sphere10FrameworkFileDescriptor fileDescriptor) {
+		// The dictionary closes its file once the keys are committed
+		using var dictionary = new BSOBDictionary(fileDescriptor);
+		foreach (var (key, value) in TwoKeys())
+			dictionary.Add(key, value);
+		dictionary.Commit();
+	}
+
+	// The bytes of a file whose dictionary holds one key, which a purge keeping only that key writes
+	private static byte[] PurgedBytes(byte[] key, byte[] value) {
+		// The dictionary is committed in a file of its own, which is read once closed
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		using (var dictionary = new BSOBDictionary(fileDescriptor)) {
+			dictionary.Add(key, value);
+			dictionary.Commit();
+		}
+		return File.ReadAllBytes(fileDescriptor.Path);
+	}
+
+	// Leaves a purge as a crash would: the purge file beside the dictionary's file, its bytes written into the file by a transaction that did not commit, and the
+	// transaction's header in the given state, or no header when the state is null
+	private static void LeaveInterruptedPurge(Sphere10FrameworkFileDescriptor fileDescriptor, byte[] purgedBytes, FileTransactionState? headerState) {
+		// The uncommitted pages and the header are saved while they wait, since closing the transaction rolls them back
+		var savedDirectory = Tools.FileSystem.GetTempEmptyDirectory(true);
+		using var savedFiles = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(savedDirectory)));
+		var savedPagesDirectory = Path.Combine(savedDirectory, "pages");
+		var savedHeader = Path.Combine(savedDirectory, "purge.txn");
+		using (var transaction = new FileTransaction(PurgeTransactionFilePath(fileDescriptor), fileDescriptor.PagesDirectoryPath)) {
+			var file = transaction.EnlistFile(fileDescriptor.Path, fileDescriptor.PageSize, fileDescriptor.MaxMemory);
+			using (var fileStream = new ExtendedMemoryStream(file)) {
+				fileStream.Write(purgedBytes);
+				fileStream.SetLength(purgedBytes.Length);
+			}
+			transaction.Flush();
+			if (headerState is { } state) {
+				Tools.Reflection.SetPropertyValue(transaction, "Status", state);
+				Tools.Reflection.InvokeMethod(transaction, "SaveHeader");
+				File.Copy(PurgeTransactionFilePath(fileDescriptor), savedHeader);
+			}
+			Tools.FileSystem.CopyDirectory(fileDescriptor.PagesDirectoryPath, savedPagesDirectory);
+			Tools.Reflection.SetPropertyValue(transaction, "Status", FileTransactionState.HasChanges);
+			transaction.Rollback();
+		}
+
+		// The saved files come back as the crash left them, beside the purge file
+		Tools.FileSystem.CopyDirectory(savedPagesDirectory, fileDescriptor.PagesDirectoryPath);
+		if (headerState is not null)
+			File.Copy(savedHeader, PurgeTransactionFilePath(fileDescriptor));
+		File.WriteAllBytes(PurgeFilePath(fileDescriptor), purgedBytes);
+	}
+
+	// The checksum that picks a key's group in the lookup of a dictionary
+	private static IItemChecksummer<byte[]> KeyChecksum(BSOBDictionary dictionary)
+		=> (IItemChecksummer<byte[]>)typeof(BSOBDictionaryBase<byte[], long>)
+			.GetField("_keyChecksum", BindingFlags.NonPublic | BindingFlags.Instance)
+			.GetValue(dictionary);
+
+	// Starts a test of this fixture in a child process, which runs the built test assembly and finds the file's folder in an environment variable. The child's
+	// output is collected for a failure to report
+	private static Process StartChildTest(string testName, string directory, out SynchronizedList<string> output) {
+		// The child writes its test results into the file's folder, which goes with the test
+		var startInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet") {
+			UseShellExecute = false,
+			CreateNoWindow = true,
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+			WorkingDirectory = directory
+		};
+		startInfo.ArgumentList.Add("test");
+		startInfo.ArgumentList.Add(typeof(BSOBDictionaryTests).Assembly.Location);
+		startInfo.ArgumentList.Add("--filter");
+		startInfo.ArgumentList.Add($"FullyQualifiedName={typeof(BSOBDictionaryTests).FullName}.{testName}");
+		startInfo.Environment[ChildDirectoryVariable] = directory;
+		var lines = new SynchronizedList<string>();
+		var child = Process.Start(startInfo);
+		child.OutputDataReceived += (_, line) => lines.Add(line.Data);
+		child.ErrorDataReceived += (_, line) => lines.Add(line.Data);
+		child.BeginOutputReadLine();
+		child.BeginErrorReadLine();
+		output = lines;
+		return child;
+	}
+
+	// Waits for a file that a child process writes, failing with the child's output when the child exits first or three minutes pass
+	private static void WaitForChildFile(string path, Process child, SynchronizedList<string> output) {
+		// Starting the test host takes seconds, so the file is looked for every tenth of a second
+		var stopwatch = Stopwatch.StartNew();
+		while (!File.Exists(path)) {
+			if (child.HasExited || stopwatch.Elapsed > TimeSpan.FromMinutes(3))
+				Assert.Fail(
+					$"The child process {(child.HasExited ? "exited" : "timed out")} before writing {path}:{Environment.NewLine}"
+					+ string.Join(Environment.NewLine, output.ToArray())
+				);
+			Thread.Sleep(100);
+		}
+	}
+
+	// Asserts that neither the purge file, the header of its transaction nor an uncommitted page of the file is left
+	private static void AssertNoPurgeLeft(Sphere10FrameworkFileDescriptor fileDescriptor) {
+		// Opening the dictionary finished or undid the purge
+		Assert.That(File.Exists(PurgeFilePath(fileDescriptor)), Is.False);
+		Assert.That(File.Exists(PurgeTransactionFilePath(fileDescriptor)), Is.False);
+		Assert.That(Directory.GetFiles(fileDescriptor.PagesDirectoryPath), Is.Empty);
 	}
 
 	// Asserts that a dictionary holds exactly the expected keys and values, read by key and by enumeration

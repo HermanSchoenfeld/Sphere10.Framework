@@ -311,10 +311,11 @@ public static class Sphere10FrameworkDefaults {
 	public const string BSOBPurgeFileExtension = ".purge";
 
 	/// <summary>
-	/// Extension that a BSOB dictionary adds to its purge file's path to name the empty file that marks the purge file complete. Opening the dictionary moves a
-	/// purge file marked complete over the dictionary's file, and deletes one that is not.
+	/// Extension that a BSOB dictionary adds to its purge file's path to name the header of the <see cref="FileTransaction"/> that overwrites the dictionary's file
+	/// with the purge file's bytes. Opening the dictionary reopens a transaction whose header a crash left, which commits it if it was committing and rolls it back
+	/// otherwise.
 	/// </summary>
-	public const string BSOBPurgeDoneFileExtension = ".done";
+	public const string BSOBPurgeTransactionFileExtension = ".txn";
 
 }
 

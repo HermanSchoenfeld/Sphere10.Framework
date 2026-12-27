@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using static Sphere10.Framework.Tests.BSOBTestData;
 
@@ -68,6 +69,24 @@ public class BSOBDictionaryTraitTests {
 		}
 	}
 
+	/// <summary>Commits a purge that keeps no key, whose file holds no records afterwards, so the purged keys stay gone once the file is opened again.</summary>
+	[Test]
+	public void PurgeThatKeepsNothingSurvivesReopen([Values(1, 2)] int pageSize) {
+		// Every key is dated before the cut
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		using (var dictionary = new BSOBDictionary<DateTime>(fileDescriptor, pageSize: pageSize)) {
+			for (var i = 0; i < 3; i++)
+				dictionary.Add(Key(i), (Monday.AddDays(i), Value(i, 4)));
+			dictionary.Commit();
+			dictionary.Purge(Monday.AddDays(10));
+			Assert.That(dictionary.Count, Is.Zero);
+		}
+
+		// The reopened dictionary is empty
+		using (var dictionary = new BSOBDictionary<DateTime>(fileDescriptor, pageSize: pageSize))
+			Assert.That(dictionary.Count, Is.Zero);
+	}
+
 	/// <summary>Refuses a trait serializer whose size is not constant, since a trait is read from the front of a stored value, and closes the file it opened.</summary>
 	[Test]
 	public void TraitSerializerOfVariableSizeIsRefused() {
@@ -80,6 +99,25 @@ public class BSOBDictionaryTraitTests {
 		Assert.That(dictionary.Count, Is.Zero);
 	}
 
+	/// <summary>
+	/// Sets a key's value atomically, so a key that another thread adds while the set prepares its value is replaced rather than added a second time.
+	/// </summary>
+	[Test]
+	public void SetReplacesAKeyThatAnotherThreadAddsMeanwhile() {
+		// A set serializes its trait before it enters the dictionary, and the serializer lets another thread add the same key meanwhile
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		var traitSerializer = new InterruptingTraitSerializer();
+		using var dictionary = new BSOBDictionary<int>(fileDescriptor, traitSerializer);
+		traitSerializer.Interruption = () => Task.Run(() => dictionary.Add(Key(1), (1, Value(1, 1)))).Wait();
+
+		// The set replaces the value that the other thread added
+		dictionary[Key(1)] = (InterruptingTraitSerializer.InterruptingTrait, Value(2, 2));
+		Assert.That(dictionary.Count, Is.EqualTo(1));
+		var (trait, value) = dictionary[Key(1)];
+		Assert.That(trait, Is.EqualTo(InterruptingTraitSerializer.InterruptingTrait));
+		Assert.That(value, Is.EqualTo(Value(2, 2)));
+	}
+
 	// Asserts the trait and value a key reads back
 	private static void AssertValue(BSOBDictionary<DateTime> dictionary, byte[] key, DateTime trait, byte[] value) {
 		// The trait and the value are compared apart, since a tuple compares arrays by reference
@@ -87,4 +125,27 @@ public class BSOBDictionaryTraitTests {
 		Assert.That(actualTrait, Is.EqualTo(trait));
 		Assert.That(actualValue, Is.EqualTo(value));
 	}
+
+	#region Inner Types
+
+	/// <summary>Serializes integer traits, running an interruption once when it serializes <see cref="InterruptingTrait"/>.</summary>
+	private sealed class InterruptingTraitSerializer : PrimitiveSerializer<int> {
+		public const int InterruptingTrait = 2;
+
+		/// <summary>What runs the first time <see cref="InterruptingTrait"/> is serialized.</summary>
+		public Action Interruption { get; set; }
+
+		/// <summary>Runs the interruption the first time the trait is <see cref="InterruptingTrait"/>, then writes the trait.</summary>
+		public override void Serialize(int item, EndianBinaryWriter writer, SerializationContext context) {
+			// The interruption runs once, so a trait serialized again writes as usual
+			if (item == InterruptingTrait && Interruption is { } interruption) {
+				Interruption = null;
+				interruption();
+			}
+			base.Serialize(item, writer, context);
+		}
+	}
+
+	#endregion
+
 }

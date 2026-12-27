@@ -148,9 +148,9 @@ Tests for the [BSOB stores](../../src/Sphere10.Framework/Collections/BSOB), in t
 
 | Fixture | Purpose |
 |---|---|
-| [BSOBDictionaryTests](Collections/BSOB/BSOBDictionaryTests.cs) | `BSOBDictionary` reopen, latest records, keys of the same checksum through a supplied key checksum, refused changes, commit, rollback, disposal, purge, recovery of interrupted purges, unloaded and read-only files, clear, failed enumeration and random changes checked against a `Dictionary`. |
-| [BSOBDictionaryTraitTests](Collections/BSOB/BSOBDictionaryTraitTests.cs) | `BSOBDictionary<DateTime>` traits through a reopen, purge before a time and the refusal of a trait serializer of variable size. |
-| [BSOBHashSetTests](Collections/BSOB/BSOBHashSetTests.cs) | `BSOBHashSet` add, remove, reopen, rollback and purge, and the set suite through a `ProjectedSet` of serialized items. |
+| [BSOBDictionaryTests](Collections/BSOB/BSOBDictionaryTests.cs) | `BSOBDictionary` reopen, latest records, keys of the same checksum through a supplied key checksum, refused changes, commit, rollback, disposal, purge, recovery of purges that a crash interrupted while or before their file transaction committed or without its header, a purge that keeps its file while another handle tries to take it, a writer killed in a child process, uncommitted pages that a crash left rolled back on a writable open and refused on a read-only one, constructors that fail releasing the file, the asynchronous members, a random key checksum per dictionary, both byte orders, unloaded and read-only files, clear, failed enumeration and random changes checked against a `Dictionary`. |
+| [BSOBDictionaryTraitTests](Collections/BSOB/BSOBDictionaryTraitTests.cs) | `BSOBDictionary<DateTime>` traits through a reopen, purge before a time, the refusal of a trait serializer of variable size and a set that replaces a key another thread adds meanwhile. |
+| [BSOBHashSetTests](Collections/BSOB/BSOBHashSetTests.cs) | `BSOBHashSet` add, remove, reopen, rollback and purge, the asynchronous members, the lookup of record indexes through `IBSOBCollection`, and the set suite through a `ProjectedSet` of serialized items. |
 
 ### Collections/BTree
 
@@ -188,8 +188,8 @@ Tests for byte buffers.
 | [FileMappedBufferTests](Collections/Buffer/FileMappedBufferTests.cs) | `FileMappedBuffer` save, load, growth, partial pages and read-only mode. |
 | [MemoryBufferTests](Collections/Buffer/MemoryBufferTests.cs) | `MemoryBuffer` search, aliased insertion, enumerator invalidation, `CopyTo`, allocations and zeros grown after a remove or clear. |
 | [MerklePagedBufferTest](Collections/Buffer/MerklePagedBufferTest.cs) | `MerklePagedBuffer` roots against `SimpleMerkleTree` as pages are added and updated, and as bytes are inserted and removed inside. |
-| [PagedBufferImplementationHelperTests](Collections/Buffer/PagedBufferImplementationHelperTests.cs) | Span reads across pages, and inserts and removes whose following bytes take more than one copy block to move. |
-| [PagedBufferInsertRemoveTests](Collections/Buffer/PagedBufferInsertRemoveTests.cs) | Inserts and removes anywhere in paged byte buffers against `List<byte>`, inserts from the buffer's own page bytes, and transactional rollback and commit of inner changes. |
+| [PagedBufferImplementationHelperTests](Collections/Buffer/PagedBufferImplementationHelperTests.cs) | Span reads across pages, inserts and removes whose following bytes take more than one copy block to move, and the bounds of a page's own update. |
+| [PagedBufferInsertRemoveTests](Collections/Buffer/PagedBufferInsertRemoveTests.cs) | Inserts and removes anywhere in paged byte buffers against `List<byte>`, inserts from the buffer's own page bytes, transactional rollback and commit of inner changes, and the rollback on reopening after a move that ended partway. |
 
 ### Collections/Dictionaries
 
@@ -331,16 +331,17 @@ Tests for file transactions and transactional collections.
 | Fixture | Purpose |
 |---|---|
 | [FileTransactionScopeTests](Collections/Transactional/FileTransactionScopeTests.cs) | `FileTransactionScope` enlistment, nested commit and rollback, and simultaneous transactions. |
-| [FileTransactionTests](Collections/Transactional/FileTransactionTests.cs) | `FileTransaction` commit and rollback sequences, duplicate enlistment and resume after interruption. |
+| [FileTransactionTests](Collections/Transactional/FileTransactionTests.cs) | `FileTransaction` commit and rollback sequences, duplicate enlistment, open views that stop a commit or rollback before it changes anything, resume after interruption, a failed commit that the next transaction finishes, a failed resume that releases its files and a delisted file whose changes no longer reach the header. |
 | [TransactionalDictionaryCLKTests](Collections/Transactional/TransactionalDictionaryCLKTests.cs) | Runs the transactional dictionary suite with constant-length keys and checks a broken key serializer. |
 | [TransactionalDictionaryTests](Collections/Transactional/TransactionalDictionaryTests.cs) | Runs the transactional dictionary suite on the key-value-list implementation. |
-| [TransactionalDictionaryTestsBase](Collections/Transactional/TransactionalDictionaryTestsBase.cs) | Abstract `TransactionalDictionary` suite for CRUD and committed, rolled-back and abandoned state. |
-| [TransactionalDynamicStreamPagedListTests](Collections/Transactional/TransactionalDynamicStreamPagedListTests.cs) | `TransactionalDynamicStreamPagedList` items of growing size through a reopen, rollback to the committed items, rollback of a new file, disposal without commit and the items that rolled-back handlers see. |
-| [TransactionalFileMappedBufferTests](Collections/Transactional/TransactionalFileMappedBufferTests.cs) | `TransactionalFileMappedBuffer` page edits and deletes, markers, commit, rollback, resume and events. |
+| [TransactionalDictionaryTestsBase](Collections/Transactional/TransactionalDictionaryTestsBase.cs) | Abstract `TransactionalDictionary` suite for CRUD and committed, rolled-back and abandoned state, which each fixture reopens as its own kind of dictionary. |
+| [TransactionalDynamicStreamPagedListTests](Collections/Transactional/TransactionalDynamicStreamPagedListTests.cs) | `TransactionalDynamicStreamPagedList` items of growing size through a reopen, rollback to the committed items, rollback of a new file, disposal without commit, the items that rolled-back handlers see and a failed load that releases the file. |
+| [TransactionalFileMappedBufferTests](Collections/Transactional/TransactionalFileMappedBufferTests.cs) | `TransactionalFileMappedBuffer` page edits and deletes, markers and the parsing of their names, commit, rollback, resume of a rollback, a failed commit that the next load finishes, and events. |
 | [TransactionalHashSetTests](Collections/Transactional/TransactionalHashSetTests.cs) | Runs the set suite on `TransactionalHashSet` and checks that disposal closes the file and discards what was not committed. |
 | [TransactionalListTests](Collections/Transactional/TransactionalListTests.cs) | `TransactionalList` commit, rollback and reload of earlier states, and the refusal of every change to a file opened for reading. |
 | [TransactionalMarkerMemoryTests](Collections/Transactional/TransactionalMarkerMemoryTests.cs) | `MarkerRepository` file identifiers, sparse page markers and recovery. |
 | [TransactionalPageBufferStorageTests](Collections/Transactional/TransactionalPageBufferStorageTests.cs) | Transactional page storage arrays, eviction, flush failures, reentrant loads and rollback. This fixture is non-parallel. |
+| [TransactionalStreamTests](Collections/Transactional/TransactionalStreamTests.cs) | `TransactionalStream` keeps its position within the file after a rollback shortens it. |
 
 ### Comparers
 

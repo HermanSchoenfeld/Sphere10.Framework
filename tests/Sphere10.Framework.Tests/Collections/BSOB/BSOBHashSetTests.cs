@@ -8,14 +8,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using static Sphere10.Framework.Tests.BSOBTestData;
 
 namespace Sphere10.Framework.Tests;
 
 /// <summary>
-/// Adds, removes, commits, rolls back, purges and reopens a <see cref="BSOBHashSet"/> over a temporary file with small file pages, and runs the shared set tests
-/// over it through a <see cref="ProjectedSet{T, TProjection}"/> of serialized items.
+/// Adds, removes, looks up, commits, rolls back, purges and reopens a <see cref="BSOBHashSet"/> over a temporary file with small file pages, and runs the shared set
+/// tests over it through a <see cref="ProjectedSet{T, TProjection}"/> of serialized items.
 /// </summary>
 [TestFixture]
 [Parallelizable(ParallelScope.Children)]
@@ -39,7 +41,7 @@ public class BSOBHashSetTests : SetTestsBase {
 
 		// The reopened set holds the remaining items
 		using (var set = new BSOBHashSet(fileDescriptor, 3)) {
-			Assert.That(set, Is.EquivalentTo(new[] { Key(1), Key(3) }));
+			Assert.That(set.ToArray<byte[]>(), Is.EquivalentTo(new[] { Key(1), Key(3) }));
 			Assert.That(set.Contains(Key(2)), Is.False);
 			Assert.That(set.Count, Is.EqualTo(2));
 		}
@@ -56,7 +58,7 @@ public class BSOBHashSetTests : SetTestsBase {
 			set.Remove(Key(1));
 			set.Add(Key(4));
 			set.Rollback();
-			Assert.That(set, Is.EquivalentTo(new[] { Key(1), Key(2), Key(3) }));
+			Assert.That(set.ToArray<byte[]>(), Is.EquivalentTo(new[] { Key(1), Key(2), Key(3) }));
 
 			// A removal is purged, which commits it
 			set.Remove(Key(2));
@@ -65,7 +67,50 @@ public class BSOBHashSetTests : SetTestsBase {
 
 		// The reopened set holds the items left after the purge
 		using (var set = new BSOBHashSet(fileDescriptor))
-			Assert.That(set, Is.EquivalentTo(new[] { Key(1), Key(3) }));
+			Assert.That(set.ToArray<byte[]>(), Is.EquivalentTo(new[] { Key(1), Key(3) }));
+	}
+
+	/// <summary>
+	/// Looks up the index of each item's latest record and enumerates the items with those indexes in record order, before and after a purge through
+	/// <see cref="IBSOBCollection"/>, which numbers the kept records from zero.
+	/// </summary>
+	[Test]
+	public void LookupNamesTheLatestRecordOfEachItem() {
+		// Records 0 to 4 add three items, remove the second and add it again
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		using var set = new BSOBHashSet(fileDescriptor, 2);
+		set.Add(Key(1));
+		set.Add(Key(2));
+		set.Add(Key(3));
+		set.Remove(Key(2));
+		set.Add(Key(2));
+		IBSOBCollection collection = set;
+		Assert.That(collection[Key(1)], Is.EqualTo(new long[] { 0 }));
+		Assert.That(collection[Key(2)], Is.EqualTo(new long[] { 4 }));
+		Assert.That(collection[Key(4)], Is.Empty);
+		Assert.That(collection.Contains(Key(3)), Is.True);
+		Assert.That(collection.Count, Is.EqualTo(3));
+		Assert.That(collection.Select(group => (group.Key, group.Single())), Is.EqualTo(new[] { (Key(1), 0L), (Key(3), 2L), (Key(2), 4L) }));
+
+		// The purge keeps the latest records in their order, numbered from zero
+		collection.Purge();
+		Assert.That(collection.Select(group => (group.Key, group.Single())), Is.EqualTo(new[] { (Key(1), 0L), (Key(3), 1L), (Key(2), 2L) }));
+	}
+
+	/// <summary>Loads, commits and rolls back through the asynchronous members, each of which runs its synchronous member on the thread pool.</summary>
+	[Test]
+	public async Task AsynchronousMembersLoadCommitAndRollBack() {
+		// A set opened without loading is loaded, committed and rolled back asynchronously
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		using var set = new BSOBHashSet(fileDescriptor, accessMode: FileAccessMode.OpenOrCreate);
+		await set.LoadAsync();
+		set.Add(Key(1));
+		await set.CommitAsync();
+		set.Add(Key(2));
+		await set.RollbackAsync();
+
+		// The committed item alone is left
+		Assert.That(set.ToArray<byte[]>(), Is.EqualTo(new[] { Key(1) }));
 	}
 
 	/// <summary>

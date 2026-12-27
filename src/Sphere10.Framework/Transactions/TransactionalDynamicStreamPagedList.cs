@@ -30,21 +30,24 @@ public class TransactionalDynamicStreamPagedList<TItem> : StreamPagedList<TItem>
 	private readonly TransactionalStream _transactionalStream;
 
 	/// <summary>Opens the list stored in the file <paramref name="fileDescriptor"/> names, holding at most <paramref name="pageSize"/> items per page.</summary>
-	/// <remarks>The file closes with the list.</remarks>
+	/// <remarks>The file closes with the list, and with a list that fails to load.</remarks>
 	public TransactionalDynamicStreamPagedList(
 		Sphere10FrameworkFileDescriptor fileDescriptor,
 		IItemSerializer<TItem> serializer,
 		long pageSize,
 		FileAccessMode accessMode = FileAccessMode.Default
-	) : this(
-		new TransactionalStream(fileDescriptor, accessMode.WithoutAutoLoad()),
-		serializer,
-		pageSize,
-		fileDescriptor.Endianness,
-		accessMode.HasFlag(FileAccessMode.AutoLoad)
-	) {
-		// The file closes with the list
+	) : this(new TransactionalStream(fileDescriptor, accessMode.WithoutAutoLoad()), serializer, pageSize, fileDescriptor.Endianness) {
+		// The list loads once it owns the file, so a load that fails closes the file, since a constructor that throws leaves no list to dispose
 		OwnsStream = true;
+		if (accessMode.HasFlag(FileAccessMode.AutoLoad) && RequiresLoad) {
+			try {
+				Load();
+			} catch {
+				_transactionalStream.RolledBack -= ReloadPages;
+				_transactionalStream.Dispose();
+				throw;
+			}
+		}
 	}
 
 	/// <summary>Opens the list stored in <paramref name="transactionalStream"/>, holding at most <paramref name="pageSize"/> items per page.</summary>
@@ -56,11 +59,17 @@ public class TransactionalDynamicStreamPagedList<TItem> : StreamPagedList<TItem>
 		Endianness endianness = Sphere10FrameworkDefaults.Endianness,
 		bool autoLoad = false
 	) : base(StreamPagedListType.Dynamic, serializer, transactionalStream, pageSize, endianness) {
-		// A rollback reverts the stream, so the pages are read again before anyone else hears of it
+		// A rollback reverts the stream, so the pages are read again before anyone else hears of it, and a list that fails to load stops following the stream
 		_transactionalStream = transactionalStream;
 		_transactionalStream.RolledBack += ReloadPages;
-		if (autoLoad && RequiresLoad)
-			Load();
+		if (autoLoad && RequiresLoad) {
+			try {
+				Load();
+			} catch {
+				_transactionalStream.RolledBack -= ReloadPages;
+				throw;
+			}
+		}
 	}
 
 	/// <summary>Whether disposing the list closes its stream.</summary>

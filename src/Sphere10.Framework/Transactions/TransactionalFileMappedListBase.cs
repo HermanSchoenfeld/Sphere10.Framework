@@ -44,6 +44,12 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 
 	public Guid FileID { get; }
 
+	/// <summary>
+	/// Whether disposing rolls back what remains uncommitted, which it does unless a <see cref="FileTransaction"/> closes the file while committing it, so the
+	/// transaction that resumes the commit finds the pages.
+	/// </summary>
+	internal bool RollbackOnDispose { get; set; } = true;
+
 	public new TransactionalFileDescriptor FileDescriptor => (TransactionalFileDescriptor)base.FileDescriptor;
 
 	public abstract TransactionalFileMappedBuffer AsBuffer { get; }
@@ -86,6 +92,16 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 
 	public Task CommitAsync() => Task.Run(Commit);
 
+	/// <summary>
+	/// Saves every changed page, which leaves any move inside the list whole on disk, and removes the move's marker. A <see cref="FileTransaction"/> calls it
+	/// before it records its commit, so a commit that a process ends partway finishes the list on resume instead of rolling it back.
+	/// </summary>
+	internal void SaveMoves() {
+		CheckLoaded();
+		Flush();
+		PageMarkerRepo.Remove(FileMarkerType.Moving);
+	}
+
 	/// <summary>Discards the uncommitted pages and reloads the file.</summary>
 	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is rolled back.</exception>
 	public void Rollback() {
@@ -107,7 +123,10 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 
 	public Task RollbackAsync() => Task.Run(Rollback);
 
-	/// <summary>Flushes when <see cref="MemoryPagedListBase{TItem}.FlushOnDispose"/> is set, rolls back what remains uncommitted, then releases the files.</summary>
+	/// <summary>
+	/// Flushes when <see cref="MemoryPagedListBase{TItem}.FlushOnDispose"/> is set, rolls back what remains uncommitted, then releases the files. A commit that began
+	/// but failed is kept beside the file instead, since it may have written some of its pages into the file, and loading the file again finishes it.
+	/// </summary>
 	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is disposed.</exception>
 	public override void Dispose() {
 		CheckNoOpenViews();
@@ -117,7 +136,8 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 			FlushOnDispose = false;
 		}
 
-		if (!Disposing && !Disposed) {
+		// Rolling back a commit that began would leave the file with some new pages and some old ones
+		if (!Disposing && !Disposed && RollbackOnDispose && !PageMarkerRepo.Contains(FileMarkerType.Committing)) {
 			if (PageMarkerRepo.FileMarkers.Any() || PageMarkerRepo.PageMarkers.Any())
 				Rollback();
 		}
@@ -136,6 +156,19 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 	internal static bool HasPersistedState(TransactionalFileDescriptor descriptor) {
 		Guard.ArgumentNotNull(descriptor, nameof(descriptor));
 		return File.Exists(descriptor.Path) && new FileInfo(descriptor.Path).Length > 0 || HasPendingState(descriptor);
+	}
+
+	/// <summary>Whether uncommitted pages, or the marker of a commit or rollback that began, wait beside the file that <paramref name="descriptor"/> names.</summary>
+	internal static bool HasPendingState(TransactionalFileDescriptor descriptor) {
+		// The markers are looked for in the file's folder of uncommitted pages
+		Guard.ArgumentNotNull(descriptor, nameof(descriptor));
+		var pagesPath = ResolvePagesDirectoryPath(descriptor, out _);
+		if (!Directory.Exists(pagesPath))
+			return false;
+		var fileID = ComputeFileID(descriptor.CaseCorrectPath);
+		MarkerRepository.ScanPersistedFileMarkers(pagesPath, fileID, out var pageMarkers, out var fileMarkers);
+		return pageMarkers.Any() || fileMarkers.Any()
+			|| Tools.Enums.GetValues<FileMarkerType>().Any(marker => File.Exists(MarkerRepository.GenerateFileMarkerFileName(pagesPath, fileID, marker)));
 	}
 
 	internal static string GetPagesDirectoryPath(TransactionalFileDescriptor descriptor)
@@ -239,17 +272,6 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 		RolledBack?.Invoke();
 	}
 
-	private static bool HasPendingState(TransactionalFileDescriptor descriptor) {
-		Guard.ArgumentNotNull(descriptor, nameof(descriptor));
-		var pagesPath = ResolvePagesDirectoryPath(descriptor, out _);
-		if (!Directory.Exists(pagesPath))
-			return false;
-		var fileID = ComputeFileID(descriptor.CaseCorrectPath);
-		MarkerRepository.ScanPersistedFileMarkers(pagesPath, fileID, out var pageMarkers, out var fileMarkers);
-		return pageMarkers.Any() || fileMarkers.Any()
-			|| Tools.Enums.GetValues<FileMarkerType>().Any(marker => File.Exists(MarkerRepository.GenerateFileMarkerFileName(pagesPath, fileID, marker)));
-	}
-
 	private static string ResolvePagesDirectoryPath(TransactionalFileDescriptor descriptor, out bool ownsPagesPath) {
 		ownsPagesPath = !string.IsNullOrWhiteSpace(descriptor.PagesDirectoryPath) && !Path.IsPathFullyQualified(descriptor.PagesDirectoryPath);
 		return ownsPagesPath ? Path.Combine(Tools.FileSystem.GetParentDirectoryPath(descriptor.Path), descriptor.PagesDirectoryPath) : descriptor.PagesDirectoryPath;
@@ -275,7 +297,13 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 
 	public enum FileMarkerType {
 		Committing,
-		RollingBack
+		RollingBack,
+
+		/// <summary>
+		/// Items have moved inside the file since the last commit or rollback, so the uncommitted pages that a process saved before it ended may
+		/// hold a half-finished move. Loading rolls them back.
+		/// </summary>
+		Moving
 	}
 
 

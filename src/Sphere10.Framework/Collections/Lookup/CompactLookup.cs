@@ -63,12 +63,13 @@ public class CompactLookup<TKey, TValue> : ILookup<TKey, TValue> {
 	/// <summary>Enumerates the values of <paramref name="key"/>, which are none when the key holds no value.</summary>
 	public IEnumerable<TValue> this[TKey key] {
 		get {
-			// The values are read from the key's chain as the enumeration goes
+			// The values are read from the key's chain as the enumeration goes, and each step checks the version before it reads the next link, so a change after
+			// the last value fails the enumeration too
 			var version = _version;
 			for (var link = _buckets[GetBucket(key)]; link > 0; link = _entries[link - 1].Next) {
-				CheckVersion(version);
 				if (_keyComparer.Equals(_entries[link - 1].Key, key))
 					yield return _entries[link - 1].Value;
+				CheckVersion(version);
 			}
 		}
 	}
@@ -181,18 +182,20 @@ public class CompactLookup<TKey, TValue> : ILookup<TKey, TValue> {
 
 	/// <summary>Enumerates the keys holding values, each grouped with its values.</summary>
 	public IEnumerator<IGrouping<TKey, TValue>> GetEnumerator() {
-		// A chain may hold several keys, and a key is grouped at its first entry in the chain
+		// A chain may hold several keys, and a key is grouped at its first entry in the chain. Each step checks the version before it reads the next link or
+		// bucket, so a change after the last group fails the enumeration too
 		var version = _version;
-		for (var bucket = 0; bucket < _buckets.Length; bucket++)
+		for (var bucket = 0; bucket < _buckets.Length; bucket++) {
 			for (var link = _buckets[bucket]; link > 0; link = _entries[link - 1].Next) {
-				CheckVersion(version);
 				var key = _entries[link - 1].Key;
 				var first = _buckets[bucket];
 				while (!_keyComparer.Equals(_entries[first - 1].Key, key))
 					first = _entries[first - 1].Next;
 				if (first == link)
 					yield return new Grouping<TKey, TValue>(key, this[key]);
+				CheckVersion(version);
 			}
+		}
 	}
 
 	/// <summary>Enumerates the keys holding values, each grouped with its values.</summary>

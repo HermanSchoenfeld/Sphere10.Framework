@@ -174,6 +174,70 @@ public class CompactLookupTests {
 		}, Throws.InvalidOperationException);
 	}
 
+	/// <summary>
+	/// Fails the enumeration of a key's values, and of the groups, when the lookup is cleared after the last value or group, instead of ending as if nothing changed.
+	/// </summary>
+	[Test]
+	public void EnumerationFailsOnceTheLookupChangesAfterTheLastItem() {
+		// One key holds one value, so the first value and the first group are the last ones
+		var lookup = new CompactLookup<int, long>();
+		lookup.Add(1, 10);
+
+		// Clearing the lookup after the last item fails the step that would end the enumeration
+		Assert.That(() => {
+			foreach (var _ in lookup[1])
+				lookup.Clear();
+		}, Throws.InvalidOperationException);
+		lookup.Add(1, 10);
+		Assert.That(() => {
+			foreach (var _ in lookup)
+				lookup.Clear();
+		}, Throws.InvalidOperationException);
+	}
+
+	/// <summary>
+	/// Fails the enumeration of a key's values, and of the groups, when an add, a remove or a removal of a key is made from the last value or group,
+	/// instead of ending as if nothing changed.
+	/// </summary>
+	[Test]
+	public void EnumerationFailsOnceTheLookupChangesFromTheLastItem([Values] LastItemChange change, [Values] bool groups) {
+		// Two keys hold three values, and the change is made once the enumeration stands on its last value or group
+		var lookup = new CompactLookup<int, long>();
+		lookup.Add(1, 10);
+		lookup.Add(1, 11);
+		lookup.Add(2, 20);
+		var last = groups ? lookup.Count : lookup.GetValuesCount(1);
+		Assert.That(() => {
+			var read = 0;
+			foreach (var item in groups ? lookup.Cast<object>() : lookup[1].Cast<object>()) {
+				if (++read < last)
+					continue;
+				var key = groups ? ((IGrouping<int, long>)item).Key : 1;
+				switch (change) {
+					case LastItemChange.AddToItsKey:
+						lookup.Add(key, 99);
+						break;
+					case LastItemChange.AddToAnotherKey:
+						lookup.Add(3, 30);
+						break;
+					case LastItemChange.RemoveAValue:
+						lookup.Remove(key, groups ? lookup[key].First() : (long)item);
+						break;
+					case LastItemChange.RemoveItsKey:
+						lookup.RemoveAll(key);
+						break;
+				}
+			}
+		}, Throws.InvalidOperationException);
+	}
+
+	public enum LastItemChange {
+		AddToItsKey,
+		AddToAnotherKey,
+		RemoveAValue,
+		RemoveItsKey
+	}
+
 	/// <summary>Empties the lookup and keeps its arrays for the values added next.</summary>
 	[Test]
 	public void ClearKeepsTheArrays() {

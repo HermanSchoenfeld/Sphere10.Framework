@@ -45,8 +45,9 @@ Low-memory stores of binary small objects under binary keys in one transactional
 |---|---|---|
 | [`BSOBDictionary`](BSOB/BSOBDictionary.cs) | class | Transactional dictionary of `byte[]` keys and values in one file, which is also an `ILookup<byte[], long>` of record indexes and purges replaced and removed records. |
 | [`BSOBDictionary<TTrait>`](BSOB/BSOBDictionary.cs) | class | Transactional dictionary whose values carry a constant-size trait, such as a `DateTime`, which memory keeps so that `Purge(before)` drops the keys of earlier traits. |
-| [`BSOBDictionaryBase<TValue, TIndexEntry>`](BSOB/BSOBDictionaryBase.cs) | abstract class | Appended records, the in-memory lookup of key hashes, transactions, the access scope and the crash-safe purge, with hooks that turn values into stored bytes and lookup entries. |
-| [`BSOBHashSet`](BSOB/BSOBHashSet.cs) | class | Transactional set of `byte[]` items, such as content hashes, stored as the keys of a `BSOBDictionary`. |
+| [`BSOBDictionaryBase<TValue, TIndexEntry>`](BSOB/BSOBDictionaryBase.cs) | abstract class | Appended records, the keyed in-memory lookup of key hashes, transactions, crash recovery, the access scope and the purge through a `FileTransaction`, with hooks that turn values into stored bytes and lookup entries. |
+| [`BSOBHashSet`](BSOB/BSOBHashSet.cs) | class | Transactional set of `byte[]` items, such as content hashes, stored as the keys of a `BSOBDictionary`, which is also an `ILookup<byte[], long>` of record indexes. |
+| [`IBSOBCollection`](BSOB/IBSOBCollection.cs) | interface | The BSOB store contract: the `ILookup<byte[], long>` of record indexes, transactions, the access scope, loading, `Clear()` and `Purge()`. |
 
 ### BTree
 
@@ -74,7 +75,7 @@ Low-memory stores of binary small objects under binary keys in one transactional
 | [`IBuffer`](Buffer/IBuffer.cs) | interface | Byte `IExtendedList` with span reads, writes and inserts, `EnterSpanScope`/`EnterReadOnlySpanScope` views of bytes in place, and `ExpandTo`/`ExpandBy` growth. A paged buffer's view lies within one page and pins it until disposed. |
 | [`IBufferExtensions`](Buffer/IBuffer.cs) | static class | Adds `Range` and `Index` overloads of `ReadSpan`, `EnterSpanScope` and `EnterReadOnlySpanScope` to `IBuffer`. |
 | [`IBufferPage`](Buffer/IBufferPage.cs) | interface | Memory page of bytes with span read, update and append-with-overflow operations, used by paged buffers. |
-| [`MemoryBuffer`](Buffer/MemoryBuffer.cs) | class | Byte buffer held in one contiguous array that grows in blocks up to a maximum capacity, for small to medium data. Operations that change its count throw while a view is open. |
+| [`MemoryBuffer`](Buffer/MemoryBuffer.cs) | class | Byte buffer held in one contiguous array that grows in blocks up to a maximum capacity, for small to medium data. Growing it adds zeros, and operations that change its count throw while a view is open. |
 
 ### Collections
 

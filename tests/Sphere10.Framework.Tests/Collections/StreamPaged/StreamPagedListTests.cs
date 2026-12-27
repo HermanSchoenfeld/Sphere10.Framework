@@ -229,6 +229,26 @@ public class StreamPagedListTests {
 		Assert.That(reopened.ToArray(), Is.EqualTo(items));
 	}
 
+	/// <summary>Reads back, through a list opened again over the same bytes, the items of a list whose header and pages are written in either byte order.</summary>
+	[Test]
+	public void Reopen_ReadsEveryItemInEitherByteOrder([Values] Endianness endianness, [Values] StreamPagedListType type) {
+		// Strings of growing length fill several pages, and a constant-size list takes integers
+		using var stream = new MemoryStream();
+		if (type is StreamPagedListType.Dynamic) {
+			var serializer = new StringSerializer(Encoding.UTF8);
+			var items = Enumerable.Range(0, 25).Select(i => new string((char)('a' + i), i)).ToArray();
+			new StreamPagedList<string>(type, serializer, stream, 3, endianness).AddRange(items);
+			var reopened = new StreamPagedList<string>(type, serializer, stream, 3, endianness, autoLoad: true);
+			Assert.That(reopened.ToArray(), Is.EqualTo(items));
+		} else {
+			var serializer = PrimitiveSerializer<int>.Instance;
+			var items = Enumerable.Range(1000, 25).ToArray();
+			new StreamPagedList<int>(type, serializer, stream, long.MaxValue, endianness).AddRange(items);
+			var reopened = new StreamPagedList<int>(type, serializer, stream, long.MaxValue, endianness, autoLoad: true);
+			Assert.That(reopened.ToArray(), Is.EqualTo(items));
+		}
+	}
+
 	/// <summary>Appends to a dynamic list opened over stored pages, so that the new items follow the stored ones.</summary>
 	[Test]
 	public void Dynamic_Reopen_AppendsAfterStoredPages([Values(1, 2, 3, 100)] int pageSize) {

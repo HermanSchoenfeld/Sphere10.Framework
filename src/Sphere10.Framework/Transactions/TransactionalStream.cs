@@ -42,7 +42,7 @@ public class TransactionalStream<TInnerStream> : StreamDecorator<TInnerStream>, 
 }
 
 /// <inheritdoc />
-public class TransactionalStream : TransactionalStream<ExtendedMemoryStream>, ILoadable {
+public class TransactionalStream : TransactionalStream<ExtendedMemoryStream>, ITransactionalFile, ILoadable {
 	public event EventHandlerEx<object> Loading { add => InnerStream.Loading += value; remove => InnerStream.Loading -= value; }
 	public event EventHandlerEx<object> Loaded { add => InnerStream.Loaded += value; remove => InnerStream.Loaded -= value; }
 
@@ -55,6 +55,12 @@ public class TransactionalStream : TransactionalStream<ExtendedMemoryStream>, IL
 
 	/// <summary>The order in which the file's page cache evicts pages, from its descriptor.</summary>
 	public CacheReapPolicy PageReapPolicy => _buffer.PageReapPolicy;
+
+	/// <summary>The file and the folder where its uncommitted pages wait.</summary>
+	public TransactionalFileDescriptor FileDescriptor => _buffer.FileDescriptor;
+
+	/// <summary>The buffer of the file's pages beneath the stream, through which a <see cref="FileTransaction"/> enlists the open file.</summary>
+	public TransactionalFileMappedBuffer AsBuffer => _buffer;
 
 	public void Load() => InnerStream.Load();
 

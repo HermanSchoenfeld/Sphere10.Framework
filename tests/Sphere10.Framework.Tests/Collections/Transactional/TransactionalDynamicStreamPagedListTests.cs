@@ -119,6 +119,22 @@ public class TransactionalDynamicStreamPagedListTests {
 		Assert.That(itemsSeen, Is.EqualTo(new[] { "first", "second" }));
 	}
 
+	/// <summary>Releases the file it opened when loading fails, so the file opens again at once.</summary>
+	[Test]
+	public void FailedLoadReleasesTheFile() {
+		// The file holds bytes that are no list
+		using var tempFile = CreateTempFile(out var fileDescriptor);
+		File.WriteAllBytes(fileDescriptor.Path, Tools.Array.Gen(300, (byte)0xFF));
+
+		// Opening the list fails, and nothing holds the file afterwards
+		Assert.That(
+			() => new TransactionalDynamicStreamPagedList<string>(fileDescriptor, new StringSerializer(Encoding.UTF8), 10),
+			Throws.InstanceOf<InvalidDataFormatException>()
+		);
+		using (File.Open(fileDescriptor.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+		}
+	}
+
 	// Names a temporary file whose 64-byte pages swap through 256 bytes of memory, and an empty folder for its uncommitted pages, both deleted with the scope
 	private static IDisposable CreateTempFile(out Sphere10FrameworkFileDescriptor fileDescriptor) {
 		var file = Tools.FileSystem.GenerateTempFilename();

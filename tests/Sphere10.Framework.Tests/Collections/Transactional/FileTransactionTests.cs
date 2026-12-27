@@ -195,6 +195,39 @@ public class FileTransactionTests {
 	}
 
 	[Test]
+	public void AnOpenViewOnOneFileStopsTheTransactionBeforeItChangesAnything([Values] bool commit) {
+		// Two files with uncommitted appends, and a view open on the second
+		var fileBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var paths = new[] { "first.dat", "second.dat" }.Select(name => Path.Combine(fileBaseDir, name)).ToArray();
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectories(fileBaseDir, txnBaseDir))) {
+			foreach (var path in paths)
+				File.WriteAllBytes(path, new byte[] { 1, 2, 3 });
+			using (var transaction = new FileTransaction(Path.Combine(txnBaseDir, "Test.txn"))) {
+				var files = paths.Select(path => transaction.EnlistFile(path, 100, 100)).ToArray();
+				foreach (var file in files)
+					file.AddRange(new byte[] { 4, 5 });
+				var view = files[1].EnterReadOnlySpanScope(0, 1);
+
+				// The transaction refuses to end, and neither file is committed or rolled back
+				try {
+					Assert.That(() => EndTransaction(transaction, commit), Throws.InvalidOperationException);
+					Assert.That(transaction.Status, Is.EqualTo(FileTransactionState.HasChanges));
+					Assert.That(files.Select(file => file.Dirty), Is.All.True);
+					Assert.That(files.Select(file => file.Count), Is.All.EqualTo(5));
+				} finally {
+					view.Dispose();
+				}
+
+				// Once the view closes the transaction ends normally
+				EndTransaction(transaction, commit);
+				Assert.That(transaction.Status, Is.EqualTo(FileTransactionState.Unchanged));
+			}
+			Assert.That(paths.Select(File.ReadAllBytes), Is.All.EqualTo(commit ? new byte[] { 1, 2, 3, 4, 5 } : new byte[] { 1, 2, 3 }));
+		}
+	}
+
+	[Test]
 	[Sequential]
 	public void Integration_Commit([Values(1, 2, 7, 11)] int numFiles) {
 		var expected = new List<List<byte>>();
@@ -476,6 +509,223 @@ public class FileTransactionTests {
 				Assert.That(fileData, Is.EqualTo(original[i]));
 			}
 		}
+	}
+
+	/// <summary>
+	/// Keeps the header of a commit that failed part way through writing an enlisted file, and the file's uncommitted pages, when the transaction is disposed, so
+	/// the next transaction over the header finishes the commit instead of leaving the file with some new pages and some old ones.
+	/// </summary>
+	[Test]
+	public void FailedCommitIsFinishedByTheNextTransaction() {
+		// The file holds four pages of ones, which the transaction replaces with twos
+		const int pageSize = 16;
+		var fileBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnFile = Path.Combine(txnBaseDir, "Test.txn");
+		var filePath = Path.Combine(fileBaseDir, "file.dat");
+		File.WriteAllBytes(filePath, Tools.Array.Gen(4 * pageSize, (byte)1));
+		var newData = Tools.Array.Gen(4 * pageSize, (byte)2);
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectories(fileBaseDir, txnBaseDir))) {
+			// Writing the last page into the file fails once the commit began, and the transaction is disposed after the failure
+			using (var transaction = new FileTransaction(txnFile, txnBaseDir)) {
+				var file = transaction.EnlistFile(filePath, pageSize, 1 * pageSize);
+				file.UpdateRange(0, newData);
+				using var heldPage = TransactionalFileMappedBufferTests.HoldPageFileOnCommitting(file, txnBaseDir, 3);
+				Assert.That(() => transaction.Commit(), Throws.InstanceOf<IOException>());
+			}
+			Assert.That(File.Exists(txnFile), Is.True);
+
+			// The next transaction over the header finishes the commit and leaves nothing behind
+			new FileTransaction(txnFile, txnBaseDir).Dispose();
+			Assert.That(File.ReadAllBytes(filePath), Is.EqualTo(newData));
+			Assert.That(Tools.FileSystem.GetFiles(txnBaseDir), Is.Empty);
+		}
+	}
+
+	/// <summary>
+	/// Releases the files it enlisted when resuming a transaction from its header fails, so a later attempt enlists them again and finishes the commit.
+	/// </summary>
+	[Test]
+	public void FailedResumeReleasesTheEnlistedFiles() {
+		// A crash interrupted the commit of four pages of twos over four pages of ones
+		const int pageSize = 16;
+		var fileBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var savedDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnFile = Path.Combine(txnBaseDir, "Test.txn");
+		var filePath = Path.Combine(fileBaseDir, "file.dat");
+		File.WriteAllBytes(filePath, Tools.Array.Gen(4 * pageSize, (byte)1));
+		var newData = Tools.Array.Gen(4 * pageSize, (byte)2);
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectories(fileBaseDir, txnBaseDir, savedDir))) {
+			string lastPageFile;
+			using (var transaction = new FileTransaction(txnFile, txnBaseDir)) {
+				var file = transaction.EnlistFile(filePath, pageSize, 1 * pageSize);
+				file.UpdateRange(0, newData);
+				transaction.Flush();
+				lastPageFile = TransactionalFileMappedBuffer.MarkerRepository.GeneratePageMarkerFileName(
+					txnBaseDir,
+					file.FileID,
+					TransactionalFileMappedBuffer.PageMarkerType.UncommittedPage,
+					3
+				);
+				Tools.Reflection.SetPropertyValue(transaction, "Status", FileTransactionState.Committing);
+				Tools.Reflection.InvokeMethod(transaction, "SaveHeader");
+				Tools.FileSystem.CopyDirectory(txnBaseDir, savedDir);
+				Tools.Reflection.SetPropertyValue(transaction, "Status", FileTransactionState.HasChanges);
+				transaction.Rollback();
+			}
+			Tools.FileSystem.CopyDirectory(savedDir, txnBaseDir);
+
+			// Resuming fails while the last page's file is held, and leaves the file free
+			using (new FileStream(lastPageFile, FileMode.Open, FileAccess.Read, FileShare.None))
+				Assert.That(() => new FileTransaction(txnFile, txnBaseDir), Throws.InstanceOf<IOException>());
+			Assert.That(FileTransaction.IsEnlisted(filePath), Is.False);
+			using (File.Open(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+			}
+
+			// A later attempt finishes the commit
+			new FileTransaction(txnFile, txnBaseDir).Dispose();
+			Assert.That(File.ReadAllBytes(filePath), Is.EqualTo(newData));
+			Assert.That(Tools.FileSystem.GetFiles(txnBaseDir), Is.Empty);
+		}
+	}
+
+	/// <summary>
+	/// Stops recording the changes of a file once it is delisted, so a file that stays open after its transaction ends writes no header of that transaction again.
+	/// </summary>
+	[Test]
+	public void DelistedFileIsNoLongerRecordedInTheHeader() {
+		// The caller keeps its file open, and enlists it in a transaction that commits and ends
+		var fileBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnFile = Path.Combine(txnBaseDir, "Test.txn");
+		var filePath = Path.Combine(fileBaseDir, "file.dat");
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectories(fileBaseDir, txnBaseDir))) {
+			using (var file = new TransactionalFileMappedBuffer(TransactionalFileDescriptor.From(filePath, txnBaseDir, 100, 1 * 100))) {
+				if (file.RequiresLoad)
+					file.Load();
+				using (var transaction = new FileTransaction(txnFile, txnBaseDir)) {
+					transaction.EnlistFile(file, false);
+					file.AddRange(new byte[] { 1, 2, 3 });
+					transaction.Commit();
+				}
+
+				// The file's later changes write no header, and it commits them itself
+				file.AddRange(new byte[] { 4, 5, 6 });
+				Assert.That(File.Exists(txnFile), Is.False);
+				file.Commit();
+			}
+
+			// The closed file holds both changes
+			Assert.That(File.ReadAllBytes(filePath), Is.EqualTo(new byte[] { 1, 2, 3, 4, 5, 6 }));
+		}
+	}
+
+	/// <summary>
+	/// Commits a change that only shortens an enlisted file, which deletes pages without writing any, so the file stays short once the transaction and the
+	/// file are closed.
+	/// </summary>
+	[Test]
+	public void ATruncationAloneIsCommitted() {
+		// A file of three pages is enlisted and cut to its first page
+		var fileBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnFile = Path.Combine(txnBaseDir, "Test.txn");
+		var filePath = Path.Combine(fileBaseDir, "file.dat");
+		var original = new Random(31337).NextBytes(300);
+		File.WriteAllBytes(filePath, original);
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectories(fileBaseDir, txnBaseDir))) {
+			using (var transaction = new FileTransaction(txnFile, txnBaseDir)) {
+				var file = transaction.EnlistFile(filePath, 100, 3 * 100);
+				file.RemoveRange(100, 200);
+				Assert.That(transaction.Status, Is.EqualTo(FileTransactionState.HasChanges));
+				transaction.Commit();
+			}
+
+			// The closed file holds the first page alone
+			Assert.That(File.ReadAllBytes(filePath), Is.EqualTo(original.Take(100)));
+		}
+	}
+
+	/// <summary>
+	/// Finishes on resume a commit that failed at its first file while a later file held a move inside it, so the moved file is committed with the others
+	/// instead of rolled back.
+	/// </summary>
+	[Test]
+	public void ACommitThatFailsBeforeAMovedFileIsFinishedWithIt([Values] bool insert) {
+		// Two files of three pages: the first gets one byte, the second one byte inserted (a move) or written in place
+		var fileBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnFile = Path.Combine(txnBaseDir, "Test.txn");
+		var firstPath = Path.Combine(fileBaseDir, "first.dat");
+		var secondPath = Path.Combine(fileBaseDir, "second.dat");
+		File.WriteAllBytes(firstPath, new byte[300]);
+		File.WriteAllBytes(secondPath, new byte[300]);
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectories(fileBaseDir, txnBaseDir))) {
+			using (var transaction = new FileTransaction(txnFile, txnBaseDir)) {
+				var first = transaction.EnlistFile(firstPath, 100, 3 * 100);
+				var second = transaction.EnlistFile(secondPath, 100, 3 * 100);
+				first.UpdateRange(0, new byte[] { 0xAA });
+				if (insert)
+					second.InsertRange(10, new byte[] { 0xBB });
+				else
+					second.UpdateRange(10, new byte[] { 0xBB });
+
+				// The first file's commit fails after the header records the commit, before the second file's commit begins
+				first.Committing += () => throw new IOException("The first file cannot be committed");
+				Assert.That(() => transaction.Commit(), Throws.InstanceOf<IOException>());
+			}
+			Assert.That(File.Exists(txnFile), Is.True);
+
+			// The next transaction over the header commits both files
+			new FileTransaction(txnFile, txnBaseDir).Dispose();
+			var firstBytes = File.ReadAllBytes(firstPath);
+			var secondBytes = File.ReadAllBytes(secondPath);
+			Assert.That(firstBytes[0], Is.EqualTo(0xAA));
+			Assert.That(secondBytes[10], Is.EqualTo(0xBB));
+			Assert.That(secondBytes.Length, Is.EqualTo(insert ? 301 : 300));
+			Assert.That(Tools.FileSystem.GetFiles(txnBaseDir), Is.Empty);
+		}
+	}
+
+	/// <summary>
+	/// Refuses to end while a view is open on a file it closes, before it delists any file, so every file stays enlisted until the view closes and the
+	/// transaction ends.
+	/// </summary>
+	[Test]
+	public void AnOpenViewStopsTheTransactionEndingBeforeItReleasesAnyFile() {
+		var fileBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnBaseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var txnFile = Path.Combine(txnBaseDir, "Test.txn");
+		var firstPath = Path.Combine(fileBaseDir, "first.dat");
+		var secondPath = Path.Combine(fileBaseDir, "second.dat");
+		File.WriteAllBytes(firstPath, new byte[100]);
+		File.WriteAllBytes(secondPath, new byte[100]);
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectories(fileBaseDir, txnBaseDir))) {
+			var transaction = new FileTransaction(txnFile, txnBaseDir);
+			var first = transaction.EnlistFile(firstPath, 100, 100);
+			transaction.EnlistFile(secondPath, 100, 100);
+
+			// A view on the first file stops the transaction ending, and both files stay enlisted
+			using (first.EnterReadOnlySpanScope(0, 1)) {
+				Assert.That(() => transaction.Dispose(), Throws.InvalidOperationException);
+				Assert.That(FileTransaction.IsEnlisted(firstPath), Is.True);
+				Assert.That(FileTransaction.IsEnlisted(secondPath), Is.True);
+			}
+
+			// Once the view closes the transaction ends and releases both
+			transaction.Dispose();
+			Assert.That(FileTransaction.IsEnlisted(firstPath), Is.False);
+			Assert.That(FileTransaction.IsEnlisted(secondPath), Is.False);
+		}
+	}
+
+	private static void EndTransaction(FileTransaction transaction, bool commit) {
+		// Commit or roll back as the test case asks
+		if (commit)
+			transaction.Commit();
+		else
+			transaction.Rollback();
 	}
 
 	private void MutateLists(List<byte> expected, TransactionalFileMappedBuffer file, int maxCapacity, Random RNG) {

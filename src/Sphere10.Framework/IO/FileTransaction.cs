@@ -26,25 +26,38 @@ public class FileTransaction : IDisposable {
 		: this(transactionHeaderFilePath, Path.GetDirectoryName(transactionHeaderFilePath)) {
 	}
 
+	/// <summary>
+	/// Starts a transaction whose header is written to <paramref name="transactionHeaderFilePath"/>, first finishing the transaction that a header already there
+	/// records: a commit that began is finished, and anything else is rolled back.
+	/// </summary>
+	/// <remarks>
+	/// Resuming that fails releases the files it enlisted and keeps the header, so a later transaction over the header resumes again. The files of a commit keep
+	/// their uncommitted pages for it.
+	/// </remarks>
 	public FileTransaction(string transactionHeaderFilePath, string uncommittedPageFileDirectory) {
 		_enlistedFiles = new Dictionary<string, FileDescriptor>();
 
 		// Resume prior transaction if already exists, resume
 		if (File.Exists(transactionHeaderFilePath)) {
-			LoadHeader(transactionHeaderFilePath);
-			switch (Status) {
-				case FileTransactionState.Unchanged:
-				case FileTransactionState.HasChanges:
-				case FileTransactionState.RollingBack:
-					ApplyRollback();
-					DelistAll();
-					break;
-				case FileTransactionState.Committing:
-					ApplyCommit();
-					DelistAll();
-					break;
-				default:
-					throw new ArgumentOutOfRangeException();
+			try {
+				LoadHeader(transactionHeaderFilePath);
+				switch (Status) {
+					case FileTransactionState.Unchanged:
+					case FileTransactionState.HasChanges:
+					case FileTransactionState.RollingBack:
+						ApplyRollback();
+						DelistAll();
+						break;
+					case FileTransactionState.Committing:
+						ApplyCommit();
+						DelistAll();
+						break;
+					default:
+						throw new ArgumentOutOfRangeException();
+				}
+			} catch {
+				DelistAll();
+				throw;
 			}
 		}
 		Debug.Assert(!_enlistedFiles.Any());
@@ -138,19 +151,25 @@ public class FileTransaction : IDisposable {
 			if (GloballyEnlistedFiles.ContainsKey(transactionalFile.FileDescriptor.Path))
 				throw new InvalidOperationException($"File already enlisted in other transaction: {transactionalFile.FileDescriptor.Path})");
 
-			// Open the file
+			// Open the file, whose first change records the transaction's changes in its header until the file is delisted. A page deleted without any
+			// page written, as when the file is only shortened, is a change too
 			transactionalBuffer = transactionalFile.AsBuffer;
 			if (transactionalBuffer.RequiresLoad)
 				transactionalBuffer.Load();
-			transactionalBuffer.PageWrite += (o, page) => {
+			EventHandlerEx<object, IPage<byte>> recordChange = (o, page) => {
 				if (Status == FileTransactionState.Unchanged) {
 					Status = FileTransactionState.HasChanges;
 					SaveHeader();
 				}
 			};
+			transactionalBuffer.PageWrite += recordChange;
+			transactionalBuffer.PageDeleted += recordChange;
 
 			// Register file
-			_enlistedFiles.Add(transactionalFile.FileDescriptor.Path, new FileDescriptor { Buffer = transactionalBuffer, ShouldDispose = ownsFile });
+			_enlistedFiles.Add(
+				transactionalFile.FileDescriptor.Path,
+				new FileDescriptor { Buffer = transactionalBuffer, ShouldDispose = ownsFile, RecordChange = recordChange }
+			);
 			GloballyEnlistedFiles.Add(transactionalFile.FileDescriptor.Path, transactionalBuffer);
 		}
 		// Save txn update
@@ -166,18 +185,38 @@ public class FileTransaction : IDisposable {
 		DelistFile(_enlistedFiles[filename].Buffer);
 	}
 
+	/// <summary>
+	/// Stops recording the changes of <paramref name="file"/> and removes it from the transaction, closing it when the transaction opened it. A file closed while
+	/// a commit is under way keeps its uncommitted pages for the transaction that resumes the commit.
+	/// </summary>
 	public void DelistFile(TransactionalFileMappedBuffer file) {
+		// The file's changes stop reaching the header before it leaves the transaction
 		Guard.ArgumentNotNull(file, nameof(file));
-		var shouldDispose = _enlistedFiles[file.FileDescriptor.Path].ShouldDispose;
+		var enlistedFile = _enlistedFiles[file.FileDescriptor.Path];
+		file.PageWrite -= enlistedFile.RecordChange;
+		file.PageDeleted -= enlistedFile.RecordChange;
 		GloballyEnlistedFiles.Remove(file.FileDescriptor.Path);
 		_enlistedFiles.Remove(file.FileDescriptor.Path);
-		if (shouldDispose)
+		if (enlistedFile.ShouldDispose) {
+			file.RollbackOnDispose = Status is not FileTransactionState.Committing;
 			file.Dispose();
+		}
 	}
 
+	/// <summary>
+	/// Delists every file and deletes the header, except the header of a commit or rollback that failed part way through, which the next transaction over the
+	/// header finishes.
+	/// </summary>
+	/// <exception cref="InvalidOperationException">A view is open on a file that the transaction closes. Nothing is delisted.</exception>
 	public void Dispose() {
+		// A file the transaction closes refuses while a view is open on it, so every such file is checked before any is delisted
+		foreach (var file in _enlistedFiles.Values.Where(file => file.ShouldDispose))
+			file.Buffer.CheckNoOpenViews();
+
+		// A commit or rollback that failed is finished by the transaction that resumes it from the header
 		DelistAll();
-		File.Delete(TransactionHeaderFile);
+		if (Status is not (FileTransactionState.Committing or FileTransactionState.RollingBack))
+			File.Delete(TransactionHeaderFile);
 	}
 
 	protected virtual void ApplyCommit() {
@@ -251,6 +290,7 @@ public class FileTransaction : IDisposable {
 	private record FileDescriptor {
 		public TransactionalFileMappedBuffer Buffer { get; init; }
 		public bool ShouldDispose { get; init; }
+		public EventHandlerEx<object, IPage<byte>> RecordChange { get; init; }
 	}
 
 	#endregion

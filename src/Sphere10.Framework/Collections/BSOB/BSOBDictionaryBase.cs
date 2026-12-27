@@ -23,23 +23,29 @@ namespace Sphere10.Framework;
 /// <remarks>
 /// <para>
 /// Replacing a value appends a record of the key, and removing a key appends a record without a value, so no record is rewritten. Loading reads every record, and
-/// the latest record of a key wins. Changes persist once committed, and a rollback reads the committed records again.
+/// the latest record of a key wins. Changes persist once committed, and a rollback reads the committed records again. Opening the file for writing rolls back the
+/// uncommitted pages that a crash left beside it, and opening it for reading only is refused while such pages wait.
 /// </para>
 /// <para>
 /// A purge writes the latest record of each key it keeps to a sibling file, whose path adds <see cref="Sphere10FrameworkDefaults.BSOBPurgeFileExtension"/> to the
-/// file's. It then creates an empty file whose path adds <see cref="Sphere10FrameworkDefaults.BSOBPurgeDoneFileExtension"/> to the sibling's, moves the sibling over
-/// the file and deletes the empty file. Opening the dictionary finishes a purge that was marked done and deletes the sibling of one that was not.
+/// file's. A <see cref="FileTransaction"/>, whose header's path adds <see cref="Sphere10FrameworkDefaults.BSOBPurgeTransactionFileExtension"/> to the sibling's,
+/// enlists the open file, overwrites it with the sibling's bytes and commits, so the dictionary never lets go of its file, and the sibling is deleted. Opening the
+/// dictionary reopens a transaction that a crash interrupted, which commits it if it was committing and rolls it back otherwise. A purge that fails closes the
+/// file and opens it again in the same way, and a dictionary that cannot open its file again stays closed until <see cref="Load"/> opens it.
 /// </para>
 /// <para>
 /// Every member takes the dictionary's access scope, which a caller enters to group several members. An enumeration takes it for one record at a time and fails
 /// once the dictionary changes. The <see cref="ILookup{TKey, TElement}"/> of record indexes is implemented explicitly, so LINQ over the dictionary names its item
 /// type, such as <c>ToArray&lt;KeyValuePair&lt;byte[], byte[]&gt;&gt;()</c>.
 /// </para>
+/// <para>
+/// Keys are hashed by default with <see cref="SIPHASH_2_4"/> under a random key of the dictionary's own, which loading never needs again since it reads every
+/// record, so nobody can choose keys that share a hash and slow the lookup down.
+/// </para>
 /// </remarks>
 /// <typeparam name="TValue">Type of value the dictionary maps keys to</typeparam>
 /// <typeparam name="TIndexEntry">Type of entry the lookup keeps for a key, naming the key's latest record</typeparam>
-public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<byte[], TValue>, ILookup<byte[], long>, ITransactionalObject, ICriticalObject,
-	ILoadable, IDisposable where TIndexEntry : struct {
+public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<byte[], TValue>, IBSOBCollection where TIndexEntry : struct {
 	public event EventHandlerEx<object> Loading;
 	public event EventHandlerEx<object> Loaded;
 	public event EventHandlerEx Committing;
@@ -54,32 +60,35 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 	private readonly IItemSerializer<KeyValuePair<byte[], byte[]>> _recordSerializer;
 	private readonly CompactLookup<int, TIndexEntry> _index;
 	private readonly CriticalObject _criticalObject;
+	private TransactionalStream _file;
 	private TransactionalDynamicStreamPagedList<KeyValuePair<byte[], byte[]>> _records;
 
 	/// <summary>
 	/// Opens the dictionary stored in the file <paramref name="fileDescriptor"/> names, whose list holds <paramref name="pageSize"/> records per page, after
-	/// finishing or discarding a purge that a crash interrupted.
+	/// finishing or discarding a purge that a crash interrupted and the uncommitted pages it left.
 	/// </summary>
 	/// <remarks>
-	/// The derived dictionary loads the records at the end of its constructor when <paramref name="accessMode"/> asks for it, since loading calls its members.
+	/// The derived dictionary calls <see cref="ApplyAutoLoad"/> at the end of its constructor, since loading calls its members. A constructor that fails closes the
+	/// file it opened.
 	/// </remarks>
-	/// <param name="keyChecksum">Checksum of a key that picks its group in the lookup, the MurmurHash3 of the key's bytes when null</param>
+	/// <param name="keyChecksum">
+	/// Checksum of a key that picks its group in the lookup, a <see cref="SIPHASH_2_4"/> of the key's bytes under a random key of the dictionary's own when null
+	/// </param>
+	/// <exception cref="InvalidOperationException">The file is opened for reading only while uncommitted pages that a crash left wait beside it.</exception>
 	protected BSOBDictionaryBase(Sphere10FrameworkFileDescriptor fileDescriptor, long pageSize, IItemChecksummer<byte[]> keyChecksum, FileAccessMode accessMode) {
 		// A record pairs a key with its value's bytes, and a record without a value removes its key
 		Guard.ArgumentNotNull(fileDescriptor, nameof(fileDescriptor));
 		Guard.ArgumentGT(pageSize, 0, nameof(pageSize));
 		_fileDescriptor = fileDescriptor;
 		_pageSize = pageSize;
-		_keyChecksum = keyChecksum ?? new ActionChecksum<byte[]>(static key => key.GetMurMurHash3());
+		_keyChecksum = keyChecksum ?? CreateKeyedChecksum();
 		_accessMode = accessMode;
 		_recordSerializer = new KeyValuePairSerializer<byte[], byte[]>(ByteArraySerializer.Instance, ByteArraySerializer.Instance.AsNullableSerializer());
 		_index = new CompactLookup<int, TIndexEntry>();
 		_criticalObject = new CriticalObject();
 
-		// The file opens once a purge that a crash interrupted is finished or discarded, which a dictionary opened for reading leaves to the next writer
-		if (!accessMode.IsReadOnly())
-			CompletePurge();
-		_records = OpenRecords();
+		// The file opens once a purge that a crash interrupted is finished or undone, which a dictionary opened for reading leaves to the next writer
+		Open();
 	}
 
 	/// <summary>The number of keys.</summary>
@@ -107,7 +116,7 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 	public bool IsLocked => _criticalObject.IsLocked;
 
 	/// <summary>The number of keys, each of which the lookup of record indexes groups with the index of its latest record.</summary>
-	int ILookup<byte[], long>.Count => (int)Count;
+	int ILookup<byte[], long>.Count => checked((int)Count);
 
 	/// <summary>The index of the latest record of <paramref name="key"/>, which is none when the dictionary does not hold the key.</summary>
 	IEnumerable<long> ILookup<byte[], long>.this[byte[] key] {
@@ -124,28 +133,29 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 	// The sibling file that a purge writes the kept records to
 	private string PurgeFilePath => _fileDescriptor.Path + Sphere10FrameworkDefaults.BSOBPurgeFileExtension;
 
-	// The empty file that marks the purge file complete
-	private string PurgeDoneFilePath => PurgeFilePath + Sphere10FrameworkDefaults.BSOBPurgeDoneFileExtension;
+	// The header of the file transaction that overwrites the file with the purge file's bytes
+	private string PurgeTransactionFilePath => PurgeFilePath + Sphere10FrameworkDefaults.BSOBPurgeTransactionFileExtension;
 
 	/// <summary>Enters the dictionary's access scope, which every member takes, so a caller can group several members.</summary>
 	public AccessScope EnterAccessScope() => _criticalObject.EnterAccessScope();
 
-	/// <summary>Reads every record, so the lookup names the latest record of each key.</summary>
+	/// <summary>Reads every record, so the lookup names the latest record of each key, after opening the file again if a failed purge closed it.</summary>
 	public void Load() {
 		// A dictionary is loaded once, and a rollback reads the records again
 		using (EnterAccessScope()) {
 			if (!RequiresLoad)
 				return;
 			Loading?.Invoke(this);
+			if (_records is null)
+				Open();
 			ReadIndex();
 			RequiresLoad = false;
 			Loaded?.Invoke(this);
 		}
 	}
 
-	/// <summary>Not supported, since the access scope is a monitor that no wait may hold. Schedule <see cref="Load"/> instead.</summary>
-	public Task LoadAsync(CancellationToken cancellationToken = default)
-		=> throw new NotSupportedException($"Schedule {nameof(Load)}, since the access scope is a monitor that no wait may hold");
+	/// <summary>Runs <see cref="Load"/> on the thread pool, so it is never awaited inside the access scope, whose monitor the awaiting thread would hold.</summary>
+	public Task LoadAsync(CancellationToken cancellationToken = default) => Task.Run(Load, cancellationToken);
 
 	/// <summary>Reads the value of <paramref name="key"/> from its latest record.</summary>
 	public override bool TryGetValue(byte[] key, out TValue value) {
@@ -282,32 +292,52 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 	/// <summary>Whether the dictionary holds <paramref name="key"/>.</summary>
 	bool ILookup<byte[], long>.Contains(byte[] key) => ContainsKey(key);
 
+	/// <summary>Commits the dictionary, then replaces its file with one holding only the latest record of each key, which drops replaced and removed records.</summary>
+	public void Purge() => Purge(static _ => true);
+
 	/// <summary>Writes the records appended since the last commit into the file.</summary>
+	/// <exception cref="InvalidOperationException">A purge that failed closed the file, and <see cref="Load"/> has not opened it again.</exception>
 	public virtual void Commit() {
 		// The list's pages wait beside the file until the commit
-		using (EnterAccessScope())
+		using (EnterAccessScope()) {
+			CheckOpen();
 			_records.Commit();
+		}
 	}
 
-	/// <summary>Not supported, since the access scope is a monitor that no wait may hold. Schedule <see cref="Commit"/> instead.</summary>
-	public Task CommitAsync() => throw new NotSupportedException($"Schedule {nameof(Commit)}, since the access scope is a monitor that no wait may hold");
+	/// <summary>Runs <see cref="Commit"/> on the thread pool, so it is never awaited inside the access scope, whose monitor the awaiting thread would hold.</summary>
+	public Task CommitAsync() => Task.Run(Commit);
 
 	/// <summary>Discards the records appended since the last commit, and reads the committed records again before the <see cref="RolledBack"/> handlers run.</summary>
+	/// <exception cref="InvalidOperationException">A purge that failed closed the file, and <see cref="Load"/> has not opened it again.</exception>
 	public virtual void Rollback() {
 		// The list reads its reverted pages, and the dictionary its records, as the rollback is relayed
-		using (EnterAccessScope())
+		using (EnterAccessScope()) {
+			CheckOpen();
 			_records.Rollback();
+		}
 	}
 
-	/// <summary>Not supported, since the access scope is a monitor that no wait may hold. Schedule <see cref="Rollback"/> instead.</summary>
-	public Task RollbackAsync() => throw new NotSupportedException($"Schedule {nameof(Rollback)}, since the access scope is a monitor that no wait may hold");
+	/// <summary>Runs <see cref="Rollback"/> on the thread pool, so it is never awaited inside the access scope, whose monitor the awaiting thread would hold.</summary>
+	public Task RollbackAsync() => Task.Run(Rollback);
 
 	/// <summary>Closes the file, which discards the records appended since the last commit.</summary>
 	public virtual void Dispose() {
-		// The dictionary stops relaying the list's events first, since closing the file rolls back
+		// The file closes under the scope, so no member uses it meanwhile
+		using (EnterAccessScope())
+			Close();
+	}
+
+	/// <summary>Appends a record of <paramref name="key"/> and <paramref name="value"/>, which replaces the key's value if it has one, under one access scope.</summary>
+	protected override void AddOrUpdate(byte[] key, TValue value) {
+		// The key is looked up and its record appended under the same scope, so no other thread adds or removes the key in between
+		Guard.ArgumentNotNull(key, nameof(key));
+		var storedValue = ToStoredValue(value);
 		using (EnterAccessScope()) {
-			UnsubscribeFromRecords(_records);
-			_records.Dispose();
+			CheckWritable();
+			CheckLoaded();
+			var hash = GetHash(key);
+			AppendRecord(key, hash, storedValue, TryFindRecord(key, hash, out var entry, out _) ? entry : default(TIndexEntry?));
 		}
 	}
 
@@ -315,6 +345,10 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 	/// Commits the dictionary, then replaces its file with one holding the latest record of each key whose lookup entry <paramref name="keep"/> accepts, which drops
 	/// the replaced records and the records that removed keys.
 	/// </summary>
+	/// <remarks>
+	/// A purge that fails leaves the dictionary as opening its file would: holding the purged records if the transaction's commit began and the old ones otherwise.
+	/// A dictionary that cannot open its file again stays closed until <see cref="Load"/> opens it.
+	/// </remarks>
 	protected void Purge(Predicate<TIndexEntry> keep) {
 		// The purge starts from the committed records, since it replaces the file
 		Guard.ArgumentNotNull(keep, nameof(keep));
@@ -323,36 +357,44 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 			CheckLoaded();
 			_records.Commit();
 
-			// The kept records go to the sibling file, which is marked done once it is on the disk, and a purge that fails before then leaves no sibling
+			// The kept records go to the purge file, which is deleted however the purge ends
 			try {
-				using var purgeStream = new FileStream(PurgeFilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
-				var purgedRecords = new StreamPagedList<KeyValuePair<byte[], byte[]>>(
-					StreamPagedListType.Dynamic,
-					_recordSerializer,
-					purgeStream,
-					_pageSize,
-					_fileDescriptor.Endianness
-				);
-				foreach (var latest in EnumerateLatestRecords())
-					if (keep(latest.Entry))
-						purgedRecords.Add(latest.Record);
-				purgeStream.Flush(true);
-			} catch {
-				Tools.Exceptions.ExecuteIgnoringException(() => Tools.FileSystem.DeleteFile(PurgeFilePath));
-				throw;
-			}
-			Tools.FileSystem.CreateBlankFile(PurgeDoneFilePath);
+				WritePurgeFile(keep);
 
-			// The dictionary closes its file, moves the sibling over it and reads the records of the file it opens, which is the old file if the move failed
-			UnsubscribeFromRecords(_records);
-			_records.Dispose();
-			try {
-				CompletePurge();
+				// The list stops reading the file that the transaction overwrites, and a new list reads the purged file. A purge that fails opens the file again
+				UnsubscribeFromRecords(_records);
+				_records.Dispose();
+				_records = null;
+				try {
+					CommitPurgeFile();
+					_records = OpenRecords(_file);
+					ReadIndex();
+				} catch {
+					Reopen();
+					throw;
+				} finally {
+					UpdateVersion();
+				}
 			} finally {
-				_records = OpenRecords();
-				ReadIndex();
-				UpdateVersion();
+				Tools.Exceptions.ExecuteIgnoringException(() => Tools.FileSystem.DeleteFile(PurgeFilePath));
 			}
+		}
+	}
+
+	/// <summary>
+	/// Reads the records when the access mode asks for it, which a derived dictionary calls at the end of its constructor. A load that fails closes the file, since
+	/// a constructor that throws leaves no dictionary to dispose.
+	/// </summary>
+	protected void ApplyAutoLoad() {
+		// A dictionary opened without loading is loaded by its user
+		if (!_accessMode.HasFlag(FileAccessMode.AutoLoad))
+			return;
+		try {
+			Load();
+		} catch {
+			using (EnterAccessScope())
+				Close();
+			throw;
 		}
 	}
 
@@ -372,6 +414,16 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 	/// Whether two values are equal, as <see cref="Contains(KeyValuePair{byte[], TValue})"/> and <see cref="Remove(KeyValuePair{byte[], TValue})"/> compare them.
 	/// </summary>
 	protected abstract bool ValueEquals(TValue x, TValue y);
+
+	// A checksum of keys under a random key of the dictionary's own, which nobody outside the process knows, so nobody can choose keys that share a hash
+	private static IItemChecksummer<byte[]> CreateKeyedChecksum() {
+		// The 64-bit hash folds into the lookup's 32-bit one
+		var hashKey = Tools.Crypto.GenerateCryptographicallyRandomBytes(SIPHASH_2_4.KeySize);
+		return new ActionChecksum<byte[]>(key => {
+			var hash = SIPHASH_2_4.Execute(hashKey, key);
+			return unchecked((int)(hash ^ (hash >> 32)));
+		});
+	}
 
 	// The checksum of a key, which picks the key's group in the lookup
 	private int GetHash(byte[] key) => _keyChecksum.CalculateChecksum(key);
@@ -458,26 +510,131 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 		}
 	}
 
-	// Moves a purge file that was marked done over the dictionary's file, or deletes one that was not, so the file holds every record or only the purged ones
-	private void CompletePurge() {
-		// A mark without a purge file is left when the move happened before the mark was deleted
-		if (File.Exists(PurgeDoneFilePath)) {
-			if (File.Exists(PurgeFilePath))
-				Tools.FileSystem.MoveFile(PurgeFilePath, _fileDescriptor.Path, overwrite: true);
-			Tools.FileSystem.DeleteFile(PurgeDoneFilePath);
-		} else if (File.Exists(PurgeFilePath))
+	// Writes the latest record of each key whose lookup entry is kept to the purge file, in the order of the records, and flushes it to the disk
+	private void WritePurgeFile(Predicate<TIndexEntry> keep) {
+		// The purge file is a list of the same pages as the dictionary's file, so its bytes can replace the file's
+		using var purgeStream = new FileStream(PurgeFilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+		var purgedRecords = new StreamPagedList<KeyValuePair<byte[], byte[]>>(
+			StreamPagedListType.Dynamic,
+			_recordSerializer,
+			purgeStream,
+			_pageSize,
+			_fileDescriptor.Endianness
+		);
+		foreach (var latest in EnumerateLatestRecords())
+			if (keep(latest.Entry))
+				purgedRecords.Add(latest.Record);
+		purgeStream.Flush(true);
+	}
+
+	// Overwrites the dictionary's open file with the purge file's bytes in a file transaction, whose header lets the next opening finish or undo it. The open file is
+	// enlisted, so the dictionary never lets it go
+	private void CommitPurgeFile() {
+		// A transaction whose commit fails keeps its header, and the file keeps the commit's pages, for the opening that finishes it
+		using var transaction = new FileTransaction(PurgeTransactionFilePath, _fileDescriptor.PagesDirectoryPath);
+		var file = transaction.EnlistFile(_file, false);
+		using (var purgeStream = File.OpenRead(PurgeFilePath))
+		using (var fileStream = new ExtendedMemoryStream(file)) {
+			Tools.Streams.RouteStream(purgeStream, fileStream, purgeStream.Length, Sphere10FrameworkDefaults.TransactionalPageBufferOperationBlockSize);
+			fileStream.SetLength(purgeStream.Length);
+		}
+		transaction.Commit();
+	}
+
+	// Finishes or undoes a purge that a crash or a failure interrupted, so the file holds every record or only the purged ones, and deletes the purge file
+	private void RecoverPurge() {
+		// Reopening the transaction from its header commits the file if the transaction was committing and rolls it back otherwise
+		if (File.Exists(PurgeTransactionFilePath))
+			new FileTransaction(PurgeTransactionFilePath, _fileDescriptor.PagesDirectoryPath).Dispose();
+
+		// The purge file was only read while the transaction wrote the file
+		if (File.Exists(PurgeFilePath))
 			Tools.FileSystem.DeleteFile(PurgeFilePath);
 	}
 
-	// Opens the list of records over the dictionary's file, relaying its transaction events as the dictionary's
-	private TransactionalDynamicStreamPagedList<KeyValuePair<byte[], byte[]>> OpenRecords() {
-		// The list loads its pages at once when the access mode asks for it
-		var records = new TransactionalDynamicStreamPagedList<KeyValuePair<byte[], byte[]>>(_fileDescriptor, _recordSerializer, _pageSize, _accessMode);
+	// Opens the file and its list of records, after finishing or undoing a purge that a crash or failure interrupted, and closes whatever opened if a step fails
+	private void Open() {
+		// A dictionary opened for reading leaves an interrupted purge to the next writer
+		try {
+			if (!IsReadOnly)
+				RecoverPurge();
+			_file = OpenFile();
+			_records = OpenRecords(_file);
+		} catch {
+			Close();
+			throw;
+		}
+	}
+
+	// Opens the dictionary's file, which finishes a commit or rollback that a crash interrupted, and rolls back the uncommitted pages that a crash left, since the
+	// dictionary never keeps changes uncommitted across an opening. A file opened for reading is refused while such pages wait, since a reader cannot discard them
+	private TransactionalStream OpenFile() {
+		// A reader would read the uncommitted pages as if they were committed
+		if (IsReadOnly && TransactionalFileMappedBuffer.HasPendingState(_fileDescriptor))
+			throw new InvalidOperationException("Uncommitted pages that a crash left wait beside the file, which opening it for writing discards");
+		var file = new TransactionalStream(_fileDescriptor, _accessMode.WithoutAutoLoad());
+		try {
+			if (file.RequiresLoad)
+				file.Load();
+			if (!IsReadOnly && file.AsBuffer.Dirty)
+				file.Rollback();
+			return file;
+		} catch {
+			file.Dispose();
+			throw;
+		}
+	}
+
+	// Opens a list of records over the dictionary's file, which stays open when the list closes, relaying the list's transaction events as the dictionary's
+	private TransactionalDynamicStreamPagedList<KeyValuePair<byte[], byte[]>> OpenRecords(TransactionalStream file) {
+		// The list reads its pages at once when the access mode asks for it
+		var records = new TransactionalDynamicStreamPagedList<KeyValuePair<byte[], byte[]>>(
+			file,
+			_recordSerializer,
+			_pageSize,
+			_fileDescriptor.Endianness,
+			_accessMode.HasFlag(FileAccessMode.AutoLoad)
+		);
 		records.Committing += RelayCommitting;
 		records.Committed += RelayCommitted;
 		records.RollingBack += RelayRollingBack;
 		records.RolledBack += RelayRolledBack;
 		return records;
+	}
+
+	// Closes the list of records and the file, which rolls back what was not committed but keeps a commit that began for the next opening to finish
+	private void Close() {
+		// The dictionary stops relaying the list's events first, since closing the file rolls back
+		var records = _records;
+		var file = _file;
+		_records = null;
+		_file = null;
+		try {
+			if (records is not null) {
+				UnsubscribeFromRecords(records);
+				records.Dispose();
+			}
+		} finally {
+			file?.Dispose();
+		}
+	}
+
+	// Closes the file after a purge failed and opens it again as the next opening would, which finishes or undoes the purge. A dictionary that cannot open its file
+	// again stays closed, and loading opens it
+	private void Reopen() {
+		// The lookup is read again from whatever the file holds
+		Close();
+		_index.Clear();
+		RequiresLoad = true;
+		try {
+			Open();
+			ReadIndex();
+			RequiresLoad = false;
+		} catch {
+			// The purge's own failure is the one reported, and loading tries again
+			Close();
+			_index.Clear();
+		}
 	}
 
 	// Stops relaying the transaction events of a list of records that is about to close
@@ -513,6 +670,13 @@ public abstract class BSOBDictionaryBase<TValue, TIndexEntry> : DictionaryBase<b
 		// The file refuses writes too, but the dictionary refuses before it changes anything
 		if (IsReadOnly)
 			throw new NotSupportedException("The dictionary is read-only");
+	}
+
+	// Refuses to commit or roll back a dictionary whose file a failed purge closed
+	private void CheckOpen() {
+		// Loading opens the file again
+		if (_records is null)
+			throw new InvalidOperationException("A purge that failed closed the dictionary's file, which loading opens again");
 	}
 
 	// Refuses to use a dictionary whose records have not been read

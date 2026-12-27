@@ -23,7 +23,10 @@ public class BSOBDictionary : BSOBDictionaryBase<byte[], long> {
 	/// Opens the dictionary stored in the file <paramref name="fileDescriptor"/> names, whose list holds <paramref name="pageSize"/> records per page, and reads
 	/// its records when <paramref name="accessMode"/> asks for it.
 	/// </summary>
-	/// <param name="keyChecksum">Checksum of a key that picks its group in the in-memory lookup, the MurmurHash3 of the key's bytes when null</param>
+	/// <param name="keyChecksum">
+	/// Checksum of a key that picks its group in the in-memory lookup, a <see cref="SIPHASH_2_4"/> of the key's bytes under a random key of the dictionary's own
+	/// when null
+	/// </param>
 	public BSOBDictionary(
 		Sphere10FrameworkFileDescriptor fileDescriptor,
 		long pageSize = Sphere10FrameworkDefaults.BSOBPageSize,
@@ -31,12 +34,8 @@ public class BSOBDictionary : BSOBDictionaryBase<byte[], long> {
 		FileAccessMode accessMode = FileAccessMode.Default
 	) : base(fileDescriptor, pageSize, keyChecksum, accessMode) {
 		// The records are read once the dictionary is complete
-		if (accessMode.HasFlag(FileAccessMode.AutoLoad))
-			Load();
+		ApplyAutoLoad();
 	}
-
-	/// <summary>Commits the dictionary, then replaces its file with one holding only the latest record of each key, which drops replaced and removed records.</summary>
-	public void Purge() => Purge(static _ => true);
 
 	/// <summary>The index entry is the record's index.</summary>
 	protected override long GetRecordIndex(long indexEntry) => indexEntry;
@@ -78,7 +77,10 @@ public class BSOBDictionary<TTrait> : BSOBDictionaryBase<(TTrait Trait, byte[] V
 	/// its records when <paramref name="accessMode"/> asks for it.
 	/// </summary>
 	/// <param name="traitSerializer">Serializer of constant size for the traits, the default serializer of <typeparamref name="TTrait"/> when null</param>
-	/// <param name="keyChecksum">Checksum of a key that picks its group in the in-memory lookup, the MurmurHash3 of the key's bytes when null</param>
+	/// <param name="keyChecksum">
+	/// Checksum of a key that picks its group in the in-memory lookup, a <see cref="SIPHASH_2_4"/> of the key's bytes under a random key of the dictionary's own
+	/// when null
+	/// </param>
 	public BSOBDictionary(
 		Sphere10FrameworkFileDescriptor fileDescriptor,
 		IItemSerializer<TTrait> traitSerializer = null,
@@ -96,12 +98,8 @@ public class BSOBDictionary<TTrait> : BSOBDictionaryBase<(TTrait Trait, byte[] V
 		_endianness = fileDescriptor.Endianness;
 
 		// The records are read once the dictionary is complete
-		if (accessMode.HasFlag(FileAccessMode.AutoLoad))
-			Load();
+		ApplyAutoLoad();
 	}
-
-	/// <summary>Commits the dictionary, then replaces its file with one holding only the latest record of each key, which drops replaced and removed records.</summary>
-	public void Purge() => Purge(static _ => true);
 
 	/// <summary>
 	/// Commits the dictionary, then replaces its file with one holding the latest record of each key whose trait is not before <paramref name="before"/>, which also
