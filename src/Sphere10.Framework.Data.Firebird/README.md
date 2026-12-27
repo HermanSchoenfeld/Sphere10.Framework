@@ -4,7 +4,7 @@
 
 `Sphere10.Framework.Data.Firebird` connects the shared `IDAC` data-access abstraction of [Sphere10.Framework.Data](../Sphere10.Framework.Data/README.md) to Firebird through FirebirdSql.Data.FirebirdClient. Use it when an application built on the shared DAC, scope and SQL-builder APIs works with a Firebird server or an embedded Firebird database.
 
-The package supplies `FirebirdDAC` and `FirebirdCorrectingReader`, and SQL text comes from `FirebirdSQLBuilder` in the shared package. Unlike the other providers, it has no `Tools.Firebird` helper class and no database manager.
+The package supplies `FirebirdDAC`, and SQL text comes from `FirebirdSQLBuilder` in the shared package. Unlike the other providers, it has no `Tools.Firebird` helper class and no database manager.
 
 ## 📦 Installation
 
@@ -54,13 +54,12 @@ Types declared in the project folder itself:
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`FirebirdCorrectingReader`](FirebirdCorrectingReader.cs) | class | `DataReaderDecorator` that reorders the bytes of `Guid` values read from Firebird into RFC 4122 order, with a static `CorrectGuid` for single values. |
-| [`FirebirdDAC`](FirebirdDAC.cs) | class | `DACBase` for Firebird server and embedded databases that reports `Firebird` or `FirebirdFile`, corrects `Guid` values and runs `CREATE` statements in a transaction before the other statements of a batch. |
+| [`FirebirdDAC`](FirebirdDAC.cs) | class | `DACBase` for Firebird server and embedded databases that reports `Firebird` or `FirebirdFile` and runs `CREATE` statements in a transaction before the other statements of a batch. |
 <!-- domains:end -->
 
 ## 🧩 Public API
 
-`FirebirdCorrectingReader` is in `Sphere10.Framework.Data.Firebird`, and the other types are in `Sphere10.Framework.Data`.
+The types are in `Sphere10.Framework.Data`.
 
 | API | Purpose |
 |---|---|
@@ -75,7 +74,6 @@ Types declared in the project folder itself:
 | `CreateConnection()`, `CreateOpenConnection()` | Create a caller-owned `FbConnection`, closed or opened. |
 | `CreateSQLBuilder()` | Returns a new `FirebirdSQLBuilder` as `ISQLBuilder`. |
 | `GetSchema()` | Reads table, column, key and trigger metadata, as described below. |
-| `FirebirdCorrectingReader` | A reader decorator that converts `Guid` values, as described under bound parameters. |
 | `DACFactory.CreateDAC(DBMSType.Firebird, connectionString)` | Creates a `FirebirdDAC` by type name, so that an application can choose the provider at run time. `DBMSType.FirebirdFile` creates the same type. |
 
 ## 🔧 Connection configuration
@@ -185,7 +183,7 @@ using (var scope = dac.EnterScope()) {
 
 The `CAST` gives Firebird a type for the parameter in the select list. The `Transaction` assignment attaches the command to any local transaction that the scope inherited, as the DAC's own methods do. Dispose commands and readers before their scope ends. `scope.Connection` belongs to the scope, so its `Close` and `Dispose` methods throw. A reader from `ExecuteReader` needs an outer scope that stays open while the reader is consumed, whereas `ExecuteQuery` returns a materialized `DataTable`.
 
-`ExecuteScalar` and the readers from `ExecuteReader` pass `Guid` values through `FirebirdCorrectingReader.CorrectGuid`, which reverses the byte order of the first three GUID groups on little-endian machines. `ExecuteQuery` reads through `ExecuteReader`, so its results are converted too. A command you create yourself returns the provider's values unchanged, so wrap its reader in `new FirebirdCorrectingReader(reader)` to read GUIDs the same way. The builder writes `Guid` literals with `CHAR_TO_UUID('...')`.
+FirebirdClient reads and writes `CHAR(16) CHARACTER SET OCTETS` values as `Guid` values in RFC 4122 byte order, the order that `CHAR_TO_UUID` and `UUID_TO_CHAR` use, and the DAC returns them unchanged. The builder writes `Guid` literals with `CHAR_TO_UUID('...')`, so a `Guid` written as a literal, as a parameter or by `BulkInsert` reads back as the same value, from the DAC or from a command you create yourself.
 
 ## 🔄 Transactions and lifecycle
 
@@ -349,7 +347,7 @@ The user needs permission to create databases on the server, and the path is res
 - [Sphere10.Framework](../Sphere10.Framework/README.md) — guards, logging and the transactional scope base classes.
 - [Sphere10.Framework.Windows.Forms.Firebird](../Sphere10.Framework.Windows.Forms.Firebird/README.md) — Windows Forms connection editors for server and embedded Firebird databases.
 - [Sphere10.Framework.Data.NHibernate](../Sphere10.Framework.Data.NHibernate/README.md) — NHibernate integration for the shared data layer.
-- [FirebirdDAC](FirebirdDAC.cs), [FirebirdCorrectingReader](FirebirdCorrectingReader.cs) and the shared [FirebirdSQLBuilder](../Sphere10.Framework.Data/SQLBuilder/FirebirdSQLBuilder.cs) — provider and dialect implementation.
+- [FirebirdDAC](FirebirdDAC.cs) and the shared [FirebirdSQLBuilder](../Sphere10.Framework.Data/SQLBuilder/FirebirdSQLBuilder.cs) — provider and dialect implementation.
 
 From the repository root:
 

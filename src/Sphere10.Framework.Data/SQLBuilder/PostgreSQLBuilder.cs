@@ -220,6 +220,8 @@ public class PostgreSQLBuilder : SQLBuilderBase {
 				return typeof(DateTime);
 			case "TIMESTAMP WITH TIME ZONE":
 			case "TIMESTAMPTZ":
+				// Npgsql 6 and later read an instant as a UTC DateTime, and only a time of day with a time zone as a DateTimeOffset
+				return typeof(DateTime);
 			case "TIME WITH TIME ZONE":
 			case "TIMETZ":
 				return typeof(DateTimeOffset);

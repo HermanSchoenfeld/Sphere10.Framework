@@ -16,8 +16,11 @@ using System.Transactions;
 
 namespace Sphere10.Framework.Data;
 
+/// <summary>
+/// Runs SQL against SQL Server through Microsoft.Data.SqlClient, with <see cref="MSSQLBuilder"/> statements, batches that run in one transaction and a
+/// bulk insert through <see cref="SqlBulkCopy"/>.
+/// </summary>
 public class MSSQLDAC : DACBase {
-
 	public MSSQLDAC(string connectionString, ILogger logger = null)
 		: base(connectionString, logger) {
 	}
@@ -64,14 +67,21 @@ public class MSSQLDAC : DACBase {
 		yield return "COMMIT TRANSACTION;";
 	}
 
+	/// <summary>
+	/// Copies the rows with <see cref="SqlBulkCopy"/> on the scope's connection, within its transaction when it has one. No column mappings are set, so
+	/// the table's columns must match the database table's by position. The timeout becomes <see cref="SqlBulkCopy.BulkCopyTimeout"/>, rounded up to
+	/// whole seconds and at most <see cref="int.MaxValue"/>, and zero means no limit.
+	/// </summary>
 	public override void BulkInsert(DataTable table, BulkInsertOptions bulkInsertOptions, TimeSpan timeout) {
+		// Copy within the scope's transaction, if it has one
 		using (var scope = this.EnterScope()) {
 			using (var copy = new SqlBulkCopy(
 				       (SqlConnection)((RestrictedConnection)scope.Connection).DangerousInternalConnection,
 				       ConvertOptions(bulkInsertOptions),
 				       (SqlTransaction)(scope.Transaction as RestrictedTransaction)?.DangerousInternalTransaction
 			       )) {
-				copy.BulkCopyTimeout = (int)Math.Round(timeout.TotalSeconds, 0);
+				// Round the timeout up to whole seconds, so that a timeout under a second does not become zero, which means no limit
+				copy.BulkCopyTimeout = GetRemainingBulkInsertSeconds(timeout, TimeSpan.Zero);
 				copy.DestinationTableName = table.TableName;
 				copy.WriteToServer(table);
 			}

@@ -118,6 +118,25 @@ public class MSSQLInsertTests {
 		Assert.That(rows, Is.EqualTo(new[] { (1, "Ann", (int?)1), (2, "Bob", (int?)null) }));
 	}
 
+	/// <summary>The longest timeout, and one under a second, are passed to SqlBulkCopy as whole seconds it accepts, and every row is written.</summary>
+	[TestCase(long.MaxValue)]
+	[TestCase(4000000L)]
+	public void BulkInsert_LongestOrSubSecondTimeout_InsertsEveryRow(long timeoutTicks) {
+		// Fill a table of two rows in the database table's column order, with a database table of its own for each case, since the cases share a database
+		var tableName = $"TimeoutRows{timeoutTicks}";
+		CreateRowsTable(tableName);
+		var table = new DataTable(tableName);
+		table.Columns.Add(new DataColumn("ID", typeof(int)) { AutoIncrement = true });
+		table.Columns.Add("Name", typeof(string));
+		table.Columns.Add("Amount", typeof(int));
+		table.Rows.Add(null, "Ann", 1);
+		table.Rows.Add(null, "Bob", 2);
+
+		// Insert it with the timeout, which rounds up to at least one second and at most int.MaxValue seconds
+		_dac.BulkInsert(table, BulkInsertOptions.Default, TimeSpan.FromTicks(timeoutTicks));
+		Assert.That(_dac.Count(tableName), Is.EqualTo(2));
+	}
+
 	/// <summary>Dropping a temporary table drops it and leaves the persistent table of the same name.</summary>
 	[Test]
 	public void DropTable_Temporary_LeavesThePersistentTableOfTheSameName() {

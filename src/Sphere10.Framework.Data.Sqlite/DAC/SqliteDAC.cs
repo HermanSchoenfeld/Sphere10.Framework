@@ -10,6 +10,7 @@ using System.Transactions;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Globalization;
 using System.Linq;
 using System.Data.SQLite;
 
@@ -20,6 +21,7 @@ namespace Sphere10.Framework.Data;
 /// prepared INSERT per row.
 /// </summary>
 public class SqliteDAC : DACBase {
+	private const string DateTimeLiteralFormat = "yyyy-MM-dd HH:mm:ss.fff";
 
 	public SqliteDAC(string connectionString, ILogger logger = null)
 		: base(connectionString, logger) {
@@ -54,6 +56,14 @@ public class SqliteDAC : DACBase {
 	/// </summary>
 	public override void BulkInsert(DataTable table, BulkInsertOptions bulkInsertOptions, TimeSpan timeout)
 		=> BulkInsertWithPreparedStatement(table, bulkInsertOptions, timeout);
+
+	/// <summary>
+	/// Binds a <see cref="DateTime"/> as the text that <see cref="SqliteSQLBuilder"/> literals write, with three fractional digits. SQLite compares
+	/// stored times as text, and System.Data.SQLite would otherwise write up to seven digits and drop trailing zeros, so a select by the literal of the
+	/// same time would miss the row.
+	/// </summary>
+	protected override object ConvertBulkInsertValue(object value)
+		=> value is DateTime dateTime ? dateTime.ToString(DateTimeLiteralFormat, CultureInfo.InvariantCulture) : value;
 
 	protected override DataTable GetDenormalizedTableDescriptions() {
 		DataTable result = new DataTable();

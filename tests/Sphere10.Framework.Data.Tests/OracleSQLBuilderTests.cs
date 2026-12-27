@@ -144,13 +144,18 @@ public class OracleSQLBuilderTests {
 	public void ConvertTypeToSQLType_MapsToOracleType(Type type, string maxLen, bool preferUnicode, string expected)
 		=> Assert.That(new OracleSQLBuilder().ConvertTypeToSQLType(type, preferUnicode, maxLen), Is.EqualTo(expected));
 
-	/// <summary>Each Oracle column type maps to a .NET type, with integer precisions mapping to the integer types.</summary>
+	/// <summary>
+	/// Each Oracle column type maps to a .NET type. Integer precisions map as ODP.NET reads them, to the smallest integer type that holds every value
+	/// of that many digits, apart from NUMBER(1), the builder's Boolean type.
+	/// </summary>
 	[TestCase("NUMBER(1,0)", typeof(bool))]
-	[TestCase("NUMBER(3,0)", typeof(byte))]
-	[TestCase("NUMBER(5,0)", typeof(short))]
-	[TestCase("NUMBER(10,0)", typeof(int))]
-	[TestCase("NUMBER(19,0)", typeof(long))]
-	[TestCase("NUMBER(20,0)", typeof(decimal))]
+	[TestCase("NUMBER(2,0)", typeof(short))]
+	[TestCase("NUMBER(4,0)", typeof(short))]
+	[TestCase("NUMBER(5,0)", typeof(int))]
+	[TestCase("NUMBER(9,0)", typeof(int))]
+	[TestCase("NUMBER(10,0)", typeof(long))]
+	[TestCase("NUMBER(18,0)", typeof(long))]
+	[TestCase("NUMBER(19,0)", typeof(decimal))]
 	[TestCase("NUMBER(19,4)", typeof(decimal))]
 	[TestCase("NUMBER", typeof(decimal))]
 	[TestCase("BINARY_DOUBLE", typeof(double))]
@@ -168,26 +173,29 @@ public class OracleSQLBuilderTests {
 	public void ConvertSQLTypeToType_MapsColumnType(string sqlType, Type expected)
 		=> Assert.That(new OracleSQLBuilder().ConvertSQLTypeToType(sqlType, null), Is.EqualTo(expected));
 
-	/// <summary>The column type of each .NET type maps back to that type.</summary>
-	[TestCase(typeof(char))]
-	[TestCase(typeof(string))]
-	[TestCase(typeof(byte))]
-	[TestCase(typeof(bool))]
-	[TestCase(typeof(Guid))]
-	[TestCase(typeof(short))]
-	[TestCase(typeof(int))]
-	[TestCase(typeof(long))]
-	[TestCase(typeof(decimal))]
-	[TestCase(typeof(float))]
-	[TestCase(typeof(double))]
-	[TestCase(typeof(DateTime))]
-	[TestCase(typeof(DateTimeOffset))]
-	[TestCase(typeof(byte[]))]
-	public void ConvertTypeToSQLType_ReadsBackAsTheSameType(Type type) {
+	/// <summary>
+	/// The column type of each .NET type maps back to a type that holds all its values. Integers read back one size wider, because a NUMBER(p) that
+	/// holds every value of the type also holds values beyond it, such as NUMBER(10), which holds both int.MaxValue and 9,999,999,999.
+	/// </summary>
+	[TestCase(typeof(char), typeof(char))]
+	[TestCase(typeof(string), typeof(string))]
+	[TestCase(typeof(byte), typeof(short))]
+	[TestCase(typeof(bool), typeof(bool))]
+	[TestCase(typeof(Guid), typeof(Guid))]
+	[TestCase(typeof(short), typeof(int))]
+	[TestCase(typeof(int), typeof(long))]
+	[TestCase(typeof(long), typeof(decimal))]
+	[TestCase(typeof(decimal), typeof(decimal))]
+	[TestCase(typeof(float), typeof(float))]
+	[TestCase(typeof(double), typeof(double))]
+	[TestCase(typeof(DateTime), typeof(DateTime))]
+	[TestCase(typeof(DateTimeOffset), typeof(DateTimeOffset))]
+	[TestCase(typeof(byte[]), typeof(byte[]))]
+	public void ConvertTypeToSQLType_ReadsBackAsATypeThatHoldsItsValues(Type type, Type expected) {
 		// Map the type to a column type and back
 		var builder = new OracleSQLBuilder();
 		var sqlType = builder.ConvertTypeToSQLType(type);
-		Assert.That(builder.ConvertSQLTypeToType(sqlType, null), Is.EqualTo(type));
+		Assert.That(builder.ConvertSQLTypeToType(sqlType, null), Is.EqualTo(expected));
 	}
 
 	/// <summary>The builder's text with line feeds as line breaks.</summary>

@@ -282,7 +282,7 @@ rows.Rows.Add(4, 0);
 dac.BulkInsert(rows, BulkInsertOptions.Default, TimeSpan.FromMinutes(1));
 ```
 
-`BulkInsertOptions.KeepIdentity` maps to `SqlBulkCopyOptions.KeepIdentity`, and `BulkInsertOptions.MaintainForeignKeys` maps to `SqlBulkCopyOptions.CheckConstraints`. No column mappings are set, so the `DataTable` columns must match the destination columns by position. The timeout becomes `SqlBulkCopy.BulkCopyTimeout`, rounded to whole seconds.
+`BulkInsertOptions.KeepIdentity` maps to `SqlBulkCopyOptions.KeepIdentity`, and `BulkInsertOptions.MaintainForeignKeys` maps to `SqlBulkCopyOptions.CheckConstraints`. No column mappings are set, so the `DataTable` columns must match the destination columns by position. The timeout becomes `SqlBulkCopy.BulkCopyTimeout`, rounded up to whole seconds and at most `int.MaxValue`, so that a timeout under a second still limits the copy. Zero means no limit.
 
 ## 🗂️ Schema and SQL dialect
 

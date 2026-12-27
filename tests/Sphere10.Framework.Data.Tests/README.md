@@ -28,6 +28,12 @@ Run the SQL Server insert fixture, which needs a server as described below:
 dotnet test tests/Sphere10.Framework.Data.Tests/Sphere10.Framework.Data.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~MSSQLInsertTests"
 ```
 
+Run the forms fixtures:
+
+```powershell
+dotnet test tests/Sphere10.Framework.Data.Tests/Sphere10.Framework.Data.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~Sphere10.Framework.Data.Tests.Forms"
+```
+
 ## Requirements
 
 The default run needs no database server. `DACTestFixture.DBMS` currently supplies only `DBMSType.Sqlite`, so database-backed cases create and drop temporary SQLite files. `MSSQLToolTest` is ignored by default. When it is enabled, it needs a SQL Server instance on `localhost` that accepts the `sa` login.
@@ -46,12 +52,13 @@ Fixtures for the core data-access library and its providers.
 | [CsvExportTests](CsvExportTests.cs) | CSV export framing, escaping of structural characters, multi-character delimiters, culture formatting and zero-column tables. |
 | [CsvReaderDisposalTests](CsvReaderDisposalTests.cs) | A closed CSV data reader rejects reads, navigation and field access. |
 | [DACDecoratorEventTests](DACDecoratorEventTests.cs) | `IDAC` decorators forward execution events with the original sender and SQL, and unsubscribe correctly. |
+| [DACBaseTests](DACBaseTests.cs) | `GetSchema` reading the text 0 and 1 flags that the Firebird, MySQL, PostgreSQL and Oracle providers return, through a SQLite DAC that reports them that way, and the bulk-insert timeout's rounding and clamping. |
 | [DACScopeTests](DACScopeTests.cs) | Connection reuse across nested and asynchronous scopes, commit, rollback and nested or consecutive transactions. |
 | [DACTests](DACTests.cs) | Basic row insertion through a temporary database. |
 | [DataAccessScopeDisposalTests](DataAccessScopeDisposalTests.cs) | NHibernate `DataAccessScope` asynchronous disposal and close or flush failures. |
 | [DecimalColumnTypeTests](DecimalColumnTypeTests.cs) | NHibernate's `DecimalColumnConvention` leaves existing decimal column definitions unchanged, and `DecimalColumnType` reads SQLite `NUMERIC` values back exactly. |
 | [ExtractedDataSetTests](ExtractedDataSetTests.cs) | Binary and XML `DataSet` stream formats, legacy namespace reading, subset schemas, truncation errors and `BoundDataView` editing. |
-| [MSSQLInsertTests](MSSQLInsertTests.cs) | `InsertMany` beyond 1,000 rows, `BulkInsert`, and a temporary `DropTable` that leaves the persistent table of the same name, against a live SQL Server (explicit). |
+| [MSSQLInsertTests](MSSQLInsertTests.cs) | `InsertMany` beyond 1,000 rows, `BulkInsert` with ordinary, sub-second and maximum timeouts, and a temporary `DropTable` that leaves the persistent table of the same name, against a live SQL Server (explicit). |
 | [MSSQLProviderCompatibilityTests](MSSQLProviderCompatibilityTests.cs) | SQL Server connection strings, Entra authentication providers, encryption defaults, application intent and network library prefixes, without opening a connection. |
 | [MSSQLToolTest](MSSQLToolTest.cs) | `Tools.MSSQL` database existence, creation and drop against a live server (ignored by default). |
 | [MySQLBuilderTests](MySQLBuilderTests.cs) | MySQL builder output for many-row inserts, literals, default values, variables, `FROM DUAL`, temporary tables and type mapping in both directions. |

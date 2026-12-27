@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace Sphere10.Framework.Data;
 
@@ -97,8 +98,9 @@ public class MySQLBuilder : SQLBuilderBase {
 	}
 
 	/// <summary>
-	/// Emits a literal value. Text escapes backslashes, which MySQL reads as escape characters unless the NO_BACKSLASH_ESCAPES mode is set,
-	/// and binary values are hexadecimal literals.
+	/// Emits a literal value. Text doubles its single quotes, which MySQL reads the same way in every SQL mode. Text with a backslash is a hexadecimal
+	/// literal of its UTF-8 bytes with a <c>_utf8mb4</c> introducer, because MySQL reads a backslash in a quoted literal as an escape character unless
+	/// the NO_BACKSLASH_ESCAPES mode is set, which the builder cannot know. Binary values are hexadecimal literals.
 	/// </summary>
 	public override ISQLBuilder Literal(object value) {
 		// A missing value is NULL
@@ -108,8 +110,8 @@ public class MySQLBuilder : SQLBuilderBase {
 		// Text and binary values have MySQL literals, and other values the ANSI ones
 		TypeSwitch.For(
 			value,
-			TypeSwitch.Case<string>(text => Emit("'").Emit(EscapeText(text)).Emit("'")),
-			TypeSwitch.Case<char>(character => Emit("'").Emit(EscapeText(character.ToString())).Emit("'")),
+			TypeSwitch.Case<string>(text => EmitTextLiteral(text)),
+			TypeSwitch.Case<char>(character => EmitTextLiteral(character.ToString())),
 			TypeSwitch.Case<byte[]>(bytes => Emit("X'").Emit(bytes.ToHexString(true)).Emit("'")),
 			TypeSwitch.Default(() => base.Literal(value))
 		);
@@ -265,7 +267,14 @@ public class MySQLBuilder : SQLBuilderBase {
 	}
 
 	/// <summary>
-	/// Doubles backslashes and single quotes, so that text reads back unchanged within a quoted literal.
+	/// Emits text as a literal that reads back unchanged in every SQL mode, quoted with its single quotes doubled, or as UTF-8 hexadecimal when it holds a
+	/// backslash.
 	/// </summary>
-	private static string EscapeText(string text) => text.Replace("\\", "\\\\").Replace("'", "''");
+	private void EmitTextLiteral(string text) {
+		// A backslash means one thing with NO_BACKSLASH_ESCAPES and another without it, while hexadecimal text means the same in both
+		if (text.Contains('\\'))
+			Emit("_utf8mb4 X'").Emit(Encoding.UTF8.GetBytes(text).ToHexString(true)).Emit("'");
+		else
+			Emit("'").Emit(text.Replace("'", "''")).Emit("'");
+	}
 }

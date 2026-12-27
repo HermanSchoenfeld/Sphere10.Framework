@@ -308,22 +308,26 @@ public abstract class DACBase : IDAC {
 	/// </summary>
 	/// <param name="timeout">The limit for the whole insert, or zero for no limit.</param>
 	/// <param name="elapsed">The time the insert has taken so far.</param>
-	/// <returns>The seconds left, at least one, or zero when there is no limit.</returns>
+	/// <returns>The seconds left, rounded up to between one and <see cref="int.MaxValue"/>, or zero when there is no limit.</returns>
 	/// <exception cref="TimeoutException">The insert has taken longer than <paramref name="timeout"/>.</exception>
 	protected static int GetRemainingBulkInsertSeconds(TimeSpan timeout, TimeSpan elapsed) {
 		// Zero means no limit, as it does for SqlBulkCopy and command timeouts
 		if (timeout <= TimeSpan.Zero)
 			return 0;
 
-		// Stop once the insert has run out of time, and otherwise give the next command at least one second
+		// Stop once the insert has run out of time, and otherwise give the next command at least one second. A longer time than an int holds is
+		// clamped, because .NET 8 converts an out-of-range double to int.MinValue
 		var remaining = timeout - elapsed;
 		if (remaining <= TimeSpan.Zero)
 			throw new TimeoutException($"The bulk insert did not complete within {timeout}");
-		return (int)Math.Max(1, Math.Ceiling(remaining.TotalSeconds));
+		return (int)Math.Clamp(Math.Ceiling(remaining.TotalSeconds), 1, int.MaxValue);
 	}
 
+	/// <summary>
+	/// Builds the table schemas from a provider's table descriptions, which hold one row per column with its table, type, flags and the keys it is in.
+	/// </summary>
 	private DBTableSchema[] NormalizeTables(DataTable denormalizedTableDescriptions) {
-
+		// Group the column rows by table, and build each table's columns, primary key, foreign keys and unique constraints from them
 		var sqlBuilder = CreateSQLBuilder();
 		return
 			(from row in denormalizedTableDescriptions.Rows.Cast<DataRow>()
@@ -343,7 +347,8 @@ public abstract class DACBase : IDAC {
 						 DataTypeLength = dataTypeLen,
 						 Precision = groupedRow.Get<int?>("Precision") ?? 0,
 						 Scale = groupedRow.Get<int?>("Scale") ?? 0,
-						 IsAutoIncrement = groupedRow.Get<bool?>("IsAutoIncrement") ?? false,
+						 // Providers give the flags as Booleans or as the text 0 or 1, both of which read as text 0 or 1
+						 IsAutoIncrement = groupedRow.Get<string>("IsAutoIncrement")?.Trim() == "1",
 						 Sequence = null,
 						 IsForeignKey = groupedRow["ForeignKeyName"] != DBNull.Value,
 						 IsNullable = groupedRow.Get<string>("IsNullable").Trim() == "1",
@@ -352,10 +357,10 @@ public abstract class DACBase : IDAC {
 						 CascadesOnUpdate = groupedRow.Get<string>("CascadeUpdate").Trim() == "1",
 						 CascadesOnDelete = groupedRow.Get<string>("CascadeDelete").Trim() == "1",
 						 Type = sqlBuilder.ConvertSQLTypeToType(dataType, dataTypeLen),
-
 					 }
 				 ).ToArray(),
 
+				 // The primary key is the columns that name one, in position order
 				 PrimaryKey =
 					 tableResults.Any(groupedRow => groupedRow["PrimaryKeyName"] != DBNull.Value)
 						 ? new DBPrimaryKeySchema {
@@ -370,6 +375,7 @@ public abstract class DACBase : IDAC {
 						 }
 						 : null,
 
+				 // Each foreign key groups the columns that share its name
 				 ForeignKeys = (
 					 from columnMetaData in tableResults
 					 where columnMetaData["ForeignKeyName"] != DBNull.Value
@@ -394,6 +400,7 @@ public abstract class DACBase : IDAC {
 					 }
 				 ).ToArray(),
 
+				 // Each unique constraint groups the columns that share its name
 				 UniqueConstraints = (
 					 from columnMetaData in tableResults
 					 where columnMetaData["UniqueName"] != DBNull.Value

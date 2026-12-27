@@ -20,6 +20,7 @@ namespace Sphere10.Framework.Data;
 /// Runs SQL against PostgreSQL through Npgsql, with <see cref="PostgreSQLBuilder"/> statements and a bulk insert through binary COPY.
 /// </summary>
 public class PostgreSQLDAC : DACBase {
+	private static readonly TimeSpan MaxImporterTimeout = TimeSpan.FromMilliseconds(int.MaxValue);
 
 	public PostgreSQLDAC(string connectionString, ILogger logger = null)
 		: base(connectionString, logger) {
@@ -96,9 +97,10 @@ WHERE a.attrelid = ")
 		var connection = (NpgsqlConnection)((RestrictedConnection)scope.Connection).DangerousInternalConnection;
 		var stopwatch = Stopwatch.StartNew();
 		using (var importer = connection.BeginBinaryImport(copyBuilder.ToString())) {
-			// The timeout limits each read and write as well as the whole insert. Zero leaves the connection's command timeout for each read and write
+			// The timeout limits each read and write as well as the whole insert. Zero leaves the connection's command timeout for each read and write, and
+			// a longer timeout than the socket's whole milliseconds hold is clamped to the longest it takes
 			if (timeout > TimeSpan.Zero)
-				importer.Timeout = timeout;
+				importer.Timeout = timeout < MaxImporterTimeout ? timeout : MaxImporterTimeout;
 			foreach (var row in rows) {
 				GetRemainingBulkInsertSeconds(timeout, stopwatch.Elapsed);
 				importer.StartRow();

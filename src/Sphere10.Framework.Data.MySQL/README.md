@@ -170,8 +170,8 @@ dac.BulkInsert(events, BulkInsertOptions.Default, TimeSpan.FromMinutes(1));
 - Columns are matched to the table's columns by name, in any order.
 - Columns marked `DataColumn.AutoIncrement` are left for the database to fill, unless the options include `BulkInsertOptions.KeepIdentity`. Deleted rows are skipped.
 - The rows join the scope's transaction, or are inserted within a transaction of their own that commits only after every row is written.
-- The timeout limits the whole insert, rounded to whole seconds, and zero means no limit. `MaintainForeignKeys` has no effect.
-- `MySqlBulkCopy` throws when the server skips rows, as it does for duplicate keys. Truncated or converted values only raise warnings, so `BulkInsert` throws a `SoftwareException` that lists them. Either way, an insert that owns its transaction commits nothing.
+- The timeout limits the whole insert, rounded up to whole seconds so that a timeout under a second still limits it, and zero means no limit. `MaintainForeignKeys` has no effect.
+- `MySqlBulkCopy` throws when the server skips rows, as it does for duplicate keys. Truncated or converted values only raise warnings, so `BulkInsert` throws a `SoftwareException` that lists the messages at the `Warning` or `Error` level. Notes, such as a decimal rounded to its column's scale or a time dropped from a `DATE`, pass. Either way, an insert that owns its transaction commits nothing when it throws.
 
 ## 🗂️ Schema and SQL dialect
 
@@ -195,7 +195,7 @@ foreach (var table in schema.Tables)
 | Many-row inserts | `InsertMany` emits `INSERT ... VALUES` statements of up to 1,000 rows each. |
 | Insert of default values | An `Insert` without values emits `INSERT INTO t () VALUES ()`. |
 | Temporary tables | `CreateTable` emits `CREATE TEMPORARY TABLE` for temporary and in-memory tables, adding `ENGINE=MEMORY` for in-memory ones, and `DropTable` emits `DROP TEMPORARY TABLE` for both. |
-| Literals | Text escapes backslashes as well as quotes, and `byte[]` values are `X'...'` hexadecimal literals. |
+| Literals | Text doubles its single quotes. Text that holds a backslash is a `_utf8mb4 X'...'` hexadecimal literal of its UTF-8 bytes, so that it reads back unchanged whether or not the server sets `NO_BACKSLASH_ESCAPES`. `byte[]` values are `X'...'` hexadecimal literals. |
 | `SELECT` without a table | `SelectValues` selects `FROM DUAL`. |
 | Column types | `ConvertTypeToSQLType` writes `bool` as `TINYINT(1)`, `Guid` as `CHAR(36) CHARACTER SET ascii`, `DateTime` as `DATETIME(3)` and text in `utf8mb4`, or `latin1` when Unicode is not preferred. Text and binary lengths up to 255 are `VARCHAR` and `VARBINARY`, and longer ones take the smallest `TEXT` or `BLOB` type that holds them. `ConvertSQLTypeToType` reads each of these back as the same .NET type. |
 | Sequence expression | `NextSequenceValue` throws `NotSupportedException`. |

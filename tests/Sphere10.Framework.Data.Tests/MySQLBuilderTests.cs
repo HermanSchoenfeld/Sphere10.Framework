@@ -37,22 +37,34 @@ public class MySQLBuilderTests {
 		Assert.That(Regex.Matches(builder.ToString(), "INSERT INTO").Count, Is.EqualTo(2));
 	}
 
-	/// <summary>Text literals double single quotes and escape backslashes.</summary>
+	/// <summary>Text literals double single quotes, which MySQL reads the same way whether or not NO_BACKSLASH_ESCAPES is set.</summary>
 	[Test]
-	public void Literal_Text_EscapesQuotesAndBackslashes() {
-		// Write text with a quote and a backslash
+	public void Literal_Text_DoublesQuotes() {
+		// Write text with a quote
 		var builder = new MySQLBuilder();
-		builder.Literal(@"O'Brien\Docs");
-		Assert.That(builder.ToString(), Is.EqualTo(@"'O''Brien\\Docs'"));
+		builder.Literal("O'Brien");
+		Assert.That(builder.ToString(), Is.EqualTo("'O''Brien'"));
 	}
 
-	/// <summary>A backslash character is escaped as it is in text.</summary>
+	/// <summary>
+	/// Text with a backslash is a hexadecimal literal of its UTF-8 bytes, because a backslash in a quoted literal is an escape character unless
+	/// NO_BACKSLASH_ESCAPES is set, and the builder cannot know the server's mode.
+	/// </summary>
 	[Test]
-	public void Literal_Character_EscapesBackslash() {
+	public void Literal_TextWithBackslash_EmitsHexadecimalUtf8Literal() {
+		// Write text with an accented letter, a quote and a backslash
+		var builder = new MySQLBuilder();
+		builder.Literal(@"Café's\Docs");
+		Assert.That(builder.ToString(), Is.EqualTo("_utf8mb4 X'436166C3A927735C446F6373'").IgnoreCase);
+	}
+
+	/// <summary>A backslash character is a hexadecimal literal, as it is in text.</summary>
+	[Test]
+	public void Literal_BackslashCharacter_EmitsHexadecimalUtf8Literal() {
 		// Write a backslash character
 		var builder = new MySQLBuilder();
 		builder.Literal('\\');
-		Assert.That(builder.ToString(), Is.EqualTo(@"'\\'"));
+		Assert.That(builder.ToString(), Is.EqualTo("_utf8mb4 X'5C'").IgnoreCase);
 	}
 
 	/// <summary>Binary values are hexadecimal literals.</summary>

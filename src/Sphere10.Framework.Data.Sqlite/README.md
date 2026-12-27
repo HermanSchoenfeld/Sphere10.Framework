@@ -252,6 +252,7 @@ Console.WriteLine(dac.Count("products", whereClause: "name IN ('Gadget', 'Gizmo'
 
 - Columns are matched to the table's columns by name, in any order.
 - Columns marked `DataColumn.AutoIncrement` are left for the database to fill, unless the options include `BulkInsertOptions.KeepIdentity`. Deleted rows are skipped.
+- `DateTime` values are stored as `yyyy-MM-dd HH:mm:ss.fff` text, as the builder's literals write them, so a query that compares the column with the literal of the same time finds the row. Times are kept to the millisecond.
 - The rows join the scope's transaction, or are inserted within a transaction of their own that commits only after every row is inserted.
 - The timeout limits the whole insert, and zero means no limit. `MaintainForeignKeys` has no effect.
 

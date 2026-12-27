@@ -146,6 +146,27 @@ public class SqliteBulkInsertTests : DACTestFixture {
 		Assert.That(dac.Count(TableName), Is.EqualTo(0));
 	}
 
+	/// <summary>
+	/// A <see cref="DateTime"/> is stored as the builder's literal writes it, with three fractional digits, so a select by that literal finds the row.
+	/// </summary>
+	[TestCase(0)]
+	[TestCase(250)]
+	public void BulkInsert_DateTime_IsStoredAsTheBuildersLiteral(int milliseconds) {
+		// Insert a time whose milliseconds end in zeros, which the driver's own format leaves out
+		using var dac = EnterCreateEmptyDatabaseScope(DBMSType.Sqlite);
+		dac.ExecuteNonQuery("CREATE TABLE Events (ID INTEGER PRIMARY KEY AUTOINCREMENT, At DATETIME NOT NULL)");
+		var at = new DateTime(2026, 12, 22, 10, 30, 15, milliseconds);
+		var table = new DataTable("Events");
+		table.Columns.Add("At", typeof(DateTime));
+		table.Rows.Add(at);
+		dac.BulkInsert(table, BulkInsertOptions.Default, TimeSpan.Zero);
+
+		// Select the row by the builder's literal of the same time, and read the time back unchanged
+		var literal = dac.CreateSQLBuilder().Literal(at).ToString();
+		Assert.That(dac.ExecuteScalar<long>($"SELECT COUNT(*) FROM Events WHERE At = {literal}"), Is.EqualTo(1));
+		Assert.That(dac.ExecuteScalar<DateTime>("SELECT At FROM Events"), Is.EqualTo(at));
+	}
+
 	/// <summary>InsertMany splits more rows than one statement holds into several statements, and a batch runs them all.</summary>
 	[Test]
 	public void InsertMany_MoreRowsThanOneStatementHolds_InsertsEveryRow() {

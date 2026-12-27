@@ -128,8 +128,9 @@ public class PostgreSQLBuilderTests {
 	[TestCase("double precision", typeof(double))]
 	[TestCase("date", typeof(DateTime))]
 	[TestCase("timestamp without time zone", typeof(DateTime))]
-	[TestCase("timestamp with time zone", typeof(DateTimeOffset))]
-	[TestCase("timestamptz", typeof(DateTimeOffset))]
+	[TestCase("timestamp with time zone", typeof(DateTime))]
+	[TestCase("timestamptz", typeof(DateTime))]
+	[TestCase("time with time zone", typeof(DateTimeOffset))]
 	[TestCase("time without time zone", typeof(TimeSpan))]
 	[TestCase("interval", typeof(TimeSpan))]
 	[TestCase("bytea", typeof(byte[]))]
@@ -159,13 +160,21 @@ public class PostgreSQLBuilderTests {
 	[TestCase(typeof(float))]
 	[TestCase(typeof(double))]
 	[TestCase(typeof(DateTime))]
-	[TestCase(typeof(DateTimeOffset))]
 	[TestCase(typeof(byte[]))]
 	public void ConvertTypeToSQLType_ReadsBackAsTheSameType(Type type) {
 		// Map the type to a column type and back
 		var builder = new PostgreSQLBuilder();
 		var sqlType = builder.ConvertTypeToSQLType(type);
 		Assert.That(builder.ConvertSQLTypeToType(sqlType, null), Is.EqualTo(type));
+	}
+
+	/// <summary>A <see cref="DateTimeOffset"/> is written to a timestamptz column, which Npgsql reads back as a UTC <see cref="DateTime"/>.</summary>
+	[Test]
+	public void ConvertTypeToSQLType_DateTimeOffset_ReadsBackAsDateTime() {
+		// Map the type to a column type and back
+		var builder = new PostgreSQLBuilder();
+		var sqlType = builder.ConvertTypeToSQLType(typeof(DateTimeOffset));
+		Assert.That(builder.ConvertSQLTypeToType(sqlType, null), Is.EqualTo(typeof(DateTime)));
 	}
 
 	/// <summary>The builder's text with line feeds as line breaks.</summary>

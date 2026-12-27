@@ -169,7 +169,7 @@ dac.BulkInsert(events, BulkInsertOptions.Default, TimeSpan.FromMinutes(1));
 - Columns marked `DataColumn.AutoIncrement` are left for the database to fill, unless the options include `BulkInsertOptions.KeepIdentity`. With `KeepIdentity`, `COPY` writes the given values, even to `GENERATED ALWAYS` identity columns, and leaves the column's sequence where it was, so set the sequence with `setval` before the database generates further values. Deleted rows are skipped.
 - `timestamp` columns receive a `DateTime`'s clock time, and `timestamptz` columns receive UTC, reading an unspecified `DateTime` as UTC. Numbers, Booleans and `char` values are converted when their .NET type differs from the column's type.
 - The rows join the scope's transaction, or are inserted within a transaction of their own that commits only after every row is written.
-- The timeout limits the whole insert. Zero sets no overall limit and leaves Npgsql's own import timeout unchanged. `MaintainForeignKeys` has no effect, because `COPY` fires the table's triggers and checks its constraints.
+- The timeout limits the whole insert. Zero sets no overall limit and leaves Npgsql's own import timeout unchanged. A timeout longer than about 24 days, the most Npgsql's import timeout holds, limits each read and write to that. `MaintainForeignKeys` has no effect, because `COPY` fires the table's triggers and checks its constraints.
 
 ## 🗂️ Schema and SQL dialect
 
@@ -196,7 +196,7 @@ foreach (var table in schema.Tables)
 | Many-row inserts | `InsertMany` emits `INSERT ... VALUES` statements of up to 1,000 rows each. |
 | Temporary tables | `CreateTable` emits `CREATE TEMPORARY TABLE` for temporary tables, and `DropTable` drops them from `pg_temp`, the session's temporary schema, so that a permanent table of the same name is never dropped. In-memory tables throw `NotSupportedException`. |
 | Literals | `bool` values are `TRUE` and `FALSE`, `byte[]` values are hexadecimal `bytea` literals, and `DateTimeOffset` values are `timestamptz` literals that keep their offset. |
-| Column types | `ConvertTypeToSQLType` writes `bool` as `BOOLEAN`, `Guid` as `UUID`, `DateTime` as `TIMESTAMP(3)`, `DateTimeOffset` as `TIMESTAMPTZ(3)`, `byte[]` as `BYTEA` and text as `VARCHAR(n)`, or `TEXT` for `MAX` and lengths beyond `VARCHAR`'s limit. `ConvertSQLTypeToType` reads each of these back as the same .NET type. `byte` becomes `SMALLINT`, because PostgreSQL has no single-byte integer. Arrays read as `Array` and user-defined types as `object`. |
+| Column types | `ConvertTypeToSQLType` writes `bool` as `BOOLEAN`, `Guid` as `UUID`, `DateTime` as `TIMESTAMP(3)`, `DateTimeOffset` as `TIMESTAMPTZ(3)`, `byte[]` as `BYTEA` and text as `VARCHAR(n)`, or `TEXT` for `MAX` and lengths beyond `VARCHAR`'s limit. `ConvertSQLTypeToType` reads each of these back as the same .NET type, apart from `DateTimeOffset`, whose `timestamptz` column reads back as `DateTime`, because Npgsql reads `timestamptz` values as UTC `DateTime` values. `time with time zone` reads as `DateTimeOffset`. `byte` becomes `SMALLINT`, because PostgreSQL has no single-byte integer. Arrays read as `Array` and user-defined types as `object`. |
 | Auto-increment toggles | `EnableAutoIncrementID` and `DisableAutoIncrementID` emit nothing. |
 | Statement terminator | `;` |
 

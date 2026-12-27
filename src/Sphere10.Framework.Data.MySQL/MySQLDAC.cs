@@ -54,8 +54,8 @@ public class MySQLDAC : DACBase {
 	/// Inserts the rows with <see cref="MySqlBulkCopy"/>, which streams them through LOAD DATA LOCAL INFILE, within the scope's transaction or a transaction
 	/// of its own. Columns are matched by name, and auto-increment columns are left to the database unless <see cref="BulkInsertOptions.KeepIdentity"/> is set.
 	/// The connection string must set AllowLoadLocalInfile=true and the server must enable local_infile. <see cref="MySqlBulkCopy"/> throws when the server
-	/// skips rows, as it does for duplicate keys, and LOAD DATA LOCAL reports truncated or converted values as warnings rather than errors, so any warning
-	/// fails the insert.
+	/// skips rows, as it does for duplicate keys, and LOAD DATA LOCAL reports truncated or converted values as warnings rather than errors, so a message at
+	/// the Warning or Error level fails the insert. Notes, such as a decimal rounded to its column's scale or a time dropped from a DATE, do not.
 	/// </summary>
 	public override void BulkInsert(DataTable table, BulkInsertOptions bulkInsertOptions, TimeSpan timeout) {
 		// Write the columns that the database does not generate, from the rows that are not deleted
@@ -71,13 +71,14 @@ public class MySQLDAC : DACBase {
 		if (ownsTransaction)
 			scope.BeginTransaction();
 
-		// Copy into the quoted table name, with the timeout in whole seconds, where zero means no limit
+		// Copy into the quoted table name, with the timeout rounded up to whole seconds, so that a timeout under a second does not become zero, which
+		// means no limit
 		var bulkCopy = new MySqlBulkCopy(
 			(MySqlConnection)((RestrictedConnection)scope.Connection).DangerousInternalConnection,
 			(MySqlTransaction)(scope.Transaction as RestrictedTransaction)?.DangerousInternalTransaction
 		) {
 			DestinationTableName = CreateSQLBuilder().TableName(table.TableName).ToString(),
-			BulkCopyTimeout = (int)Math.Round(timeout.TotalSeconds, 0)
+			BulkCopyTimeout = GetRemainingBulkInsertSeconds(timeout, TimeSpan.Zero)
 		};
 
 		// Map each written column by name, which MySqlBulkCopy quotes itself
@@ -85,11 +86,14 @@ public class MySQLDAC : DACBase {
 			bulkCopy.ColumnMappings.Add(new MySqlBulkCopyColumnMapping(column.Ordinal, column.ColumnName));
 		var result = bulkCopy.WriteToServer(rows, table.Columns.Count);
 
-		// MySqlBulkCopy throws when the server skips rows, but truncated or converted values only raise warnings
-		if (result.Warnings.Count > 0) {
-			var warnings = string.Join("; ", result.Warnings.Select(warning => warning.Message));
-			throw new SoftwareException("The bulk insert into '{0}' raised warnings: {1}", table.TableName, warnings);
-		}
+		// MySqlBulkCopy throws when the server skips rows, but truncated or converted values only raise warnings. Notes report values the column
+		// adjusted as designed, such as rounding to its scale, so they pass
+		var warnings = result.Warnings
+			.Where(warning => warning.Level?.ToUpperInvariant() is "WARNING" or "ERROR")
+			.Select(warning => warning.Message)
+			.ToArray();
+		if (warnings.Length > 0)
+			throw new SoftwareException("The bulk insert into '{0}' raised warnings: {1}", table.TableName, string.Join("; ", warnings));
 		if (ownsTransaction)
 			scope.Commit();
 	}

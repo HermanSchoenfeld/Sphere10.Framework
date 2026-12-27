@@ -173,8 +173,10 @@ public class OracleSQLBuilder : SQLBuilderBase {
 	}
 
 	/// <summary>
-	/// Converts an Oracle column type to a .NET type. NUMBER(p) without a scale maps by precision to the integer types that
-	/// <see cref="ConvertTypeToSQLType"/> writes (1 is a Boolean), and RAW(16) is a <see cref="Guid"/>.
+	/// Converts an Oracle column type to a .NET type. NUMBER(p) without a scale maps as ODP.NET reads it, to <see cref="short"/> up to 4 digits,
+	/// <see cref="int"/> up to 9 and <see cref="long"/> up to 18, and to <see cref="decimal"/> beyond. NUMBER(1) is a Boolean, as
+	/// <see cref="ConvertTypeToSQLType"/> writes them. The integer types that <see cref="ConvertTypeToSQLType"/> writes therefore read back one size wider,
+	/// because a NUMBER(p) that holds every value of a type also holds values beyond it. RAW(16) is a <see cref="Guid"/>.
 	/// </summary>
 	/// <param name="sqlType">The column type, such as <c>NUMBER(10,0)</c>, <c>NVARCHAR2(50)</c> or <c>TIMESTAMP(3) WITH TIME ZONE</c>.</param>
 	/// <param name="length">The character or byte length, used when <paramref name="sqlType"/> gives none.</param>
@@ -190,16 +192,15 @@ public class OracleSQLBuilder : SQLBuilderBase {
 			case "NUMBER":
 			case "NUMERIC":
 			case "DECIMAL":
-				// NUMBER without a precision, and any number with a scale, are decimals, and integer precisions map to the types that
-				// ConvertTypeToSQLType writes
+				// NUMBER without a precision, and any number with a scale, are decimals. Integer precisions map as ODP.NET reads them, to the smallest
+				// type that holds every value of that many digits, apart from NUMBER(1), which ConvertTypeToSQLType writes for Booleans
 				if (arguments.Length == 0 || (arguments.Length > 1 && arguments[1] != 0))
 					return typeof(decimal);
 				return arguments[0] switch {
 					1 => typeof(bool),
-					<= 3 => typeof(byte),
-					<= 5 => typeof(short),
-					<= 10 => typeof(int),
-					<= 19 => typeof(long),
+					<= 4 => typeof(short),
+					<= 9 => typeof(int),
+					<= 18 => typeof(long),
 					_ => typeof(decimal)
 				};
 			case "INTEGER":

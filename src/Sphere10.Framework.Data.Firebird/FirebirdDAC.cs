@@ -12,7 +12,6 @@ using System.Data;
 using System.Linq;
 using System.Transactions;
 using FirebirdSql.Data.FirebirdClient;
-using Sphere10.Framework.Data.Firebird;
 using IsolationLevel = System.Data.IsolationLevel;
 
 namespace Sphere10.Framework.Data;
@@ -22,7 +21,6 @@ namespace Sphere10.Framework.Data;
 /// of one prepared INSERT per row.
 /// </summary>
 public class FirebirdDAC : DACBase {
-
 	public FirebirdDAC(string connectionString, ILogger logger = null)
 		: base(connectionString, logger) {
 	}
@@ -55,17 +53,6 @@ public class FirebirdDAC : DACBase {
 		fbConn.EnlistTransaction(transaction);
 	}
 
-	public override object ExecuteScalar(string query) {
-		var result = base.ExecuteScalar(query);
-		if (result is Guid) {
-			result = FirebirdCorrectingReader.CorrectGuid((Guid)result);
-		}
-		return result;
-	}
-
-
-	public override IDataReader ExecuteReader(string query) => new FirebirdCorrectingReader(base.ExecuteReader(query));
-
 	/// <summary>
 	/// Inserts the rows with one prepared INSERT statement per row, within the scope's transaction or a transaction of its own, since Firebird has no bulk copy.
 	/// Columns are matched by name, and auto-increment columns are left to the database unless <see cref="BulkInsertOptions.KeepIdentity"/> is set.
@@ -93,7 +80,12 @@ public class FirebirdDAC : DACBase {
 		return results.ToArray();
 	}
 
+	/// <summary>
+	/// Runs the statements one at a time in one transaction and returns the tables they select. FirebirdClient reads Guid values in RFC 4122 order, as
+	/// CHAR_TO_UUID writes them, so the readers' values need no conversion.
+	/// </summary>
 	protected DataTable[] ExecuteStatementBatch(IEnumerable<string> statements) {
+		// Run every statement on one command within the scope's transaction, and log the failure before rethrowing it
 		try {
 			var results = new List<DataTable>();
 			using (var scope = this.EnterScope()) {
@@ -107,9 +99,8 @@ public class FirebirdDAC : DACBase {
 						command.CommandText = statement;
 						Log.Debug(Environment.NewLine + statement);
 						try {
-							using (var reader = new FirebirdCorrectingReader(command.ExecuteReader(CommandBehavior.Default))) {
+							using (var reader = command.ExecuteReader(CommandBehavior.Default))
 								results.AddRange(reader.ToDataTables());
-							}
 						} catch (Exception error) {
 							throw new SoftwareException(error, "An error happened excuting statement: '{0}", statement);
 						}
