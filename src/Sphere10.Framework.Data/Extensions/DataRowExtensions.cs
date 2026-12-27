@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Data;
 
@@ -34,7 +35,8 @@ public static class DataRowExtensions {
 			return row[column] != DBNull.Value ? (T)row[column] : default(T);
 		}
 
-		return Tools.Parser.Parse<T>(ObjectToString(row[column]));
+		// A value of another type converts through its invariant text, so the result does not depend on the thread's culture
+		return Tools.Parser.Parse<T>(ObjectToString(row[column]), CultureInfo.InvariantCulture);
 	}
 
 	public static IEnumerable<T> GetMany<T>(this DataRow row, params string[] columnNames) {
@@ -55,7 +57,13 @@ public static class DataRowExtensions {
 		if (o == null || o == DBNull.Value) {
 			return string.Empty;
 		}
-		return Tools.Object.ToSQLString(o).Trim('\'');
+
+		// Text is taken as it is stored, and any other value as its SQL literal without the quotes
+		return o switch {
+			string text => text,
+			char character => character.ToString(),
+			_ => Tools.Object.ToSQLString(o).Trim('\'')
+		};
 	}
 }
 

@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Globalization;
 using Sphere10.Framework;
 
 // ReSharper disable CheckNamespace
@@ -19,6 +20,9 @@ public static class Parser {
 
 	public static T Parse<T>(string input)
 		=> GenericParser.Parse<T>(input);
+
+	public static T Parse<T>(string input, CultureInfo culture)
+		=> GenericParser.Parse<T>(input, culture);
 
 	public static T SafeParse<T>(string input, T defaultValue = default)
 		=> GenericParser.SafeParse<T>(input, defaultValue);

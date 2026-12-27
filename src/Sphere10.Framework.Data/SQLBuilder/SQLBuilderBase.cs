@@ -429,7 +429,8 @@ public abstract class SQLBuilderBase : ISQLBuilder {
 				}
 				return o;
 			});
-			CurrentStatement.Item2.AppendFormat(statement, formatArgs2.ToArray());
+			// A number or date in a placeholder is written as SQL reads it, whatever the thread's culture
+			CurrentStatement.Item2.Append(string.Format(CultureInfo.InvariantCulture, statement, formatArgs2.ToArray()));
 		} else {
 			CurrentStatement.Item2.Append(statement);
 		}

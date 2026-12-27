@@ -67,7 +67,8 @@ Fixtures for the core data-access library and its providers.
 | [OracleSQLBuilderTests](OracleSQLBuilderTests.cs) | Oracle builder output for `UNION ALL` inserts, `FROM DUAL` selects, literals, `CURRVAL`, temporary tables and type mapping in both directions. |
 | [PostgreSQLBuilderTests](PostgreSQLBuilderTests.cs) | PostgreSQL builder output for many-row inserts, literals, temporary tables and type mapping in both directions. |
 | [SQLBuilderDialectTests](SQLBuilderDialectTests.cs) | Paging, `DISTINCT`, binary literals and statement terminators in the Firebird, SQL Server, MySQL, PostgreSQL and Oracle builders, with Firebird `RDB$DATABASE` selects, variable declarations and type names, and SQL Server many-row inserts and `DropTable` names by table type. |
-| [SqliteBulkInsertTests](SqliteBulkInsertTests.cs) | SQLite `BulkInsert` column matching, identity values, transactions, failed rows and timeouts, and `InsertMany` beyond one 500-row statement. |
+| [SQLLiteralTests](SQLLiteralTests.cs) | SQL literals of numbers, dates, times and enums, and values in a builder's placeholders, written the same in every dialect under cultures with a decimal comma, another minus sign or another calendar, and `DataRow` values read as another type converted the same way. |
+| [SqliteBulkInsertTests](SqliteBulkInsertTests.cs) | SQLite `BulkInsert` column matching, identity values, `DateTime` values that match the builder's literals, transactions, failed rows and timeouts, and `InsertMany` beyond one 500-row statement. |
 | [SqliteDACTests](SqliteDACTests.cs) | SQLite connections, `Guid` round trips and schema text lengths against an embedded test database. |
 | [SqliteSQLBuilderTests](SqliteSQLBuilderTests.cs) | `CAST` emission through the `ISQLBuilder` interface. |
 | [SqliteToolTest](SqliteToolTest.cs) | `Tools.Sqlite` existence, creation options, passwords, page sizes, drop and connection-string creation. |

@@ -13,6 +13,7 @@
 
 using System.Collections.Generic;
 using System;
+using System.Globalization;
 using System.IO;
 using Sphere10.Framework;
 
@@ -121,33 +122,35 @@ namespace Tools {
 			}
 		}
 
+		/// <summary>
+		/// Writes a value as an ANSI SQL literal. The database reads the literal, so its text does not depend on the culture of the thread that writes it:
+		/// numbers have a decimal point, a hyphen for the minus sign and no grouping, and dates and times are in the Gregorian calendar.
+		/// </summary>
+		/// <param name="obj">The value. A null and a <see cref="DBNull"/> are NULL.</param>
+		/// <returns>The literal. An enum is its number, and a value of a type with no literal of its own is its quoted text.</returns>
 		public static string ToSQLString(object obj) {
 			if (obj == null || obj == DBNull.Value)
 				return "NULL";
 
-			var value = string.Empty;
-			TypeSwitch.For(obj,
-				TypeSwitch.Case<string>(s => value = string.Format("'{0}'", s.EscapeSQL())),
-				TypeSwitch.Case<Guid>(g => value = "'" + g.ToString().ToUpper() + "'"),
-				TypeSwitch.Case<char[]>(s => value = string.Format("'{0}'", s.ToString())),
-				TypeSwitch.Case<DateTime>(d => value = string.Format("'{0:yyyy-MM-dd HH:mm:ss.fff}'", d)),
-				TypeSwitch.Case<byte[]>(b => value = string.Format("'{0}'", b.ToHexString())),
-				TypeSwitch.Case<char>(x => value = string.Format("'{0}'", x)),
-				TypeSwitch.Case<bool>(b => value = string.Format("{0}", b ? 1 : 0)),
-				TypeSwitch.Case<byte>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<sbyte>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<short>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<ushort>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<int>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<uint>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<long>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<ulong>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<float>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<double>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Case<decimal>(x => value = string.Format("{0}", x)),
-				TypeSwitch.Default(() => value = string.Format("'{0}'", value))
-			);
-			return value;
+			var invariant = CultureInfo.InvariantCulture;
+			return obj switch {
+				string text => Quote(text),
+				char[] characters => Quote(new string(characters)),
+				char character => Quote(character.ToString()),
+				Guid guid => Quote(guid.ToString().ToUpperInvariant()),
+				byte[] bytes => Quote(bytes.ToHexString()),
+				DateTime dateTime => Quote(dateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", invariant)),
+				DateTimeOffset dateTimeOffset => Quote(dateTimeOffset.ToString("yyyy-MM-dd HH:mm:ss.fffzzz", invariant)),
+				DateOnly date => Quote(date.ToString("yyyy-MM-dd", invariant)),
+				TimeOnly time => Quote(time.ToString("HH:mm:ss.fff", invariant)),
+				bool flag => flag ? "1" : "0",
+				byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal => ((IFormattable)obj).ToString(null, invariant),
+				Enum => ToSQLString(Convert.ChangeType(obj, Enum.GetUnderlyingType(obj.GetType()), invariant)),
+				IFormattable formattable => Quote(formattable.ToString(null, invariant)),
+				_ => Quote(obj.ToString())
+			};
+
+			string Quote(string text) => "'" + (text ?? string.Empty).EscapeSQL() + "'";
 		}
 
 	}
