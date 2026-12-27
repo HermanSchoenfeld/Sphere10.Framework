@@ -330,6 +330,10 @@ Tests for file transactions and transactional collections.
 
 | Fixture | Purpose |
 |---|---|
+| [EncryptedTransactionalDictionaryTests](Collections/Transactional/EncryptedTransactionalDictionaryTests.cs) | Runs the transactional dictionary suite on `EncryptedTransactionalDictionary`. |
+| [EncryptedTransactionalHashSetTests](Collections/Transactional/EncryptedTransactionalHashSetTests.cs) | Runs the set suite on `EncryptedTransactionalHashSet` and checks that it reopens with its key. |
+| [EncryptedTransactionalListTests](Collections/Transactional/EncryptedTransactionalListTests.cs) | `EncryptedTransactionalList` as a list through commits, rollbacks and reopening, a new file's header surviving a rollback, and the refusal of changes to a file opened for reading. |
+| [EncryptedTransactionalStreamTests](Collections/Transactional/EncryptedTransactionalStreamTests.cs) | Only ciphertext in the file and pages, a vector and salt of its own for every file, wrong keys, a header read only when the stream loads, files closed after a failed build or load, and recovery from an interrupted commit. |
 | [FileTransactionScopeTests](Collections/Transactional/FileTransactionScopeTests.cs) | `FileTransactionScope` enlistment, nested commit and rollback, and simultaneous transactions. |
 | [FileTransactionTests](Collections/Transactional/FileTransactionTests.cs) | `FileTransaction` commit and rollback sequences, duplicate enlistment, open views that stop a commit or rollback before it changes anything, resume after interruption, a failed commit that the next transaction finishes, a failed resume that releases its files and a delisted file whose changes no longer reach the header. |
 | [TransactionalDictionaryCLKTests](Collections/Transactional/TransactionalDictionaryCLKTests.cs) | Runs the transactional dictionary suite with constant-length keys and checks a broken key serializer. |
@@ -573,6 +577,7 @@ Tests for the [ObjectSpaces domain](../../src/Sphere10.Framework/ObjectSpaces). 
 | [ConfigurationTests](ObjectSpaces/ConfigurationTests.cs) | Index orders, member indexes, the names of composite index attachments' children, `GetAll`, slot reuse, custom factories, autosave/no-flush disposal, stream ownership and uncommitted file-data preservation. |
 | [DefaultsCompatibilityTests](ObjectSpaces/DefaultsCompatibilityTests.cs) | Default and historical layouts, deferred loads, builder reuse and reopen of memory and file stores. |
 | [DimensionBuilderInterfaceTests](ObjectSpaces/DimensionBuilderInterfaceTests.cs) | Base and typed dimension builder contracts. |
+| [EncryptedObjectSpaceTests](ObjectSpaces/EncryptedObjectSpaceTests.cs) | What `ObjectSpaceBuilder.WithEncryption` stores (only ciphertext in the file and pages), which keys open it, a header read only when the space loads, plain and encrypted files refusing each other, and memory spaces refusing a key. |
 | [FileMappedTests](ObjectSpaces/FileMappedTests.cs) | File-backed load, commit, rollback and clear. |
 | [FlatStorageObjectSpaceTests](ObjectSpaces/FlatStorageObjectSpaceTests.cs) | Self-describing reconstruction, stored metadata, serializer and comparer rules, and storage lifetime. |
 | [GarbageCollectionTests](ObjectSpaces/GarbageCollectionTests.cs) | Root dimensions, eager identifiers, the two stored reference indexes, and the collection of orphaned objects, chains and cycles in one session, after a reopen, after a file rollback and with autosave. Covers self-references, repeated and indirect references, overlapping cycles, root objects in cycles and the delete of an object that is still referenced. |
@@ -590,7 +595,7 @@ Tests for the [ObjectSpaces domain](../../src/Sphere10.Framework/ObjectSpaces). 
 | [StoredFreeListTests](ObjectSpaces/StoredFreeListTests.cs) | Member-index trees use the nodes they freed again after a reopen and after a file rollback, for both tree types, over memory and file storage. Covers the order of an index's attachments and the refusal of a dimension without free-list streams. |
 | [TestsHelper](ObjectSpaces/TestsHelper.cs) | Static helper that builds ObjectSpaces for each trait combination and creates sample objects. |
 | [ThreadSwitchTests](ObjectSpaces/ThreadSwitchTests.cs) | A space works when each call comes from another thread, across `await`, and from several threads at once, and its dimensions share its lock. |
-| [TestTraits](ObjectSpaces/TestTraits.cs) | Flags enum for memory, file, Merkle and auto-save configurations. |
+| [TestTraits](ObjectSpaces/TestTraits.cs) | Flags enum for memory, file, Merkle, auto-save and encrypted configurations. |
 
 ### Packaging
 
@@ -685,7 +690,9 @@ Tests for the [streams domain](../../src/Sphere10.Framework/Streams).
 | [BufferedStreamPerformanceTests](Streams/BufferedStreamPerformanceTests.cs) | Explicit file-backed `BufferedStream` timing and allocation comparison. |
 | [BufferedStreamTests](Streams/BufferedStreamTests.cs) | `BufferedStream` ownership, read-ahead, cursor synchronization, length caching, async, copy and failure paths. |
 | [ByteArraySpanConsolidationTests](Streams/ByteArraySpanConsolidationTests.cs) | Array and span transport through wrapper streams and endian readers and writers. |
-| [EncryptedStreamTests](Streams/EncryptedStreamTests.cs) | `EncryptedStream` vectors, counter positions, async transfers, ownership and validation. |
+| [EncryptedStorageStreamTests](Streams/EncryptedStorageStreamTests.cs) | `EncryptedStorageStream` headers, the keys derived from them, a vector and salt for each storage, and the refusal of wrong keys, modes, changed headers and headers that name more password iterations than a key may cost. |
+| [EncryptedStreamTests](Streams/EncryptedStreamTests.cs) | `EncryptedStream` in CTR mode: NIST vectors, counter positions, async transfers, ownership and validation. |
+| [EncryptedStreamXtsTests](Streams/EncryptedStreamXtsTests.cs) | `EncryptedStream` in XTS mode: IEEE 1619 vectors 2 to 9 and 15 to 18, data unit tweaks, ciphertext stealing, short streams, rewriting in place, resizing and interrupted truncation, and the refusal of equal key halves. |
 | [ExtendedMemoryStreamTests](Streams/ExtendedMemoryStreamTests.cs) | `ExtendedMemoryStream` over each buffer type, span operations, zero-length writes at the end of an array and allocations. |
 | [FragmentReadSpanTests](Streams/FragmentReadSpanTests.cs) | Fragment providers used by `FragmentedStream` span reads and writes. |
 | [FragmentedStreamDisposalTests](Streams/FragmentedStreamDisposalTests.cs) | `FragmentedStream` synchronous and async provider disposal. |

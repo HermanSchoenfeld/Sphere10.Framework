@@ -17,8 +17,11 @@ public enum StreamEncryptionMode {
 	/// <summary>
 	/// AES-XTS (IEEE 1619), the mode of disk encryption, and the default. Bytes may be rewritten in place any number of times: someone
 	/// holding an old and a new copy learns which 16-byte blocks changed, never what they hold. Use it for storage that is updated,
-	/// such as transactional collections and object spaces. The key is 32 or 64 bytes (AES-128 or AES-256), and the backing stream
-	/// must be readable and seekable.
+	/// such as transactional collections and object spaces. The key is 32 or 64 bytes (AES-128 or AES-256) with two different halves,
+	/// and the backing stream must be readable and seekable. Every stream under one key needs its own random initialization vector,
+	/// because a stream whose vector is v + u reuses the tweaks of data unit u of a stream whose vector is v. A stream shorter than
+	/// 16 bytes holds no whole block, so it is combined with a keystream of its position, and rewriting it in place exposes the bytes
+	/// rewritten, as CTR mode would.
 	/// </summary>
 	XTS = 0,
 

@@ -51,6 +51,18 @@ public sealed class TransactionalDictionaryTests : TransactionalDictionaryTestsB
 		return new Disposables(disposable1, disposable2, clustered);
 	}
 
+	/// <inheritdoc />
+	protected override TransactionalDictionary<int, int> Open(string file, string folder, ClusteredStreamsPolicy policy)
+		=> new(
+			Sphere10FrameworkFileDescriptor.From(file, folder, containerPolicy: policy),
+			new PrimitiveSerializer<int>(),
+			new PrimitiveSerializer<int>(),
+			new ItemDigestor<int>(CHF.Blake2b_128, new PrimitiveSerializer<int>(), Endianness.LittleEndian),
+			EqualityComparer<int>.Default,
+			EqualityComparer<int>.Default,
+			implementation: StreamMappedDictionaryImplementation.KeyValueListBased
+		);
+
 }
 
 

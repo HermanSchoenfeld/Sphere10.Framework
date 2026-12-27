@@ -156,17 +156,10 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 		var file = Tools.FileSystem.GenerateTempFilename();
 		var dir = Tools.FileSystem.GetTempEmptyDirectory(true);
 
-		var disposable1 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => File.Delete(file)));
-		var disposable2 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(dir)));
+		using var disposable1 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => File.Delete(file)));
+		using var disposable2 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(dir)));
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy: ClusteredStreamsPolicy.Default),
-			new PrimitiveSerializer<int>(),
-			new PrimitiveSerializer<int>(),
-			null,
-			EqualityComparer<int>.Default,
-			EqualityComparer<int>.Default
-		)) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			dictionary.Add(1, 11);
 			Assert.That(dictionary.Count, Is.EqualTo(1));
@@ -177,14 +170,7 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 		Assert.That(Directory.Exists(dir), Is.EqualTo(true));
 		Assert.That(Tools.FileSystem.CountDirectoryContents(dir), Is.EqualTo(0));
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			new PrimitiveSerializer<int>(),
-			new PrimitiveSerializer<int>(),
-			null,
-			EqualityComparer<int>.Default,
-			EqualityComparer<int>.Default
-		)) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			Assert.That(dictionary.RequiresLoad, Is.False);
 			Assert.That(dictionary.Count, Is.EqualTo(1));
@@ -197,17 +183,10 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 		var file = Tools.FileSystem.GenerateTempFilename();
 		var dir = Tools.FileSystem.GetTempEmptyDirectory(true);
 
-		var disposable1 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => File.Delete(file)));
-		var disposable2 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(dir)));
+		using var disposable1 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => File.Delete(file)));
+		using var disposable2 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(dir)));
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			dictionary.Add(1, 11);
 			dictionary.Commit();
@@ -217,40 +196,20 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 		Assert.That(Directory.Exists(dir), Is.EqualTo(true));
 		Assert.That(Tools.FileSystem.CountDirectoryContents(dir), Is.EqualTo(0));
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			Assert.That(dictionary.RequiresLoad, Is.False);
 			Assert.That(dictionary.Count, Is.EqualTo(1));
 			Assert.That(dictionary[1], Is.EqualTo(11));
 		}
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {			dictionary.Load();
+		using (var dictionary = Open(file, dir, policy)) {
+			dictionary.Load();
 			dictionary[2] = 22;
 			dictionary.Commit();
 		}
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			Assert.That(dictionary.RequiresLoad, Is.False);
 			Assert.That(dictionary.Count, Is.EqualTo(2));
@@ -264,17 +223,10 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 		var file = Tools.FileSystem.GenerateTempFilename();
 		var dir = Tools.FileSystem.GetTempEmptyDirectory(true);
 
-		var disposable1 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => File.Delete(file)));
-		var disposable2 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(dir)));
+		using var disposable1 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => File.Delete(file)));
+		using var disposable2 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(dir)));
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			dictionary.Add(1, 11);
 			dictionary.Commit();
@@ -284,41 +236,20 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 		Assert.That(Directory.Exists(dir), Is.EqualTo(true));
 		Assert.That(Tools.FileSystem.CountDirectoryContents(dir), Is.EqualTo(0));
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			Assert.That(dictionary.RequiresLoad, Is.False);
 			Assert.That(dictionary.Count, Is.EqualTo(1));
 			Assert.That(dictionary[1], Is.EqualTo(11));
 		}
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			dictionary[2] = 22;
 			dictionary.Rollback();
 		}
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			Assert.That(dictionary.RequiresLoad, Is.False);
 			Assert.That(dictionary.Count, Is.EqualTo(1));
@@ -331,17 +262,10 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 		var file = Tools.FileSystem.GenerateTempFilename();
 		var dir = Tools.FileSystem.GetTempEmptyDirectory(true);
 
-		var disposable1 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => File.Delete(file)));
-		var disposable2 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(dir)));
+		using var disposable1 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => File.Delete(file)));
+		using var disposable2 = Tools.Scope.ExecuteOnDispose(() => Tools.Lambda.ActionIgnoringExceptions(() => Tools.FileSystem.DeleteDirectory(dir)));
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			dictionary.Add(1, 11);
 			dictionary.Commit();
@@ -351,41 +275,20 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 		Assert.That(Directory.Exists(dir), Is.EqualTo(true));
 		Assert.That(Tools.FileSystem.CountDirectoryContents(dir), Is.EqualTo(0));
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			Assert.That(dictionary.RequiresLoad, Is.False);
 			Assert.That(dictionary.Count, Is.EqualTo(1));
 			Assert.That(dictionary[1], Is.EqualTo(11));
 		}
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			dictionary[2] = 22;
 
 		}
 
-		using (var dictionary = new TransactionalDictionary<int, int>(
-			       Sphere10FrameworkFileDescriptor.From(file, dir, containerPolicy:ClusteredStreamsPolicy.Default),
-			       new PrimitiveSerializer<int>(),
-			       new PrimitiveSerializer<int>(),
-			       null,
-			       EqualityComparer<int>.Default,
-			       EqualityComparer<int>.Default
-		       )) {
+		using (var dictionary = Open(file, dir, policy)) {
 			dictionary.Load();
 			Assert.That(dictionary.RequiresLoad, Is.False);
 			Assert.That(dictionary.Count, Is.EqualTo(1));
@@ -395,6 +298,12 @@ public abstract class TransactionalDictionaryTestsBase : StreamPersistedCollecti
 
 	protected IDisposable Create(ClusteredStreamsPolicy policy, out ITransactionalDictionary<string, TestObject> dictionary)
 		=> Create(new StringSerializer(Encoding.UTF8), new TestObjectSerializer().AsNullableSerializer(), EqualityComparer<string>.Default, new TestObjectEqualityComparer(), policy, out dictionary, out _);
+
+	/// <summary>
+	/// Opens the fixture's kind of dictionary of integers at <paramref name="file"/>, with its uncommitted pages in <paramref name="folder"/>,
+	/// so that the reopen tests write and read back the dictionary the fixture tests. Opening the same file again reads what was committed to it.
+	/// </summary>
+	protected abstract TransactionalDictionary<int, int> Open(string file, string folder, ClusteredStreamsPolicy policy);
 
 	protected abstract IDisposable Create<TKey, TValue>(IItemSerializer<TKey> keySerializer, IItemSerializer<TValue> valueSerializer, IEqualityComparer<TKey> keyComparer, IEqualityComparer<TValue> valueComparer, ClusteredStreamsPolicy policy,
 	                                           out ITransactionalDictionary<TKey, TValue> clustered, out string file);

@@ -18,7 +18,7 @@ Run the metadata and builder fixtures while changing shared definitions:
 dotnet test tests/Sphere10.Framework.Application.Tests/Sphere10.Framework.Application.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~ApplicationMetadataTests|FullyQualifiedName~ApplicationBuilderTests"
 ```
 
-The forms fixtures have their own project. Run them while changing the forms library:
+The forms fixtures are in the data tests. Run them while changing the forms:
 
 ```powershell
 dotnet test tests/Sphere10.Framework.Data.Tests/Sphere10.Framework.Data.Tests.csproj -c Release -p:BuildRevision=0 --filter "FullyQualifiedName~Sphere10.Framework.Data.Tests.Forms"
@@ -129,6 +129,15 @@ The [REST client](../../src/Sphere10.Framework.Application/Rest/README.md), answ
 | [RestRetryPolicyTests](Rest/RestRetryPolicyTests.cs) | `RestRetryPolicy` waits doubling up to their cap, a wait the server asks for in seconds or as a point in time accepted up to its limit, a streamed request never repeated and the limit of attempts. |
 
 `ScriptedRestClient` is the `RestClient` these fixtures send through. A script answers its requests in order, and it keeps what was sent.
+
+### Secrets
+
+User secrets kept in an encrypted file.
+
+| Fixture | Purpose |
+| --- | --- |
+| [ContainerUserSecretsTests](Secrets/ContainerUserSecretsTests.cs) | `ContainerUserSecrets` and the file its variable names, the registration that chooses it or `UserSettingsSecrets`, the encrypted key record and the warning for a file outside a mount. |
+| [UserSecretsTests](Secrets/UserSecretsTests.cs) | `UserSettingsSecrets` storing, listing and removing secrets, instances sharing them across the lock, simultaneous writers, no plaintext in the file, a lost or restored key record and owner-only files. |
 
 ### UI
 

@@ -119,8 +119,8 @@ public class DirectoryFileSettingsProvider : SyncSettingsProviderBase {
 	// Resolve a settings value through the same type-and-identity file naming policy.
 	protected string DetermineFilepath(SettingsObject settings) => DetermineFilepath(settings.GetType(), settings.ID);
 
-	// Combine the current directory with the file name derived from a settings identity.
-	protected string DetermineFilepath(Type settingsObjectType, object id = null) => Path.Combine(BaseDirectory, DetermineFilename(settingsObjectType, id));
+	/// <summary>The path of the file that holds, or would hold, the record of <paramref name="settingsObjectType"/> and <paramref name="id"/>.</summary>
+	public string DetermineFilepath(Type settingsObjectType, object id = null) => Path.Combine(BaseDirectory, DetermineFilename(settingsObjectType, id));
 
 	// Resolve the stored file name for an existing settings value.
 	protected virtual string DetermineFilename(SettingsObject settingsObject) {

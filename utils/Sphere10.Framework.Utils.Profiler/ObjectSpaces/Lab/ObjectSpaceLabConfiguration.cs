@@ -70,6 +70,10 @@ public class ObjectSpaceLabConfiguration {
 	[Description("Merkle integrity digest, default SHA2_256. Preserve it on reopen. Current member checksum indexes select their own default digest independently.")]
 	public CHF HashFunction { get; set; } = Sphere10FrameworkDefaults.HashFunction;
 
+	[Category("Integrity"), DisplayName("Encrypted"),
+	 Description("Encrypt the file and its uncommitted pages with AES-XTS under the fixed lab key. File storage only; benchmark the encryption cost.")]
+	public bool Encrypted { get; set; }
+
 	[Category("Tracking"), DisplayName("Dirty-flag autosave"), Description("Flush/commit saves tracked dirty objects. Disabled mode requires explicit Save; cached reads alone do not demonstrate persisted values.")]
 	public bool AutoSave { get; set; }
 
@@ -102,6 +106,8 @@ public class ObjectSpaceLabConfiguration {
 			result.AddError("Unknown clustered-stream policy flags.");
 		if (!Enum.IsDefined(Endianness))
 			result.AddError("Unknown endianness.");
+		if (Encrypted && Storage != ObjectSpaceLabStorage.File)
+			result.AddError("Only file storage can be encrypted.");
 		if (!Enum.IsDefined(HashFunction) || (int)HashFunction < 0 || (int)HashFunction >= byte.MaxValue || Hashers.GetDigestSizeBytes(HashFunction) <= 0)
 			result.AddError("The hash algorithm must have a registered, positive, fixed-size digest.");
 		return result;

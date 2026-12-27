@@ -28,7 +28,19 @@ public class FileObjectSpace : ObjectSpace, ITransactionalObject{
 
 	/// <summary>Creates a transactional ObjectSpace with one permanent file-backed container and optional metadata.</summary>
 	public FileObjectSpace(Sphere10FrameworkFileDescriptor file, ObjectSpaceDefinition objectSpaceDefinition, SerializerFactory serializerFactory, ComparerFactory comparerFactory, FileAccessMode accessMode = FileAccessMode.Default)
-		: base(ObjectSpaceStorageHelper.CreateFileStorage(file, objectSpaceDefinition, serializerFactory, comparerFactory, accessMode, out var fileStream), objectSpaceDefinition, serializerFactory, comparerFactory, accessMode, Sphere10FrameworkDefaults.FileObjectSpaceDimensionClusterSize) {
+		: this(file, objectSpaceDefinition, serializerFactory, comparerFactory, null, accessMode) {
+	}
+
+	/// <summary>
+	/// Creates a transactional ObjectSpace whose file and uncommitted pages hold only XTS ciphertext under <paramref name="encryptionKey"/>,
+	/// as <see cref="EncryptedTransactionalStream"/> stores them. A null key stores plain bytes. The file's header is read, or written
+	/// and committed for a new file, when the space loads, so a key that does not open the file fails the load, here with
+	/// <see cref="FileAccessMode.AutoLoad"/> and otherwise at <c>Load()</c>.
+	/// </summary>
+	public FileObjectSpace(Sphere10FrameworkFileDescriptor file, ObjectSpaceDefinition objectSpaceDefinition, SerializerFactory serializerFactory,
+		ComparerFactory comparerFactory, StreamEncryptionKey encryptionKey, FileAccessMode accessMode = FileAccessMode.Default)
+		: base(ObjectSpaceStorageHelper.CreateFileStorage(file, objectSpaceDefinition, serializerFactory, comparerFactory, accessMode, encryptionKey, out var fileStream),
+			objectSpaceDefinition, serializerFactory, comparerFactory, accessMode, Sphere10FrameworkDefaults.FileObjectSpaceDimensionClusterSize) {
 		Guard.ArgumentNotNull(file, nameof(file));
 		Guard.ArgumentNotNull(objectSpaceDefinition, nameof(objectSpaceDefinition));
 		Guard.ArgumentNotNull(serializerFactory, nameof(serializerFactory));

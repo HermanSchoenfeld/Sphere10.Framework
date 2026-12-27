@@ -97,6 +97,15 @@ public class ModuleConfiguration : ModuleConfigurationBase {
 			);
 		}
 
+		// User secrets live on the container's volume in a container and in the user settings folder elsewhere, unless the host
+		// registered its own. Both are created when first asked for, after the settings providers are set
+		if (!serviceCollection.HasImplementationFor<IUserSecrets>()) {
+			if (ContainerUserSecrets.IsRunningInContainer)
+				serviceCollection.AddSingleton<IUserSecrets>(provider => new ContainerUserSecrets(provider.GetService<ILogger>()));
+			else
+				serviceCollection.AddSingleton<IUserSecrets>(_ => new UserSettingsSecrets());
+		}
+
 		// EnsureSystemDataDirGloballyAccessibleInitializer
 		if (OperatingSystem.IsWindows() && Sphere10Framework.Instance.Options.HasFlag(Sphere10FrameworkOptions.EnsureSystemDataDirGloballyAccessible)) {
 			serviceCollection.AddInitializer<Sphere10.Framework.NET.EnsureSystemDataDirGloballyAccessibleInitializer>();

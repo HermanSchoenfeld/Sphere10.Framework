@@ -9,6 +9,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -20,6 +21,9 @@ public static class ObjectSpaceLabFactory {
 		WriteIndented = true,
 		Converters = { new JsonStringEnumConverter() }
 	};
+
+	// The key of every encrypted lab file, fixed so that benchmark workers and later runs reopen what earlier ones wrote. It protects nothing
+	private static readonly StreamEncryptionKey LabEncryptionKey = new(1, SHA256.HashData("Sphere10.Framework.Utils.Profiler.ObjectSpaceLab"u8));
 
 	public static ObjectSpace Open(ObjectSpaceLabConfiguration configuration, string filePath = null, string pagesDirectory = null, MemoryStream memoryStream = null) {
 		Guard.ArgumentNotNull(configuration, nameof(configuration));
@@ -90,6 +94,8 @@ public static class ObjectSpaceLabFactory {
 		Tools.FileSystem.CreateDirectory(Path.GetDirectoryName(filePath));
 		pagesDirectory ??= filePath + ".pages";
 		Tools.FileSystem.CreateDirectory(pagesDirectory);
+		if (configuration.Encrypted)
+			builder.WithEncryption(LabEncryptionKey);
 		var space = builder
 			.UseFile(filePath)
 			.KeepUncommittedPagesAt(pagesDirectory)

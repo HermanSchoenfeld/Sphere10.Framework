@@ -39,6 +39,7 @@ public class ObjectSpaceBuilder {
 	private CHF _hashFunction;
 	private ClusteredStreamsPolicy _clusteredStreamsPolicy;
 	private FileAccessMode _accessMode;
+	private StreamEncryptionKey _encryptionKey;
 	private IList<IObjectSpaceDimensionBuilder> _dimensions;
 	private SerializerFactory _serializerFactory;
 	private bool _usingCustomSerializerFactory;
@@ -64,6 +65,7 @@ public class ObjectSpaceBuilder {
 		_clusteredStreamsPolicy = Sphere10FrameworkDefaults.ContainerPolicy;
 		WithEndianness(Sphere10FrameworkDefaults.Endianness);
 		_accessMode = FileAccessMode.OpenOrCreate;
+		_encryptionKey = null;
 		_dimensions = new List<IObjectSpaceDimensionBuilder>();
 
 		// Keep application registrations local to this builder's factories.
@@ -93,6 +95,17 @@ public class ObjectSpaceBuilder {
 	/// <summary>Selects the directory used by the file backend's transactional pages.</summary>
 	public ObjectSpaceBuilder KeepUncommittedPagesAt(string folder) {
 		_pagesPath = folder;
+		return this;
+	}
+
+	/// <summary>
+	/// Encrypts a file space's file and uncommitted pages with AES-XTS under <paramref name="key"/>, as <see cref="EncryptedTransactionalStream"/>
+	/// stores them. A file created with a key opens only with that key, and a plain file does not open with one. A memory space cannot be
+	/// encrypted, so <see cref="Build()"/> refuses the key with <see cref="UseMemoryStream"/>.
+	/// </summary>
+	public ObjectSpaceBuilder WithEncryption(StreamEncryptionKey key) {
+		Guard.ArgumentNotNull(key, nameof(key));
+		_encryptionKey = key;
 		return this;
 	}
 
@@ -347,9 +360,12 @@ public class ObjectSpaceBuilder {
 		switch (selectedType) {
 			case ObjectSpaceType.FileMapped:
 				var descriptor = Sphere10FrameworkFileDescriptor.From(_filepath, _pagesPath, _pageSize, _maxMemory, clusterSize, policy, endianness, _pageReapPolicy);
-				space = new FileObjectSpace(descriptor, definition, _serializerFactory, _comparerFactory, _accessMode);
+				space = new FileObjectSpace(descriptor, definition, _serializerFactory, _comparerFactory, _encryptionKey, _accessMode);
 				break;
 			case ObjectSpaceType.MemoryMapped:
+				// Memory storage has no file to encrypt, and a key that silently stored plain bytes would mislead the caller
+				if (_encryptionKey is not null)
+					throw new NotSupportedException("Only a file object space can be encrypted.");
 				if (_clusterSizeSpecified) {
 					space = _memoryStream is null
 						? new MemoryObjectSpace(definition, _serializerFactory, _comparerFactory, clusterSize, policy, endianness)

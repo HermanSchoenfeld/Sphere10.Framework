@@ -34,7 +34,10 @@ fixtures for these types are in
 | [`ByteArrayStreamFragmentProvider`](ByteArrayStreamFragmentProvider.cs) | class | `IStreamFragmentProvider` over a list of byte arrays that creates new fragments with a size or generator you choose. |
 | [`ConcurrentStream`](ConcurrentStream.cs) | class | Throws `InvalidOperationException` from every member unless the calling thread holds the scope from `EnterAccessScope()`. |
 | [`EncryptedStream`](EncryptedStream.cs) | class | `EncryptedStream<Stream>` over any stream. |
-| [`EncryptedStream<TStream>`](EncryptedStream.cs) | class | Length-preserving AES-CTR encryption with random access. It stores no header, padding or authentication tag, so authenticate the ciphertext separately. |
+| [`EncryptedStream<TStream>`](EncryptedStream.cs) | class | Length-preserving AES encryption with random access, in AES-XTS (the default), which rewrites bytes in place, or in AES-CTR for data written once, described [below](#encrypted-streams). It stores no header, padding or authentication tag, so authenticate the ciphertext separately. |
+| [`EncryptedStorageStream`](EncryptedStorageStream.cs) | class | `EncryptedStream<BoundedStream>` behind a 128-byte plain header that records the mode, key number, salt and a check, so storage opens only with its key, described [below](#encrypted-storage). |
+| [`StreamEncryptionKey`](StreamEncryptionKey.cs) | class | Numbered key of at least 32 random bytes, or a password slowed by PBKDF2, from which `EncryptedStorageStream` derives each storage's own keys. |
+| [`StreamEncryptionMode`](StreamEncryptionMode.cs) | enum | `XTS`, the default, permits rewriting bytes in place (a stream shorter than 16 bytes is combined with a keystream, so rewriting it is as exposed as in CTR); `CTR` is for a stream written once under a fresh initialization vector. |
 | [`ExtendedMemoryStream`](ExtendedMemoryStream.cs) | class | Memory stream over an `IBuffer` rather than one contiguous array. |
 | [`FragmentedStream`](FragmentedStream.cs) | class | One logical, 64-bit stream over the fragments of an `IStreamFragmentProvider`, such as `ByteArrayStreamFragmentProvider`. |
 | [`HashingStream`](HashingStream.cs) | class | Write-only stream that hashes the written bytes and returns the digest from `GetDigest()`. |
@@ -57,6 +60,56 @@ fixtures for these types are in
 | [`Tools.Streams`](StreamTool.cs) | tools | Stream routing, byte-array reading, byte shifting, comparison, file writing, GZip and symmetric encryption helpers. |
 | [`WriteOnlyStream`](WriteOnlyStream.cs) | class | `WriteOnlyStream<Stream>` over any stream. |
 | [`WriteOnlyStream<TStream>`](WriteOnlyStream.cs) | class | Rejects reads with `NotSupportedException`. |
+
+## Encrypted streams
+
+`EncryptedStream` keeps the stream's length and offsets, and takes the mode with the key and a 16-byte initialization vector:
+
+| Mode | Key | Backing stream | Rewrites in place |
+|---|---|---|---|
+| `XTS`, the default | 32 or 64 bytes, whose two halves differ | Readable and seekable | Yes, and `SetLength` resizes |
+| `CTR` | 16, 24 or 32 bytes | Readable or writable, may be unseekable | No, because a rewritten byte is exposed. `SetLength` and gaps are refused |
+
+- Give every stream under one key a new random initialization vector. In XTS, data unit u of a stream whose vector is v uses the tweaks of
+  data unit 0 of a stream whose vector is v + u, and in CTR a repeated counter block repeats the keystream. `EncryptedStorageStream`
+  below draws the vector, and a salt from which it derives each storage's own key.
+- XTS follows IEEE 1619 with 4,096-byte data units, and ends a stream that is not a whole number of blocks with ciphertext stealing. A
+  stream shorter than 16 bytes is combined with a keystream, so rewriting it in place is as exposed as in CTR.
+- Resizing an XTS stream, or writing past its end, re-encrypts its last one or two blocks in place. A truncation writes them before the
+  backing stream shrinks, so a backing stream left longer by a crash holds the shorter stream up to the intended length, and cutting it
+  there recovers the stream. A write that grows the stream can lose the old last blocks to a torn backing write. Keep encrypted data
+  that must survive a crash in a transaction, as [encrypted collections](../Transactions/README.md#encrypted-collections) do.
+
+The [core README](../README.md#length-preserving-encrypted-streams) has examples of both modes and what changed for callers of 3.2.7
+and 3.2.8.
+
+## Encrypted storage
+
+`EncryptedStream` stores nothing but ciphertext, so its caller keeps the key, the initialization vector and the mode. `EncryptedStorageStream`
+keeps all but the key in a header at the start of the storage. Empty storage receives a new header with a random initialization vector and
+salt, and other storage must begin with one that the key opens:
+
+```csharp
+using var file = File.Open(path, FileMode.OpenOrCreate, FileAccess.ReadWrite);
+using var stream = new EncryptedStorageStream(file, new StreamEncryptionKey(1, secret));
+stream.Write(data);
+```
+
+- A key is either 32 or more random bytes (`new StreamEncryptionKey(number, secret)`), which the caller keeps, or a password
+  (`StreamEncryptionKey.FromPassword(number, password)`). `StreamEncryptionKey.Generate(number)` makes random bytes that nobody can read
+  back, for storage that lives no longer than the key object.
+- A password costs 600,000 PBKDF2-SHA256 iterations unless another count is given, and at most
+  `StreamEncryptionKey.MaximumPasswordIterations` (10,000,000). Password storage whose header names more is refused with
+  `CryptographicException` before the derivation, because the count is read before the check can prove it.
+- Each storage derives its own cipher key with HKDF-SHA256 from the key and the header's salt, after PBKDF2-SHA256 with the header's
+  iteration count for a password. An HMAC-SHA256 of the header, under a second derived key, is the check.
+- Another key, a key of another number or kind, another mode or a changed header byte fail when the stream is created, with
+  `CryptographicException`, `InvalidOperationException` for the mode, or `InvalidDataException` for storage without a header. The
+  ciphertext itself is not authenticated.
+- `Position`, `Length` and `Seek` count the encrypted bytes only, and `IsNew` tells whether this stream wrote the header.
+- XTS is the default. CTR suits storage written once, and refuses `SetLength`.
+
+[Transactions](../Transactions/README.md#encrypted-collections) builds encrypted transactional files and collections on this stream.
 
 ## Memory-paged streams
 

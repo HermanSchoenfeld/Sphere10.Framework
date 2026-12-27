@@ -18,8 +18,17 @@ namespace Sphere10.Framework;
 /// Writes encrypt and reads decrypt. Partial blocks and arbitrary byte offsets are supported. <see cref="Mode"/> decides whether bytes
 /// may be rewritten in place: <see cref="StreamEncryptionMode.XTS"/>, the default, permits it and needs a readable, seekable backing
 /// stream, while <see cref="StreamEncryptionMode.CTR"/> is for a stream written once and also works over streams that cannot seek.
-/// No header, padding or authentication tag is stored in the stream. Store the initialization vector separately. Authenticate
-/// ciphertext separately before decrypting untrusted input. Instances are not thread-safe.
+/// An XTS stream shorter than 16 bytes is encrypted with a keystream, so rewriting it in place is as exposed as in CTR mode.
+/// No header, padding or authentication tag is stored in the stream. Store the initialization vector separately, and give every stream
+/// under one key a new random one, because in XTS mode data unit u of a stream whose vector is v takes the tweaks of data unit zero of a
+/// stream whose vector is v + u, and in CTR mode a repeated counter block repeats the keystream. <see cref="EncryptedStorageStream"/> draws a
+/// vector and a salt for each storage and derives the storage's own key. Authenticate ciphertext separately before decrypting untrusted
+/// input. Instances are not thread-safe.
+/// Resizing an XTS stream, or writing past its end, re-encrypts its last one or two blocks in place. A truncation writes them before the
+/// backing stream shrinks, so a backing stream left longer by a crash holds the shorter stream's ciphertext up to the intended length,
+/// and cutting it there recovers the stream. A write that grows the stream rewrites the old last blocks in the same backing write as the
+/// new bytes, which a torn write can lose. Neither is atomic, so keep data that must survive a crash in a transaction, as
+/// <see cref="EncryptedTransactionalStream"/> does.
 /// Seekable streams use absolute positions from zero; non-seekable streams start at the current underlying position.
 /// Do not access the underlying stream concurrently or resume after an underlying I/O failure.
 /// The key and initialization vector are copied. Ownership applies only to the backing stream.
@@ -274,23 +283,21 @@ public class EncryptedStream<TStream> : StreamDecorator<TStream>
 			return;
 		}
 
-		// XTS shrinks by re-encrypting, for the new length, the new tail and whatever remains of the old one
+		// XTS shrinks by re-encrypting, for the new length, the new tail and whatever remains of the old one. The bytes are written before the
+		// backing stream shrinks, so one that fails or stops in between already holds the shorter stream's ciphertext up to the new length
 		var regionStart = Math.Min(XtsCipher.GetTailStart(value), XtsCipher.GetTailStart(length));
 		using var regionScope = Tools.Scope.EnterBorrowArrayScope((int)(value - regionStart), clearArray: true);
 		var region = regionScope.Span;
-		if (!region.IsEmpty)
-			ReadPlaintext(regionStart, region, length);
-
-		// The backing stream truncates from the caller's position, so the position it leaves is the one the caller gets back
-		InnerStream.Position = position;
-		InnerStream.SetLength(value);
-		var resizedPosition = InnerStream.Position;
 		if (!region.IsEmpty) {
+			ReadPlaintext(regionStart, region, length);
 			_xts.Encrypt(region, regionStart, value);
 			InnerStream.Position = regionStart;
 			InnerStream.Write(region);
 		}
-		InnerStream.Position = resizedPosition;
+
+		// The backing stream truncates from the caller's position, so the position it leaves is the one the caller gets back
+		InnerStream.Position = position;
+		InnerStream.SetLength(value);
 	}
 
 	public override void Flush() {

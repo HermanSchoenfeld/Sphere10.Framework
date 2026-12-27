@@ -21,8 +21,12 @@ namespace Sphere10.Framework;
 /// A stream whose length is not a whole number of blocks ends in a partial block, which takes the ciphertext stealing of IEEE 1619
 /// with the block before it. That block may lie in the previous data unit, a case the standard leaves out because its data units never
 /// end that way. The last whole block and the partial one therefore depend on the length, and the stream rewrites both when the length
-/// changes. A stream shorter than one block has no block to steal from. Its bytes are combined with the encryption of block zero's
-/// tweak, so rewriting one of them in place exposes it, as CTR mode would.
+/// changes. A stream shorter than one block has no block to steal from, so its bytes are combined with a keystream of their position,
+/// block zero's tweak encrypted under the tweak key (the owner's decision of 22 December 2026). Nothing is padded, and rewriting one of
+/// those bytes in place exposes it, as CTR mode would. The tweak key keeps that keystream apart from every encryption a whole block
+/// makes, so it reveals nothing about the tweaks.
+/// Data unit u of a stream whose vector is v shares its tweaks with data unit zero of a stream whose vector is v + u, so streams under
+/// one key need random vectors, which keep such overlaps improbable. A key whose two halves are equal is refused.
 /// Not thread-safe.
 /// </remarks>
 internal sealed class XtsCipher : IDisposable {
@@ -34,8 +38,11 @@ internal sealed class XtsCipher : IDisposable {
 	private readonly byte[] _initializationVector;
 
 	/// <summary>Creates the transform.</summary>
-	/// <param name="key">The 32- or 64-byte key, copied. Its first half encrypts the data and its second half the tweaks.</param>
+	/// <param name="key">
+	/// The 32- or 64-byte key, copied. Its first half encrypts the data and its second half the tweaks, and the halves must differ.
+	/// </param>
 	/// <param name="initializationVector">The 16-byte tweak of data unit zero, copied.</param>
+	/// <exception cref="ArgumentException">The key's halves are equal.</exception>
 	public XtsCipher(byte[] key, byte[] initializationVector) {
 		// The key is split as IEEE 1619 splits it, and the halves are cleared once the ciphers hold them
 		_initializationVector = (byte[])initializationVector.Clone();
@@ -43,6 +50,10 @@ internal sealed class XtsCipher : IDisposable {
 		var tweakKey = key[(key.Length / 2)..];
 		using var clearDataKey = Tools.Scope.ExecuteOnDispose<byte[]>(static bytes => CryptographicOperations.ZeroMemory(bytes), dataKey);
 		using var clearTweakKey = Tools.Scope.ExecuteOnDispose<byte[]>(static bytes => CryptographicOperations.ZeroMemory(bytes), tweakKey);
+
+		// Equal halves would encrypt each tweak under the data key, which reveals the tweaks, so IEEE 1619-2018 and NIST SP 800-38E refuse them.
+		// The comparison takes the same time wherever the halves differ
+		Guard.Argument(!CryptographicOperations.FixedTimeEquals(dataKey, tweakKey), nameof(key), "AES-XTS requires a key whose two halves differ.");
 		_dataCipher = Aes.Create();
 		_tweakCipher = Aes.Create();
 		try {
@@ -137,14 +148,16 @@ internal sealed class XtsCipher : IDisposable {
 		if (wholeLength == region.Length)
 			return;
 
-		// A stream shorter than a block is combined with the encrypted tweak of block zero
+		// A stream shorter than a block has none to steal from and is combined with a keystream, block zero's tweak encrypted under the
+		// tweak key (owner, 22 December 2026). Under the data key it would equal what a block of zeroes encrypts, so the ciphertexts of
+		// fifteen zeroes and of a zero block would together reveal the tweak
 		var tail = region[wholeLength..];
 		using var scratchScope = Tools.Scope.EnterBorrowArrayScope(2 * BlockSize, clearArray: true);
 		var scratch = scratchScope.Item.AsSpan(0, BlockSize);
 		var stolen = scratchScope.Item.AsSpan(BlockSize, BlockSize);
 		if (length < BlockSize) {
 			GetTweak(0, scratch);
-			_dataCipher.EncryptEcb(scratch, stolen, PaddingMode.None);
+			_tweakCipher.EncryptEcb(scratch, stolen, PaddingMode.None);
 			tail.XorWith(stolen);
 			return;
 		}

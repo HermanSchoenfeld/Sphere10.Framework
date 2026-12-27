@@ -52,26 +52,22 @@ public class BoundedStream<TStream> : StreamDecorator<TStream> where TStream : S
 	/// </summary>
 	public bool UseRelativeAddressing { get; set; } = false;
 
+	/// <summary>
+	/// Moves the position. <see cref="SeekOrigin.Begin"/> counts from the start of the boundary, <see cref="SeekOrigin.Current"/> from the
+	/// position and <see cref="SeekOrigin.End"/> from the end of the bounded bytes, which is where <see cref="Length"/> ends.
+	/// </summary>
+	/// <returns>The new position, relative or absolute as <see cref="UseRelativeAddressing"/> selects.</returns>
 	public override long Seek(long offset, SeekOrigin origin) {
-		var newAbsPosition = 0L;
-		switch (origin) {
-			case SeekOrigin.Begin:
-				newAbsPosition = MinAbsolutePosition + offset;
-				break;
-			case SeekOrigin.Current:
-				newAbsPosition = AbsolutePosition + offset;
-				break;
-			case SeekOrigin.End:
-				newAbsPosition = MaxAbsolutePosition - offset;
-				break;
-			default:
-				throw new ArgumentOutOfRangeException(nameof(origin), origin, null);
-		}
+		// The origins are worked out here, so the inner stream receives an absolute position
+		var newAbsPosition = origin switch {
+			SeekOrigin.Begin => MinAbsolutePosition + offset,
+			SeekOrigin.Current => AbsolutePosition + offset,
+			SeekOrigin.End => MinAbsolutePosition + Length + offset,
+			_ => throw new ArgumentOutOfRangeException(nameof(origin), origin, null)
+		};
 
-		// NOTE: Seek is allowed to go beyond boundary (consistent with MemoryStream seek behaviour).
-
-		var result = base.Seek(newAbsPosition, origin);
-		return FromAbsoluteAddress(result);
+		// Seek is allowed to go beyond the boundary, as a MemoryStream's seek goes beyond its end
+		return FromAbsoluteAddress(base.Seek(newAbsPosition, SeekOrigin.Begin));
 	}
 
 

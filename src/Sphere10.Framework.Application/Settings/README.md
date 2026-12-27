@@ -145,6 +145,7 @@ using Sphere10.Framework.Application;
 - Without a secret, an encrypting provider throws `InvalidOperationException` when it loads or saves a type with encrypted members.
 - The attribute's `Policy` and `Pepper` properties select the salt. By default the salt comes only from the pepper, so any machine with the same secret can decrypt the values.
 - Only the settings object's own string members are encrypted, not the members of nested objects.
+- `Get<T>()` and `LoadSetting(type, id)` decrypt every encrypted member, so one that the stored record lacks, such as a member added after the record was saved, still holds its clear-text default from `[DefaultValue]` or a variable, and the load fails, or rarely yields garbage. Loading into a defaults object keeps that default.
 - A save encrypts a shallow copy, so the live object keeps clear text while the write is in progress. Nested objects are shared with that copy, so edits made to them during the write can reach storage.
 
 ## Application screens, blocks and plugins

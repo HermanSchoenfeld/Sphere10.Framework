@@ -68,7 +68,7 @@ public static class ObjectSpaceProfiler {
 
 		dotnet run -c Release --no-launch-profile --project utils/Sphere10.Framework.Utils.Profiler -- object-spaces [options] --filter '*WarmIdentityLookup*' --job Short
 
-		--suite       baseline (default), framework-defaults, btree, btree-refinement, type, clusters, pages, cache, policies, features, hashes, indexes, endianness
+		--suite       baseline (default), framework-defaults, btree, btree-refinement, type, clusters, pages, cache, policies, features, hashes, indexes, endianness, encryption
 		--storage     Memory (default) or File; pages/cache require File
 		--type        BTree or BTreePlus for every member index; omitted preserves historical mixed layouts
 		--order       Override the selected profiles' node order, preserving their tree type

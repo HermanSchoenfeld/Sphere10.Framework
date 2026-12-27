@@ -50,7 +50,13 @@ public class TransactionalStream : TransactionalStream<ExtendedMemoryStream>, IT
 
 	public TransactionalStream(TransactionalFileDescriptor fileDescriptor, FileAccessMode accessMode = FileAccessMode.Default)
 		: base(CreateInnerStream(fileDescriptor, accessMode, out var transactionalBuffer), transactionalBuffer) {
+		// A rollback reloads the file beneath the stream, so a position past the restored end moves back to it. This handler is
+		// subscribed first, so whatever else listens to the rollback sees the position within the file
 		_buffer = transactionalBuffer;
+		_buffer.RolledBack += () => {
+			if (InnerStream.Position > InnerStream.Length)
+				InnerStream.Position = InnerStream.Length;
+		};
 	}
 
 	/// <summary>The order in which the file's page cache evicts pages, from its descriptor.</summary>

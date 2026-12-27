@@ -13,6 +13,10 @@ Commit and rollback contracts, nested call-context transactional scopes, and fil
 | [`ActionTransactionalScope<TTransaction>`](ActionTransactionalScope.cs) | class | Synchronous transactional scope whose begin, commit, rollback and close steps are delegates. |
 | [`AsyncTransactionalObjectBase`](AsyncTransactionalObjectBase.cs) | abstract class | `TransactionalObjectBase` whose synchronous `Commit` and `Rollback` start the asynchronous versions on a worker and wait. |
 | [`AsyncTransactionalScope<TTransaction>`](AsyncTransactionalScope.cs) | abstract class | Transactional scope implemented through asynchronous hooks, whose synchronous members block on them. |
+| [`EncryptedTransactionalDictionary<TKey, TValue>`](EncryptedTransactionalDictionary.cs) | class | `TransactionalDictionary<TKey, TValue>` over an `EncryptedTransactionalStream`, described [below](#encrypted-collections). |
+| [`EncryptedTransactionalHashSet<TItem>`](EncryptedTransactionalHashSet.cs) | class | `TransactionalHashSet<TItem>` over an `EncryptedTransactionalStream`. |
+| [`EncryptedTransactionalList<T>`](EncryptedTransactionalList.cs) | class | `TransactionalList<T>` over an `EncryptedTransactionalStream`. |
+| [`EncryptedTransactionalStream`](EncryptedTransactionalStream.cs) | class | Transactional file whose bytes, committed or not, are AES-XTS ciphertext behind a plain header that names the key. |
 | [`ITransactionalDictionary<TKey, TValue>`](ITransactionalDictionary.cs) | interface | Stream-mapped dictionary that is also an `ITransactionalObject`. |
 | [`ITransactionalFile`](ITransactionalFile.cs) | interface | Transactional object over a file, with its `TransactionalFileDescriptor` and byte-buffer view. |
 | [`ITransactionalFilePage<TItem>`](ITransactionalFilePage.cs) | interface | File page that tracks its uncommitted page file and whether it holds uncommitted data. |
@@ -36,3 +40,29 @@ Commit and rollback contracts, nested call-context transactional scopes, and fil
 | [`TransactionalScopeDecorator<TTransactionalScope>`](TransactionalScopeDecorator.cs) | struct | Struct wrapper that forwards every `ITransactionalScope` member to an inner scope. |
 | [`TransactionalStream`](TransactionalStream.cs) | class | Loadable stream over a `TransactionalFileMappedBuffer` for a `TransactionalFileDescriptor`, which a `FileTransaction` can enlist. A rollback that shortens the file moves its position back to the end. |
 | [`TransactionalStream<TInnerStream>`](TransactionalStream.cs) | class | Stream decorator whose commit and rollback go to a supplied `ITransactionalObject`. |
+
+## Encrypted collections
+
+`EncryptedTransactionalList<T>`, `EncryptedTransactionalDictionary<TKey, TValue>` and `EncryptedTransactionalHashSet<TItem>` take the same
+arguments as the plain collections, with a `StreamEncryptionKey` after the file descriptor:
+
+```csharp
+var key = new StreamEncryptionKey(1, secret);
+using var dictionary = new EncryptedTransactionalDictionary<string, string>(Sphere10FrameworkFileDescriptor.From(path), key);
+dictionary["name"] = "value";
+dictionary.Commit();
+```
+
+Each is its plain collection over an `EncryptedTransactionalStream`, which puts an
+[`EncryptedStorageStream`](../Streams/README.md#encrypted-storage) over a `TransactionalStream`. The file and its uncommitted page files hold
+only the plain header and AES-XTS ciphertext, so the file stays protected when it is copied, backed up or committed on its own.
+
+- The header is read when the file loads, and a new file's header is committed then, so a later rollback keeps the key the file was made
+  with. The constructors load with `FileAccessMode.AutoLoad`, the default. Without it nothing is read until `Load()`.
+- A wrong key, or a plain file, fails the load with `CryptographicException` or `InvalidDataException`. A constructor that fails closes the
+  file again, and after a failed `Load()` disposal closes it. An encrypted file does not open as a plain one either.
+- XTS is the only mode, because these files are resized and rewritten in place, which CTR forbids.
+- Commit, rollback and the recovery of an interrupted commit are those of the plain file, beneath the encryption.
+- Nothing is authenticated. A changed ciphertext byte garbles its block of 16 bytes, and nothing reports it as tampering.
+
+Encrypt an [object space](../ObjectSpaces/README.md) with `ObjectSpaceBuilder.WithEncryption`.

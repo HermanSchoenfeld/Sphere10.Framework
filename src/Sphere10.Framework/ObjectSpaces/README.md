@@ -164,6 +164,27 @@ Every operation of a space takes the space's lock and gives it back when it retu
 
 The dimensions share the lock of their space. Code that works on storage directly, for example through `Dimensions[i].Container.ObjectStream`, holds `EnterAccessScope()` of the space or of the dimension for as long as it does. An access scope belongs to the thread that entered it and never crosses an `await`. Check cancellation between records rather than interrupting a mutation.
 
+### Encryption
+
+`WithEncryption(key)` encrypts a file space with a [`StreamEncryptionKey`](../Streams/README.md#encrypted-storage):
+
+```csharp
+var space = new ObjectSpaceBuilder()
+	.UseFile(filePath)
+	.WithEncryption(new StreamEncryptionKey(1, secret))
+	.AutoLoad()
+	.AddDimension<Purchase>()
+		.Done()
+	.Build();
+```
+
+The file and its uncommitted pages then hold a plain header and AES-XTS ciphertext, as the
+[encrypted collections](../Transactions/README.md#encrypted-collections) do, so the file is protected when it is copied, backed up or
+committed on its own. The header is read, or written for a new file, when the space loads, which `AutoLoad()` makes part of `Build()`.
+A wrong key or a plain file fails that load. A failed `Build()` closes the file, and after a failed `Load()` disposing the space closes it.
+A space without a key does not load an encrypted file either. Encryption is part of
+the stored format, and nothing authenticates the ciphertext. A memory space refuses a key with `NotSupportedException`.
+
 Autosave saves tracked dirty objects during `Flush` and during a file commit. A change visible through the identity cache does not prove that bytes were persisted, so verify durability by reopening. `Merkleized()` installs a Merkle attachment for each dimension and a root tree over them, so flush or commit before reading a settled root.
 
 ## New-store defaults and existing storage
@@ -187,6 +208,7 @@ The defaults apply when a store is created and never migrate an existing one. In
 
 - The same dimension order, serialized members and type registrations, index names, kinds and row order, endianness, Merkle traits and hash function.
 - The original B-tree type and order of every member index. Use `WithIndexBTreeSpec(originalSpec)` for one shared layout. For indexes with different layouts, replace the dimension's index rows through `IObjectSpaceDimensionBuilder.WithIndexes` and give each row its original `BTreeSpec`. Recyclable-slot and Merkle attachments have no B-tree specification.
+- The key of an encrypted file store, given to `WithEncryption`, and no key for a plain one.
 - The original outer cluster size and page size of a file store. A memory store reads its outer cluster size from the stored header when `WithClusterSize` is omitted.
 - Dimensions without `OptimizeAssumingAverageItemSize` read their stored cluster sizes, and an explicit value must match the stored size after clipping.
 
@@ -257,6 +279,7 @@ The defaults follow the Balanced mixed workload of the profiler's retained [stud
 | `WithClusteredStreamsPolicy(policy)` | Outer container caching, allocation and integrity checks. Dimension containers use `FastAllocate` regardless of this setting. |
 | Index membership and key shape | Identifier, fixed-size and checksum-based variable-size indexes cost differently. Compare writes as well as lookups. |
 | `CompareAtFlush()` | Every flush serializes each tracked object once to hash it, and writes the objects whose hash changed. The cost follows the number and size of the tracked objects, so pair it with `ReleaseOnCommit()` or short-lived spaces. |
+| `WithEncryption(key)` | Encrypts and decrypts every byte a file space reads or writes, including its pages. The Profiler's `encryption` suite compares a space with and without it. |
 | `AutoSave()`, `Merkleized()`, `UsingHashFunction`, `WithEndianness` | Change flush, integrity and encoding work. Merkle settings, the hash function and the byte order are part of the stored format. Compare each supported variant on its own before combining them. |
 
 `UsingHashFunction` selects the Merkle digest. Member-checksum indexes use their own default checksum, so changing the hash does not change checksum-index hashing.

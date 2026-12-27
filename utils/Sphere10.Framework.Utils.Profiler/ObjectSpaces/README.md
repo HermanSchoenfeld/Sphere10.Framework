@@ -110,6 +110,7 @@ configuration. Every run records its actual settings.
 | `hashes` | SHA2_256, Blake2b_256, Blake2b_128, with Merkle enabled consistently and Full indexes retained. |
 | `indexes` | Identifier only versus Full (identifier, unique Code checksum, nonunique Category). |
 | `endianness` | Little-endian versus big-endian. |
+| `encryption` | Plain versus AES-XTS encrypted file and pages under a fixed lab key; requires File storage. |
 
 The `framework-defaults` preset resolves the [current ObjectSpace defaults](../../../src/Sphere10.Framework/ObjectSpaces/README.md#new-store-defaults-and-existing-storage) through their central constants. It currently selects order 256; Memory root/dimension 1024/1024 and header caching plus integrity, or File 4096/256 and Default policy, with File 256KiB pages/16 MiB budget. Historical `baseline`, all factor sweeps, retained run plans and the lab's explicit comparison configuration remain unchanged. Inspect `--show-config` before interpreting results. The Memory preset deliberately accepts larger encoded storage for Balanced throughput; the File budget is not a uniquely resolved performance optimum.
 

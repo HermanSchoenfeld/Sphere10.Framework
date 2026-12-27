@@ -9,6 +9,8 @@ namespace Sphere10.Framework.Tests.ObjectSpaces;
 
 public static class TestsHelper {
 
+	/// <summary>The key of every <see cref="TestTraits.Encrypted"/> space in this test run, so that a test reopens what it wrote.</summary>
+	public static readonly StreamEncryptionKey EncryptionKey = StreamEncryptionKey.Generate(1);
 
 	public static ObjectSpace CreateObjectSpace(TestTraits traits, Dictionary<string, object> activationArgs = default, IndexNullPolicy nullPolicy = IndexNullPolicy.IgnoreNull) {
 		var builder = new ObjectSpaceBuilder().WithIndexBTreeOrder(Sphere10FrameworkDefaults.ObjectSpaceIndexBTreeOrder);
@@ -60,6 +62,10 @@ public static class TestsHelper {
 			var file = Path.Combine((string)folder, "app.db");
 			builder.UseFile(file);
 		}
+
+		// encrypted
+		if (traits.HasFlag(TestTraits.Encrypted))
+			builder.WithEncryption(EncryptionKey);
 
 		// merkleized
 		if (traits.HasFlag(TestTraits.Merklized))
@@ -120,6 +126,8 @@ public static class TestsHelper {
 		TestTraits.FileMapped | TestTraits.Merklized,
 		TestTraits.FileMapped | TestTraits.PersistentIgnorant,
 		TestTraits.FileMapped | TestTraits.Merklized | TestTraits.PersistentIgnorant,
+		TestTraits.FileMapped | TestTraits.Encrypted,
+		TestTraits.FileMapped | TestTraits.Merklized | TestTraits.PersistentIgnorant | TestTraits.Encrypted,
 
 		// MemoryMapped combinations
 		TestTraits.MemoryMapped,
@@ -132,7 +140,11 @@ public static class TestsHelper {
 		TestTraits.FileMapped,
 		TestTraits.FileMapped | TestTraits.Merklized,
 		TestTraits.FileMapped | TestTraits.PersistentIgnorant,
-		TestTraits.FileMapped | TestTraits.Merklized | TestTraits.PersistentIgnorant
+		TestTraits.FileMapped | TestTraits.Merklized | TestTraits.PersistentIgnorant,
+		TestTraits.FileMapped | TestTraits.Encrypted,
+		TestTraits.FileMapped | TestTraits.Merklized | TestTraits.Encrypted,
+		TestTraits.FileMapped | TestTraits.PersistentIgnorant | TestTraits.Encrypted,
+		TestTraits.FileMapped | TestTraits.Merklized | TestTraits.PersistentIgnorant | TestTraits.Encrypted
 	};
 
 	public static readonly IEnumerable<TestTraits> MemoryMappedTestCases = [
@@ -146,7 +158,8 @@ public static class TestsHelper {
 		TestTraits.PersistentIgnorant | TestTraits.FileMapped,
 		TestTraits.PersistentIgnorant | TestTraits.MemoryMapped,
 		TestTraits.PersistentIgnorant | TestTraits.FileMapped | TestTraits.Merklized,
-		TestTraits.PersistentIgnorant | TestTraits.MemoryMapped | TestTraits.Merklized
+		TestTraits.PersistentIgnorant | TestTraits.MemoryMapped | TestTraits.Merklized,
+		TestTraits.PersistentIgnorant | TestTraits.FileMapped | TestTraits.Encrypted
 	];
 
 	
@@ -155,6 +168,7 @@ public static class TestsHelper {
 		TestTraits.MemoryMapped | TestTraits.Merklized | TestTraits.PersistentIgnorant,
 		TestTraits.FileMapped | TestTraits.Merklized,
 		TestTraits.FileMapped | TestTraits.Merklized | TestTraits.PersistentIgnorant,
+		TestTraits.FileMapped | TestTraits.Merklized | TestTraits.Encrypted,
 	];
 }
 

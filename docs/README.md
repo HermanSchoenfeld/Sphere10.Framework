@@ -156,7 +156,7 @@ Each topic records one implementation practice. The [task index](guidelines/patt
 Folder guides inside these projects:
 
 - [ObjectSpaces](../src/Sphere10.Framework/ObjectSpaces/README.md), [caches](../src/Sphere10.Framework/Cache/README.md) and [BufferedStream](../src/Sphere10.Framework/Streams/README.md) in `Sphere10.Framework`
-- [Settings](../src/Sphere10.Framework.Application/Settings/README.md) and [command lines](../src/Sphere10.Framework.Application/CommandLine/README.md) in `Sphere10.Framework.Application`
+- [Settings](../src/Sphere10.Framework.Application/Settings/README.md), [user secrets](../src/Sphere10.Framework.Application/Secrets/README.md) and [command lines](../src/Sphere10.Framework.Application/CommandLine/README.md) in `Sphere10.Framework.Application`
 
 ### Data Access
 

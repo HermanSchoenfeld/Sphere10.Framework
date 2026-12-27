@@ -8,6 +8,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 
 namespace Sphere10.Framework.Tests;
@@ -55,7 +56,33 @@ public class BoundedStreamTests {
 		Assert.That(() => inner.Position, Is.EqualTo(3));
 	}
 
-	
+	/// <summary>
+	/// A seek from the current position moves by its offset, and a seek from the end counts from the last bounded byte, which is the inner
+	/// stream's end when that stops inside the boundary. Either way the inner stream receives the absolute position.
+	/// </summary>
+	[Test]
+	public void SeeksFromTheCurrentPositionAndTheEnd([Values] bool useRelativeAddressing, [Values(10, 6)] int innerLength) {
+		// Each inner byte holds its own position, and positions 3 to 7 are inside the boundary
+		var inner = new MemoryStream(Enumerable.Range(0, innerLength).Select(index => (byte)index).ToArray());
+		var bounded = new BoundedStream(inner, 3, 5) { UseRelativeAddressing = useRelativeAddressing };
+		var shift = useRelativeAddressing ? 3 : 0;
+		var end = Math.Min(innerLength, 8);
+
+		// From the current position, forwards and back
+		bounded.Seek(1, SeekOrigin.Begin);
+		Assert.That(bounded.Seek(2, SeekOrigin.Current), Is.EqualTo(6 - shift));
+		Assert.That(inner.Position, Is.EqualTo(6));
+		Assert.That(bounded.Seek(-1, SeekOrigin.Current), Is.EqualTo(5 - shift));
+		Assert.That(bounded.ReadByte(), Is.EqualTo(5));
+
+		// From the end, where reading confirms the byte reached
+		Assert.That(bounded.Seek(0, SeekOrigin.End), Is.EqualTo(end - shift));
+		Assert.That(inner.Position, Is.EqualTo(end));
+		Assert.That(bounded.Seek(-2, SeekOrigin.End), Is.EqualTo(end - 2 - shift));
+		Assert.That(bounded.ReadByte(), Is.EqualTo(end - 2));
+	}
+
+
 	[Test]
 	public void Consistency_Absolute_1() {
 		var memoryStream = new MemoryStream();

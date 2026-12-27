@@ -173,9 +173,10 @@ internal static class ObjectSpaceStorageHelper {
 		=> (traits.HasFlag(ObjectSpaceTraits.Merkleized) ? 1 : 0)
 			+ (traits.HasFlag(ObjectSpaceTraits.GarbageCollect) ? ObjectSpaceReferenceIndex.ReservedStreamsPerObjectSpace : 0);
 
-	// Creates deferred transactional storage and configures its ObjectSpace metadata.
+	// Creates deferred transactional storage and configures its ObjectSpace metadata. With a key, the container's bytes pass through an
+	// encrypted stream over the same file, whose header is read, or written for a new file, when the container first loads.
 	internal static ClusteredStreams CreateFileStorage(Sphere10FrameworkFileDescriptor file, ObjectSpaceDefinition definition, SerializerFactory serializers, ComparerFactory comparers,
-		FileAccessMode accessMode, out TransactionalStream fileStream) {
+		FileAccessMode accessMode, StreamEncryptionKey encryptionKey, out TransactionalStream fileStream) {
 		// The existing transactional stream remains deferred and belongs to one permanent clustered container.
 		Guard.ArgumentNotNull(file, nameof(file));
 		Guard.ArgumentNotNull(definition, nameof(definition));
@@ -187,15 +188,19 @@ internal static class ObjectSpaceStorageHelper {
 			ValidateComparers(comparers);
 		fileStream = null;
 		var rawStream = new TransactionalStream(file, accessMode.WithoutAutoLoad());
+		Stream rootStream = rawStream;
 		try {
-			var streams = new ClusteredStreams(rawStream, (int)file.ClusterSize, file.ContainerPolicy, CountReservedStreams(definition.Traits), file.Endianness) {
+			// The file stream still commits and rolls back, because the encrypted stream writes straight through to it
+			if (encryptionKey is not null)
+				rootStream = new EncryptedTransactionalStream(rawStream, encryptionKey);
+			var streams = new ClusteredStreams(rootStream, (int)file.ClusterSize, file.ContainerPolicy, CountReservedStreams(definition.Traits), file.Endianness) {
 				OwnsStream = true
 			};
 			ConfigureStorage(streams, definition, serializers, comparers);
 			fileStream = rawStream;
 			return streams;
 		} catch {
-			Tools.Exceptions.ExecuteIgnoringException(rawStream.Dispose);
+			Tools.Exceptions.ExecuteIgnoringException(rootStream.Dispose);
 			throw;
 		}
 	}

@@ -55,6 +55,18 @@ public sealed class TransactionalDictionaryCLKTests : TransactionalDictionaryTes
 		return new Disposables(disposable1, disposable2, clustered);
 	}
 
+	/// <inheritdoc />
+	protected override TransactionalDictionary<int, int> Open(string file, string folder, ClusteredStreamsPolicy policy)
+		=> new(
+			Sphere10FrameworkFileDescriptor.From(file, folder, containerPolicy: policy),
+			new PrimitiveSerializer<int>(),
+			new PrimitiveSerializer<int>(),
+			null,
+			EqualityComparer<int>.Default,
+			EqualityComparer<int>.Default,
+			implementation: StreamMappedDictionaryImplementation.ConstantLengthKeyBased
+		);
+
 }
 
 

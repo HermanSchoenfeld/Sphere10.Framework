@@ -110,6 +110,12 @@ public static class Scope {
 	public static SingleApplicationInstanceScope EnterSingleApplicationInstanceScope(bool throwInsteadOfQuit = false, int exitCode = -1)
 		=> new(throwInsteadOfQuit, exitCode);
 
+	/// <summary>
+	/// Waits up to <paramref name="timeout"/> until no other scope, in this or another process, holds the lock file at <paramref name="path"/>,
+	/// creating the file when it is missing.
+	/// </summary>
+	public static FileLockScope EnterFileLockScope(string path, TimeSpan timeout) => new(path, timeout);
+
 	public static SyncScope EnterSyncScope(Action action) => new(action);
 
 	public static SyncScope<T> EnterSyncScope<T>(Action<T> action, T usingThesePrefetchedValues) => new SyncScope<T>(usingThesePrefetchedValues, action);

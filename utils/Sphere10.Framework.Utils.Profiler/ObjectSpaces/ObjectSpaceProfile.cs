@@ -29,7 +29,7 @@ public sealed class ObjectSpaceProfile {
 	}
 
 	public static ObjectSpaceProfile[] CreateSuite(string suite, ObjectSpaceLabStorage storage) {
-		Guard.Argument(suite is "baseline" or "framework-defaults" or "btree" or "btree-refinement" or "clusters" or "pages" or "cache" or "policies" or "features" or "hashes" or "indexes" or "endianness" or "type" or "implementation", nameof(suite), $"Unknown suite '{suite}'.");
+		Guard.Argument(suite is "baseline" or "framework-defaults" or "btree" or "btree-refinement" or "clusters" or "pages" or "cache" or "policies" or "features" or "hashes" or "indexes" or "endianness" or "encryption" or "type" or "implementation", nameof(suite), $"Unknown suite '{suite}'.");
 		// Sweep one factor at a time before investigating interactions with custom profiles.
 		var profiles = new List<ObjectSpaceProfile>();
 		void Add(string name, Action<ObjectSpaceLabConfiguration> configure = null) {
@@ -125,6 +125,11 @@ public sealed class ObjectSpaceProfile {
 			case "endianness":
 				Add("little-endian");
 				Add("big-endian", configuration => configuration.Endianness = Endianness.BigEndian);
+				break;
+			case "encryption":
+				Guard.Argument(storage == ObjectSpaceLabStorage.File, nameof(storage), "The encryption suite requires file storage.");
+				Add("plain");
+				Add("encrypted", configuration => configuration.Encrypted = true);
 				break;
 		}
 		return profiles.ToArray();
