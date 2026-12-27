@@ -184,6 +184,15 @@ public abstract class MemoryPagedListBase<TItem> : PagedListBase<TItem>, IMemory
 			throw new InvalidOperationException("The operation would move or drop bytes that an open view refers to. Dispose the views first.");
 	}
 
+	/// <summary>
+	/// Throws when pinned pages leave the cache no room to load another page. Byte buffers check before a write that loads a page, so that a
+	/// write the cache cannot finish changes nothing.
+	/// </summary>
+	internal void CheckRoomToFetchAPage() {
+		if (MaxMemory - _loadedPages.ProtectedSize < PageSize)
+			throw new InvalidOperationException("Pinned pages fill the cache, so another page cannot open. Dispose a view or page scope first.");
+	}
+
 	protected override void OnAccessing() {
 		base.OnAccessing();
 		CheckNotDisposed();
@@ -213,6 +222,13 @@ public abstract class MemoryPagedListBase<TItem> : PagedListBase<TItem>, IMemory
 	}
 
 	protected virtual void OnPageUnloaded(IMemoryPage<TItem> page) {
+	}
+
+	/// <summary>
+	/// Runs before an insert or remove inside the list starts moving items, which byte buffers do one block at a time and not atomically. A
+	/// transactional list marks the move, so that pages a process saved before it ended partway are rolled back when the file next loads.
+	/// </summary>
+	internal virtual void OnMovingItems() {
 	}
 
 	private void NotifyPageLoading(IMemoryPage<TItem> page) {

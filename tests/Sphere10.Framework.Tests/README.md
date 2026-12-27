@@ -182,7 +182,8 @@ Tests for byte buffers.
 
 | Fixture | Purpose |
 |---|---|
-| [BufferSpanScopeTests](Collections/Buffer/BufferSpanScopeTests.cs) | Views from `EnterSpanScope` and `EnterReadOnlySpanScope` on every buffer type: persistence through eviction, flush, reopen and commit, one-page ranges, page pins, the guards that throw while a view is open, events, Merkle roots and file transactions. |
+| [BufferEnumerationTests](Collections/Buffer/BufferEnumerationTests.cs) | Every length change of the memory, paged and stream-mapped buffers, and loading a paged one, stops a running enumeration, and no buffer's no-op writes (empty add, update, insert or remove, growth by no bytes) do. |
+| [BufferSpanScopeTests](Collections/Buffer/BufferSpanScopeTests.cs) | Views from `EnterSpanScope` and `EnterReadOnlySpanScope` on every buffer type: persistence through eviction, flush, reopen and commit, one-page ranges, page pins, refused writes when pins fill the cache, repeated disposal, the guards that throw while a view is open, events, Merkle roots and file transactions. |
 | [BufferSpanTests](Collections/Buffer/BufferSpanTests.cs) | Span reads and writes on memory, paged, stream-mapped and transactional buffers, adapters and decorators, including caller-storage reads and allocations. |
 | [BufferTests](Collections/Buffer/BufferTests.cs) | Page, removal, rewind and integration cases, with inserts and removes anywhere, across the buffer storage types. |
 | [FileMappedBufferTests](Collections/Buffer/FileMappedBufferTests.cs) | `FileMappedBuffer` save, load, growth, partial pages and read-only mode. |
@@ -259,7 +260,7 @@ Tests for paged lists.
 
 | Fixture | Purpose |
 |---|---|
-| [MemoryPagedListCacheTests](Collections/Paged/MemoryPagedListCacheTests.cs) | `MemoryPagedList` page cache budgets, dirty-page saves before reaping, save callbacks and retry. |
+| [MemoryPagedListCacheTests](Collections/Paged/MemoryPagedListCacheTests.cs) | `MemoryPagedList` page cache budgets, dirty-page saves before reaping, save callbacks and retry, and the count after a write whose page cannot open. |
 | [MemoryPagedListTests](Collections/Paged/MemoryPagedListTests.cs) | `MemoryPagedList` sizing, lazy pages, iteration checks, random access and growth. |
 | [ValuePageScopeTests](Collections/Paged/ValuePageScopeTests.cs) | `PageScope` counted pins, nesting, release out of order, enumeration release and cleanup retry. |
 

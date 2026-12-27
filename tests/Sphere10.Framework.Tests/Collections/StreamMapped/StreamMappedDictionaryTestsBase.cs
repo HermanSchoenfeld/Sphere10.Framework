@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using Sphere10.Framework.NUnit;
@@ -106,6 +107,57 @@ public abstract class StreamMappedDictionaryTestsBase : StreamPersistedCollectio
 			clusteredDictionary.Remove(key);
 			Assert.That(clusteredDictionary.Count, Is.EqualTo(0));
 		}
+	}
+
+	/// <summary>
+	/// Makes the next <c>MoveNext</c> of a running enumeration of the entries, the keys or the values throw after any change of the dictionary, from the
+	/// first entry and from the last.
+	/// </summary>
+	[Test]
+	public void AChangeStopsARunningEnumeration(
+		[Values("Entries", "Keys", "Values")] string view, [Values("Add", "AddIntoAFreedSlot", "Update", "Remove", "RemoveAt", "Clear")] string change,
+		[Values] bool atLastEntry) {
+		// The dictionary holds three entries, after a freed slot when the change is to fill one
+		var rng = new Random(31337);
+		using var cleanup = CreateDictionary(EstimatedTestObjectSize * 5, StorageType.MemoryStream, ClusteredStreamsPolicy.Default, out var dictionary);
+		if (change == "AddIntoAFreedSlot")
+			dictionary.Add("spare", new TestObject(rng));
+		foreach (var key in new[] { "A", "B", "C" })
+			dictionary.Add(key, new TestObject(rng));
+		if (change == "AddIntoAFreedSlot")
+			Assert.That(dictionary.Remove("spare"), Is.True);
+
+		// The enumeration stands on the first or the last of them
+		using var enumerator = (view switch {
+			"Entries" => dictionary.Cast<object>(),
+			"Keys" => dictionary.Keys,
+			_ => dictionary.Values
+		}).GetEnumerator();
+		for (var moves = atLastEntry ? 3 : 1; moves > 0; moves--)
+			Assert.That(enumerator.MoveNext(), Is.True);
+
+		// Change the dictionary
+		switch (change) {
+			case "Add":
+			case "AddIntoAFreedSlot":
+				dictionary.Add("D", new TestObject(rng));
+				break;
+			case "Update":
+				dictionary["A"] = new TestObject(rng);
+				break;
+			case "Remove":
+				Assert.That(dictionary.Remove("A"), Is.True);
+				break;
+			case "RemoveAt":
+				Assert.That(dictionary.TryFindKey("A", out var index), Is.True);
+				dictionary.RemoveAt(index);
+				break;
+			default:
+				dictionary.Clear();
+				break;
+		}
+
+		Assert.That(() => enumerator.MoveNext(), Throws.InvalidOperationException.With.Message.Contains("changed during enumeration"));
 	}
 
 #if DEBUG

@@ -141,6 +141,28 @@ public class ExtendedListSpanTests {
 		Assert.That(() => enumerator.MoveNext(), Throws.TypeOf<InvalidOperationException>());
 	}
 
+	[TestCase("Remove")]
+	[TestCase("Clear")]
+	[TestCase("Update")]
+	public void EnumerationOnItsLastItemDetectsMutations(string operation) {
+		var list = new ExtendedList<int> { 1, 2, 3 };
+		using var enumerator = list.GetEnumerator();
+		for (var read = 0; read < 3; read++)
+			Assert.That(enumerator.MoveNext(), Is.True);
+		switch (operation) {
+			case "Remove":
+				list.RemoveRange(1, 2);
+				break;
+			case "Clear":
+				list.Clear();
+				break;
+			default:
+				list.Update(2, 4);
+				break;
+		}
+		Assert.That(() => enumerator.MoveNext(), Throws.TypeOf<InvalidOperationException>());
+	}
+
 	[Test]
 	public void CopyToWritesOnlyRequestedDestinationSegment() {
 		var list = new ExtendedList<int> { 1, 2, 3 };

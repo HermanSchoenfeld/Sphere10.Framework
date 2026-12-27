@@ -20,6 +20,8 @@ namespace Sphere10.Framework;
 /// <remarks>
 /// - Setting the initialCapacity accurately can yield 100x performance gains since resizing the array can be expensive.
 /// - All enumerable results are implemented as arrays and arguments are not checked for performance.
+/// - A change stops the enumerations running over the buffer, except a write that changes nothing (an empty write, update, insert or remove,
+///   or growth by no bytes), as on the paged and stream-mapped buffers.
 /// </remarks>
 /// </summary>
 public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
@@ -91,8 +93,11 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public override IEnumerator<byte> GetEnumerator() {
 		var version = Version;
-		for (var index = 0L; index < _length; index++) {
+		for (var index = 0L; ; index++) {
+			// Check the version before the length, or a change that leaves the enumeration past the end would end it as if complete
 			CheckVersion(version);
+			if (index >= _length)
+				yield break;
 			yield return _internalArray[index];
 		}
 	}
@@ -145,6 +150,9 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 	public void AddRange(ReadOnlySpan<byte> items) => Write(_length, items);
 
 	public void Write(long index, ReadOnlySpan<byte> items) {
+		// An empty write inside the buffer changes nothing and stops no enumeration
+		if (items.IsEmpty && index <= _length)
+			return;
 		var newBytesCount = Math.Max(index + items.Length, _length) - _length;
 		if (newBytesCount > 0)
 			CheckNoOpenViews();
@@ -162,7 +170,7 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 		_length += newBytesCount;
 	}
 
-	/// <summary>Grows the buffer to <paramref name="totalBytes"/> bytes, as <see cref="ExpandBy"/> does for the bytes it lacks.</summary>
+	/// <summary>Grows the buffer to <paramref name="totalBytes"/> bytes, adding zeros as <see cref="ExpandBy"/> does for the bytes it lacks.</summary>
 	/// <exception cref="ArgumentOutOfRangeException"><paramref name="totalBytes"/> is less than the count or more than <see cref="MaxCapacity"/>.</exception>
 	public void ExpandTo(long totalBytes) {
 		Guard.ArgumentInRange(totalBytes, _length, MaxCapacity, nameof(totalBytes), "Allocated space would either not contain existing items or exceed max capacity");
@@ -171,11 +179,20 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 			ExpandBy(newBytes);
 	}
 
+	/// <summary>Grows the buffer by <paramref name="newBytes"/> zeros.</summary>
+	/// <remarks>A remove or clear leaves older bytes in the array past the count, and the grown bytes are zeroed over them, as a paged buffer's are.</remarks>
 	public void ExpandBy(long newBytes) {
 		Guard.ArgumentInRange(newBytes, 0, long.MaxValue, nameof(newBytes));
-		if (newBytes > 0)
-			CheckNoOpenViews();
+		if (newBytes == 0)
+			return;
+		CheckNoOpenViews();
 		GrowSpaceIfRequired(newBytes);
+		UpdateVersion();
+
+		// Zero only the grown region, which may hold bytes that a remove or clear left behind
+		var indexI = Tools.Collection.CheckNotImplemented64bitAddressingIndex(_length);
+		var newBytesI = Tools.Collection.CheckNotImplemented64bitAddressingLength(newBytes);
+		_internalArray.AsSpan(indexI, newBytesI).Clear();
 		_length += newBytes;
 	}
 
@@ -186,6 +203,8 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public void UpdateRange(long index, ReadOnlySpan<byte> items) {
 		CheckRange(index, items.Length);
+		if (items.IsEmpty)
+			return;
 		var indexI = Tools.Collection.CheckNotImplemented64bitAddressingIndex(index);
 		UpdateVersion();
 		items.CopyTo(_internalArray.AsSpan(indexI, items.Length));
@@ -195,8 +214,9 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public void InsertRange(long index, ReadOnlySpan<byte> items) {
 		CheckIndex(index, allowAtEnd: true);
-		if (items.Length > 0)
-			CheckNoOpenViews();
+		if (items.IsEmpty)
+			return;
+		CheckNoOpenViews();
 		var indexI = Tools.Collection.CheckNotImplemented64bitAddressingIndex(index);
 		GrowSpaceIfRequired(items.Length);
 		UpdateVersion();
@@ -212,8 +232,9 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public override void RemoveRange(long index, long count) {
 		CheckRange(index, count);
-		if (count > 0)
-			CheckNoOpenViews();
+		if (count == 0)
+			return;
+		CheckNoOpenViews();
 		var indexI = Tools.Collection.CheckNotImplemented64bitAddressingIndex(index);
 		var countI = Tools.Collection.CheckNotImplemented64bitAddressingLength(count);
 		UpdateVersion();
@@ -269,6 +290,7 @@ public sealed class MemoryBuffer : RangedListBase<byte>, IBuffer {
 
 	public override void Clear() {
 		CheckNoOpenViews();
+		UpdateVersion();
 		var initialCapacityI = Tools.Collection.CheckNotImplemented64bitAddressingLength(_initialCapacity);
 		Array.Resize(ref _internalArray, initialCapacityI);
 		_length = 0;

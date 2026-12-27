@@ -73,8 +73,11 @@ public abstract class RangedListBase<T> : ExtendedListBase<T> {
 	public override IEnumerator<T> GetEnumerator() {
 		/// Try removing this method and CopyTo, seems to be being called in TransactionalList when specialized overloads are not (decorator issue)
 		var version = this.Version;
-		for (var i = 0; i < Count; i++) {
+		for (var i = 0; ; i++) {
+			// Check the version before the count, or a change that leaves the enumeration past the end would end it as if complete
 			CheckVersion(version);
+			if (i >= Count)
+				yield break;
 			yield return Read(i);
 		}
 	}

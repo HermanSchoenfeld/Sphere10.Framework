@@ -87,13 +87,13 @@ public class MemoryPagedBuffer : MemoryPagedListBase<byte>, IMemoryPagedBuffer {
 		=> AddRange((items as byte[] ?? items?.ToArray()).AsSpan());
 
 	public void AddRange(ReadOnlySpan<byte> span)
-		=> PagedBufferImplementationHelper.AddRange(_friend, span);
+		=> PagedBufferImplementationHelper.AddRange(this, _friend, span);
 
 	public override void UpdateRange(long index, IEnumerable<byte> items)
 		=> UpdateRange(index, (items as byte[] ?? items?.ToArray()).AsSpan());
 
 	public void UpdateRange(long index, ReadOnlySpan<byte> items)
-		=> PagedBufferImplementationHelper.UpdateRange(_friend, index, items);
+		=> PagedBufferImplementationHelper.UpdateRange(this, _friend, index, items);
 
 	public override void InsertRange(long index, IEnumerable<byte> items)
 		=> InsertRange(index, (items as byte[] ?? items?.ToArray()).AsSpan());
@@ -116,10 +116,11 @@ public class MemoryPagedBuffer : MemoryPagedListBase<byte>, IMemoryPagedBuffer {
 
 	/// <inheritdoc />
 	/// <remarks>
-	/// The range must lie within one page. The view pins its page in the cache, so with as many views open as <see cref="MemoryPagedListBase{TItem}.MaxMemory"/>
-	/// holds pages, opening another page throws. <see cref="Flush"/>, <see cref="Clear"/>, <see cref="RemoveRange"/>, inserting inside the buffer and
-	/// <see cref="Dispose"/> throw while a view is open. Appends, updates, reads and <see cref="Save"/> are allowed. The view marks its page dirty and
-	/// raises PageWriting when it opens and PageWrite when it closes.
+	/// The range must lie within one page. The view pins its page in the cache, so with as many views open as
+	/// <see cref="MemoryPagedListBase{TItem}.MaxMemory"/> holds pages, opening another page throws, and a write refused this way changes nothing.
+	/// <see cref="Flush"/>, <see cref="Clear"/>, <see cref="RemoveRange"/>, inserting inside the buffer and <see cref="Dispose"/> throw while a view
+	/// is open. Appends, updates, reads and <see cref="Save"/> are allowed. The view marks its page dirty and raises PageWriting when it opens and
+	/// PageWrite when it closes.
 	/// </remarks>
 	public BufferSpanScope EnterSpanScope(long index, long count)
 		=> PagedBufferImplementationHelper.EnterSpanScope(this, _friend, index, count);
@@ -129,9 +130,9 @@ public class MemoryPagedBuffer : MemoryPagedListBase<byte>, IMemoryPagedBuffer {
 	public ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count)
 		=> PagedBufferImplementationHelper.EnterReadOnlySpanScope(this, _friend, index, count);
 
-	public void ExpandTo(long totalBytes) => PagedBufferImplementationHelper.ExpandTo(_friend, Count, totalBytes);
+	public void ExpandTo(long totalBytes) => PagedBufferImplementationHelper.ExpandTo(this, _friend, Count, totalBytes);
 
-	public void ExpandBy(long newBytes) => PagedBufferImplementationHelper.ExpandBy(_friend, newBytes);
+	public void ExpandBy(long newBytes) => PagedBufferImplementationHelper.ExpandBy(this, _friend, newBytes);
 
 	/// <summary>Saves the dirty cached pages, keeping them cached, then resizes and flushes the backing stream.</summary>
 	public override void Save() {

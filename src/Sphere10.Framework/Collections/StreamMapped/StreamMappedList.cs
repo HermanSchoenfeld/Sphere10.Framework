@@ -141,8 +141,11 @@ public class StreamMappedList<TItem> : SingularListBase<TItem>, IStreamMappedLis
 	public override IEnumerator<TItem> GetEnumerator() {
 		var version = Version;
 		var count = Count;
-		for (var i = 0; i < count; i++) {
+		for (var i = 0; ; i++) {
+			// Check the version before the count, or a change made from the last item would end the enumeration as if complete
 			CheckVersion(version);
+			if (i >= count)
+				yield break;
 			yield return Read(i);
 		}
 	}

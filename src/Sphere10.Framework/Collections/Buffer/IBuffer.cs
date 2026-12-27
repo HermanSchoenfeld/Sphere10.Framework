@@ -35,8 +35,10 @@ public interface IBuffer : IExtendedList<byte> {
 	/// <remarks>The rules of <see cref="EnterSpanScope"/> apply.</remarks>
 	ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count);
 
+	/// <summary>Grows the buffer to <paramref name="totalBytes"/> bytes, whose new bytes are zeros.</summary>
 	void ExpandTo(long totalBytes);
 
+	/// <summary>Grows the buffer by <paramref name="newBytes"/> zeros.</summary>
 	void ExpandBy(long newBytes);
 }
 

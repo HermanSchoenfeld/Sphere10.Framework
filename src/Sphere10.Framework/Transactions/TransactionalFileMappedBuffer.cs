@@ -47,13 +47,13 @@ public sealed class TransactionalFileMappedBuffer : TransactionalFileMappedListB
 	public override void AddRange(IEnumerable<byte> items)
 		=> AddRange((items as byte[] ?? items?.ToArray() ?? throw new ArgumentNullException(nameof(items))).AsSpan());
 
-	public void AddRange(ReadOnlySpan<byte> span) => PagedBufferImplementationHelper.AddRange(_friend, span);
+	public void AddRange(ReadOnlySpan<byte> span) => PagedBufferImplementationHelper.AddRange(this, _friend, span);
 
 	/// <summary>Updates bytes through the span helper, as <see cref="MemoryPagedBuffer"/> does.</summary>
 	public override void UpdateRange(long index, IEnumerable<byte> items)
 		=> UpdateRange(index, (items as byte[] ?? items?.ToArray() ?? throw new ArgumentNullException(nameof(items))).AsSpan());
 
-	public void UpdateRange(long index, ReadOnlySpan<byte> items) => PagedBufferImplementationHelper.UpdateRange(_friend, index, items);
+	public void UpdateRange(long index, ReadOnlySpan<byte> items) => PagedBufferImplementationHelper.UpdateRange(this, _friend, index, items);
 
 	/// <summary>Inserts bytes through the span helper, so that inserting a single byte also works anywhere.</summary>
 	public override void InsertRange(long index, IEnumerable<byte> items)
@@ -79,7 +79,8 @@ public sealed class TransactionalFileMappedBuffer : TransactionalFileMappedListB
 	/// <inheritdoc />
 	/// <remarks>
 	/// The range must lie within one page, and the view pins its page in the cache. Commit, Rollback, Flush, Clear, RemoveRange, inserting inside the
-	/// buffer and Dispose throw while a view is open. The page's changes become uncommitted data when the page is next saved.
+	/// buffer and Dispose throw while a view is open, and so do the Commit and Rollback of a <see cref="FileTransaction"/> that enlists the buffer.
+	/// The page's changes become uncommitted data when the page is next saved.
 	/// </remarks>
 	public BufferSpanScope EnterSpanScope(long index, long count) => PagedBufferImplementationHelper.EnterSpanScope(this, _friend, index, count);
 
@@ -87,9 +88,9 @@ public sealed class TransactionalFileMappedBuffer : TransactionalFileMappedListB
 	/// <remarks>The rules of <see cref="EnterSpanScope"/> apply, except that the view leaves the page's dirty flag alone.</remarks>
 	public ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count) => PagedBufferImplementationHelper.EnterReadOnlySpanScope(this, _friend, index, count);
 
-	public void ExpandTo(long totalBytes) => PagedBufferImplementationHelper.ExpandTo(_friend, Count, totalBytes);
+	public void ExpandTo(long totalBytes) => PagedBufferImplementationHelper.ExpandTo(this, _friend, Count, totalBytes);
 
-	public void ExpandBy(long newBytes) => PagedBufferImplementationHelper.ExpandBy(_friend, newBytes);
+	public void ExpandBy(long newBytes) => PagedBufferImplementationHelper.ExpandBy(this, _friend, newBytes);
 
 	protected override IPage<byte>[] LoadPages() {
 		var lowestDeletedPageNumber = PageMarkerRepo.LowestDeletedPageNumber ?? int.MaxValue;

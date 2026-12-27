@@ -51,7 +51,12 @@ public class CircularList<TItem> : SingularListBase<TItem> {
 	}
 
 	public override IEnumerator<TItem> GetEnumerator() {
-		for (var i = 0; i < _list.Count; i++) {
+		var version = Version;
+		for (var i = 0; ; i++) {
+			// Check the version before the count, or a change made from the last item would end the enumeration as if complete
+			CheckVersion(version);
+			if (i >= _list.Count)
+				yield break;
 			var realIndex = (_startIndex + i) % _maxSize;
 			yield return _list[realIndex];
 		}
@@ -93,6 +98,7 @@ public class CircularList<TItem> : SingularListBase<TItem> {
 	public override void Clear() {
 		_startIndex = 0;
 		_list.Clear();
+		UpdateVersion();
 	}
 
 	public override void CopyTo(TItem[] array, int arrayIndex) {

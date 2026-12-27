@@ -120,6 +120,47 @@ public class PagedBufferInsertRemoveTests {
 		Assert.That(reopened.ToArray(), Is.EqualTo(expected.ToArray()));
 	}
 
+	[Test]
+	public void AMoveAbandonedPartwayRollsBackWhenTheFileReopens([Values] bool insert) {
+		// A committed file of five pages in a two-page cache
+		var directory = Tools.FileSystem.GetTempEmptyDirectory();
+		var snapshot = Tools.FileSystem.GetTempEmptyDirectory();
+		using var cleanup = new Disposables(Tools.Scope.DeleteDirOnDispose(directory), Tools.Scope.DeleteDirOnDispose(snapshot));
+		var descriptor = TransactionalFileDescriptor.From(Path.Combine(directory, "data.bin"), 8, 16);
+		var pagesDirectory = TransactionalFileMappedBuffer.GetPagesDirectoryPath(descriptor);
+		var original = Enumerable.Range(0, 40).Select(value => (byte)value).ToArray();
+		using (var buffer = new TransactionalFileMappedBuffer(descriptor)) {
+			buffer.AddRange(original.AsSpan());
+			buffer.Commit();
+
+			// The second page saved during the move ends the process, after some moved pages reached the disk
+			var saves = 0;
+			var ending = true;
+			buffer.PageSaved += (_, _) => {
+				if (ending && ++saves == 2)
+					throw new IOException("The process ended here.");
+			};
+			Assert.That(() => {
+				if (insert)
+					buffer.InsertRange(2, new byte[] { 99 }.AsSpan());
+				else
+					buffer.RemoveRange(2, 1);
+			}, Throws.TypeOf<IOException>());
+
+			// Keep the pages folder as the process left it, before disposal rolls it back
+			Tools.FileSystem.CopyDirectory(pagesDirectory, snapshot);
+			ending = false;
+		}
+
+		// Reopening over the pages the process left rolls the half-finished move back
+		Tools.FileSystem.CopyDirectory(snapshot, pagesDirectory);
+		using var reopened = new TransactionalFileMappedBuffer(descriptor);
+		if (reopened.RequiresLoad)
+			reopened.Load();
+		Assert.That(reopened.ToArray(), Is.EqualTo(original));
+		Assert.That(reopened.Dirty, Is.False);
+	}
+
 	/// <summary>Creates a paged byte buffer of the given storage, and returns what disposes it and deletes its files.</summary>
 	internal static IDisposable CreateBuffer(StorageType storage, int pageSize, long maxMemory, out IMemoryPagedBuffer buffer) {
 		switch (storage) {

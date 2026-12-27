@@ -86,10 +86,14 @@ public abstract class RecyclableListBase<T> : SingularListBase<T>, IRecyclableLi
 
 	public override IEnumerator<T> GetEnumerator() {
 		var version = base.Version;
-		for (var i = 0L; i < ListCount; i++) {
+		for (var i = 0L; ; i++) {
+			// Check the version before the count and before skipping a recycled item, or a change that leaves no item after this one would end the
+			// enumeration as if complete
+			CheckVersion(version);
+			if (i >= ListCount)
+				yield break;
 			if (IsRecycledInternal(i))
 				continue;
-			CheckVersion(version);
 			yield return ReadInternal(i);
 		}
 	}

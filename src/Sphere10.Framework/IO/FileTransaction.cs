@@ -219,7 +219,15 @@ public class FileTransaction : IDisposable {
 			File.Delete(TransactionHeaderFile);
 	}
 
+	/// <summary>Commits every enlisted file, recording the commit in the header first so that a process that ends partway resumes it.</summary>
+	/// <exception cref="InvalidOperationException">A view is open on an enlisted file. Nothing is committed and the state is kept.</exception>
 	protected virtual void ApplyCommit() {
+		// A file with an open view would refuse its commit after others had committed, so check every file before changing anything
+		CheckNoOpenViews();
+		// Every file's pages are saved before the header records the commit, so a file that a move changed is whole on disk and a resumed commit
+		// finishes it. A buffer's own Committing handler that moves items after this point is not covered
+		foreach (var file in _enlistedFiles.Values)
+			file.Buffer.SaveMoves();
 		Status = FileTransactionState.Committing;
 		SaveHeader();
 		foreach (var file in _enlistedFiles.Values) {
@@ -229,7 +237,11 @@ public class FileTransaction : IDisposable {
 		SaveHeader();
 	}
 
+	/// <summary>Rolls back every enlisted file, recording the rollback in the header first so that a process that ends partway resumes it.</summary>
+	/// <exception cref="InvalidOperationException">A view is open on an enlisted file. Nothing is rolled back and the state is kept.</exception>
 	protected virtual void ApplyRollback() {
+		// A file with an open view would refuse its rollback after others had rolled back, so check every file before changing anything
+		CheckNoOpenViews();
 		Status = FileTransactionState.RollingBack;
 		SaveHeader();
 		foreach (var file in _enlistedFiles.Values) {
@@ -242,6 +254,12 @@ public class FileTransaction : IDisposable {
 	private void DelistAll() {
 		foreach (var file in _enlistedFiles.Keys.ToArray())
 			DelistFile(file);
+	}
+
+	// Throws while any enlisted file has an open view, which would make that file refuse to commit or roll back
+	private void CheckNoOpenViews() {
+		foreach (var file in _enlistedFiles.Values)
+			file.Buffer.CheckNoOpenViews();
 	}
 
 	private void SaveHeader() {

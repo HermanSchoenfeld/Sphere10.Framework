@@ -126,6 +126,27 @@ public class MemoryBufferTests {
 	}
 
 	[Test]
+	public void GrowingAfterARemoveOrClearAddsZeros([Values] bool clear, [Values] bool expandTo) {
+		// The array keeps its capacity, so a remove or clear leaves the old bytes past the count
+		var buffer = new MemoryBuffer(16, 16);
+		buffer.AddRange(new byte[] { 1, 2, 3, 4, 5, 6 }.AsSpan());
+		if (clear)
+			buffer.Clear();
+		else
+			buffer.RemoveRange(2, 4);
+		var kept = buffer.AsSpan().ToArray();
+
+		// The grown bytes are zeros, as a paged buffer's are
+		if (expandTo)
+			buffer.ExpandTo(kept.Length + 4);
+		else
+			buffer.ExpandBy(4);
+		var expected = new byte[kept.Length + 4];
+		kept.CopyTo(expected, 0);
+		Assert.That(buffer.AsSpan().ToArray(), Is.EqualTo(expected));
+	}
+
+	[Test]
 	public void IntegrationTests(
 		[Values(0, 3, 111)] int startCapacity,
 		[Values(1, 391)] int growCapacity,

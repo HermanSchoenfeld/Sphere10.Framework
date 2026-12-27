@@ -35,6 +35,46 @@ public class PagedBufferImplementationHelperTests {
 	}
 
 	[Test]
+	public void UpdatingAPageAtItsEndGrowsItByEveryByteWritten() {
+		// The page holds four bytes, and an update of the page itself writes two more after them
+		using var buffer = new MemoryPagedBuffer(8, 8);
+		buffer.AddRange(new byte[] { 1, 2, 3, 4 }.AsSpan());
+		var page = (IBufferPage)buffer.Pages[0];
+		using (buffer.EnterOpenPageScope(page)) {
+			page.UpdateSpan(4, new byte[] { 5, 6 });
+
+			// The page counts both new bytes
+			Assert.That(page.Count, Is.EqualTo(6));
+			Assert.That(page.Size, Is.EqualTo(6));
+			Assert.That(page.EndIndex, Is.EqualTo(5));
+			Assert.That(page.ReadSpan(0, 6).ToArray(), Is.EqualTo(new byte[] { 1, 2, 3, 4, 5, 6 }));
+		}
+	}
+
+	[Test]
+	public void AnUpdateThatWouldOverflowAPageChangesNothing() {
+		// The page holds four of its eight bytes, and an update of the page itself writes five after them
+		using var buffer = new MemoryPagedBuffer(8, 8);
+		buffer.AddRange(new byte[] { 1, 2, 3, 4 }.AsSpan());
+		var page = (IBufferPage)buffer.Pages[0];
+		using (buffer.EnterOpenPageScope(page)) {
+			Assert.That(() => page.UpdateSpan(4, new byte[] { 5, 6, 7, 8, 9 }), Throws.InvalidOperationException);
+			Assert.That(page.Count, Is.EqualTo(4));
+			Assert.That(page.ReadSpan(0, 4).ToArray(), Is.EqualTo(new byte[] { 1, 2, 3, 4 }));
+		}
+	}
+
+	[Test]
+	public void AnUpdateCannotLeaveAGapInAnEmptyPage() {
+		// An empty page accepts an update only at its start
+		using var page = new MemoryPagedBuffer.BufferPage(8);
+		page.Load();
+		Assert.That(() => page.UpdateSpan(1, new byte[] { 7 }), Throws.TypeOf<ArgumentOutOfRangeException>());
+		Assert.That(page.Count, Is.EqualTo(0));
+		Assert.That(((MemoryBuffer)page.MemoryStore).Count, Is.EqualTo(0));
+	}
+
+	[Test]
 	public void MovesLongerThanABlockKeepEveryByte([Values(StorageType.MemoryPaged, StorageType.Transactional)] StorageType storage,
 		[Values(1000, 4096, 65536)] int pageSize, [Values(1, 3, 100)] int maxOpenPages, [Values] Move move) {
 		var random = new Random(31337);

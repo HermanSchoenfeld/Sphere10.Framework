@@ -310,8 +310,11 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 		CheckLoaded();
 		using (ObjectStream.EnterAccessScope()) {
 			var version = Version;
-			for (var i = 0; i < ObjectStream.Count; i++) {
+			for (var i = 0; ; i++) {
+				// Check the version before the count, or a change that leaves no slot after this entry would end the enumeration as if complete
 				CheckVersion(version);
+				if (i >= ObjectStream.Count)
+					yield break;
 				if (ObjectStream.GetItemDescriptor(i).Traits.HasFlag(ClusteredStreamTraits.Reaped))
 					continue;
 				var kvp = ObjectStream.LoadItem(i);
@@ -323,8 +326,11 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	protected override IEnumerator<TKey> GetKeysEnumerator() {
 		CheckLoaded();
 		var version = Version;
-		for (var i = 0; i < ObjectStream.Count; i++) {
+		for (var i = 0; ; i++) {
+			// Check the version before the count, or a change that leaves no slot after this entry would end the enumeration as if complete
 			CheckVersion(version);
+			if (i >= ObjectStream.Count)
+				yield break;
 			if (ObjectStream.GetItemDescriptor(i).Traits.HasFlag(ClusteredStreamTraits.Reaped))
 				continue;
 			var key = ReadKey(i);
@@ -335,8 +341,11 @@ public class StreamMappedDictionary<TKey, TValue> : DictionaryBase<TKey, TValue>
 	protected override IEnumerator<TValue> GetValuesEnumerator() {
 		CheckLoaded();
 		var version = Version;
-		for (var i = 0; i < ObjectStream.Count; i++) {
+		for (var i = 0; ; i++) {
+			// Check the version before the count, or a change that leaves no slot after this entry would end the enumeration as if complete
 			CheckVersion(version);
+			if (i >= ObjectStream.Count)
+				yield break;
 			if (ObjectStream.GetItemDescriptor(i).Traits.HasFlag(ClusteredStreamTraits.Reaped))
 				continue;
 			var key = ReadValue(i);

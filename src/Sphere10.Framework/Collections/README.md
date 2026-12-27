@@ -72,7 +72,7 @@ Low-memory stores of binary small objects under binary keys in one transactional
 |---|---|---|
 | [`BufferAdapter`](Buffer/BufferAdapter.cs) | class | Exposes an `IList<byte>` as an `IBuffer`, with span reads and writes copied through the list. |
 | [`BufferDecorator<TBuffer>`](Buffer/BufferDecorator.cs) | abstract class | Base decorator that forwards every `IBuffer` member, including span operations, to an inner buffer. |
-| [`IBuffer`](Buffer/IBuffer.cs) | interface | Byte `IExtendedList` with span reads, writes and inserts, `EnterSpanScope`/`EnterReadOnlySpanScope` views of bytes in place, and `ExpandTo`/`ExpandBy` growth. A paged buffer's view lies within one page and pins it until disposed. |
+| [`IBuffer`](Buffer/IBuffer.cs) | interface | Byte `IExtendedList` with span reads, writes and inserts, `EnterSpanScope`/`EnterReadOnlySpanScope` views of bytes in place, and `ExpandTo`/`ExpandBy` growth. A paged buffer's view lies within one page and pins it until disposed, and a write that must fetch a page while pins fill the cache throws and changes nothing. |
 | [`IBufferExtensions`](Buffer/IBuffer.cs) | static class | Adds `Range` and `Index` overloads of `ReadSpan`, `EnterSpanScope` and `EnterReadOnlySpanScope` to `IBuffer`. |
 | [`IBufferPage`](Buffer/IBufferPage.cs) | interface | Memory page of bytes with span read, update and append-with-overflow operations, used by paged buffers. |
 | [`MemoryBuffer`](Buffer/MemoryBuffer.cs) | class | Byte buffer held in one contiguous array that grows in blocks up to a maximum capacity, for small to medium data. Growing it adds zeros, and operations that change its count throw while a view is open. |

@@ -77,6 +77,7 @@ public class ColumnarList : RangedListBase<object[]> {
 
 		for (var i = 0; i < _columnStore.Length; i++)
 			_columnStore[i].RemoveRange(index, count);
+		UpdateVersion();
 	}
 
 	public override void UpdateRange(long index, IEnumerable<object[]> items) {

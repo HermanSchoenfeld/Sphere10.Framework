@@ -6,6 +6,7 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System;
 using NUnit.Framework;
 using System.IO;
 using Sphere10.Framework.NUnit;
@@ -43,6 +44,27 @@ public class StreamMappedBufferTests {
 		var buffer = new StreamMappedBuffer(stream, blockSize);
 		buffer.AddRange(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 });
 		buffer.RemoveRange(2, 7);
+	}
+
+	[Test]
+	public void AnUpdateStopsARunningEnumeration() {
+		using var stream = new MemoryStream();
+		var buffer = new StreamMappedBuffer(stream);
+		buffer.AddRange(new byte[] { 1, 2, 3 });
+		using var enumerator = buffer.GetEnumerator();
+		Assert.That(enumerator.MoveNext(), Is.True);
+		buffer.UpdateRange(1, new byte[] { 9 });
+		Assert.That(() => enumerator.MoveNext(), Throws.TypeOf<InvalidOperationException>());
+	}
+
+	[Test]
+	public void GrowingRefusesFewerBytesThanTheBufferHolds() {
+		using var stream = new MemoryStream();
+		var buffer = new StreamMappedBuffer(stream);
+		buffer.AddRange(new byte[] { 1, 2, 3 });
+		Assert.That(() => buffer.ExpandTo(2), Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("totalBytes"));
+		Assert.That(() => buffer.ExpandBy(-1), Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("newBytes"));
+		Assert.That(buffer, Is.EqualTo(new byte[] { 1, 2, 3 }));
 	}
 
 	[Test]

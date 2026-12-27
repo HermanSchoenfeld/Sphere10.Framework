@@ -41,6 +41,22 @@ public class MemoryPagedListCacheTests {
 	}
 
 	[Test]
+	public void WritesThatCannotOpenTheirPageKeepTheCount() {
+		// A page scope pins page 0 in a one-page cache, so no other page can open
+		using var list = new MemoryPagedList<int>(16, 16, sizeof(int));
+		var values = Enumerable.Range(0, 40).ToArray();
+		list.AddRange(values);
+		Assert.That(list.Pages.Count, Is.GreaterThan(2));
+		using (list.EnterOpenPageScope(list.Pages[0])) {
+			Assert.That(() => list.Update(list.Pages[1].StartIndex, 99), Throws.InvalidOperationException);
+			Assert.That(() => list.Add(40), Throws.InvalidOperationException);
+			Assert.That(() => list.RemoveRange(list.Count - 1, 1), Throws.InvalidOperationException);
+			Assert.That(list.Count, Is.EqualTo(values.Length));
+		}
+		Assert.That(list, Is.EqualTo(values));
+	}
+
+	[Test]
 	public void DirtyPagesAreSavedBeforeReapingAndReloadTheirUpdatedValues() {
 		using var list = new MemoryPagedList<int>(16, 128, sizeof(int));
 		var savedPages = new HashSet<long>();

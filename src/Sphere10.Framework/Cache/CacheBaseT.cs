@@ -83,6 +83,20 @@ public abstract class CacheBase<TKey, TValue> : SynchronizedObject, ICache<TKey,
 
 	public long CurrentSize { get; internal set; }
 
+	/// <summary>The capacity that pinned entries hold, which reaping cannot free.</summary>
+	internal long ProtectedSize {
+		get {
+			using (EnterReadScope()) {
+				// A pinned entry that was removed no longer holds capacity
+				var size = 0L;
+				foreach (var item in _protectedItems.Keys)
+					if ((item.Traits & CachedItemTraits.Purged) == 0)
+						size += item.Size;
+				return size;
+			}
+		}
+	}
+
 	public long MaxCapacity { get; internal set; }
 
 	public double ReapLevel { get; }

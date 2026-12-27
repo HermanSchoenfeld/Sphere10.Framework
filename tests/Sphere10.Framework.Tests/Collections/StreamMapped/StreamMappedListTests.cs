@@ -67,6 +67,53 @@ public class StreamMappedListTests : StreamPersistedCollectionTestsBase {
 		Assert.Throws<ArgumentOutOfRangeException>(() => StreamMappedFactory.CreateList<int>(new MemoryStream(), 0, null, reservedStreams: 1, policy: policy));
 	}
 
+	/// <summary>
+	/// Makes the next <c>MoveNext</c> of a running enumeration throw after any change of the list, from the first item and from the last.
+	/// </summary>
+	[Test]
+	public void AChangeStopsARunningEnumeration(
+		[Values("Add", "Insert", "Update", "Remove", "RemoveAt", "Clear")] string change, [Values] bool atLastItem, [Values] bool useChecksumIndex) {
+		// The enumeration stands on the first or the last of three items
+		using var stream = new MemoryStream();
+		using var list = StreamMappedFactory.CreateList<string>(
+			stream,
+			32,
+			new StringSerializer(Encoding.UTF8),
+			itemChecksummer: useChecksumIndex ? new ObjectHashCodeChecksummer<string>() : null,
+			reservedStreams: useChecksumIndex ? 1 : 0
+		);
+		if (list.RequiresLoad)
+			list.Load();
+		list.AddRange(new[] { "A", "B", "C" });
+		using var enumerator = list.GetEnumerator();
+		for (var moves = atLastItem ? 3 : 1; moves > 0; moves--)
+			Assert.That(enumerator.MoveNext(), Is.True);
+
+		// Change the list
+		switch (change) {
+			case "Add":
+				list.Add("D");
+				break;
+			case "Insert":
+				list.Insert(0, "D");
+				break;
+			case "Update":
+				list.Update(0, "A2");
+				break;
+			case "Remove":
+				Assert.That(list.Remove("A"), Is.True);
+				break;
+			case "RemoveAt":
+				list.RemoveAt(0);
+				break;
+			default:
+				list.Clear();
+				break;
+		}
+
+		Assert.That(() => enumerator.MoveNext(), Throws.InvalidOperationException);
+	}
+
 	[Test]
 	public void ReadRange([ClusteredStreamsPolicyTestValues] ClusteredStreamsPolicy policy, [Values] bool useChecksumIndex) {
 		var random = new Random(31337);

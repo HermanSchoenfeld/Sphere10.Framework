@@ -29,8 +29,9 @@ public readonly struct ProducerConsumerScope : IScope {
 	/// </summary>
 	/// <remarks>
 	/// The condition runs under the shared lock. While it is false the constructor pulses the lock and waits on it, so another waiter can check
-	/// its own condition. If the condition throws, or the owner is disposed while the constructor waits, the constructor leaves the lock and
-	/// returns the permit before the exception propagates.
+	/// its own condition. If the condition throws, or the owner is disposed, the constructor leaves the lock and returns the permit before the
+	/// exception propagates. Disposing the owner wakes a constructor that waits on the lock, and the permit it returns wakes the next constructor
+	/// waiting for one, so every waiting constructor throws <see cref="ObjectDisposedException"/>.
 	/// </remarks>
 	internal ProducerConsumerScope(ProducerConsumerLock owner, SemaphoreSlim semaphore, Func<bool> condition) {
 		// The guards run before the wait, so a rejected call takes nothing

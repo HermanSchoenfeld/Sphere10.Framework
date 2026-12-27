@@ -40,5 +40,44 @@ public class ColumnarListTests {
 		var columnarList = new ColumnarList(new ExtendedList<object>(), new ExtendedList<object>());
 		AssertEx.ListIntegrationTest<object[]>(columnarList, maxCapacity, Gen, itemComparer: new ArrayEqualityComparer<object>());
 	}
+
+	/// <summary>
+	/// Makes the next <c>MoveNext</c> of a running enumeration throw after any change of the rows, from the first row and from the last.
+	/// </summary>
+	[Test]
+	public void AChangeStopsARunningEnumeration(
+		[Values("Add", "Insert", "Update", "RemoveAt", "RemoveRange", "Clear")] string change, [Values] bool atLastRow) {
+		// The enumeration stands on the first or the last of three rows
+		var list = new ColumnarList(new ExtendedList<object>(), new ExtendedList<object>());
+		list.AddRange(Gen(new Random(31337), 3));
+		var row = Gen(new Random(1), 1)[0];
+		using var enumerator = list.GetEnumerator();
+		for (var moves = atLastRow ? 3 : 1; moves > 0; moves--)
+			Assert.That(enumerator.MoveNext(), Is.True);
+
+		// Change the rows
+		switch (change) {
+			case "Add":
+				list.Add(row);
+				break;
+			case "Insert":
+				list.Insert(0, row);
+				break;
+			case "Update":
+				list.Update(0, row);
+				break;
+			case "RemoveAt":
+				list.RemoveAt(2);
+				break;
+			case "RemoveRange":
+				list.RemoveRange(1, 2);
+				break;
+			default:
+				list.Clear();
+				break;
+		}
+
+		Assert.That(() => enumerator.MoveNext(), Throws.InvalidOperationException);
+	}
 }
 

@@ -13,20 +13,17 @@ using System.Threading.Tasks;
 namespace Sphere10.Framework;
 
 /// <summary>
-/// A synchronization mechanism similar to the <see cref="Monitor"/> but with "condition-based locking". This can be used by a producer/consumer queue to synchronize
-/// access to resource. Readers "block until" the collection has items and writers "block until" the collection has free space.
-///
-/// The constructs are provided by <see cref="BlockUntil"/> and <see cref="DelayUntil"/> which return a scope that functions conceptually similar to a C# "lock" scope except
-/// with a condition.
-///
-/// 
+/// A synchronization mechanism similar to the <see cref="Monitor"/> but with "condition-based locking". A producer/consumer queue can use it to
+/// synchronize access to a resource. Readers "block until" the collection has items and writers "block until" the collection has free space.
+/// <see cref="ProducerBlockUntil"/>, <see cref="ConsumerBlockUntil"/> and <see cref="BlockUntil"/> return a scope that works like a C# "lock"
+/// scope except with a condition.
 /// </summary>
 /// <remarks>
-/// lock(obj AND CONDITION) { 
+/// lock(obj AND CONDITION) {
 ///     ... code has exclusive lock on obj and condition is true
 /// }
-/// The delay helpers acquire the thread-affine monitor inside Task.Run; they do not marshal disposal back to that worker.
-/// Returned scopes require synchronous disposal on the acquiring thread.
+/// A scope takes a permit of its role's semaphore before it enters the monitor, so at most one producer and one consumer hold the monitor or
+/// wait on it. Scopes are thread-affine and must be disposed synchronously on the thread that created them.
 /// </remarks>
 public class ProducerConsumerLock : IDisposable {
 	private readonly object _sharedLock;
@@ -39,7 +36,10 @@ public class ProducerConsumerLock : IDisposable {
 		: this(new object()) {
 	}
 
+	/// <summary>Creates a lock whose scopes enter the monitor of <paramref name="sharedLock"/>.</summary>
 	public ProducerConsumerLock(object sharedLock) {
+		// A missing object would fail every scope after it took its permit, so refuse it here
+		Guard.ArgumentNotNull(sharedLock, nameof(sharedLock));
 		_sharedLock = sharedLock;
 		_disposed = false;
 		_producerSemaphore = new(1);
@@ -66,14 +66,18 @@ public class ProducerConsumerLock : IDisposable {
 			Monitor.Pulse(_sharedLock);
 	}
 
+	/// <summary>Wakes every scope that waits for its condition or for its permit, and each such construction throws <see cref="ObjectDisposedException"/>.</summary>
+	/// <remarks>
+	/// The semaphores stay undisposed. A woken scope returns its permit, which wakes the next scope waiting for one, and a scope that holds the
+	/// lock returns its permit when it is disposed. Neither semaphore has a wait handle to release, because nothing reads its AvailableWaitHandle.
+	/// </remarks>
 	public void Dispose() {
+		// The first disposal wakes the scopes waiting on the monitor, whose returned permits then wake the scopes waiting for a permit
 		if (_disposed)
 			return;
 		_disposed = true;
 		lock (_sharedLock)
 			Monitor.PulseAll(_sharedLock);
-		Tools.Exceptions.ExecuteIgnoringException(_producerSemaphore.Dispose);
-		Tools.Exceptions.ExecuteIgnoringException(_consumerSemaphore.Dispose);
 	}
 
 }

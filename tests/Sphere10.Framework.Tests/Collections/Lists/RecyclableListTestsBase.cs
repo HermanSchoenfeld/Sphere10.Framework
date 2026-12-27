@@ -137,6 +137,47 @@ public abstract class RecyclableListTestsBase {
 		Assert.That(rlist.Count, Is.EqualTo(0));
 	}
 
+	/// <summary>
+	/// Makes the next <c>MoveNext</c> of a running enumeration throw after any change of the list, from the first item and from the last.
+	/// </summary>
+	[Test]
+	public void AChangeStopsARunningEnumeration(
+		[Values("Add", "Update", "Remove", "RemoveAt", "Recycle", "RecycleTheRest", "Clear")] string change, [Values] bool atLastItem) {
+		// The enumeration stands on the first or the last of three items
+		using var disposables = CreateList(new StringSerializer(), StringComparer.InvariantCultureIgnoreCase, out var list);
+		list.AddRange(new[] { "A", "B", "C" });
+		using var enumerator = list.GetEnumerator();
+		for (var moves = atLastItem ? 3 : 1; moves > 0; moves--)
+			Assert.That(enumerator.MoveNext(), Is.True);
+
+		// Change the list
+		switch (change) {
+			case "Add":
+				list.Add("D");
+				break;
+			case "Update":
+				list.Update(0, "A2");
+				break;
+			case "Remove":
+				Assert.That(list.Remove("A"), Is.True);
+				break;
+			case "RemoveAt":
+				list.RemoveAt(0);
+				break;
+			case "Recycle":
+				list.Recycle(0);
+				break;
+			case "RecycleTheRest":
+				list.Recycle(1);
+				list.Recycle(2);
+				break;
+			default:
+				list.Clear();
+				break;
+		}
+
+		Assert.That(() => enumerator.MoveNext(), Throws.InvalidOperationException);
+	}
 
 	//[Test]
 	//public void IntegrationTest() {

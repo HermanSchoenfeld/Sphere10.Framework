@@ -42,35 +42,49 @@ internal static class PagedBufferImplementationHelper {
 		source.NotifyAccessed();
 	}
 
-	public static void AddRange(IPagedListDelegate<byte> source, ReadOnlySpan<byte> span) {
+	/// <summary>
+	/// Appends bytes, filling the last page before creating more. When the append overflows the last page and pinned pages leave the cache no
+	/// room for another, it throws before writing anything.
+	/// </summary>
+	public static void AddRange(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, ReadOnlySpan<byte> span) {
 		if (span.IsEmpty)
 			return;
 		source.CheckRequiresLoad();
 		source.NotifyAccessing();
 		var pages = source.InternalPages();
-		var page = pages.Count > 0 ? pages[pages.Count - 1] : source.CreateNextPage();
+		var last = pages.Count > 0 ? pages[pages.Count - 1] : null;
+		CheckRoomToAppend(owner, last, span.Length);
+
+		// Each page's growth joins the count once the page is open, so a page that fails to open leaves the count alone
+		var page = last ?? source.CreateNextPage();
 		var bufferPage = (IBufferPage)page;
 		source.NotifyPageAccessing(page);
 		var fittedCompletely = false;
-		source.DecCount(bufferPage.Count); // discount pages item count from total count
 		while (!fittedCompletely) {
 			using (source.EnterOpenPageScope(page)) {
 				source.NotifyPageWriting(page);
 				source.UpdateVersion();
-				fittedCompletely = bufferPage.AppendSpan(span, out span);
-				source.IncCount(bufferPage.Count); // add page item count to total count
+				var countBefore = bufferPage.Count;
+				try {
+					fittedCompletely = bufferPage.AppendSpan(span, out span);
+				} finally {
+					source.IncCount(bufferPage.Count - countBefore);
+				}
 				source.NotifyPageWrite(page);
 			}
 			source.NotifyPageAccessed(page);
 			if (!fittedCompletely) {
-				page = source.CreateNextPage() as IBufferPage;
+				page = source.CreateNextPage();
 				bufferPage = (IBufferPage)page;
 			}
 		}
 		source.NotifyAccessed();
 	}
 
-	public static void UpdateRange(IPagedListDelegate<byte> source, long index, ReadOnlySpan<byte> items) {
+	/// <summary>
+	/// Overwrites bytes in place. When the update must load a page and pinned pages leave the cache no room, it throws before writing anything.
+	/// </summary>
+	public static void UpdateRange(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long index, ReadOnlySpan<byte> items) {
 		source.CheckRange(index, items.Length, false);
 		source.CheckRequiresLoad();
 		source.NotifyAccessing();
@@ -78,20 +92,29 @@ internal static class PagedBufferImplementationHelper {
 		if (items.Length == 0)
 			return;
 
-		foreach (var pageSegment in source.GetPageSegments(index, items.Length)) {
+		// Views pin their pages, so an update that must load a page checks the cache has room before it writes
+		var segments = source.GetPageSegments(index, items.Length);
+		if (segments.Exists(segment => segment.Item1.State != PageState.Loaded))
+			owner.CheckRoomToFetchAPage();
+
+		// A page's change joins the count once the page is open, so a page that fails to open leaves the count alone
+		foreach (var pageSegment in segments) {
 			var page = pageSegment.Item1;
 			var bufferPage = (IBufferPage)page;
 			var pageStartIx = pageSegment.Item2;
 			var pageCount = pageSegment.Item3;
 			// Absolute indexes are 64-bit; only the offset within the update span must fit an int.
 			var pageSpan = items.Slice((int)(pageStartIx - index), (int)pageCount);
-			source.DecCount(bufferPage.Count);
 			using (source.EnterOpenPageScope(page)) {
 				source.NotifyPageAccessing(page);
 				source.NotifyPageWriting(page);
 				source.UpdateVersion();
-				bufferPage.UpdateSpan(pageStartIx, pageSpan);
-				source.IncCount(bufferPage.Count);
+				var countBefore = bufferPage.Count;
+				try {
+					bufferPage.UpdateSpan(pageStartIx, pageSpan);
+				} finally {
+					source.IncCount(bufferPage.Count - countBefore);
+				}
 				source.NotifyPageWrite(page);
 			}
 			source.NotifyPageAccessed(page);
@@ -110,19 +133,20 @@ internal static class PagedBufferImplementationHelper {
 		if (items.IsEmpty)
 			return;
 		if (index == count) {
-			AddRange(source, items);
+			AddRange(owner, source, items);
 			return;
 		}
 		owner.CheckNoOpenViews();
+		owner.OnMovingItems();
 
 		// A span over a page's bytes would change as those bytes move, so insert from a copy of it
 		if (!OverlapsPageBytes(source, items)) {
-			InsertInside(source, count, index, items);
+			InsertInside(owner, source, count, index, items);
 			return;
 		}
 		using var copy = Tools.Scope.EnterBorrowArrayScope(items.Length);
 		items.CopyTo(copy.Span);
-		InsertInside(source, count, index, copy.Span);
+		InsertInside(owner, source, count, index, copy.Span);
 	}
 
 	/// <summary>
@@ -137,7 +161,8 @@ internal static class PagedBufferImplementationHelper {
 		if (count == 0 || tailLength == 0)
 			return;
 		owner.CheckNoOpenViews();
-		ShiftRange(source, tailIndex, tailLength, index);
+		owner.OnMovingItems();
+		ShiftRange(owner, source, tailIndex, tailLength, index);
 	}
 
 	/// <summary>Opens a writable view of a range within one page. The page stays pinned and dirty until the view closes.</summary>
@@ -190,21 +215,37 @@ internal static class PagedBufferImplementationHelper {
 		source.NotifyAccessed();
 	}
 
-	public static void ExpandTo(IPagedListDelegate<byte> source, long count, long totalBytes) {
+	public static void ExpandTo(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long count, long totalBytes) {
 		Guard.ArgumentInRange(totalBytes, count, long.MaxValue, nameof(totalBytes), "A buffer cannot be expanded to fewer bytes than it holds.");
-		ExpandBy(source, totalBytes - count);
+		ExpandBy(owner, source, totalBytes - count);
 	}
 
-	/// <summary>Appends zero bytes, one bounded block at a time.</summary>
-	public static void ExpandBy(IPagedListDelegate<byte> source, long newBytes) {
+	/// <summary>
+	/// Appends zero bytes, one bounded block at a time. When the growth overflows the last page and pinned pages leave the cache no room for another, it
+	/// throws before appending any block.
+	/// </summary>
+	public static void ExpandBy(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long newBytes) {
 		Guard.ArgumentNotNegative(newBytes, nameof(newBytes));
+		if (newBytes == 0)
+			return;
+		source.CheckRequiresLoad();
+		var pages = source.InternalPages();
+		CheckRoomToAppend(owner, pages.Count > 0 ? pages[pages.Count - 1] : null, newBytes);
 		while (newBytes > 0) {
 			var block = (int)Math.Min(newBytes, ZeroBlock.Length);
-			AddRange(source, ZeroBlock.AsSpan(0, block));
+			AddRange(owner, source, ZeroBlock.AsSpan(0, block));
 			newBytes -= block;
 		}
 	}
 
+
+	// Views pin their pages, so an append that overflows the last page checks the cache has room for another before it writes. Pages written meanwhile can be
+	// evicted, so room for one page is room for the whole append.
+	private static void CheckRoomToAppend(MemoryPagedListBase<byte> owner, IPage<byte> last, long bytes) {
+		var room = last is null ? 0 : ((IMemoryPage<byte>)last).MaxSize - last.Size;
+		if (bytes > room)
+			owner.CheckRoomToFetchAPage();
+	}
 
 	public static ReadOnlySpan<byte> ReadPageSpan(MemoryPageBase<byte> page, MemoryBuffer memoryStore, long index, long count) {
 		page.CheckPageState(PageState.Loaded);
@@ -244,16 +285,21 @@ internal static class PagedBufferImplementationHelper {
 		return totalWriteCount == items.Length;
 	}
 
+	/// <summary>
+	/// Overwrites a page's bytes from <paramref name="index"/>, growing the page when the bytes run past its end. The update may start at the end
+	/// of the page's bytes but not after it, and must fit in the page.
+	/// </summary>
 	public static void UpdatePageSpan(MemoryPageBase<byte> page, MemoryBuffer memoryStore, in long index, in ReadOnlySpan<byte> items) {
 		page.CheckPageState(PageState.Loaded);
-		Guard.ArgumentInRange(index, page.StartIndex, Math.Max(page.StartIndex, page.EndIndex) + 1, nameof(index));
-		Guard.Ensure(index - page.StartIndex + items.Length - 1 <= page.MaxSize, "Update span would not fit on page.");
+		Guard.ArgumentInRange(index, page.StartIndex, page.StartIndex + page.Count, nameof(index));
+		Guard.Ensure(index - page.StartIndex + items.Length <= page.MaxSize, "Update span would not fit on page.");
 
 		// Nothing to write case
 		if (items.Length == 0)
 			return;
 
-		var newBytesCount = Math.Max(index - page.StartIndex + items.Length - 1, page.Size) - page.Size;
+		// The page grows by the bytes written past its end
+		var newBytesCount = Math.Max(index - page.StartIndex + items.Length, page.Size) - page.Size;
 		memoryStore.Write(index - page.StartIndex, items);
 
 		page.Count += newBytesCount;
@@ -265,10 +311,10 @@ internal static class PagedBufferImplementationHelper {
 	}
 
 	// Appends room at the end, moves the bytes after the index up into it, then writes the new bytes into the gap
-	private static void InsertInside(IPagedListDelegate<byte> source, long count, long index, ReadOnlySpan<byte> items) {
-		ExpandBy(source, items.Length);
-		ShiftRange(source, index, count - index, index + items.Length);
-		UpdateRange(source, index, items);
+	private static void InsertInside(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long count, long index, ReadOnlySpan<byte> items) {
+		ExpandBy(owner, source, items.Length);
+		ShiftRange(owner, source, index, count - index, index + items.Length);
+		UpdateRange(owner, source, index, items);
 	}
 
 	// Whether a span lies over the bytes of a page's store, which moving bytes would change
@@ -281,7 +327,7 @@ internal static class PagedBufferImplementationHelper {
 
 	// Copies bytes within the buffer one block at a time, back to front when moving up and front to back when moving down, so that an
 	// overlapping move reads every byte before overwriting it
-	private static void ShiftRange(IPagedListDelegate<byte> source, long from, long length, long to) {
+	private static void ShiftRange(MemoryPagedListBase<byte> owner, IPagedListDelegate<byte> source, long from, long length, long to) {
 		if (length == 0 || from == to)
 			return;
 		var blockSize = (int)Math.Min(Sphere10FrameworkDefaults.DefaultBufferOperationBlockSize, length);
@@ -291,7 +337,7 @@ internal static class PagedBufferImplementationHelper {
 			var offset = to > from ? length - moved - size : moved;
 			var block = scratch.Span.Slice(0, size);
 			ReadRangeInternal(source, from + offset, block);
-			UpdateRange(source, to + offset, block);
+			UpdateRange(owner, source, to + offset, block);
 			moved += size;
 		}
 	}

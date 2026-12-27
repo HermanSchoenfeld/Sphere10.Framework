@@ -183,8 +183,8 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 		if (PageMarkerRepo.Contains(FileMarkerType.Committing))
 			Commit();
 
-		// Resume prior rollback if applicable
-		if (PageMarkerRepo.Contains(FileMarkerType.RollingBack))
+		// Resume prior rollback if applicable, and roll back a move that a process ended partway, whose saved pages may be half moved
+		if (PageMarkerRepo.Contains(FileMarkerType.RollingBack) || PageMarkerRepo.Contains(FileMarkerType.Moving))
 			Rollback();
 	}
 
@@ -238,6 +238,13 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 		var requiresDeletedMarker = pageHeader.Number < GetCommittedPageCount();
 		if (requiresDeletedMarker)
 			PageMarkerRepo.Add(PageMarkerType.DeletedMarker, pageHeader.Number);
+	}
+
+	/// <summary>Marks the move on disk before any moved page is saved, so that loading rolls back the pages of a move that a process ended partway.</summary>
+	internal override void OnMovingItems() {
+		// The marker stays until the next commit or rollback, because pages moved earlier may still be waiting in the cache
+		base.OnMovingItems();
+		PageMarkerRepo.Add(FileMarkerType.Moving);
 	}
 
 	protected virtual void OnCommitting() {
@@ -463,7 +470,7 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 				return false;
 			var lastTokenIndex = tokens.Length - 1;
 			var lastToken = tokens[lastTokenIndex];
-			if (lastToken.IsIn("committing", "aborting")) {
+			if (lastToken.IsIn("committing", "rollback", "moving")) {
 				// file marker, no page number
 				nakedFilePath = tokens.Take(tokens.Length - 1).ToDelimittedString(".");
 				switch (lastToken) {
@@ -472,6 +479,9 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 						break;
 					case "rollback":
 						fileMarker = FileMarkerType.RollingBack;
+						break;
+					case "moving":
+						fileMarker = FileMarkerType.Moving;
 						break;
 					default:
 						return false;
@@ -524,6 +534,9 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 					break;
 				case FileMarkerType.RollingBack:
 					postfix = ".rollback";
+					break;
+				case FileMarkerType.Moving:
+					postfix = ".moving";
 					break;
 				default:
 					throw new ArgumentOutOfRangeException(nameof(marker), marker, null);

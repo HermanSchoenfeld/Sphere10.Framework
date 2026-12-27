@@ -37,6 +37,50 @@ public class FlatMerkleTreeTests {
 	}
 
 
+	/// <summary>
+	/// Makes the next <c>MoveNext</c> of a running enumeration of the leaves throw after any change of them, from the first leaf and from the last.
+	/// </summary>
+	[Test]
+	public void ALeafChangeStopsARunningEnumeration(
+		[Values("Add", "AddRange", "Insert", "Update", "RemoveAt", "RemoveRange", "Clear")] string change, [Values] bool atLastLeaf) {
+		// The enumeration stands on the first or the last of three leaves
+		var rng = new Random(31337);
+		var digestSize = Hashers.GetDigestSizeBytes(CHF.SHA2_256);
+		var tree = new FlatMerkleTree(CHF.SHA2_256);
+		tree.Leafs.AddRange(new[] { rng.NextBytes(digestSize), rng.NextBytes(digestSize), rng.NextBytes(digestSize) });
+		var leaf = rng.NextBytes(digestSize);
+		using var enumerator = tree.Leafs.GetEnumerator();
+		for (var moves = atLastLeaf ? 3 : 1; moves > 0; moves--)
+			Assert.That(enumerator.MoveNext(), Is.True);
+
+		// Change the leaves
+		switch (change) {
+			case "Add":
+				tree.Leafs.Add(leaf);
+				break;
+			case "AddRange":
+				tree.Leafs.AddRange(new[] { leaf, leaf });
+				break;
+			case "Insert":
+				tree.Leafs.Insert(0, leaf);
+				break;
+			case "Update":
+				tree.Leafs.Update(0, leaf);
+				break;
+			case "RemoveAt":
+				tree.Leafs.RemoveAt(2);
+				break;
+			case "RemoveRange":
+				tree.Leafs.RemoveRange(1, 2);
+				break;
+			default:
+				tree.Leafs.Clear();
+				break;
+		}
+
+		Assert.That(() => enumerator.MoveNext(), Throws.InvalidOperationException);
+	}
+
 	[Test]
 	public void Integration_AddRange_Single([Values(CHF.SHA2_256)] CHF chf) {
 		var rng = new Random(31337);

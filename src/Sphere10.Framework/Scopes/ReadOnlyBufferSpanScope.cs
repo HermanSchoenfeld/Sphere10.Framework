@@ -7,15 +7,17 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Sphere10.Framework;
 
 /// <summary>Owns one read-only view of a buffer's bytes, which stay in place until the scope is disposed.</summary>
 /// <remarks>
-/// <see cref="Span"/> reads the buffer directly, so it sees later updates to the viewed range. Keep one concrete owner and dispose it once. A span
-/// kept after disposal still points at the same memory, but that memory may no longer belong to the buffer. The default value is an empty view
-/// whose disposal does nothing.
+/// <see cref="Span"/> reads the buffer directly, so it sees later updates to the viewed range. Disposing the scope again, or disposing a copy of
+/// it, does nothing. A span kept after disposal still points at the same memory, but that memory may no longer belong to the buffer. The default
+/// value is an empty view whose disposal does nothing.
 /// </remarks>
 public readonly struct ReadOnlyBufferSpanScope : IScope {
 	private readonly ReadOnlyMemory<byte> _memory;
@@ -25,6 +27,7 @@ public readonly struct ReadOnlyBufferSpanScope : IScope {
 	private readonly IPage<byte> _page;
 	private readonly PageScope<byte> _pin;
 	private readonly Action _close;
+	private readonly StrongBox<int> _closed;
 
 	/// <summary>Creates a view of a <see cref="MemoryBuffer"/>'s array, which the buffer counts until the view closes.</summary>
 	internal ReadOnlyBufferSpanScope(MemoryBuffer memoryBuffer, ReadOnlyMemory<byte> memory) {
@@ -36,6 +39,7 @@ public readonly struct ReadOnlyBufferSpanScope : IScope {
 		_page = null;
 		_pin = default;
 		_close = null;
+		_closed = new StrongBox<int>();
 	}
 
 	/// <summary>Creates a view of one pinned page of a paged buffer, which the buffer counts until the view closes.</summary>
@@ -51,6 +55,7 @@ public readonly struct ReadOnlyBufferSpanScope : IScope {
 		_page = page;
 		_pin = pin;
 		_close = null;
+		_closed = new StrongBox<int>();
 	}
 
 	/// <summary>Creates a view for a custom buffer, whose <paramref name="close"/> releases the bytes when the view is disposed.</summary>
@@ -63,6 +68,7 @@ public readonly struct ReadOnlyBufferSpanScope : IScope {
 		_page = null;
 		_pin = default;
 		_close = close;
+		_closed = new StrongBox<int>();
 	}
 
 	/// <summary>The viewed bytes.</summary>
@@ -70,6 +76,9 @@ public readonly struct ReadOnlyBufferSpanScope : IScope {
 
 	/// <summary>Releases the view, so that the buffer may move or drop the viewed bytes again.</summary>
 	public void Dispose() {
+		// Every copy of the scope shares the flag, so only the first disposal of any copy releases the view
+		if (_closed is null || Interlocked.Exchange(ref _closed.Value, 1) != 0)
+			return;
 		if (_memoryBuffer is not null)
 			_memoryBuffer.CloseView(false);
 		else if (_pagedList is not null)

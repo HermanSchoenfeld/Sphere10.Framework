@@ -61,6 +61,8 @@ The Application module installs the settings and product information services. [
 | Wrapping an external executable | [Process Sentries](guidelines/patterns/process-sentries.md) |
 | Shared application ownership, plugins and lifecycle | [Application framework](../src/Sphere10.Framework.Application/README.md#shared-ui-framework) / [Initialization and shutdown](../src/Sphere10.Framework.Application/README.md#application-initialization-and-shutdown) |
 | Moving from `Configure*` to `Add*` builder methods | [Builder API migration](usage/builder-api-migration.md) |
+| Moving from Framework 3.2.8 to 3.3 | [Moving to Framework 3.3](usage/framework-3.3-migration.md) |
+| Moving from `IBuffer.AsSpan` to buffer views | [Buffer views migration](usage/buffer-views-migration.md) |
 | Screen, block and plugin preferences | [Screen Options](usage/screen-options.md) |
 | Windows desktop | [Sphere10.Framework.Windows.Forms](../src/Sphere10.Framework.Windows.Forms/README.md) |
 | WinForms lifecycle, splash and exit | [Native application lifecycle](../src/Sphere10.Framework.Windows.Forms/README.md#application-lifecycle-and-splash) / [WinForms tester](../utils/Sphere10.Framework.Utils.WinFormsTester/README.md) |

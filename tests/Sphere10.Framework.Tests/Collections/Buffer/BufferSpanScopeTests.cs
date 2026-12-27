@@ -323,6 +323,130 @@ public class BufferSpanScopeTests {
 	}
 
 	[Test]
+	public void AnUpdateThatCannotOpenAPageChangesNothing([ValueSource(nameof(PagedStorage))] StorageType storage) {
+		// The view pins page 0 in a one-page cache, so no other page can open
+		using var cleanup = CreateBuffer(storage, 8, 8, out var buffer);
+		var original = Enumerable.Range(0, 20).Select(value => (byte)value).ToArray();
+		buffer.AddRange(original.AsSpan());
+		using (buffer.EnterReadOnlySpanScope(0, 4)) {
+			Assert.That(() => buffer.UpdateRange(8, new byte[] { 99 }.AsSpan()), Throws.InvalidOperationException);
+			Assert.That(() => buffer.UpdateRange(6, new byte[] { 99, 99, 99 }.AsSpan()), Throws.InvalidOperationException);
+			Assert.That(buffer.Count, Is.EqualTo(20));
+		}
+
+		// Neither update wrote anything, not even the part that falls in the pinned page
+		Assert.That(buffer.ToArray(), Is.EqualTo(original));
+	}
+
+	[Test]
+	public void AnAppendThatCannotOpenAPageChangesNothing([ValueSource(nameof(PagedStorage))] StorageType storage) {
+		// The view pins page 0 in a one-page cache, so an append fits only in what is left of page 0
+		using (CreateBuffer(storage, 8, 8, out var buffer)) {
+			var paged = (IMemoryPagedBuffer)buffer;
+			buffer.AddRange(new byte[] { 1, 2, 3, 4 }.AsSpan());
+			using (buffer.EnterReadOnlySpanScope(0, 4)) {
+				Assert.That(() => buffer.AddRange(new byte[] { 5, 6, 7, 8, 9 }.AsSpan()), Throws.InvalidOperationException);
+				Assert.That(() => buffer.ExpandBy(5), Throws.InvalidOperationException);
+				Assert.That(buffer.Count, Is.EqualTo(4));
+				Assert.That(paged.Pages.Count, Is.EqualTo(1), "A refused append may not leave an empty page.");
+				buffer.AddRange(new byte[] { 5, 6, 7, 8 }.AsSpan());
+			}
+			Assert.That(buffer.ToArray(), Is.EqualTo(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }));
+		}
+
+		// Nor can an append open a last page that is not cached
+		using (CreateBuffer(storage, 8, 8, out var buffer)) {
+			var paged = (IMemoryPagedBuffer)buffer;
+			buffer.AddRange(new byte[20].AsSpan());
+			using (buffer.EnterReadOnlySpanScope(0, 4)) {
+				Assert.That(() => buffer.AddRange(new byte[] { 1 }.AsSpan()), Throws.InvalidOperationException);
+				Assert.That(buffer.Count, Is.EqualTo(20));
+				Assert.That(paged.Pages.Count, Is.EqualTo(3));
+			}
+			Assert.That(buffer.ToArray(), Is.All.Zero);
+		}
+	}
+
+	[Test]
+	public void GrowthOfManyBlocksThatCannotOpenAPageChangesNothing([ValueSource(nameof(PagedStorage))] StorageType storage, [Values] bool expandTo) {
+		// Views pin both pages of a two-page cache, and the growth would fit its first block of zeros in what is left of the last page
+		const int pageSize = 128 * 1024;
+		using (CreateBuffer(storage, pageSize, 2 * pageSize, out var buffer)) {
+			var paged = (IMemoryPagedBuffer)buffer;
+			buffer.AddRange(new byte[pageSize + 28 * 1024].AsSpan());
+			var count = buffer.Count;
+			using (buffer.EnterReadOnlySpanScope(0, 1))
+			using (buffer.EnterReadOnlySpanScope(pageSize, 1)) {
+				Assert.That(() => {
+					if (expandTo)
+						buffer.ExpandTo(count + 120 * 1024);
+					else
+						buffer.ExpandBy(120 * 1024);
+				}, Throws.InvalidOperationException);
+				Assert.That(buffer.Count, Is.EqualTo(count), "A refused growth appends no block.");
+				Assert.That(paged.Pages.Count, Is.EqualTo(2));
+			}
+		}
+	}
+
+	[Test]
+	public void ARefusedUpdateLeavesTheBackingStreamWhole() {
+		// A refused update that lost count of page 1 made disposal truncate the stream to the bytes still counted
+		using var stream = new MemoryStream();
+		var original = Enumerable.Range(0, 20).Select(value => (byte)value).ToArray();
+		using (var buffer = new MemoryPagedBuffer(stream, 8, 8)) {
+			buffer.AddRange(original.AsSpan());
+			using (buffer.EnterReadOnlySpanScope(0, 4))
+				Assert.That(() => buffer.UpdateRange(8, new byte[] { 1 }.AsSpan()), Throws.InvalidOperationException);
+		}
+		Assert.That(stream.ToArray(), Is.EqualTo(original));
+	}
+
+	[Test]
+	public void DisposingAViewTwiceOrThroughACopyReleasesItOnce([Values] StorageType storage, [Values] bool throughCopy) {
+		// Three views share page 0 of a one-page cache, and a writable and a read-only one are each disposed twice
+		using var cleanup = CreateBuffer(storage, 8, 8, out var buffer);
+		buffer.AddRange(new byte[20].AsSpan());
+		var writable = buffer.EnterSpanScope(0, 4);
+		var writableCopy = writable;
+		var readOnly = buffer.EnterReadOnlySpanScope(2, 4);
+		var readOnlyCopy = readOnly;
+		var last = buffer.EnterReadOnlySpanScope(4, 4);
+		writable.Dispose();
+		readOnly.Dispose();
+		if (throughCopy) {
+			writableCopy.Dispose();
+			readOnlyCopy.Dispose();
+		} else {
+			writable.Dispose();
+			readOnly.Dispose();
+		}
+
+		// The last view still holds its bytes in place and its page pinned
+		try {
+			Assert.That(() => buffer.Clear(), Throws.InvalidOperationException);
+			if (buffer is IMemoryPagedBuffer)
+				Assert.That(() => buffer.ReadRange(8, 1).ToArray(), Throws.InvalidOperationException);
+		} finally {
+			last.Dispose();
+		}
+		Assert.That(() => buffer.Clear(), Throws.Nothing);
+	}
+
+	[Test]
+	public void APinOnARemovedPageTakesNoRoom() {
+		// A page scope outlives its page, which clearing the buffer removes from the one-page cache
+		using var buffer = new MemoryPagedBuffer(8, 8);
+		buffer.AddRange(new byte[4].AsSpan());
+		using (buffer.EnterOpenPageScope(buffer.Pages[0])) {
+			buffer.Clear();
+			buffer.AddRange(Enumerable.Range(0, 20).Select(value => (byte)value).ToArray().AsSpan());
+			Assert.That(buffer.Count, Is.EqualTo(20));
+		}
+		Assert.That(buffer.ToArray(), Is.EqualTo(Enumerable.Range(0, 20).Select(value => (byte)value).ToArray()));
+	}
+
+	[Test]
 	public void AReadOnlyViewRaisesReadEventsAndChangesNothing([ValueSource(nameof(PagedStorage))] StorageType storage) {
 		using var cleanup = CreateBuffer(storage, 8, 32, out var buffer);
 		var paged = (IMemoryPagedBuffer)buffer;
@@ -544,7 +668,7 @@ public class BufferSpanScopeTests {
 		return events;
 	}
 
-	private static IDisposable CreateBuffer(StorageType storage, int pageSize, long maxMemory, out IBuffer buffer) {
+	internal static IDisposable CreateBuffer(StorageType storage, int pageSize, long maxMemory, out IBuffer buffer) {
 		switch (storage) {
 			case StorageType.Memory:
 				buffer = new MemoryBuffer();

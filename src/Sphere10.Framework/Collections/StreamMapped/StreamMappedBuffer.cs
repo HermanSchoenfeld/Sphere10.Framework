@@ -20,6 +20,8 @@ namespace Sphere10.Framework;
 /// <remarks>The following operations are not supported:
 ///  - <see cref="EnterSpanScope"/> and <see cref="EnterReadOnlySpanScope"/>
 ///  - <see cref="IndexOfRange"/>
+/// A change made through the buffer stops the enumerations running over it, except a write that changes nothing (an empty update, insert or
+/// remove, or growth by no bytes). A change made to the stream directly does not.
 /// </remarks>
 public class StreamMappedBuffer : RangedListBase<byte>, IBuffer {
 	private readonly Stream _stream;
@@ -70,6 +72,10 @@ public class StreamMappedBuffer : RangedListBase<byte>, IBuffer {
 
 	public void UpdateRange(long index, ReadOnlySpan<byte> items) {
 		CheckRange(index, items.Length);
+		// A write that changes nothing stops no enumeration, as on the other buffers
+		if (items.IsEmpty)
+			return;
+		UpdateVersion();
 		_stream.Seek(index, SeekOrigin.Begin);
 		_stream.Write(items);
 	}
@@ -79,6 +85,8 @@ public class StreamMappedBuffer : RangedListBase<byte>, IBuffer {
 
 	public void InsertRange(long index, ReadOnlySpan<byte> items) {
 		CheckIndex(index, true);
+		if (items.IsEmpty)
+			return;
 		var originalCount = Count;
 		ExpandBy(items.Length);
 		Tools.Streams.ShiftBytes(_stream, index, originalCount - index, index + items.Length, _streamOperationBlockSize);
@@ -88,6 +96,9 @@ public class StreamMappedBuffer : RangedListBase<byte>, IBuffer {
 
 	public override void RemoveRange(long index, long count) {
 		CheckRange(index, count);
+		if (count == 0)
+			return;
+		UpdateVersion();
 		var fromIndex = index + count;
 		var shiftAmount = Count - fromIndex;
 		Tools.Streams.ShiftBytes(_stream, fromIndex, shiftAmount, index, _streamOperationBlockSize);
@@ -100,12 +111,23 @@ public class StreamMappedBuffer : RangedListBase<byte>, IBuffer {
 	/// <summary>Not supported, because the bytes stay in the stream rather than in memory.</summary>
 	public ReadOnlyBufferSpanScope EnterReadOnlySpanScope(long index, long count) => throw new NotSupportedException();
 
+	/// <summary>Grows the buffer to <paramref name="totalBytes"/> bytes by lengthening the stream.</summary>
+	/// <remarks>The new bytes hold what the stream's <see cref="Stream.SetLength"/> leaves there, which is zeros for a <see cref="MemoryStream"/>.</remarks>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="totalBytes"/> is less than the count or more than <see cref="int.MaxValue"/>.</exception>
 	public void ExpandTo(long totalBytes) {
-		Guard.ArgumentLTE(totalBytes, int.MaxValue, nameof(totalBytes));
+		Guard.ArgumentInRange(totalBytes, Count, int.MaxValue, nameof(totalBytes), "A buffer cannot be expanded to fewer bytes than it holds, or past 2 GB.");
+		if (totalBytes == Count)
+			return;
+		UpdateVersion();
 		_stream.SetLength(totalBytes);
 	}
 
-	public void ExpandBy(long newBytes) => ExpandTo(Count + newBytes);
+	/// <summary>Grows the buffer by <paramref name="newBytes"/> bytes, as <see cref="ExpandTo"/> does.</summary>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="newBytes"/> is negative.</exception>
+	public void ExpandBy(long newBytes) {
+		Guard.ArgumentNotNegative(newBytes, nameof(newBytes));
+		ExpandTo(Count + newBytes);
+	}
 
 	private void SeekToRead(long index, long count) {
 		CheckRange(index, count);

@@ -98,6 +98,8 @@ public abstract class PagedListBase<TItem> : RangedListBase<TItem>, IPagedList<T
 		RequiresLoad = false;
 		IsLoading = true;
 		try {
+			// Loading pages into an empty list changes its length, and clearing an empty list reports no change
+			UpdateVersion();
 			Clear();
 			foreach (var page in LoadPages()) {
 				_pages.Add(page);
@@ -154,15 +156,20 @@ public abstract class PagedListBase<TItem> : RangedListBase<TItem>, IPagedList<T
 		NotifyAccessing();
 
 		var page = _pages.Count > 0 ? _pages[_pages.Count - 1] : CreateNextPage();
-		_count -= page.Count;
 
+		// Each page's growth joins the count once the page is open, so a page that fails to open leaves the count alone
 		bool AppendToPage(out IEnumerable<TItem> remaining) {
 			NotifyPageAccessing(page);
 			bool fittedCompletely;
 			using (EnterOpenPageScope(page)) {
 				NotifyPageWriting(page);
 				UpdateVersion();
-				fittedCompletely = page.Write(page.EndIndex + 1, items, out remaining);
+				var countBefore = page.Count;
+				try {
+					fittedCompletely = page.Write(page.EndIndex + 1, items, out remaining);
+				} finally {
+					_count += page.Count - countBefore;
+				}
 				NotifyPageWrite(page);
 			}
 			NotifyPageAccessed(page);
@@ -170,11 +177,9 @@ public abstract class PagedListBase<TItem> : RangedListBase<TItem>, IPagedList<T
 		}
 
 		while (!AppendToPage(out var remaining)) {
-			_count += page.Count;
 			page = CreateNextPage();
 			items = remaining;
 		}
-		_count += page.Count;
 		NotifyAccessed();
 	}
 
@@ -192,16 +197,20 @@ public abstract class PagedListBase<TItem> : RangedListBase<TItem>, IPagedList<T
 			var page = pageSegment.Item1;
 			var pageStartIX = pageSegment.Item2;
 			var pageCount = pageSegment.Item3;
-			_count -= page.Count;
 			var pageItems = newItems.ReadRange(pageStartIX - index, pageCount).ToArray();
+			// The page's change joins the count once the page is open, so a page that fails to open leaves the count alone
 			using (EnterOpenPageScope(page)) {
 				NotifyPageAccessing(page);
 				NotifyPageWriting(page);
 				UpdateVersion();
-				if (!page.Write(pageStartIX, pageItems, out var overflow)) {
-					throw new NotSupportedException("Overflow when updating is not supported");
+				var countBefore = page.Count;
+				try {
+					if (!page.Write(pageStartIX, pageItems, out var overflow)) {
+						throw new NotSupportedException("Overflow when updating is not supported");
+					}
+				} finally {
+					_count += page.Count - countBefore;
 				}
-				_count += page.Count;
 				NotifyPageWrite(page);
 			}
 			NotifyPageAccessed(page);
@@ -230,15 +239,19 @@ public abstract class PagedListBase<TItem> : RangedListBase<TItem>, IPagedList<T
 		var pages = GetPagesInRange(index, endIndex);
 		pages.Reverse();
 		foreach (var page in pages) {
-			_count -= page.Count;
+			// Each page leaves the count only once its items are gone, so a page that fails to open or delete leaves the count alone
 			var toRemoveCount = count > page.Count ? page.Count : count;
 			if (toRemoveCount < page.Count) {
 				NotifyPageAccessing(page);
 				NotifyPageWriting(page);
 				UpdateVersion();
 				using (EnterOpenPageScope(page)) {
-					page.EraseFromEnd(toRemoveCount);
-					_count += page.Count;
+					var countBefore = page.Count;
+					try {
+						page.EraseFromEnd(toRemoveCount);
+					} finally {
+						_count += page.Count - countBefore;
+					}
 					NotifyPageWrite(page);
 				}
 				NotifyPageAccessed(page);
@@ -317,7 +330,10 @@ public abstract class PagedListBase<TItem> : RangedListBase<TItem>, IPagedList<T
 		NotifyPageAccessing(page);
 		page.State = PageState.Deleting;
 		NotifyPageDeleting(page);
+		UpdateVersion();
+		// The page's items leave the count with the page, because RemoveRange counts only what it erases from pages that stay
 		_pages.RemoveAt(_pages.Count - 1);
+		_count -= page.Count;
 		page.State = PageState.Deleted;
 		NotifyPageDeleted(page);
 		NotifyPageAccessed(page);

@@ -206,6 +206,9 @@ public class FlatMerkleTree : IDynamicMerkleTree {
 			var itemsArr = items as byte[][] ?? items.ToArray();
 			Guard.Argument(itemsArr.All(x => x.Length == _parent._digestSize), nameof(items), "Improper digest size(s)");
 
+			// A change of the leaves stops the enumerations running over them
+			UpdateVersion();
+
 			// Expand node buffer for new tree nodes
 			var newLeafCount = _parent._size.LeafCount + itemsArr.Length;
 			var oldTotalFlatNodes = _parent._nodeBuffer.Count / _parent._digestSize;
@@ -245,6 +248,11 @@ public class FlatMerkleTree : IDynamicMerkleTree {
 			Guard.Argument(itemsArr.All(x => x.Length == _parent._digestSize), nameof(items), "Improper digest size(s)");
 			Guard.ArgumentInRange(index, 0, _parent.Size.LeafCount, nameof(index));
 			Guard.ArgumentInRange(itemsArr.Length, 0, _parent.Size.LeafCount - index, nameof(items), "Too many items will result in overflow update");
+
+			// A change of the leaves stops the enumerations running over them
+			UpdateVersion();
+
+			// Replace each leaf and mark the nodes above it dirty
 			var flatNodes = _parent._dirtyNodes.Length;
 			for (var i = 0; i < itemsArr.Length; i++) {
 				var leaf = MerkleCoordinate.LeafAt(index + i);
@@ -264,6 +272,9 @@ public class FlatMerkleTree : IDynamicMerkleTree {
 		public override void InsertRange(long index, IEnumerable<byte[]> items) {
 			var itemsArr = items as byte[][] ?? items.ToArray();
 			Guard.Argument(itemsArr.All(x => x.Length == _parent._digestSize), nameof(items), "Improper digest size(s)");
+
+			// A change of the leaves stops the enumerations running over them
+			UpdateVersion();
 
 			// Expand node buffer for new tree nodes
 			var oldLeafCount = _parent.Size.LeafCount;
@@ -314,6 +325,9 @@ public class FlatMerkleTree : IDynamicMerkleTree {
 		public override void RemoveRange(long index, long count) {
 			Guard.ArgumentInRange(index, 0, _parent.Size.LeafCount, nameof(index));
 			Guard.ArgumentInRange(count, 0, _parent.Size.LeafCount - index, nameof(count));
+
+			// A change of the leaves stops the enumerations running over them
+			UpdateVersion();
 
 			// Expand node buffer for new tree nodes
 			var oldLeafCount = _parent.Size.LeafCount;

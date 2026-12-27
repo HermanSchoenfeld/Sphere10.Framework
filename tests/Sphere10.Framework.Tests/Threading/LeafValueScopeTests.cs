@@ -242,6 +242,62 @@ public class LeafValueScopeTests {
 		Assert.That(semaphore.CurrentCount, Is.EqualTo(1));
 	}
 
+	/// <summary>
+	/// Disposing the lock wakes a scope that waits on the monitor and one that waits for the role's permit, and each construction throws
+	/// <see cref="ObjectDisposedException"/>.
+	/// </summary>
+	[Test]
+	public void DisposingTheLockWakesEveryWaitingScope() {
+		// One producer waits on the monitor for a condition that never holds, and the next waits for the producer permit that the first holds
+		var gate = new ProducerConsumerLock();
+		var errors = new Exception[2];
+		using var checking = new ManualResetEventSlim();
+		var first = StartProducer(0, () => {
+			checking.Set();
+			return false;
+		});
+		Assert.That(checking.Wait(TimeSpan.FromSeconds(10)), Is.True);
+		var second = StartProducer(1, static () => false);
+		Assert.That(SpinWait.SpinUntil(() => second.ThreadState.HasFlag(ThreadState.WaitSleepJoin), TimeSpan.FromSeconds(10)), Is.True);
+
+		// Disposal ends both waits
+		gate.Dispose();
+		Assert.That(first.Join(TimeSpan.FromSeconds(10)), Is.True, "The scope waiting on the monitor never woke.");
+		Assert.That(second.Join(TimeSpan.FromSeconds(10)), Is.True, "The scope waiting for the permit never woke.");
+		Assert.That(errors, Is.All.TypeOf<ObjectDisposedException>());
+
+		// Each thread records why its scope failed
+		Thread StartProducer(int index, Func<bool> condition) {
+			var thread = new Thread(() => {
+				try {
+					using var scope = gate.ProducerBlockUntil(condition);
+				} catch (Exception error) {
+					errors[index] = error;
+				}
+			}) { IsBackground = true };
+			thread.Start();
+			return thread;
+		}
+	}
+
+	/// <summary>A scope held while its lock is disposed still releases its permit and monitor, and the disposed lock then refuses new scopes.</summary>
+	[Test]
+	public void AScopeHeldWhileItsLockIsDisposedStillReleases() {
+		// The scope outlives the lock it came from
+		var gate = new ProducerConsumerLock();
+		var scope = gate.ConsumerBlockUntil(static () => true);
+		gate.Dispose();
+		Assert.That(() => scope.Dispose(), Throws.Nothing);
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
+		Assert.That(() => gate.ConsumerBlockUntil(static () => true), Throws.TypeOf<ObjectDisposedException>());
+		Assert.That(Monitor.IsEntered(gate.SharedLock), Is.False);
+	}
+
+	/// <summary>A lock refuses a missing shared lock object, which every scope would otherwise fail to enter after taking a permit.</summary>
+	[Test]
+	public void ProducerConsumerLockRequiresASharedLock()
+		=> Assert.That(() => new ProducerConsumerLock(null), Throws.TypeOf<ArgumentNullException>().With.Property("ParamName").EqualTo("sharedLock"));
+
 	/// <summary>A scope whose condition is false pulses the monitor before it waits, so another waiting scope checks its condition again.</summary>
 	[Test]
 	public void ProducerConsumerScopePulsesBeforeWaitingSoAnotherWaiterChecksAgain() {
