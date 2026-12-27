@@ -207,6 +207,7 @@ Further documents in these projects:
 | **Sphere10.Framework.Windows.Forms.MySQL** | MySQL connection editors | [View](../src/Sphere10.Framework.Windows.Forms.MySQL/README.md) |
 | **Sphere10.Framework.Windows.Forms.PostgreSQL** | PostgreSQL connection editors | [View](../src/Sphere10.Framework.Windows.Forms.PostgreSQL/README.md) |
 | **Sphere10.Framework.Windows.Forms.Oracle** | Oracle connection editors | [View](../src/Sphere10.Framework.Windows.Forms.Oracle/README.md) |
+| **Sphere10.Framework.Windows.Forms.VisualRenderer** | WebView2 view that shows rendered pages from memory, print preview window with PDF export, and live markup editors for pages and forms | [View](../src/Sphere10.Framework.Windows.Forms.VisualRenderer/README.md) |
 | **Sphere10.Framework.Windows.LevelDB** | LevelDB key-value storage | [View](../src/Sphere10.Framework.Windows.LevelDB/README.md) |
 
 ### Web & Cross-Platform
@@ -249,6 +250,7 @@ These Xamarin-era projects are not part of either solution, so the solution buil
 | **Sphere10.Framework.Utils.Profiler** | Profiling console with [ObjectSpace](../utils/Sphere10.Framework.Utils.Profiler/ObjectSpaces/README.md), [B-tree](../utils/Sphere10.Framework.Utils.Profiler/BTrees/README.md) and [cache](../utils/Sphere10.Framework.Utils.Profiler/Caches/README.md) domains and [parameter studies](../utils/Sphere10.Framework.Utils.Profiler/Studies/README.md) | [View](../utils/Sphere10.Framework.Utils.Profiler/README.md) |
 | **Sphere10.Framework.Application.Tests** | UI-independent application, plugin, block and lifecycle contracts | [View](../tests/Sphere10.Framework.Application.Tests/README.md) |
 | **Sphere10.Framework.Windows.Forms.Tests** | Windows-only tests of the native application framework, screen hosting, controls and wizards | [View](../tests/Sphere10.Framework.Windows.Forms.Tests/README.md) |
+| **Sphere10.Framework.Windows.Forms.VisualRenderer.Tests** | Windows-only tests of the WebView2 view, the print preview window and the markup editors | [View](../tests/Sphere10.Framework.Windows.Forms.VisualRenderer.Tests/README.md) |
 | **Sphere10.Framework.Web.AspNetCore.Blazor.Tests** | Blazor library, shell and gallery samples, plus explicitly selected Playwright browser fixtures | [View](../tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests/README.md) |
 | **Sphere10.Framework.Utils.Profiler.Tests** | Profiler commands, workloads, study contracts and optional recorded evidence | [View](../tests/Sphere10.Framework.Utils.Profiler.Tests/README.md) |
 

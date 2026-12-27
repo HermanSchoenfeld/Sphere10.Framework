@@ -1,0 +1,14 @@
+<Project>
+
+	<!--
+		The Microsoft.Web.WebView2 package references its WPF control in every .NET project. A Windows Forms project cannot resolve that
+		reference without a version conflict on WindowsBase (MSB3277), so the reference is removed unless the project uses WPF.
+		The package carries this file to the projects that reference it. A project that references the source project imports it.
+	-->
+	<Target Name="RemoveWebView2WpfReference" BeforeTargets="ResolveAssemblyReferences" Condition="'$(UseWPF)' != 'true'">
+		<ItemGroup>
+			<Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+		</ItemGroup>
+	</Target>
+
+</Project>

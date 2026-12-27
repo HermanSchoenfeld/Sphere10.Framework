@@ -364,6 +364,7 @@ Windows Forms assembly and requires `using Tools;` for extension lookup.
 - [Sphere10.Framework.Windows.Forms.Sqlite](../Sphere10.Framework.Windows.Forms.Sqlite/) – SQLite integration for WinForms
 - [Sphere10.Framework.Windows.Forms.MSSQL](../Sphere10.Framework.Windows.Forms.MSSQL/) – SQL Server integration for WinForms
 - [Sphere10.Framework.Windows.Forms.Firebird](../Sphere10.Framework.Windows.Forms.Firebird/) – Firebird integration for WinForms
+- [Sphere10.Framework.Windows.Forms.VisualRenderer](../Sphere10.Framework.Windows.Forms.VisualRenderer/) – Rendered-page view, print preview and markup editors for WinForms
 - [Sphere10.Framework.Drawing](../Sphere10.Framework.Drawing/) – Graphics and drawing utilities
 
 **Application Framework**

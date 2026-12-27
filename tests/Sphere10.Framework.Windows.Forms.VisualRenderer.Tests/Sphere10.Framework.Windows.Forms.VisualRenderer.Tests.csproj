@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFrameworks>$(FrameworkWindowsUITargetFrameworks)</TargetFrameworks>
+		<UseWindowsForms>true</UseWindowsForms>
+		<IsTestProject>true</IsTestProject>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="NUnit" />
+		<PackageReference Include="NUnit3TestAdapter" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" />
+	</ItemGroup>
+	<!-- A project that references the source project imports its targets, which a package reference would bring by itself -->
+	<Import Project="../../src/Sphere10.Framework.Windows.Forms.VisualRenderer/buildTransitive/Sphere10.Framework.Windows.Forms.VisualRenderer.targets" />
+	<ItemGroup>
+		<ProjectReference Include="../../src/Sphere10.Framework.Windows.Forms.VisualRenderer/Sphere10.Framework.Windows.Forms.VisualRenderer.csproj" />
+	</ItemGroup>
+</Project>
