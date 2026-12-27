@@ -112,6 +112,33 @@ public class FormFillViewTests {
 		Assert.That(accepted, Is.Zero);
 	});
 
+	/// <summary>
+	/// A control without a window of its own, whose page another view shows, tells its host on the thread of the application's
+	/// windows, wherever the receiver ran.
+	/// </summary>
+	[Test]
+	public void AControlWithoutAWindowTellsItsHostOnTheThreadOfTheWindows() => VisualRendererTestHost.Run(async _ => {
+		using var view = CreateView();
+		var receiver = new Receiver();
+		var here = Environment.CurrentManagedThreadId;
+		var acceptedOn = 0;
+		var failedOn = 0;
+		view.Accepted += _ => Volatile.Write(ref acceptedOn, Environment.CurrentManagedThreadId);
+		view.SubmitFailed += _ => Volatile.Write(ref failedOn, Environment.CurrentManagedThreadId);
+		var document = await view.RenderAsync(ToolboxTalk, null, receiver);
+		Assert.That(view.IsHandleCreated, Is.False);
+
+		// The page is answered on a worker, as a view answers it
+		await Task.Run(() => document.GetResponseAsync("POST", SubmitUrl, "application/json", Json("{\"values\":{\"Topic\":\"Slings\"}}")));
+		await VisualRendererTestHost.WaitUntilAsync(() => Volatile.Read(ref acceptedOn) != 0, "the host to be told of the accepted form");
+		Assert.That(acceptedOn, Is.EqualTo(here));
+
+		receiver.Failure = new System.IO.IOException("The job file is locked.");
+		await Assert.ThatAsync(() => Task.Run(() => document.GetResponseAsync("POST", SubmitUrl, "application/json", Json("{\"values\":{\"Topic\":\"Slings\"}}"))), Throws.InstanceOf<System.IO.IOException>());
+		await VisualRendererTestHost.WaitUntilAsync(() => Volatile.Read(ref failedOn) != 0, "the host to be told of the failure");
+		Assert.That(failedOn, Is.EqualTo(here));
+	});
+
 	/// <summary>A refused form goes back to the page with each message at its field, and the host is told of nothing.</summary>
 	[Test]
 	public void ARefusedFormGoesBackToThePageWithItsMessages() => VisualRendererTestHost.Run(async _ => {

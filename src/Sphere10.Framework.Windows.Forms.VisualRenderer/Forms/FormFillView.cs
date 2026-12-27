@@ -36,14 +36,16 @@ public partial class FormFillView : UserControlEx {
 	private const string JsonContentType = "application/json; charset=utf-8";
 
 	/// <summary>
-	/// Raised on the control's thread after the receiver accepted a sending, with what was sent. A host closes its window or shows the
-	/// stored form from here. The streams of the request's files have been read by then.
+	/// Raised after the receiver accepted a sending, with what was sent, on the thread of the control's window. A control without a
+	/// window, whose page another view shows, raises it on the thread of the application's most recent open window, and only an
+	/// application with no open window is told on the thread the receiver ran on. A host closes its window or shows the stored form
+	/// from here. The streams of the request's files have been read by then.
 	/// </summary>
 	public event EventHandlerEx<FormSubmitRequest> Accepted;
 
 	/// <summary>
-	/// Raised on the control's thread when the receiver failed on a sending, with the failure. The page is answered as by a server that
-	/// failed and says that the form could not be sent, so this is where a host learns why.
+	/// Raised when the receiver failed on a sending, with the failure, on the thread <see cref="Accepted"/> is raised on. The page is
+	/// answered as by a server that failed and says that the form could not be sent, so this is where a host learns why.
 	/// </summary>
 	public event EventHandlerEx<Exception> SubmitFailed;
 
@@ -161,18 +163,28 @@ public partial class FormFillView : UserControlEx {
 	protected virtual void OnSubmitFailed(Exception error) {
 	}
 
-	// Tells the host on the control's thread, unless the control has gone meanwhile. A control without a window has no thread to be
-	// told on yet, and tells where it is asked.
+	// Tells the host on the thread of the application's windows, unless the control has gone meanwhile. A control without a window,
+	// whose page another view shows, is told through the most recent open window. An application with no open window has no such
+	// thread, and its host is told where the receiver ran.
 	private void TellHost(Action tell) {
 		if (IsDisposed || Disposing)
 			return;
-		if (IsHandleCreated && InvokeRequired)
-			BeginInvoke(() => {
+
+		// Already there: the thread of the control's window, or a thread of windows for a control that has none
+		if (IsHandleCreated ? !InvokeRequired : SynchronizationContext.Current is System.Windows.Forms.WindowsFormsSynchronizationContext) {
+			tell();
+			return;
+		}
+		try {
+			this.BeginInvokeEx(() => {
 				if (!IsDisposed && !Disposing)
 					tell();
 			});
-		else
-			tell();
+		} catch (InvalidOperationException) {
+			// No window is open, or the control's own went between the question and the call
+			if (!IsDisposed && !Disposing)
+				tell();
+		}
 	}
 
 	// The answer the forms script of the page reads.
