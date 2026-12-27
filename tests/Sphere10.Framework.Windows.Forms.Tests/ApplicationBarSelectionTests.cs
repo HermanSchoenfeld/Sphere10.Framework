@@ -221,6 +221,35 @@ public class ApplicationBarSelectionTests {
 	}
 
 	[Test]
+	public void RefreshingTheNavigationPaneShowsItemsAMenuGainedAndLostWhileItsBlockIsSelected() {
+		using var form = new ClickableMainForm();
+		using var block = CreateBlock("First");
+		form.RegisterBlock(block);
+		var bar = Navigation(form);
+		var menu = (ApplicationMenu)block.Menus.Single();
+		var original = menu.Items.Single();
+		var originalPane = bar.ApplicationBarControl;
+		Assert.That(ItemTexts(bar), Is.EqualTo(new[] { "Requested" }));
+
+		// The menu's owner changes its items: the pane showing keeps the old ones until it is asked to refresh.
+		var added = new WinFormsActionMenuItem("Added later", () => { });
+		menu.AddItem(added);
+		Assert.That(ItemTexts(bar), Is.EqualTo(new[] { "Requested" }));
+		form.RefreshNavigationPane();
+		Assert.That(originalPane.IsDisposed, Is.True);
+		Assert.That(ItemTexts(bar), Is.EqualTo(new[] { "Requested", "Added later" }));
+		AssertNavigation(form, bar, block);
+		Assert.That(block.Menus.Single(), Is.SameAs(menu), "The block keeps its fixed menus.");
+
+		menu.RemoveItem(added);
+		added.Dispose();
+		form.RefreshNavigationPane();
+		Assert.That(ItemTexts(bar), Is.EqualTo(new[] { "Requested" }));
+		Assert.That(menu.Items.Single(), Is.SameAs(original));
+		AssertNavigation(form, bar, block);
+	}
+
+	[Test]
 	public void NavigationRebuildAndFormDisposalRetainAnOwnerSuppliedMenuControl() {
 		using var control = new ApplicationControl();
 		using var form = new ClickableMainForm();
@@ -244,6 +273,29 @@ public class ApplicationBarSelectionTests {
 	}
 
 	[Test]
+	public void RefreshingTheNavigationPaneKeepsTheControlOfAnItemRemovedFromItsMenu() {
+		// A borrowed control's item leaves its menu while its block is selected
+		using var control = new ApplicationControl();
+		using var form = new ClickableMainForm();
+		using var block = new ApplicationBlock { Name = "Control owner", ShowInMenuStrip = false, ShowInToolStrip = false };
+		using var menu = new ApplicationMenu("Editor");
+		var item = new BorrowedControlMenuItem(control);
+		menu.AddItem(item);
+		block.AddMenu(menu);
+		form.RegisterBlock(block);
+		Assert.That(Navigation(form).ApplicationBarControl.Contains(control), Is.True);
+		menu.RemoveItem(item);
+		form.RefreshNavigationPane();
+
+		// The owner keeps a live control, which can be shown again
+		Assert.That(control.IsDisposed, Is.False);
+		Assert.That(control.Parent, Is.Null);
+		menu.AddItem(item);
+		form.RefreshNavigationPane();
+		Assert.That(Navigation(form).ApplicationBarControl.Contains(control), Is.True);
+	}
+
+	[Test]
 	public void AnUnmappedNavigationRequestRestoresTheHostPaneWithoutChangingItsScreen() {
 		using var form = new ClickableMainForm();
 		using var block = CreateBlock("Registered");
@@ -263,6 +315,9 @@ public class ApplicationBarSelectionTests {
 			.AddItem(item);
 		return item;
 	}
+
+	private static string[] ItemTexts(ApplicationBar bar)
+		=> ((TaskPane)bar.ApplicationBarControl).Expandos.Cast<Expando>().SelectMany(menu => menu.Items.Cast<Control>()).Select(item => item.Text).ToArray();
 
 	private static ApplicationBar Navigation(BlockMainForm form)
 		=> form.Controls.OfType<SplitContainer>().Single().Panel1.Controls.OfType<ApplicationBar>().Single();

@@ -27,8 +27,12 @@ public class VisualGridReferenceBinding<TEntity> : VisualGridReferenceBindingBas
 	public override string GetDisplayText(object entity) => entity == null ? "(none)" : DisplayText?.Invoke((TEntity)entity) ?? entity.ToString() ?? string.Empty;
 
 	public override async Task BindAsync(VisualGrid grid) {
-		ConfigureGrid(grid);
-		await grid.SetDataSource(DataSource, ReadOnlyCapabilities);
+		// The picker offers a change of the records only where their source can perform it
+		var capabilities = Capabilities & (ReadOnlyCapabilities | DataSource.Capabilities & RecordCapabilities);
+		ConfigureGrid(grid, capabilities);
+		if (EntityEditorType != null)
+			grid.SetEntityEditor<TEntity>(EntityEditorType);
+		await grid.SetDataSource(DataSource, capabilities);
 		if (grid.IsDisposed)
 			return;
 		await grid.RefreshGrid();

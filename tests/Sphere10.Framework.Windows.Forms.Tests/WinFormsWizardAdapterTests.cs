@@ -86,6 +86,52 @@ public class WinFormsWizardAdapterTests {
 	});
 
 	[Test]
+	public void TheLastStepsButtonHasTheFinishTextOfTheBuilder() => RunWithMessageLoop(async owner => {
+		var finishes = 0;
+		using var wizard = new WinFormsWizardBuilder<object>()
+			.WithTitle("Finish text")
+			.WithFinishText("Accept")
+			.AddScreen(new WinFormsWizardScreen<object>())
+			.AddScreen(new WinFormsWizardScreen<object>())
+			.OnFinished(_ => { finishes++; return Task.FromResult(Result.Success); })
+			.Build();
+		Assert.That(wizard.FinishText, Is.EqualTo("Accept"));
+		var pending = wizard.Start(owner);
+		var dialog = await WaitForDialog(owner);
+		var next = FindControl<Button>(dialog, "_nextButton");
+
+		// A step with a successor offers Next, and the last step offers the builder's text, going forward and coming back
+		Assert.That(next.Text, Is.EqualTo("Next"));
+		await wizard.Next();
+		Assert.That(next.Text, Is.EqualTo("Accept"));
+		await wizard.Previous();
+		Assert.That(next.Text, Is.EqualTo("Next"));
+		await wizard.Next();
+		Assert.That(next.Text, Is.EqualTo("Accept"));
+
+		// A text set while the last step shows is shown at once, and the button still finishes the wizard
+		wizard.FinishText = "Place Order";
+		Assert.That(next.Text, Is.EqualTo("Place Order"));
+		await wizard.Next();
+		Assert.That(await pending, Is.EqualTo(WizardResult.Success));
+		Assert.That(finishes, Is.EqualTo(1));
+	});
+
+	[Test]
+	public void AWizardFinishesWithFinishUnlessItIsToldOtherwise() {
+		using var plain = new WinFormsWizardBuilder<object>()
+			.WithTitle("Finish text")
+			.AddScreen(new WinFormsWizardScreen<object>())
+			.OnFinished(_ => Task.FromResult(Result.Success))
+			.Build();
+		Assert.That(plain.FinishText, Is.EqualTo("Finish"));
+		Assert.That(() => plain.FinishText = " ", Throws.ArgumentException);
+		Assert.That(() => plain.FinishText = null, Throws.ArgumentException);
+		Assert.That(() => new WinFormsWizardBuilder<object>().WithFinishText(string.Empty), Throws.ArgumentException);
+		Assert.That(plain.FinishText, Is.EqualTo("Finish"));
+	}
+
+	[Test]
 	public void MissingDynamicSuccessorKeepsTheNativeWizardActiveAndCanBeRetried() => RunWithMessageLoop(async owner => {
 		var finishes = 0;
 		var first = new DynamicScreen();

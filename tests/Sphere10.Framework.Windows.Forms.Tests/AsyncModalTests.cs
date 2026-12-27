@@ -337,6 +337,48 @@ public class AsyncModalTests {
 		Assert.That(Child.IsHandleCreated, Is.False);
 	});
 
+	/// <summary>
+	/// A control without a handle dispatches through the live owner while the most recent open form is one loaded without a handle, as an
+	/// earlier test can leave behind. InvokeEx dispatched through that form and recursed until the test host's stack overflowed (22 December 2026).
+	/// </summary>
+	[TestCase(false)]
+	[TestCase(true)]
+	public void InvokeExDispatchesThroughTheLiveFormWhenTheMostRecentOpenFormHasNoHandle(bool begin) => RunWithMessageLoop(async owner => {
+		// A form loaded by hand is the most recent open form and has no handle
+		using var stale = new ProbeDialog();
+		using var completeClosing = Tools.Scope.ExecuteOnDispose(stale.CompleteClosing);
+		stale.InitializeWithoutHandle();
+		Assert.That(FormsApplication.OpenForms.Cast<Form>().Last(), Is.SameAs(stale));
+		Assert.That(stale.IsHandleCreated, Is.False);
+
+		// A worker's call on a control without a handle runs on the owner's thread
+		using var child = new Control();
+		var uiThread = Environment.CurrentManagedThreadId;
+		var ran = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+		Action report = () => ran.SetResult(Environment.CurrentManagedThreadId);
+		await Task.Run(() => (begin ? (Action<Action>)child.BeginInvokeEx : child.InvokeEx)(report));
+		Assert.That(await ran.Task, Is.EqualTo(uiThread));
+		Assert.That(child.IsHandleCreated, Is.False);
+	});
+
+	/// <summary>A control without a handle cannot dispatch while no open form has a handle, and both calls say so instead of recursing.</summary>
+	[TestCase(false)]
+	[TestCase(true)]
+	public void InvokeExRefusesWhenNoOpenFormHasAHandle(bool begin) {
+		// The only open form is one loaded by hand, without a handle
+		Assert.That(FormsApplication.OpenForms.Cast<Form>().Where(form => form.IsHandleCreated), Is.Empty, "An earlier test left a live form open.");
+		using var stale = new ProbeDialog();
+		using var completeClosing = Tools.Scope.ExecuteOnDispose(stale.CompleteClosing);
+		stale.InitializeWithoutHandle();
+
+		// Neither call runs the action
+		using var child = new Control();
+		var ran = false;
+		Action action = () => ran = true;
+		Assert.That(() => (begin ? (Action<Action>)child.BeginInvokeEx : child.InvokeEx)(action), Throws.InvalidOperationException);
+		Assert.That(ran, Is.False);
+	}
+
 	[Test]
 	public void NativeModalPreservesOwnerAndDisablesItUntilCompletion() => RunWithMessageLoop(async Owner => {
 		using var Dialog = new ProbeDialog();

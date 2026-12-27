@@ -22,6 +22,13 @@ namespace Sphere10.Framework.Windows.Forms.Tests;
 [NonParallelizable]
 [Apartment(ApartmentState.STA)]
 public class ControlStateEventProviderTests {
+	// A probe form left in the open forms would be the form that later fixtures find there and dispatch through. WinForms drops a form
+	// from the list only when its window is destroyed, so a leaked probe, which is already disposed, stays listed: the check fails the
+	// test that leaked it, and the later tests of the fixture with it
+	[TearDown]
+	public void NoProbeFormIsLeftOpen()
+		=> Assert.That(System.Windows.Forms.Application.OpenForms.OfType<FormProbe>(), Is.Empty, "A probe form was left in Application.OpenForms.");
+
 	[TestCase("Text")]
 	[TestCase("RichText")]
 	[TestCase("Masked")]
@@ -598,7 +605,15 @@ public class ControlStateEventProviderTests {
 		public TextBox Editor { get; }
 		public CheckedListBox Choices { get; }
 		public ProbeState State { get; } = new();
-		public void InitializeLoaded() => OnLoad(EventArgs.Empty);
+		// Each load adds the form to Application.OpenForms again, and the form leaves the list once, when its window is destroyed. So a form
+		// that showing has loaded is not loaded twice, and the window is made before the load, so that disposing the form takes it out
+		public void InitializeLoaded() {
+			if (Loaded)
+				return;
+			if (!IsHandleCreated)
+				CreateHandle();
+			OnLoad(EventArgs.Empty);
+		}
 		protected override void CopyUIToModel() => State.Capture(Editor, Choices);
 		protected override void CopyModelToUI() => State.Apply(Editor, Choices);
 		protected override void OnStateChanged() => State.Hook();

@@ -194,24 +194,25 @@ public static class ControlExtensions {
 		Apply(null, EventArgs.Empty);
 	}
 
+	/// <summary>
+	/// Runs <paramref name="action"/> on the control's UI thread and returns once it has run, inline when the caller is already on that thread.
+	/// A control without a window handle dispatches through the most recent open form that has one, and the call throws
+	/// <see cref="InvalidOperationException"/> when no open form has a handle.
+	/// </summary>
 	public static void InvokeEx(this Control control, Action action) {
-		if (!control.IsHandleCreated) {
-			System.Windows.Forms.Application.OpenForms.Cast<Form>().Reverse().First().InvokeEx(action);
-		} else {
-			if (control.InvokeRequired)
-				control.Invoke(action);
-			else
-				action();
-		}
+		// A form that is open without a handle (one loaded by hand or already disposed) is skipped, because it cannot dispatch
+		var invoker = GetInvoker(control);
+		if (invoker.InvokeRequired)
+			invoker.Invoke(action);
+		else
+			action();
 	}
 
-	public static void BeginInvokeEx(this Control control, Action action) {
-		if (control.IsHandleCreated)
-			control.BeginInvoke(action);
-		else {
-			System.Windows.Forms.Application.OpenForms.Cast<Form>().Reverse().First().BeginInvoke(action);
-		}
-	}
+	/// <summary>
+	/// Queues <paramref name="action"/> to the control's UI thread and returns at once. A control without a window handle dispatches through
+	/// the most recent open form that has one, and the call throws <see cref="InvalidOperationException"/> when no open form has a handle.
+	/// </summary>
+	public static void BeginInvokeEx(this Control control, Action action) => GetInvoker(control).BeginInvoke(action);
 
 	/// <summary>
 	/// Awaitably invokes <paramref name="asyncFunc"/> on the control's UI thread. Mirrors <see cref="InvokeEx"/> for async callbacks.
@@ -279,13 +280,22 @@ public static class ControlExtensions {
 	}
 #endif
 
+	// Answers the control for an awaitable dispatch, which a disposed control refuses.
 	private static Control GetAsyncInvoker(Control Control) {
+		// A disposed control is refused before any form is chosen in its place
 		ObjectDisposedException.ThrowIf(Control.IsDisposed, Control);
-		if (Control.IsHandleCreated)
-			return Control;
-		var Invoker = System.Windows.Forms.Application.OpenForms.Cast<Form>().Reverse().FirstOrDefault(Form => Form.IsHandleCreated && !Form.IsDisposed);
-		Guard.Ensure(Invoker != null, "An open form with a window handle is required to invoke on the UI thread.");
-		return Invoker;
+		return GetInvoker(Control);
+	}
+
+	// Answers the control when it has a window handle, otherwise the most recent open form that has one.
+	private static Control GetInvoker(Control control) {
+		// Only a window can dispatch, and Application.OpenForms also lists forms without one. A form whose OnLoad ran before it had a handle
+		// stays listed even after it is disposed, and dispatching through it recursed until the stack overflowed (22 December 2026)
+		if (control.IsHandleCreated)
+			return control;
+		var invoker = System.Windows.Forms.Application.OpenForms.Cast<Form>().Reverse().FirstOrDefault(form => form.IsHandleCreated && !form.IsDisposed);
+		Guard.Ensure(invoker != null, "An open form with a window handle is required to invoke on the UI thread.");
+		return invoker;
 	}
 
 	public static void EnableChildren(this Control control, bool enabled, params Control[] preserveControls)

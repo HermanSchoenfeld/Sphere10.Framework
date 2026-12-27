@@ -10,6 +10,8 @@ using System;
 
 namespace Sphere10.Framework.Windows.Forms.VisualCalendar;
 
+/// <summary>Raised as a dragged appointment moves over a column and time its data source accepts. A subscriber may refuse the place
+/// by clearing <see cref="IsDestinationCompatible"/>, and may change the words of the bubble above the dragged appointment.</summary>
 public class AppointmentDraggingEvent : AppointmentEvent {
 
 	public AppointmentDraggingEvent() {
@@ -21,5 +23,12 @@ public class AppointmentDraggingEvent : AppointmentEvent {
 	public DateTime DestinationStartTime { get; set; }
 	public DateTime DestinationEndTime { get; set; }
 	public bool IsDestinationCompatible { get; set; }
+
+	/// <summary>The bubble's first line, as the calendar would write it.</summary>
+	public string Title { get; set; }
+
+	/// <summary>What dropping here does, as the calendar would write it. A subscriber that refuses the place sets the reason here; the
+	/// calendar writes its own reason when this is left as it was or cleared.</summary>
+	public string Detail { get; set; }
 }
 

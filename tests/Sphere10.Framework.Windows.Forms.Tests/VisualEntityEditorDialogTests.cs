@@ -69,6 +69,21 @@ public class VisualEntityEditorDialogTests {
 		}
 	}
 
+	/// <summary>A dialog whose owner turned Copy off shows no Copy button, whether it edits or only shows the entity.</summary>
+	[TestCase(DataSourceCapabilities.Default)]
+	[TestCase(DataSourceCapabilities.CanRead)]
+	public void CopyTurnedOffHidesCopy(DataSourceCapabilities capabilities) {
+		// The dialog is shown off-screen so that its buttons report their real visibility.
+		using var dialog = new VisualEntityEditorDialog { AllowCopy = false, StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), ShowInTaskbar = false };
+		dialog.SetEntityEditor(null, new VisualEntityEditorAdapter<object>(new VisualEntityEditor()), capabilities, new SampleRecord(), false);
+		dialog.Show();
+		try {
+			Assert.That(dialog.Controls.Find("_copyButton", true).Single().Visible, Is.False);
+		} finally {
+			dialog.Close();
+		}
+	}
+
 	/// <summary>A member reads as spaced Title Case words unless it declares a display name.</summary>
 	[Test]
 	public void EditorLabelsAreTitleCaseWordsUnlessDeclared() {

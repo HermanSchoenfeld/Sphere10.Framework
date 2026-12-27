@@ -309,7 +309,7 @@ public class ApplicationScreenHostTests {
 
 	[TestCase(false)]
 	[TestCase(true)]
-	public void NavigationCancellationPreservesSelectionAndDisposesUnusedCandidate(bool CancelFromEvent) {
+	public void NavigationCancellationPreservesSelectionAndBuildsNoCandidate(bool CancelFromEvent) {
 		using var Host = new TrackingHost { ScreenMode = ScreenMode.MultiView };
 		using var Block = CreateRegisteredBlock();
 		var First = (ProbeScreen)Host.ActivateScreen(Block, typeof(ProbeScreen))!;
@@ -317,7 +317,9 @@ public class ApplicationScreenHostTests {
 		if (CancelFromEvent)
 			First.ScreenHidden += (_, Args) => Args.Cancel = true;
 		Assert.That(Host.ActivateScreen(Block, typeof(MultiProbeScreen)), Is.Null);
-		Assert.That(Host.LastCreated!.IsDisposed, Is.True);
+		// The active screen is asked before the screen that would follow it is built, so a refusal leaves nothing to dispose
+		Assert.That(Host.LastCreated, Is.SameAs(First));
+		Assert.That(First.IsDisposed, Is.False);
 		Assert.That(Host.ActiveScreen, Is.SameAs(First));
 		Assert.That(Host.Screens, Has.Length.EqualTo(1));
 		Assert.That(Host.TabControl.SelectedTab!.Tag, Is.SameAs(First));

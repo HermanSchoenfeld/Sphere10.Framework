@@ -81,6 +81,7 @@ if (validation.IsSuccess)
 | Type | Kind | Purpose |
 |---|---|---|
 | [`VisualCalendar`](VisualCalendar.cs) | class | Appointment grid bound to an `IVisualCalendarDataSource` that shows a day, week or month (`View`, `SetView`, `SetViewAsync`, `FirstDayOfWeek`), lays it out on a worker with `RefreshFromDataSourceAsync` and raises selection, drag, drop and resize events |
+| [`AppointmentDragImage`](AppointmentDragImage.cs) | class | The picture that moves with the mouse while an appointment is dragged: the appointment in a green or red frame under its bubble, also as a cursor |
 | [`BaseVisualCalendar`](BaseVisualCalendar.cs) | class | Grid user control base with cell selection, dragging, raw mouse and click events by column and row, and the `Style` that draws appointments and free slots |
 | [`CalendarRecurrenceEditor`](CalendarRecurrenceEditor.cs) | class | User control that edits a `CalendarRecurrence` through `Recurrence`, with `ValidateRecurrence()` and the `RecurrenceChanged` event |
 | [`UnallocatedCalendar`](UnallocatedCalendar.cs) | class | Single-column visual calendar for unallocated appointments that disables resizing |
@@ -92,6 +93,7 @@ if (validation.IsSuccess)
 | [`Appointment`](DataSources/Appointment.cs) | class | Appointment record with ID, subject, two location lines, notes, start and end times, color and user object |
 | [`VisualCalendarDataSource`](DataSources/VisualCalendarDataSource.cs) | class | In-memory data source that stores columns and appointments and checks time availability |
 | [`AppointmentColumn`](DataSources/AppointmentColumn.cs) | class | Named book column with an application user object and an optional `Date` for a column that shows its own day |
+| [`AppointmentDropAssessment`](DataSources/AppointmentDropAssessment.cs) | record | Whether a dragged appointment can be dropped on a column at a time, and the title and detail of the bubble above it |
 | [`CalendarRescheduleRequest`](DataSources/CalendarRescheduleRequest.cs) | record | The user's request, made by dragging or resizing, to give a `CalendarOccurrence<string, Color, string>` new times, with its calendar and the calendar it was dropped on |
 | [`CalendarViewDataSource`](DataSources/CalendarViewDataSource.cs) | class | Data source that shows the occurrences of `ICalendar<string, Color, string>` objects, one column per calendar with overlapping occurrences side by side, and raises `RescheduleRequested` |
 | [`CalendarViewItem`](DataSources/CalendarViewItem.cs) | record | One displayed `CalendarOccurrence<string, Color, string>` and the calendar it came from |
@@ -107,7 +109,7 @@ if (validation.IsSuccess)
 | [`VisualCalendarFreeRegionSelected`](Events/VisualCalendarFreeRegionSelected.cs) | class | Column, start and end time of a selected empty region |
 | [`AppointmentColumnEvent`](Events/AppointmentColumnEvent.cs) | class | Event data that adds the source column |
 | [`AppointmentDraggedEvent`](Events/AppointmentDraggedEvent.cs) | class | Notification after an appointment drag completes |
-| [`AppointmentDraggingEvent`](Events/AppointmentDraggingEvent.cs) | class | Destination column, times and compatibility while an appointment is dragged |
+| [`AppointmentDraggingEvent`](Events/AppointmentDraggingEvent.cs) | class | Destination column, times, compatibility and the bubble's title and detail while an appointment is dragged |
 | [`AppointmentDragStartingEvent`](Events/AppointmentDragStartingEvent.cs) | class | Cancellable notification before an appointment drag starts |
 | [`AppointmentDropEvent`](Events/AppointmentDropEvent.cs) | class | Target column, start and end time of a dropped appointment |
 | [`AppointmentDropStartingEvent`](Events/AppointmentDropStartingEvent.cs) | class | Cancellable drop notification whose handler can change the target column |

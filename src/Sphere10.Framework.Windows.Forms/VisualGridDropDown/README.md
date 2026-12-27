@@ -16,6 +16,33 @@ Cancel. An accepted choice preserves the entity reference; dismissal without
 acceptance retains the original value. Source-driven selection reconciliation
 does not accept a choice or close either host.
 
+A binding can also let the picker change the records it offers. Add
+`CanCreate`, `CanUpdate` or `CanDelete` to the binding's `Capabilities`, which
+default to `ReadOnlyCapabilities`; the picker offers a command only where the
+binding's data source can perform it. `EntityEditorType` names the editor of
+the record dialog, and the grid's standard property editor is used when it is
+null.
+
+```csharp
+var binding = new VisualGridReferenceBinding<Supplier>(suppliers, supplierColumns, supplier => supplier.Name) {
+	Capabilities = VisualGridReferenceBindingBase.ReadOnlyCapabilities | VisualGridReferenceBindingBase.RecordCapabilities,
+	EntityEditorType = typeof(SupplierEditor)
+};
+```
+
+The picker then shows the grid's New button and an Edit and a Delete button on
+each row. A record created in the picker becomes the chosen reference and
+closes the picker. Editing or deleting a record chooses nothing: the picker
+stays open and the row can still be chosen. Deleting the record that is the
+current reference clears the reference where null is allowed. The popup stays
+open while a record dialog or a confirmation it opened is shown.
+
+A click on a row chooses its record, and a double click does the same: it never
+opens the record, whatever the binding allows. A double click on the highlighted
+current reference, which a click cannot choose again, keeps that reference and
+closes the picker. A record is opened only by its Edit button or the row
+menu's Edit command.
+
 The combo control and the reference picker reuse the grid's query and selection
 implementation. Their native hosts own different lifetimes: the combo retains
 its popup control, while the property editor creates and disposes a picker for
@@ -24,8 +51,8 @@ each edit. Their sources are borrowed.
 | Type | Purpose |
 |---|---|
 | [VisualGridDropDown](VisualGridDropDown.cs) | Standalone grid-backed dropdown with selected-entity display. |
-| [VisualGridReferencePicker](VisualGridReferencePicker.cs) | Popup content for choosing, clearing or cancelling an existing reference. |
-| [VisualGridReferenceBindingBase](VisualGridReferenceBindingBase.cs) | Shared reference configuration and read-only grid policy. |
+| [VisualGridReferencePicker](VisualGridReferencePicker.cs) | Popup content for choosing, clearing or cancelling a reference, and for the record commands its binding allows. |
+| [VisualGridReferenceBindingBase](VisualGridReferenceBindingBase.cs) | Shared reference configuration, the capabilities the picker offers and its grid policy. |
 | [VisualGridReferenceBinding<TEntity>](VisualGridReferenceBinding.cs) | Typed eligible source and display-text function. |
 | [VisualGridReferenceEditor](VisualGridReferenceEditor.cs) | Internal native property-editor integration. |
 | [VisualGridReferenceConverter](VisualGridReferenceConverter.cs) | Internal bound-reference display conversion. |

@@ -152,6 +152,28 @@ public class VisualCalendarDataSource : IVisualCalendarDataSource {
 		return !overlappingAppointments.Any();
 	}
 
+	/// <summary>Refuses a time another appointment of the column holds, and names that appointment.</summary>
+	public virtual AppointmentDropAssessment AssessDrop(Appointment appointment, AppointmentColumn sourceColumn, AppointmentColumn destColumn, DateTime startTime, DateTime endTime) {
+		if (destColumn == null)
+			throw new ArgumentNullException(nameof(destColumn));
+
+		// Unallocated appointments do not reserve a column
+		if (destColumn is UnallocatedColumn)
+			return AppointmentDropAssessment.Accept();
+
+		CheckColumnExists(destColumn);
+		var holder =
+			_visualCalendar[destColumn]
+				.Where(a => startTime < a.EndTime && endTime > a.StartTime)
+				.Except(appointment)
+				.OrderBy(a => a.StartTime)
+				.FirstOrDefault();
+
+		return holder == null
+			? AppointmentDropAssessment.Accept()
+			: AppointmentDropAssessment.Refuse($"{destColumn.Name} has {holder.Subject} from {AppointmentDropAssessment.FormatPeriod(holder.StartTime, holder.EndTime)}.");
+	}
+
 	public bool IsColumnCompatible(AppointmentColumn column, Appointment appointment) {
 		return true;
 	}

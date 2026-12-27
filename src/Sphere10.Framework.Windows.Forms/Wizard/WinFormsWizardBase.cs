@@ -33,7 +33,7 @@ public abstract class WinFormsWizardBase<T> : WinFormsSyncDisposableBase, IWinFo
 	private Wizard<T, WinFormsWizardScreen<T>> _workflow;
 	private bool _started;
 	private bool _navigating;
-	private readonly string _finishText;
+	private string _finishText;
 	private string _title;
 
 	protected WinFormsWizardBase(string title, T model, string finishText = null) {
@@ -81,6 +81,19 @@ public abstract class WinFormsWizardBase<T> : WinFormsSyncDisposableBase, IWinFo
 	public bool HideNext {
 		get { CheckStarted(); return _dialog._nextButton.Enabled; }
 		set { CheckStarted(); _dialog._nextButton.Enabled = value; }
+	}
+
+	/// <summary>
+	/// The caption of the button that finishes the wizard, which the last step shows in place of Next. It is "Finish" unless the wizard
+	/// was created with another text or is given one here, such as "Accept" for a wizard whose last step reviews an order.
+	/// </summary>
+	public string FinishText {
+		get => _finishText;
+		set {
+			Guard.Argument(!string.IsNullOrWhiteSpace(value), nameof(value), "A wizard's finish text names what its last button does.");
+			_finishText = value;
+			RefreshNavigationButtons();
+		}
 	}
 
 	public bool HidePrevious {

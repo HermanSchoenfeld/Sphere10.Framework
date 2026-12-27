@@ -25,18 +25,32 @@ internal class UpdateEntityOnValueChangedController : SourceGrid.Cells.Controlle
 	}
 
 	public override async void OnValueChanged(CellContext sender, EventArgs e) {
-		// set the entity's property with the new cell value
-		_columnBinding.SetCellValue(_entity, sender.Value);
+		// This handler has no caller to catch what the entity or its data source throws, so a failure is caught and shown here
+		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(async () => {
+			// set the entity's property with the new cell value
+			_columnBinding.SetCellValue(_entity, sender.Value);
 
-		// validate the change via the data source
-		var result = await _dataSource.ValidateAsync(_entity, CrudAction.Update);
-		if (result.IsFailure) {
-			await DialogEx.ShowAsync(sender.Grid, SystemIconType.Error, "Unable to update", result.ErrorMessages.ToParagraphCase(), "OK");
+			// validate the change via the data source
+			var result = await _dataSource.ValidateAsync(_entity, CrudAction.Update);
+			if (result.IsFailure) {
+				await DialogEx.ShowAsync(sender.Grid, SystemIconType.Error, "Unable to update", result.ErrorMessages.ToParagraphCase(), "OK");
+				_entity = await _dataSource.RefreshAsync(_entity);
+			} else {
+				await _dataSource.UpdateAsync(_entity);
+			}
+			await _grid.UpdateEntityAsync(_entity);
+		});
+		if (error == null)
+			return;
+
+		// The change was not stored, so the row shows what the data source holds once the user has read why
+		await ExceptionDialog.ShowAsync(_grid, error);
+		error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(async () => {
 			_entity = await _dataSource.RefreshAsync(_entity);
-		} else {
-			await _dataSource.UpdateAsync(_entity);
-		}
-		await _grid.UpdateEntityAsync(_entity);
+			await _grid.UpdateEntityAsync(_entity);
+		});
+		if (error != null)
+			await ExceptionDialog.ShowAsync(_grid, error);
 	}
 }
 

@@ -10,7 +10,7 @@ The grid owns its source subscription and uses `Throttle.ExecuteAsync` to coales
 
 `Preferences` holds the working `VisualGridSettings` values for page size, sort and column layout. Persistence ownership is separate: `VisualGridConfigurationContextMenu` saves or restores those values from the header when the grid has a settings binding, and the optional [Columns command](#columns-command) edits the columns from the grid's right-click menus. A standalone grid may have applied preferences without owning saved settings. `Tools.WinForms.Grids` creates grids, array controllers and detail adapters on the calling UI thread. The grid derives from `UserControlEx` and reports edits through [state events](../StateEvent/README.md), and it draws with [SourceGrid](../SourceGrid/README.md).
 
-Editor types supplied to `SetEntityEditor` and its `VisualGridDropDown`/`VisualGridDialog` forwarding APIs require a public parameterless constructor. The annotated type contract retains that constructor when trimming. Editors are still created lazily for each edit. A property-grid editor also needs the reflected properties of its entity model to be retained by the application; retaining the editor's constructor alone does not preserve an arbitrary model graph.
+Editor types supplied to `SetEntityEditor` and its `VisualGridDropDown`/`VisualGridDialog` forwarding APIs require a public parameterless constructor. `SetEntityEditor<TEntity>` takes an editor of `TEntity` or an editor of any object, such as `VisualEntityEditor` and editors derived from it. The annotated type contract retains that constructor when trimming. Editors are still created lazily for each edit. A property-grid editor also needs the reflected properties of its entity model to be retained by the application; retaining the editor's constructor alone does not preserve an arbitrary model graph.
 
 ## Source organization
 
@@ -40,6 +40,7 @@ its related state and operations.
 
 | Type | Kind | Purpose |
 |---|---|---|
+| [`VisualGridCellEditMode`](VisualGridCellEditMode.cs) | enum | Which left click edits an editable cell in place: none, a click on a cell of the row that is already selected, or any click on the cell. |
 | [`VisualGridCellDisplayType`](VisualGridCellDisplayType.cs) | enum | How a column cell is shown and edited: text, boolean, currency, numeric, date and time kinds, drop-down, button, edit or delete command, empty or image. |
 | [`IVisualGrid`](IVisualGrid.cs) | interface | Non-generic grid contract for title, capabilities, column bindings, data source assignment and entity refresh. |
 | [`IVisualGridArrayController`](IVisualGridArrayController.cs) | interface | Non-generic array controller contract with row count, refresh, default sort and row capture. |

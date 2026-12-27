@@ -160,6 +160,10 @@ public partial class MainForm : LiteMainForm, IMainForm {
 			args.Cancel = !ScreenHost.CanCloseScreens(ScreenHost.Screens);
 	}
 
+	// A window without an application asks its screens' close questions once the exit was confirmed and nothing vetoed it.
+	private protected override Task<bool> ConfirmContentCloseAsync(CancellationToken cancellationToken)
+		=> ScreenHost.ConfirmCloseAsync(ScreenHost.Screens, cancellationToken);
+
 	#endregion
 
 	#region Commands

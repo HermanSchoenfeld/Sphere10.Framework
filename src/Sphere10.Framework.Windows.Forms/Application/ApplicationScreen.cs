@@ -21,7 +21,8 @@ using SharedUI = global::Sphere10.Framework.Application.UI;
 namespace Sphere10.Framework.Windows.Forms;
 
 // This part holds the screen's identity, presentation lifecycle and settings. ApplicationScreen.Commands.cs holds its merged menus and
-// toolbar, and ApplicationScreen.Activity.cs its running commands, background work and status line.
+// toolbar, ApplicationScreen.Activity.cs its running commands, background work and status line, and ApplicationScreen.Closing.cs the
+// question it answers before its host closes it.
 
 /// <summary>
 /// Application UIs can be presented as a screen. It is a proxy ApplicationServiceProvider
@@ -195,6 +196,11 @@ public partial class ApplicationScreen : ApplicationControl, IApplicationScreen 
 
 	// Runs the hide guard and notifies listeners when the screen may be hidden.
 	internal void NotifyHideScreen(ref bool cancel) {
+		// A screen whose close question is open stays where it is until the question is answered.
+		if (_answeringClose) {
+			cancel = true;
+			return;
+		}
 		OnHide(ref cancel);
 		if (!cancel) {
 			var cancelArgs = new HideScreenEventArgs();
@@ -296,7 +302,8 @@ public partial class ApplicationScreen : ApplicationControl, IApplicationScreen 
 	}
 
 	/// <summary>Allows a screen to veto deactivation through its existing native hook. The base keeps the screen open while a command
-	/// that must finish runs (<see cref="ExecuteUiActionAsync"/> with <c>blocksClosing</c>), so an override calls it.</summary>
+	/// that must finish runs (<see cref="ExecuteUiActionAsync"/> with <c>blocksClosing</c>), so an override calls it. The host waits for
+	/// no answer here; a screen that must ask the user before it closes overrides <see cref="ConfirmCloseAsync"/>.</summary>
 	protected virtual void OnHide(ref bool cancelHide) {
 		if (Activity.BlocksClosing)
 			cancelHide = true;

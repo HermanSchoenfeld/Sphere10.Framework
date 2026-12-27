@@ -48,6 +48,10 @@ public partial class LiteMainForm : ApplicationForm, IMainForm {
 		NumberActivations = 0;
 	}
 
+	/// <summary>Whether the window exits without asking "Are you sure you want to exit?". That question alone is skipped: the exit
+	/// guards still run, so a screen with unsaved changes still asks its close question and can keep the window open. Only a forced
+	/// exit (<c>Exit(force: true)</c>, <c>Application.ExitAsync(true)</c>) or a session that is ending closes the window without any
+	/// question.</summary>
 	protected bool SuppressExitConfirmation { get; set; }
 
 	protected bool ScreenExitPermissionsChecked { get; private set; }
@@ -91,6 +95,9 @@ public partial class LiteMainForm : ApplicationForm, IMainForm {
 
 	internal async Task<bool> ConfirmApplicationExitAsync(CancellationToken cancellationToken) {
 		cancellationToken.ThrowIfCancellationRequested();
+		// A window that suppresses the confirmation answers yes, and the application's exit guards run as for any other exit
+		if (SuppressExitConfirmation)
+			return true;
 		var previousToken = _exitConfirmationCancellationToken;
 		_exitConfirmationCancellationToken = cancellationToken;
 		using var restoreToken = Tools.Scope.ExecuteOnDispose(() => _exitConfirmationCancellationToken = previousToken);
@@ -255,7 +262,8 @@ public partial class LiteMainForm : ApplicationForm, IMainForm {
 			}
 			return;
 		}
-		if (SuppressExitConfirmation && Application == null) {
+		// A session that is ending is not held up by a question, which nobody may be there to answer
+		if (SuppressExitConfirmation && Application == null && Args.CloseReason == CloseReason.WindowsShutDown) {
 			ApplicationExiting = true;
 			FireApplicationExitingEvent(Args);
 			ApplicationExiting = !Args.Cancel;
@@ -281,14 +289,19 @@ public partial class LiteMainForm : ApplicationForm, IMainForm {
 			_nativeCloseApproved = Application != null;
 			await Task.Yield();
 			if (Application != null) {
-				await Application.ExitAsync(SuppressExitConfirmation);
+				// A suppressed confirmation is answered in ConfirmApplicationExitAsync. The exit is not forced, which would skip the guards
+				// where the screens answer their close questions.
+				await Application.ExitAsync();
 				return;
 			}
-			if (!await ConfirmExitAsync() || IsDisposed)
+			if (!SuppressExitConfirmation && !await ConfirmExitAsync() || IsDisposed)
 				return;
 			var Cancellation = new CancelEventArgs();
 			FireApplicationExitingEvent(Cancellation);
 			if (Cancellation.Cancel)
+				return;
+			// What the window hosts is asked last, where the close can wait for an answer.
+			if (!await ConfirmContentCloseAsync(_exitConfirmationCancellationToken) || IsDisposed)
 				return;
 			_exitConfirmed = true;
 			Close();
@@ -304,6 +317,10 @@ public partial class LiteMainForm : ApplicationForm, IMainForm {
 
 	protected virtual void OnApplicationExiting(CancelEventArgs cancelEventArgs) {
 	}
+
+	// Asks what the window hosts before a window without an application object exits; false keeps it open. An application asks
+	// through its own exit guard instead.
+	private protected virtual Task<bool> ConfirmContentCloseAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
 	protected virtual void OnFirstTimeExecutedBySystem() {
 	}

@@ -316,8 +316,13 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 		if (Mode == ScreenMode)
 			return true;
 		ClearDockPreview();
-		var others = OpenScreens.Where(screen => !ReferenceEquals(screen, ActiveScreen)).ToArray();
+		var selected = ActiveScreen;
+		var others = OpenScreens.Where(screen => !ReferenceEquals(screen, selected)).ToArray();
 		if (Mode == ScreenMode.SingleView && !CanCloseScreens(others))
+			return false;
+		// The screens single view destroys answer their close question first.
+		if (Mode == ScreenMode.SingleView && (!ConfirmClose(others.Where(screen => screen.ActivationMode != ScreenActivationMode.PermanentSingleton).ToArray())
+			|| !ReferenceEquals(selected, ActiveScreen)))
 			return false;
 		if (Mode == ScreenMode.SingleView)
 			WaitOnUIThread(SaveScreenSettingsAsync(others.Where(screen => screen.ActivationMode != ScreenActivationMode.PermanentSingleton), CancellationToken.None));
@@ -450,17 +455,31 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 	}
 
 	private bool UnregisterScreensCore(SharedUI.IApplicationBlock block) {
-		var closing = Screens.Where(screen => ReferenceEquals(screen.Block, block)).ToArray();
-		if (!CanCloseScreens(closing))
+		if (!TryPrepareUnregisterScreens(block, out var closing))
+			return false;
+		UnregisterPreparedScreens(block, closing);
+		return true;
+	}
+
+	// The half of unregistering a block that waits while other messages are handled: its screens answer their hide guards and their
+	// close questions, and their settings are saved. A question is a dialog, so this runs before any update scope holds the window's
+	// drawing; the window, which unregisters inside a presentation scope of its own, calls it first.
+	internal bool TryPrepareUnregisterScreens(SharedUI.IApplicationBlock block, out ApplicationScreen[] closing) {
+		closing = Screens.Where(screen => ReferenceEquals(screen.Block, block)).ToArray();
+		if (!CanCloseScreens(closing) || !ConfirmClose(closing))
 			return false;
 		WaitOnUIThread(SaveScreenSettingsAsync(closing, CancellationToken.None));
+		return true;
+	}
+
+	// The half that removes the block and the screens TryPrepareUnregisterScreens accepted, and asks nothing.
+	internal void UnregisterPreparedScreens(SharedUI.IApplicationBlock block, ApplicationScreen[] closing) {
 		// Remove the definitions first so fallback cannot recreate a screen owned by the departing block.
 		using var update = EnterUpdateScope();
 		_engine.UnregisterBlock((IApplicationBlock)block);
 		CloseScreensCore(closing, false);
 		EnsurePermanentScreens(_engine.Definitions);
 		SelectRemainingScreen();
-		return true;
 	}
 
 	private ApplicationScreen ActivateScreenCore(IApplicationBlock Block, Type ScreenType, string Title,
@@ -470,6 +489,15 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 		Guard.ArgumentNotNull(ScreenType, nameof(ScreenType));
 		ApplicationHelper.ValidateScreenType(ScreenType, typeof(ApplicationScreen));
 		var definition = requestedDefinition ?? ApplicationHelper.ResolveScreenRegistration(Block.ScreenDefinitions, ApplicationScreenRegistration.ForType(ScreenType));
+		// A request that is cancelled asks nobody
+		cancellationToken.ThrowIfCancellationRequested();
+		// The screen this activation takes off screen is asked first: its close question is a dialog, answered while the window handles
+		// other messages, so it comes before the update scope holds the window's drawing and before the screen that follows is built.
+		var asked = ActivationLeavesActiveScreen(Block, definition, startupRestoration) ? ActiveScreen : null;
+		if (asked != null && !PermitLeavingActiveScreen())
+			return null;
+		// A request that was cancelled while the question was open does not act on its answer
+		cancellationToken.ThrowIfCancellationRequested();
 		// Shown before the transition suspends the window's drawing, so the status bar paints it ahead of the screen's construction.
 		using var loading = ShowLoadingIndicator($"Opening {(!string.IsNullOrWhiteSpace(Title) ? Title : definition?.Title ?? ScreenType.Name)}…");
 		using var update = EnterUpdateScope();
@@ -477,9 +505,9 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 			RegisterScreenTypes(Block);
 		if (definition?.ScreenKind == ScreenKind.Empty && OpenScreens.Length > 0)
 			return null;
-		var Existing = Screens.FirstOrDefault(screen => ReferenceEquals(screen.Block, Block) && ReferenceEquals(GetBinding(screen).Definition, definition) && ApplicationHelper.IsSingleton(screen.ActivationMode));
+		var Existing = FindSingletonScreen(Block, definition);
 		if (Existing != null)
-			return (!startupRestoration || Existing.CanRestoreAtStartup) && ShowScreen(Existing) ? Existing : null;
+			return (!startupRestoration || Existing.CanRestoreAtStartup) && (AnswerHolds(asked) ? ShowScreenCore(Existing, false) : ShowScreen(Existing)) ? Existing : null;
 
 		var Created = CreateRegisteredScreen(Block, definition);
 		using var Cleanup = Tools.Scope.ExecuteOnDispose(() => {
@@ -496,7 +524,34 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 			Created.Title = Title;
 		if (string.IsNullOrWhiteSpace(Created.Title))
 			Created.Title = ScreenType.Name;
-		return ShowScreenCore(Created, true, definition, registerBlock) ? Created : null;
+		return ShowScreenCore(Created, !AnswerHolds(asked), definition, registerBlock) ? Created : null;
+	}
+
+	// Whether the screen an activation asked is still the one it takes off screen. Registering the block and building the next screen run
+	// a product's code, which can change the active screen; the screen that is active then has agreed to nothing and is asked in turn.
+	private bool AnswerHolds(ApplicationScreen asked) => asked != null && ReferenceEquals(asked, ActiveScreen);
+
+	private ApplicationScreen FindSingletonScreen(IApplicationBlock block, SharedUI.ApplicationScreenDefinition definition)
+		=> Screens.FirstOrDefault(screen => ReferenceEquals(screen.Block, block) && ReferenceEquals(GetBinding(screen).Definition, definition) && ApplicationHelper.IsSingleton(screen.ActivationMode));
+
+	// Whether activating a registration takes the active screen off screen, as far as that is known before the activation starts. A
+	// startup restoration replaces only the placeholder and decides once its screen is built, so it asks where the screen is shown.
+	private bool ActivationLeavesActiveScreen(IApplicationBlock block, SharedUI.ApplicationScreenDefinition definition, bool startupRestoration) {
+		var active = ActiveScreen;
+		if (active == null || startupRestoration || definition?.ScreenKind == ScreenKind.Empty && OpenScreens.Length > 0)
+			return false;
+		var existing = FindSingletonScreen(block, definition);
+		// A screen that is already active, or in a window of its own, is shown without leaving the active one
+		return existing == null || !ReferenceEquals(existing, active) && GetBinding(existing).Window == null;
+	}
+
+	// Asks the active screen whether a transition may take it off screen: its hide guard, and its close question when the transition
+	// destroys it. Other messages may be handled before the answer comes, so the answer holds only while that screen is still the active one.
+	private bool PermitLeavingActiveScreen() {
+		var leaving = ActiveScreen;
+		if (!CanHide(leaving))
+			return false;
+		return !ClosesWhenLeft(leaving) || ConfirmClose(new[] { leaving }) && ReferenceEquals(leaving, ActiveScreen);
 	}
 
 	private bool ShowScreenCore(ApplicationScreen Screen, bool checkHide, SharedUI.ApplicationScreenDefinition requestedDefinition = null,
@@ -548,11 +603,15 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 			_engine.SelectScreen(Screen);
 			return true;
 		}
-		if (checkHide && !CanHide(ActiveScreen))
-			return false;
-
+		// A screen this transition destroys answers its close question first. Other messages may be handled before the answer comes, so
+		// what was read before it is read again. An activation has asked already, before it held the window's drawing.
+		if (checkHide) {
+			if (!PermitLeavingActiveScreen() || Screen.IsDisposed)
+				return false;
+			TryGetBinding(Screen, out Binding);
+		}
 		var Previous = ActiveScreen;
-		if (Previous?.ActivationMode == ScreenActivationMode.MultiInstance && (ScreenMode == ScreenMode.SingleView || Previous.ScreenKind == ScreenKind.Empty))
+		if (ClosesWhenLeft(Previous))
 			WaitOnUIThread(Previous.SaveSettingsAsync());
 		using var update = EnterUpdateScope(repaintImmediately: selectTab);
 		ChangeActiveScreen(null);
@@ -597,6 +656,10 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 		if (closing.Any(screen => screen?.ActivationMode == ScreenActivationMode.PermanentSingleton) || !CanCloseScreens(closing))
 			return false;
 		token.ThrowIfCancellationRequested();
+
+		// Every screen then answers its close question, and one refusal keeps them all.
+		if (!await ConfirmCloseAsync(closing, token))
+			return false;
 
 		// Accepted tabs leave the strip at once and the next screen paints, before their settings are written and their controls disposed.
 		var withdrawn = WithdrawTabs(closing);
@@ -859,6 +922,30 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 		var Cancel = false;
 		Screen?.NotifyHideScreen(ref Cancel);
 		return !Cancel;
+	}
+
+	// Whether showing another screen destroys this one: a multi-instance screen is not kept off screen, in single view or as a placeholder.
+	private bool ClosesWhenLeft(ApplicationScreen? screen)
+		=> screen?.ActivationMode == ScreenActivationMode.MultiInstance && (ScreenMode == ScreenMode.SingleView || screen.ScreenKind == ScreenKind.Empty);
+
+	// Asks the screens that are about to be closed, in order, once every hide guard allowed the close. The first refusal ends the asking.
+	// A screen that left the host while a question was open ends the close too, since what was asked no longer holds.
+	internal async Task<bool> ConfirmCloseAsync(IEnumerable<ApplicationScreen> screens, CancellationToken token) {
+		Guard.ArgumentNotNull(screens, nameof(screens));
+		var closing = screens.ToArray();
+		foreach (var screen in closing) {
+			if (!await screen.NotifyClosingAsync(token))
+				return false;
+			token.ThrowIfCancellationRequested();
+		}
+		return !_disposing && closing.All(ContainsScreen);
+	}
+
+	// The synchronous entry points wait for the answers while messages are handled, as they do while a screen's settings are saved.
+	private bool ConfirmClose(ApplicationScreen[] closing) {
+		var asking = ConfirmCloseAsync(closing, CancellationToken.None);
+		WaitOnUIThread(asking);
+		return asking.GetAwaiter().GetResult();
 	}
 
 	private void ChangeActiveScreen(ApplicationScreen? Screen) {
@@ -1288,13 +1375,16 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 			return Task.FromResult(_owner.UnregisterScreenTypes(block));
 		}
 
-		public override Task<bool> ClearSelectionAsync(CancellationToken cancellationToken = default) {
+		public override async Task<bool> ClearSelectionAsync(CancellationToken cancellationToken = default) {
 			cancellationToken.ThrowIfCancellationRequested();
 			EnsureUsable();
-			if (!CanHide(_owner.ActiveScreen))
-				return Task.FromResult(false);
-			using var update = _owner.EnterUpdateScope();
 			var previous = _owner.ActiveScreen;
+			if (!CanHide(previous))
+				return false;
+			// A screen the cleared selection destroys answers its close question first.
+			if (_owner.ClosesWhenLeft(previous) && (!await _owner.ConfirmCloseAsync(new[] { previous }, cancellationToken) || !ReferenceEquals(previous, _owner.ActiveScreen)))
+				return false;
+			using var update = _owner.EnterUpdateScope();
 			_owner.ChangeActiveScreen(null);
 			if (previous != null && (_owner.ScreenMode == ScreenMode.SingleView || previous.ScreenKind == ScreenKind.Empty)) {
 				_owner.RemovePresentation(previous, _owner.GetBinding(previous));
@@ -1303,7 +1393,7 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 			}
 			if (OpenScreens.Length == 0)
 				_owner.SelectRemainingScreen();
-			return Task.FromResult(true);
+			return true;
 		}
 
 		public override Task<bool> TrySetScreenModeAsync(ScreenMode mode, CancellationToken cancellationToken = default) {
@@ -1368,13 +1458,18 @@ public class ApplicationScreenHost : ApplicationScreenHostBase {
 			cancellationToken.ThrowIfCancellationRequested();
 			EnsureUsable();
 			Guard.Argument(_owner.ContainsScreen(screen), nameof(screen), "The screen does not belong to this host.");
-			return Task.FromResult(screen.ActivationMode != ScreenActivationMode.PermanentSingleton && _owner.CanCloseScreens(new[] { screen }));
+			// The hide guard decides first, and then the screen's close question.
+			return screen.ActivationMode != ScreenActivationMode.PermanentSingleton && _owner.CanCloseScreens(new[] { screen })
+				? _owner.ConfirmCloseAsync(new[] { screen }, cancellationToken)
+				: Task.FromResult(false);
 		}
 
 		public override Task<bool> CanNavigateAsync(CancellationToken cancellationToken = default) {
 			cancellationToken.ThrowIfCancellationRequested();
 			EnsureUsable();
-			return Task.FromResult(_owner.CanCloseScreens(_owner.Screens));
+			// An exiting application closes every screen, so each answers its close question once every hide guard allowed the exit.
+			var screens = _owner.Screens;
+			return _owner.CanCloseScreens(screens) ? _owner.ConfirmCloseAsync(screens, cancellationToken) : Task.FromResult(false);
 		}
 
 		protected override void OnScreenRemoved(ApplicationScreen screen) {

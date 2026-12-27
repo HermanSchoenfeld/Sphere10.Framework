@@ -158,6 +158,27 @@ public class MyVisualCalendarDataSource : IVisualCalendarDataSource {
 		return !overlappingAppointments.Any();
 	}
 
+	// Says why a time is taken, for the bubble above an appointment being dragged
+	public AppointmentDropAssessment AssessDrop(Appointment appointment, AppointmentColumn sourceColumn, AppointmentColumn destColumn, DateTime startTime, DateTime endTime) {
+		if (destColumn == null)
+			throw new ArgumentNullException("destColumn");
+
+		if (destColumn is UnallocatedColumn)
+			return AppointmentDropAssessment.Accept();
+
+		CheckColumnExists(destColumn);
+		var holder =
+			_visualCalendar[destColumn]
+				.Where(a => startTime < a.EndTime && endTime > a.StartTime)
+				.Except(appointment)
+				.OrderBy(a => a.StartTime)
+				.FirstOrDefault();
+
+		return holder == null
+			? AppointmentDropAssessment.Accept()
+			: AppointmentDropAssessment.Refuse($"{destColumn.Name} has {holder.Subject} from {AppointmentDropAssessment.FormatPeriod(holder.StartTime, holder.EndTime)}.");
+	}
+
 	// Auxillary
 	void CheckColumnExists(AppointmentColumn column) {
 		if (!_visualCalendar.ContainsKey(column))

@@ -94,7 +94,7 @@ public partial class VisualGrid {
 			if (!canEdit && cell.Editor.IsEditing)
 				new CellContext(_grid, new Position(cell.Row.Index, cell.Column.Index)).EndEdit(true);
 			cell.Editor.EnableEdit = canEdit;
-			cell.Editor.EditableMode = LeftClickToDeselect ? EditableMode.None : EditableMode.Focus | EditableMode.SingleClick;
+			cell.Editor.EditableMode = CellsEditOnFocus ? EditableMode.Focus | EditableMode.SingleClick : EditableMode.None;
 		}
 		var valueController = cell.FindController<UpdateEntityOnValueChangedController>();
 		if (canEdit && cell.Editor != null && valueController == null)
@@ -102,15 +102,15 @@ public partial class VisualGrid {
 		else if (!canEdit && valueController != null)
 			cell.RemoveController(valueController);
 
-		// Selection-only cells must not activate SourceGrid's focus-driven editor or row selection.
+		// Only cells that SourceGrid edits from a click take its focus. Every other cell must not activate the focus-driven editor or row selection.
 		cell.RemoveController(SourceGrid.Cells.Controllers.Unselectable.Default);
-		if (!AllowCellEditing || LeftClickToDeselect)
+		if (!CellsEditOnFocus)
 			cell.AddController(SourceGrid.Cells.Controllers.Unselectable.Default);
 
-		// Checkbox clicks normally change the value directly; reserve that action for the explicit edit gesture when rows toggle.
+		// Checkbox clicks normally change the value directly; in every other mode the grid changes it with the click that edits the cell.
 		if (cell is SourceGrid.Cells.CheckBox) {
 			cell.RemoveController(SourceGrid.Cells.Controllers.CheckBox.Default);
-			if (!LeftClickToDeselect)
+			if (CellsEditOnFocus)
 				cell.AddController(SourceGrid.Cells.Controllers.CheckBox.Default);
 		}
 

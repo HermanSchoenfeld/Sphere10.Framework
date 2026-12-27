@@ -11,33 +11,15 @@ using System.Globalization;
 
 namespace Sphere10.Framework.Windows.Forms;
 
+/// <summary>A text box that holds a whole number, shown in the regional format.</summary>
 [ToolboxItem(true)]
 public class IntBox : NumericBoxBase<int> {
 
-	protected override bool CanParse(string text) {
-		int buf;
-		return int.TryParse(
-			this.Text,
-			NumberStyles.Any,
-			CultureInfo.CurrentUICulture,
-			out buf);
-	}
+	protected override bool CanParse(string text) => DoParse(text).HasValue;
 
-	protected override int? DoParse(string text) {
-		int buf;
-		if (int.TryParse(
-			    this.Text,
-			    NumberStyles.Any,
-			    CultureInfo.CurrentUICulture,
-			    out buf)) {
-			return buf;
-		}
-		return null;
-	}
+	protected override int? DoParse(string text) => int.TryParse(text, NumberStyles.Any, NumberCulture, out var value) ? value : null;
 
-	protected override string ToText(int value) {
-		return value.ToString(this.FormatString);
-	}
+	protected override string ToText(int value) => value.ToString(this.FormatString, NumberCulture);
 
 }
 

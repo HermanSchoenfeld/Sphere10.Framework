@@ -11,6 +11,7 @@ using System.Globalization;
 
 namespace Sphere10.Framework.Windows.Forms;
 
+/// <summary>A text box that holds an amount of money, shown as currency in the regional format.</summary>
 [ToolboxItem(true)]
 public class MoneyBox : NumericBoxBase<decimal> {
 
@@ -20,30 +21,11 @@ public class MoneyBox : NumericBoxBase<decimal> {
 		this.FormatString = DEFAULT_FORMATSTRING;
 	}
 
-	protected override bool CanParse(string text) {
-		decimal buf;
-		return decimal.TryParse(
-			this.Text,
-			NumberStyles.Any,
-			CultureInfo.CurrentUICulture,
-			out buf);
-	}
+	protected override bool CanParse(string text) => DoParse(text).HasValue;
 
-	protected override decimal? DoParse(string text) {
-		decimal buf;
-		if (decimal.TryParse(
-			    this.Text,
-			    NumberStyles.Any,
-			    CultureInfo.CurrentUICulture,
-			    out buf)) {
-			return buf;
-		}
-		return null;
-	}
+	protected override decimal? DoParse(string text) => decimal.TryParse(text, NumberStyles.Any, NumberCulture, out var value) ? value : null;
 
-	protected override string ToText(decimal value) {
-		return value.ToString(this.FormatString);
-	}
+	protected override string ToText(decimal value) => value.ToString(this.FormatString, NumberCulture);
 
 	[DefaultValue(DEFAULT_FORMATSTRING)]
 	[Category("Appearance")]

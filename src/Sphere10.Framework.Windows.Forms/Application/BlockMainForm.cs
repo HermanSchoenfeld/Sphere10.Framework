@@ -180,9 +180,12 @@ public partial class BlockMainForm : MainForm, IBlockManager {
 	public virtual void UnregisterBlock(IApplicationBlock block) {
 		Guard.ArgumentNotNull(block, nameof(block));
 		Guard.Argument(IsBlockRegistered(block), nameof(block), "Block is not registered");
-		using var update = ScreenHost.EnterPresentationScope();
-		if (!ScreenHost.UnregisterScreenTypes(block))
+		// The block's screens answer first. A close question is a dialog, answered while this window handles other messages, so it comes
+		// before the presentation scope holds the window's drawing.
+		if (!ScreenHost.TryPrepareUnregisterScreens(block, out var closing))
 			return;
+		using var update = ScreenHost.EnterPresentationScope();
+		ScreenHost.UnregisterPreparedScreens(block, closing);
 
 		// Release the removed block's generated presentation before disposing its command owners.
 		foreach (var item in _applicationBar.Items.Where(item => ReferenceEquals(item.Button.Tag, block))) {
@@ -193,6 +196,25 @@ public partial class BlockMainForm : MainForm, IBlockManager {
 		SynchronizeNavigationSelection();
 		RebuildApplicationCommands();
 		block.Dispose();
+	}
+
+	/// <summary>
+	/// Builds the selected block's navigation pane and this window's merged commands again from the block's menus. A menu's owner calls
+	/// this after it added or removed items of a menu while the application runs. The block's menus themselves stay fixed, and a block
+	/// that is not selected needs no call, because its pane is built when it is selected.
+	/// </summary>
+	public virtual void RefreshNavigationPane() {
+		if (IsDisposed || Disposing)
+			return;
+		var selected = _applicationBar.Items.FirstOrDefault(item => ReferenceEquals(item.Button.Tag, SelectedBlock));
+		if (selected?.MenuControl == null)
+			return;
+		using var update = ScreenHost.EnterPresentationScope();
+		var pane = selected.MenuControl;
+		selected.MenuControl = null;
+		DisposeNavigationPane(pane);
+		SynchronizeNavigationSelection();
+		RebuildApplicationCommands();
 	}
 
 	/// <summary>Queries the host's registered block inventory.</summary>
@@ -309,7 +331,7 @@ public partial class BlockMainForm : MainForm, IBlockManager {
 			return control.ControlToShow;
 
 		var link = Guard.ArgumentCast<IWinFormsLinkMenuItem>(item, nameof(item));
-		var taskItem = new TaskItem {
+		var taskItem = new NavigationLink {
 			Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
 			BackColor = Color.Transparent,
 			Image = link.Image16x16,
@@ -524,18 +546,20 @@ public partial class BlockMainForm : MainForm, IBlockManager {
 		UpdateNavigationTheme();
 	}
 
-	// Release generated views while retaining controls supplied by the block's command owners.
+	// Release generated views while retaining controls supplied by command owners, including one whose item left its menu after the pane was built.
 	private static void DisposeNavigationPane(Control pane) {
 		if (pane == null)
 			return;
-		if (pane.Tag is IApplicationBlock block) {
-			foreach (var item in block.Menus.SelectMany(menu => menu.Items).OfType<IWinFormsControlMenuItem>()) {
-				var control = item.ControlToShow;
-				if (pane.Contains(control))
-					control.Parent.Controls.Remove(control);
-			}
+		if (pane.Tag is IApplicationBlock && pane is TaskPane taskPane) {
+			var supplied = taskPane.Expandos.Cast<Expando>().SelectMany(menu => menu.Items.Cast<Control>()).Where(control => control is not NavigationLink).ToArray();
+			foreach (var control in supplied)
+				control.Parent?.Controls.Remove(control);
 		}
 		pane.Dispose();
+	}
+
+	// A link the pane generates for a command, which the pane owns and disposes, unlike a control a command owner supplies.
+	private sealed class NavigationLink : TaskItem {
 	}
 
 	// Forward live pane color/theme changes to the docking preview.

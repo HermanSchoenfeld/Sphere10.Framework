@@ -69,6 +69,9 @@ public abstract class BaseVisualCalendarViewModel {
 
 	internal abstract string GetColumnHeaderText(int col);
 
+	/// <summary>The picture drawn beside a column's heading text, or null for none.</summary>
+	internal virtual System.Drawing.Image GetColumnHeaderImage(int col) => null;
+
 	/// <summary>How many columns a column's heading covers, itself included.</summary>
 	internal virtual int GetColumnHeaderSpan(int col) => 1;
 

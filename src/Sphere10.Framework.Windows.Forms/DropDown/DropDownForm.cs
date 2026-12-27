@@ -10,6 +10,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using Sphere10.Framework.Windows;
 
 namespace Sphere10.Framework.Windows.Forms;
 
@@ -24,6 +25,7 @@ public partial class DropDownForm : System.Windows.Forms.Form {
 	private Control _innerControl = null;
 	private DropDownFlags _flags = DropDownFlags.CloseOnEnter | DropDownFlags.CloseOnEscape;
 	private bool _isOpen = false;
+	private IntPtr _activatedWindow;
 
 	public DropDownForm() {
 		//
@@ -102,7 +104,8 @@ public partial class DropDownForm : System.Windows.Forms.Form {
 
 		//This code simulate a ShowDialog. ShowDialog cannot be used because I need to receive the deactivate event to close the window.
 		// This is not the best solution anyway because the parent for is deactivated and the user experience it is not the best.
-		while (_isOpen) {
+		// A popup closed by anything but its own CloseDropDown, such as its owner going away, ends the session as well
+		while (_isOpen && !IsDisposed) {
 			System.Windows.Forms.Application.DoEvents();
 			System.Threading.Thread.Sleep(1); //To prevent the CPU to work on 100%
 		}
@@ -135,6 +138,15 @@ public partial class DropDownForm : System.Windows.Forms.Form {
 		}
 
 		return base.ProcessCmdKey(ref msg, keyData);
+	}
+
+	protected override void WndProc(ref Message message) {
+		const int WM_ACTIVATE = 0x0006;
+		const int WA_INACTIVE = 0;
+		// Deactivate does not say which window took over, so it is noted here for DropDownDeactivate
+		if (message.Msg == WM_ACTIVATE)
+			_activatedWindow = ((int)(long)message.WParam & 0xFFFF) == WA_INACTIVE ? message.LParam : IntPtr.Zero;
+		base.WndProc(ref message);
 	}
 
 	/// <summary>
@@ -188,6 +200,20 @@ public partial class DropDownForm : System.Windows.Forms.Form {
 		);
 	}
 
-	// Ends the active popup session when its native window loses activation.
-	private void DropDownDeactivate(object sender, System.EventArgs args) => CloseDropDown();
+	// Ends the active popup session when its native window loses activation, unless a window the popup's own content
+	// opened took it: a dialog of the hosted control leaves the popup open behind it and returns to it when it closes.
+	private void DropDownDeactivate(object sender, System.EventArgs args) {
+		if (!Owns(_activatedWindow))
+			CloseDropDown();
+	}
+
+	// True when this popup, or a control inside it, is in the window's chain of owners
+	private bool Owns(IntPtr window) {
+		for (var depth = 0; window != IntPtr.Zero && depth < 32; depth++) {
+			window = WinAPI.USER32.GetWindow(window, WinAPI.USER32.GetWindow_Cmd.GW_OWNER);
+			if (window != IntPtr.Zero && ReferenceEquals(Control.FromChildHandle(window)?.FindForm(), this))
+				return true;
+		}
+		return false;
+	}
 }

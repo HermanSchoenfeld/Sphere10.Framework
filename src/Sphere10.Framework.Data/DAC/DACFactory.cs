@@ -13,6 +13,8 @@ namespace Sphere10.Framework.Data;
 public static class DACFactory {
 
 	public static IDAC CreateDAC(DBMSType dbmsType, string connectionString, ILogger logger = null) {
+		// The constructor is found by its arguments' types, which a null has none of, so no logger is passed as the one a DAC uses for none
+		logger ??= new NoOpLogger();
 		switch (dbmsType) {
 
 			case DBMSType.SQLServer:

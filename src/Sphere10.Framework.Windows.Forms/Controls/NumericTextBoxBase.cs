@@ -9,9 +9,15 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Sphere10.Framework.Windows.Forms;
 
+/// <summary>
+/// A text box that holds a number: it writes its <see cref="Value"/> as text with <see cref="ToText"/>, reads typed text back with
+/// <see cref="DoParse"/> and refuses text that is no number. A box writes and reads in one culture, <see cref="NumberCulture"/>,
+/// so that it always reads back what it wrote.
+/// </summary>
 [ToolboxItem(false)]
 public abstract class NumericBoxBase<T> : TextBoxEx
 	where T : struct {
@@ -37,6 +43,12 @@ public abstract class NumericBoxBase<T> : TextBoxEx
 		this.NullText = _defaultNullText;
 		this.FormatString = _defaultFormatString;
 	}
+
+	/// <summary>
+	/// The culture a box writes its value in and reads its text in: the regional format of the thread, which decides the currency
+	/// symbol, the separators and the negative sign. The display language can differ from it and plays no part.
+	/// </summary>
+	protected static CultureInfo NumberCulture => CultureInfo.CurrentCulture;
 
 	[DefaultValue(null)]
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
@@ -139,16 +151,10 @@ public abstract class NumericBoxBase<T> : TextBoxEx
 		}
 	}
 
-	public bool IsValid(string text) {
-		if (text == this.NullText)
-			return true;
+	/// <summary>Whether a text is one the box accepts: its <see cref="NullText"/>, or a number in <see cref="NumberCulture"/>.</summary>
+	public bool IsValid(string text) => text == this.NullText || this.CanParse(text);
 
-		if (!this.CanParse(this.Text))
-			return false;
-
-		return true;
-	}
-
+	/// <summary>Writes a value as the box shows it, in <see cref="NumberCulture"/>.</summary>
 	protected abstract string ToText(T value);
 
 	private void GoToLastValidText() {
@@ -167,7 +173,9 @@ public abstract class NumericBoxBase<T> : TextBoxEx
 		this._lastValidSelectionLength = this.SelectionLength;
 	}
 
+	/// <summary>Whether a text reads as a value in <see cref="NumberCulture"/>.</summary>
 	protected abstract bool CanParse(string text);
 
+	/// <summary>Reads a text as a value in <see cref="NumberCulture"/>, or answers null when it is none.</summary>
 	protected abstract T? DoParse(string text);
 }

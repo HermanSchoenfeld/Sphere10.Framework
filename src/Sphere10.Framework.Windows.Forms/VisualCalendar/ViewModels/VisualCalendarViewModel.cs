@@ -44,6 +44,8 @@ public class VisualCalendarViewModel : BaseVisualCalendarViewModel {
 		return _visibleColumns[col].Name;
 	}
 
+	internal override System.Drawing.Image GetColumnHeaderImage(int col) => _visibleColumns[col].ColumnDataObject?.Image;
+
 	// A day's heading covers the further columns of that day, which carry no name of their own.
 	internal override int GetColumnHeaderSpan(int col) {
 		if (_visibleColumns[col].ColumnDataObject is not DayColumn day)

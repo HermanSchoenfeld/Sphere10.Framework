@@ -4,7 +4,7 @@ Windows Forms presentation of the shared application wizard, with screen base cl
 
 The navigation, step traits and terminal state belong to the shared wizard in [Sphere10.Framework.Application](../../Sphere10.Framework.Application/UI/README.md). `WinFormsWizardBase<T>` adds native presentation. `Start(parent)` initializes every screen, sizes a `WinFormsWizardDialog<T>` to its steps, shows it modally and returns the `WizardResult`. `StepSizing` chooses how: `WizardStepSizing.LargestStep` (the default) gives every step the largest step's size, and `EachStep` resizes the dialog about its centre to each step's own size. Step sizes are the screens' designer sizes in logical units (`DesignSize`). A step whose designer declares `AutoScaleDimensions` scales itself, and `ScaleToDevice` sizes it by the factors it used: font autoscaling scales across and down by different amounts. A step that does not scale itself is shown at the dialog's current DPI. With `EachStep`, a screen that overrides `MeasureHeight(width)` gets the height its content needs at that width instead of its designer height; the measure runs after `OnPresent`, so it sees the step's current text. The dialog lays out its content and its Previous and Next row in code: a 12-unit margin on every side, so the content's left edge lines up with Previous, and a 6-unit gap above the buttons. A move to a monitor of another DPI keeps that layout and sizes the dialog for its steps again. Each step is a `WinFormsWizardScreen<T>`, a `UserControlEx` with `Initialize`, `OnPresent`, `OnNext`, `OnPrevious` and `Validate` hooks and access to the shared `Model`.
 
-`WinFormsWizardBuilder<T>` builds a `WinFormsActionWizard<T>` from a title, model, screens and finish and cancel callbacks through the shared builder methods (`WithTitle`, `WithModel`, `AddScreen`, `OnFinished`, `OnCancelled`, `Build`), and the native `WithStepSizing`. A finish callback is required. `WinFormsActionWizard` is the variant whose model is a property bag dictionary, and `DefaultWinFormsWizardScreen` is a screen for that model. Screens raise [state events](../StateEvent/README.md) like any other `UserControlEx`.
+`WinFormsWizardBuilder<T>` builds a `WinFormsActionWizard<T>` from a title, model, screens and finish and cancel callbacks through the shared builder methods (`WithTitle`, `WithModel`, `AddScreen`, `OnFinished`, `OnCancelled`, `Build`), and the native `WithStepSizing` and `WithFinishText`. A finish callback is required. The last step's button reads "Finish" unless `WithFinishText` names what finishing does, such as "Accept" or "Install"; a running wizard changes it through `FinishText`, which shows at once on the last step. `WinFormsActionWizard` is the variant whose model is a property bag dictionary, and `DefaultWinFormsWizardScreen` is a screen for that model. Screens raise [state events](../StateEvent/README.md) like any other `UserControlEx`.
 
 ## Example
 
@@ -15,6 +15,7 @@ using var wizard = new WinFormsWizardBuilder<SetupModel>()
 	.WithTitle("Setup")
 	.WithModel(model)
 	.WithStepSizing(WizardStepSizing.EachStep)
+	.WithFinishText("Install")
 	.AddScreen(new ChooseFolderScreen())
 	.AddScreen(new ReviewScreen())
 	.OnFinished(setup => Task.FromResult(Result.Success))

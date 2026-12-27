@@ -476,6 +476,25 @@ public class ApplicationExitTests {
 	}
 
 	[Test]
+	public void AWindowThatSuppressesItsConfirmationStillRunsTheExitGuards() => RunWithMessageLoop(async (application, form) => {
+		form.SkipExitConfirmation();
+		var screen = new ExitProbeScreen { AllowClose = false };
+		form.ShowScreen(screen);
+
+		// Only "Are you sure you want to exit?" is skipped: the X must not lose what a screen has not saved
+		form.Close();
+		await WaitUntil(() => screen.CloseQuestionCount == 1 && !form.ApplicationExiting && !application.IsExiting);
+		Assert.That(form.IsDisposed || screen.IsDisposed || application.HasExited, Is.False);
+
+		screen.AllowClose = true;
+		form.Close();
+		await WaitUntil(() => application.HasExited);
+		Assert.That(form.IsDisposed, Is.True);
+		Assert.That(screen.CloseQuestionCount, Is.EqualTo(2));
+		Assert.That(form.ConfirmationCount, Is.Zero, "The exit confirmation is not asked.");
+	});
+
+	[Test]
 	public void SessionEndQueryUsesForcedGracefulApplicationClose() => RunWithMessageLoop(async (application, form) => {
 		form.FormClosing += (_, args) => args.Cancel = true;
 		Assert.That(form.QueryEndSession(), Is.EqualTo(new IntPtr(1)));
@@ -633,11 +652,18 @@ public class ApplicationExitTests {
 		public ExitProbeScreen() => ActivationMode = ScreenActivationMode.MultiInstance;
 
 		[DefaultValue(false)] public bool CancelHide { get; set; }
+		[DefaultValue(true)] public bool AllowClose { get; set; } = true;
 		public int HideCount { get; private set; }
+		public int CloseQuestionCount { get; private set; }
 
 		protected override void OnHide(ref bool cancel) {
 			HideCount++;
 			cancel |= CancelHide;
+		}
+
+		protected override Task<bool> ConfirmCloseAsync(CancellationToken cancellationToken) {
+			CloseQuestionCount++;
+			return Task.FromResult(AllowClose);
 		}
 	}
 
@@ -659,6 +685,8 @@ public class ApplicationExitTests {
 			ReportedErrorCount++;
 			return Task.CompletedTask;
 		}
+
+		public void SkipExitConfirmation() => SuppressExitConfirmation = true;
 
 		public IntPtr QueryEndSession() {
 			var message = Message.Create(Handle, WinAPI.USER32.WM_QUERYENDSESSION, IntPtr.Zero, IntPtr.Zero);

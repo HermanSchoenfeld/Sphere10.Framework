@@ -39,8 +39,10 @@ public class UnallocatedCalendar : VisualCalendar {
 		}
 	}
 
-	protected override bool IsTimeAvailable(AppointmentColumn column, Appointment appointment, DateTime startTime, DateTime endTime) {
-		return true;
+	// The list takes every appointment, and keeps what the source says dropping does
+	protected override AppointmentDropAssessment OnAppointmentDragging(Appointment appointment, AppointmentColumn sourceColumn, AppointmentColumn overColumn, DateTime startTime, DateTime endTime) {
+		var assessment = base.OnAppointmentDragging(appointment, sourceColumn, overColumn, startTime, endTime);
+		return assessment is { CanDrop: true } ? assessment : AppointmentDropAssessment.Accept();
 	}
 
 	public override bool CanSelect(int col, int row) {

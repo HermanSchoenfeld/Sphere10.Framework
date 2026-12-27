@@ -230,6 +230,57 @@ public class MainFormExitTests {
 		Assert.That(FreshProvider.Get<FormWindowSettings>("MainForm").Bounds, Is.EqualTo(ExpectedBounds));
 	});
 
+	[Test]
+	public void AScreensCloseQuestionCanKeepAWindowWithoutAnApplicationOpen() => RunWithMessageLoop(async Form => {
+		var Screen = new ExitProbeScreen { AllowClose = false };
+		Form.ShowScreen(Screen);
+		Form.RequestClose(true);
+		using var FirstConfirmation = await WaitForConfirmation();
+		Answer(FirstConfirmation, true);
+		await WaitUntil(() => !Form.ApplicationExiting);
+		Assert.That(Screen.CloseQuestionCount, Is.EqualTo(1));
+		Assert.That(Form.IsDisposed || Screen.IsDisposed, Is.False);
+		Screen.AllowClose = true;
+		Form.RequestClose(true);
+		using var SecondConfirmation = await WaitForConfirmation();
+		Answer(SecondConfirmation, true);
+		await WaitUntil(() => Form.IsDisposed);
+		Assert.That(Screen.CloseQuestionCount, Is.EqualTo(2));
+	});
+
+	[Test]
+	public void AWindowThatSuppressesItsConfirmationStillAsksItsScreensCloseQuestion() => RunWithMessageLoop(async Form => {
+		Form.SkipExitConfirmation();
+		var Screen = new ExitProbeScreen { AllowClose = false };
+		Form.ShowScreen(Screen);
+		var Dialogs = 0;
+		using var Watch = new System.Windows.Forms.Timer { Interval = 5 };
+		Watch.Tick += (_, _) => Dialogs += FormsApplication.OpenForms.OfType<DialogEx>().Count(Dialog => Dialog.Visible);
+		Watch.Start();
+
+		// Only "Are you sure you want to exit?" is skipped: the X must not lose what a screen has not saved
+		Form.RequestClose(false);
+		await WaitUntil(() => Screen.CloseQuestionCount == 1 && !Form.ApplicationExiting);
+		Assert.That(Form.IsDisposed || Screen.IsDisposed, Is.False);
+
+		Screen.AllowClose = true;
+		Form.RequestClose(false);
+		await WaitUntil(() => Form.IsDisposed);
+		Assert.That(Screen.CloseQuestionCount, Is.EqualTo(2));
+		Assert.That(Dialogs, Is.Zero, "The exit confirmation is not shown.");
+	});
+
+	[Test]
+	public void ASessionThatEndsIsNotHeldUpByAQuestion() => RunWithMessageLoop(async Form => {
+		var Screen = new ExitProbeScreen { AllowClose = false };
+		Form.ShowScreen(Screen);
+
+		Assert.That(Form.QueryEndSession(), Is.EqualTo(new IntPtr(1)), "The window lets the session end.");
+		await Task.Delay(50);
+		Assert.That(Screen.CloseQuestionCount, Is.Zero);
+		Assert.That(FormsApplication.OpenForms.OfType<DialogEx>().Count(Dialog => Dialog.Visible), Is.Zero);
+	});
+
 	[TestCase(false)]
 	[TestCase(true)]
 	public void MainWindowRestoresThePersistedExpandedSidebarWidth(bool CollapsedWhenClosed) => RunWithMessageLoop(async Form => {
@@ -338,11 +389,18 @@ public class MainFormExitTests {
 		public ExitProbeScreen() => ActivationMode = ScreenActivationMode.MultiInstance;
 
 		[DefaultValue(false)] public bool CancelHide { get; set; }
+		[DefaultValue(true)] public bool AllowClose { get; set; } = true;
 		public int HideCount { get; private set; }
+		public int CloseQuestionCount { get; private set; }
 
 		protected override void OnHide(ref bool Cancel) {
 			HideCount++;
 			Cancel |= CancelHide;
+		}
+
+		protected override Task<bool> ConfirmCloseAsync(CancellationToken CancellationToken) {
+			CloseQuestionCount++;
+			return Task.FromResult(AllowClose);
 		}
 	}
 
@@ -356,6 +414,15 @@ public class MainFormExitTests {
 		}
 
 		public int ExitCheckCount { get; private set; }
+
+		public void SkipExitConfirmation() => SuppressExitConfirmation = true;
+
+		public IntPtr QueryEndSession() {
+			const int WM_QUERYENDSESSION = 0x0011;
+			var Query = Message.Create(Handle, WM_QUERYENDSESSION, IntPtr.Zero, IntPtr.Zero);
+			WndProc(ref Query);
+			return Query.Result;
+		}
 
 		public void RequestClose(bool FileExit) {
 			if (FileExit)

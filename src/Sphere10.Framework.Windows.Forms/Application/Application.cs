@@ -203,6 +203,35 @@ public class Application : AsyncApplicationBase, IApplication {
 		WaitOnUIThread(DisposeInternalAsync().AsTask());
 	}
 
+	/// <inheritdoc />
+	public virtual async Task AddScreenDefinitionAsync(IApplicationBlock block, SharedUI.ApplicationScreenDefinition definition, CancellationToken cancellationToken = default) {
+		Guard.ArgumentNotNull(block, nameof(block));
+		Guard.ArgumentNotNull(definition, nameof(definition));
+		Guard.Ensure(Environment.CurrentManagedThreadId == _uiThread, "Register a screen on the application's UI thread.");
+		Guard.Argument(_configuredBlocks.Concat(_mainForm.RegisteredBlocks).Contains(block, ReferenceEqualityComparer.Instance), nameof(block), "The block is not one of this application's.");
+		Guard.ArgumentCast<SharedUI.ApplicationBlockBase>(block, out var owner, nameof(block), "The block's screens are fixed: it does not derive from ApplicationBlockBase.");
+		cancellationToken.ThrowIfCancellationRequested();
+		if (owner.ContainsScreenDefinition(definition))
+			return;
+		// A refused registration is not added: its identity is checked beside the block's own before the block takes it. Several
+		// registrations of one screen type have no identity of their own without a stable key on each
+		var registrations = block.ScreenDefinitions.Append(definition).ToArray();
+		ApplicationHelper.ValidateScreenRegistrations(registrations);
+		var ofItsType = registrations.Where(candidate => candidate.ScreenType == definition.ScreenType).ToArray();
+		Guard.Argument(ofItsType.Length == 1 || ofItsType.All(candidate => candidate.StableKey != null), nameof(definition),
+			$"Screen '{definition.ScreenType.Name}' would have several registrations in the block. Give each of them a stable key.");
+		owner.AddScreenDefinition(definition);
+		if (definition.Settings == null)
+			return;
+		// A registration whose settings were not restored does not stay: the caller gave up, or its identity could not be read
+		try {
+			definition.Settings = await LoadSettingsAsync(definition.Settings, ApplicationHelper.GetScreenSettingsId(SettingsKey, block, definition), cancellationToken);
+		} catch {
+			owner.RemoveScreenDefinition(definition);
+			throw;
+		}
+	}
+
 	/// <summary>Releases application resources on the owning UI thread.</summary>
 	protected override ValueTask DisposeInternalAsync()
 		=> new(Environment.CurrentManagedThreadId == _uiThread || IsDisposed || _mainForm.IsDisposed && HasExited ? DisposeOnUIThreadAsync() : DisposeFromWorkerAsync());

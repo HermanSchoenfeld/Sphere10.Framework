@@ -289,7 +289,7 @@ public class ScreenActivationBuilderTests {
 	}
 
 	[Test]
-	public void FailedLeaveGuardDisposesOnlyTheNewActivationAttempt() {
+	public void FailedLeaveGuardBuildsNoActivationAttempt() {
 		ArgumentScreen attempt = null;
 		using var block = new ApplicationBlockBuilder()
 			.WithName("Guards")
@@ -304,7 +304,8 @@ public class ScreenActivationBuilderTests {
 		var first = (GuardScreen)host.ActivateScreen(block, ApplicationHelper.ResolveScreenRegistration(block.ScreenDefinitions, guarded));
 		first.Veto = true;
 		Assert.That(host.ActivateScreen(block, ApplicationHelper.ResolveScreenRegistration(block.ScreenDefinitions, next)), Is.Null);
-		Assert.That(attempt.IsDisposed, Is.True);
+		// The active screen is asked before the next screen is built, so a refusal leaves nothing to dispose
+		Assert.That(attempt, Is.Null);
 		Assert.That(first.IsDisposed, Is.False);
 		Assert.That(host.ActiveScreen, Is.SameAs(first));
 		first.Veto = false;

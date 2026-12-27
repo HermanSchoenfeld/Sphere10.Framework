@@ -12,6 +12,7 @@ namespace Sphere10.Framework.Windows.Forms;
 
 public class WinFormsWizardBuilder<T> : WizardBuilderBase<WinFormsWizardBuilder<T>, T, WinFormsWizardScreen<T>, WinFormsActionWizard<T>> {
 	private WizardStepSizing _stepSizing = WizardStepSizing.LargestStep;
+	private string _finishText = "Finish";
 
 	public WinFormsWizardBuilder()
 		: base(requiresFinish: true) {
@@ -26,6 +27,16 @@ public class WinFormsWizardBuilder<T> : WizardBuilderBase<WinFormsWizardBuilder<
 		return this;
 	}
 
+	/// <summary>
+	/// Captions the button of the last step, which finishes the wizard. The default is "Finish". A wizard whose last step reviews what
+	/// is about to be done names the act, such as "Accept".
+	/// </summary>
+	public WinFormsWizardBuilder<T> WithFinishText(string finishText) {
+		Guard.Argument(!string.IsNullOrWhiteSpace(finishText), nameof(finishText), "A wizard's finish text names what its last button does.");
+		_finishText = finishText;
+		return this;
+	}
+
 	protected override WinFormsActionWizard<T> CreateWizard(WinFormsWizardScreen<T>[] steps) =>
-		new(Title, Model, steps, FinishCallback, CancelCallback, SynchronousCancelCallback) { IsCancellable = IsCancellable, StepSizing = _stepSizing };
+		new(Title, Model, steps, FinishCallback, CancelCallback, SynchronousCancelCallback) { IsCancellable = IsCancellable, StepSizing = _stepSizing, FinishText = _finishText };
 }

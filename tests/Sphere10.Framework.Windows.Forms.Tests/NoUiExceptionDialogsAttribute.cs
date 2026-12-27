@@ -27,6 +27,10 @@ namespace Sphere10.Framework.Windows.Forms.Tests;
 public sealed class NoUiExceptionDialogsAttribute : Attribute, ITestAction {
 	private static readonly SynchronizedQueue<Exception> Unhandled = new();
 
+	// On a thread this attribute does not guard, Windows Forms throws the exception where it shows the dialog otherwise. It reads the
+	// switch once, when the first exception escapes, so the switch is set before any test runs.
+	static NoUiExceptionDialogsAttribute() => AppContext.SetSwitch("System.Windows.Forms.DoNotCatchUnhandledExceptions", true);
+
 	/// <summary>Runs around every test.</summary>
 	public ActionTargets Targets => ActionTargets.Test;
 

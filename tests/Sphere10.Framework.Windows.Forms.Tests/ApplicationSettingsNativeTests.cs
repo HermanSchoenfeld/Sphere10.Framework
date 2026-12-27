@@ -256,6 +256,122 @@ public class ApplicationSettingsNativeTests {
 		});
 	}
 
+	// A registration made after startup restores its stored settings as startup does for the declared ones, and Options lists it.
+	[Test]
+	public void AScreenRegisteredWhileTheApplicationRunsRestoresItsStoredSettingsAndIsListedInOptions() {
+		RunWithMessageLoop(async owner => {
+			var store = new MemoryStore();
+			using (var block = CreateBlock("Run Time")) {
+				await using var services = CreateApplication(store, block);
+				var application = services.GetRequiredService<FormsUI.IApplication>();
+				await application.InitializeAsync();
+				var added = new FormsUI.ApplicationScreenDefinition(typeof(UnopenedSettingsScreen), "Added Later", stableKey: "later");
+				await application.AddScreenDefinitionAsync(block, added);
+
+				Assert.That(block.ScreenDefinitions, Has.Member(added));
+				var settings = (UnopenedSettingsScreen.Preferences)added.Settings;
+				Assert.That(settings.Number, Is.EqualTo(10), "Nothing is stored yet, so the registration keeps its defaults.");
+				settings.Number = 42;
+				await settings.SaveAsync();
+			}
+
+			using var later = CreateBlock("Run Time");
+			await using var laterServices = CreateApplication(store, later);
+			var laterApplication = laterServices.GetRequiredService<FormsUI.IApplication>();
+			await laterApplication.InitializeAsync();
+			var restored = new FormsUI.ApplicationScreenDefinition(typeof(UnopenedSettingsScreen), "Added Later", stableKey: "later");
+			var supplied = restored.Settings;
+			await laterApplication.AddScreenDefinitionAsync(later, restored);
+
+			Assert.That(restored.Settings, Is.SameAs(supplied));
+			Assert.That(((UnopenedSettingsScreen.Preferences)restored.Settings).Number, Is.EqualTo(42));
+			var twin = new FormsUI.ApplicationScreenDefinition(typeof(UnopenedSettingsScreen), "Twin", stableKey: "later");
+			Assert.That(async () => await laterApplication.AddScreenDefinitionAsync(later, twin), Throws.ArgumentException);
+			Assert.That(later.ScreenDefinitions, Has.No.Member(twin), "A refused registration must not stay in its block.");
+			using var foreign = CreateBlock("Foreign");
+			Assert.That(async () => await laterApplication.AddScreenDefinitionAsync(foreign, twin), Throws.ArgumentException);
+
+			using var dialog = new ApplicationSettingsDialog(laterApplication, selectedOwner: restored);
+			dialog.Show(owner);
+			var screenNodes = Find<TreeView>(dialog).Nodes[0].Nodes[0].Nodes.Cast<TreeNode>().ToArray();
+			Assert.That(screenNodes.Select(node => node.Tag), Has.Member(restored));
+			Assert.That(dialog.SelectedOwner, Is.SameAs(restored));
+			Assert.That(Find<VisualEntityEditor>(dialog).GetEntityWithChanges(), Is.SameAs(supplied));
+		});
+	}
+
+	// Several registrations of one screen type each need a stable key, so one that would leave the type without is refused before the block takes it.
+	[Test]
+	public void ARegistrationThatLeavesItsScreenTypeWithoutAStableKeyIsRefusedBeforeItIsAdded() {
+		RunWithMessageLoop(async owner => {
+			using var block = CreateBlock("Keyless");
+			var keyless = new FormsUI.ApplicationScreenDefinition(typeof(UnopenedSettingsScreen), "Keyless");
+			block.AddScreenDefinition(keyless);
+			await using var services = CreateApplication(new MemoryStore(), block);
+			var application = services.GetRequiredService<FormsUI.IApplication>();
+			await application.InitializeAsync();
+			var declared = block.ScreenDefinitions.ToArray();
+
+			// A second registration of the type without a key, and one with a key beside the block's keyless one
+			var second = new FormsUI.ApplicationScreenDefinition(typeof(UnopenedSettingsScreen), "Second");
+			Assert.That(async () => await application.AddScreenDefinitionAsync(block, second), Throws.ArgumentException.With.Message.Contains("stable key"));
+			Assert.That(block.ScreenDefinitions, Is.EqualTo(declared), "A refused registration must not stay in its block.");
+			var keyed = new FormsUI.ApplicationScreenDefinition(typeof(UnopenedSettingsScreen), "Keyed", stableKey: "keyed");
+			Assert.That(async () => await application.AddScreenDefinitionAsync(block, keyed), Throws.ArgumentException.With.Message.Contains("stable key"));
+			Assert.That(block.ScreenDefinitions, Is.EqualTo(declared));
+
+			// The block's own registration keeps its identity, which Options reads
+			using var dialog = new ApplicationSettingsDialog(application, selectedOwner: keyless);
+			dialog.Show(owner);
+			Assert.That(dialog.SelectedOwner, Is.SameAs(keyless));
+
+			// Another screen type is added as before, with or without a key
+			var other = new FormsUI.ApplicationScreenDefinition(typeof(OtherUnopenedScreen), "Other");
+			await application.AddScreenDefinitionAsync(block, other);
+			Assert.That(block.ScreenDefinitions, Has.Member(other));
+		});
+	}
+
+	// A registration whose stored settings could not be restored is not left half added.
+	[Test]
+	public void ARegistrationWhoseSettingsLoadIsCancelledIsNotAdded() {
+		RunWithMessageLoop(async _ => {
+			var store = new MemoryStore();
+			using var block = CreateBlock("Cancelled");
+			await using var services = CreateApplication(store, block);
+			var application = services.GetRequiredService<FormsUI.IApplication>();
+			await application.InitializeAsync();
+
+			// Settings are stored for the registration, and the registration is removed again
+			var first = new FormsUI.ApplicationScreenDefinition(typeof(UnopenedSettingsScreen), "Added Later", stableKey: "later");
+			await application.AddScreenDefinitionAsync(block, first);
+			((UnopenedSettingsScreen.Preferences)first.Settings).Number = 42;
+			await first.Settings.SaveAsync();
+			block.RemoveScreenDefinition(first);
+			var declared = block.ScreenDefinitions.ToArray();
+
+			// The caller gives up while the settings are read
+			var again = new FormsUI.ApplicationScreenDefinition(typeof(UnopenedSettingsScreen), "Added Later", stableKey: "later");
+			using var cancellation = new CancellationTokenSource();
+			store.CancelWhenRead = cancellation;
+			// Awaited here: a constraint would wait for the read with a message loop of its own
+			Exception refusal = null;
+			try {
+				await application.AddScreenDefinitionAsync(block, again, cancellation.Token);
+			} catch (Exception error) {
+				refusal = error;
+			}
+			Assert.That(refusal, Is.InstanceOf<OperationCanceledException>());
+			Assert.That(block.ScreenDefinitions, Is.EqualTo(declared), "A registration whose settings were not restored must not stay in its block.");
+
+			// Asked again, it is added with its stored settings
+			store.CancelWhenRead = null;
+			await application.AddScreenDefinitionAsync(block, again);
+			Assert.That(block.ScreenDefinitions, Has.Member(again));
+			Assert.That(((UnopenedSettingsScreen.Preferences)again.Settings).Number, Is.EqualTo(42));
+		});
+	}
+
 	// Apply saves the actual object and Cancel restores only subsequent dialog-local edits.
 	[Test]
 	public void OptionsEditActualObjectsAndCancelKeepsAnEarlierSuccessfulApply() {
@@ -951,6 +1067,11 @@ public class ApplicationSettingsNativeTests {
 	public class PlainScreen : ApplicationScreen {
 	}
 
+	/// <summary>A second screen type that is registered and never opened.</summary>
+	public class OtherUnopenedScreen : ApplicationScreen {
+		public OtherUnopenedScreen() => throw new InvalidOperationException("The test must not activate this screen.");
+	}
+
 	/// <summary>Declares settings by attribute and rejects any attempt to activate the operational screen.</summary>
 	[Settings(typeof(UnopenedSettingsScreen.Preferences))]
 	public class UnopenedSettingsScreen : ApplicationScreen {
@@ -1089,10 +1210,16 @@ public class ApplicationSettingsNativeTests {
 
 		public bool FailSave { get; set; }
 
+		/// <summary>Cancelled when a stored value is asked for, as a caller that gives up during a read.</summary>
+		public CancellationTokenSource CancelWhenRead { get; set; }
+
 		public int Writes => _writes.Value;
 
 		// Test persistence through the same type and identity used by the actual setting.
-		public override bool ContainsSetting(Type settingsObjectType, object id = null) => _records.ContainsKey(new SettingKey(settingsObjectType, id));
+		public override bool ContainsSetting(Type settingsObjectType, object id = null) {
+			CancelWhenRead?.Cancel();
+			return _records.ContainsKey(new SettingKey(settingsObjectType, id));
+		}
 
 		// Remove the fixture's real stored value.
 		public override void DeleteSetting(SettingsObject settings) => _records.Remove(new SettingKey(settings.GetType(), settings.ID));

@@ -49,6 +49,10 @@ public partial class VisualEntityEditorDialog : Form {
 		set => _copyButton.Formatter = value;
 	}
 
+	/// <summary>Offers the Copy button for a saved entity. Set it before <see cref="SetEntityEditor"/>.</summary>
+	[DefaultValue(true)]
+	public bool AllowCopy { get; set; } = true;
+
 	/// <summary>Shows an object's members in a read-only property grid, with a Copy button that copies or saves it in any text format.</summary>
 	/// <remarks>
 	/// The grid groups the members by category when the type declares categories and otherwise lists them in declared order, with
@@ -101,8 +105,8 @@ public partial class VisualEntityEditorDialog : Form {
 		_entityEditorControlPanel.Controls.Add(editorControl);
 		var canDelete = _capabilities.HasFlag(DataSourceCapabilities.CanDelete) && !isNewEntity;
 		_deleteButton.Visible = canDelete;
-		// A saved entity can be copied as text, from beside Delete or in its place.
-		_copyButton.Visible = !isNewEntity;
+		// A saved entity can be copied as text, from beside Delete or in its place, unless the owner turned Copy off.
+		_copyButton.Visible = AllowCopy && !isNewEntity;
 		_copyButton.Source = entity;
 		_copyButton.Title = Text;
 		if (!canDelete)

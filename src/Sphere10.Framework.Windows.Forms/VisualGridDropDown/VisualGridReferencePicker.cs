@@ -13,7 +13,11 @@ using System.Windows.Forms;
 
 namespace Sphere10.Framework.Windows.Forms;
 
-/// <summary>A searchable, paged selection of existing records. Selecting does not edit the referenced record.</summary>
+/// <summary>
+/// A searchable, paged selection of existing records. Selecting does not edit the referenced record. A binding whose
+/// <see cref="VisualGridReferenceBindingBase.Capabilities"/> allow it also has the picker create, edit and delete the records:
+/// a created record becomes the reference, an edited or deleted one is not chosen, and deleting the current reference clears it where it may be empty.
+/// </summary>
 public class VisualGridReferencePicker : UserControlEx {
 	public event EventHandlerEx<VisualGridReferencePicker> SelectionAccepted;
 
@@ -34,11 +38,23 @@ public class VisualGridReferencePicker : UserControlEx {
 		MaximumSize = binding.MaximumDropDownSize;
 		Size = MaximumSize;
 		Padding = new Padding(4);
-		Grid = new ReferenceGrid { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, MinimumSize = Size.Empty, Capabilities = VisualGridReferenceBindingBase.ReadOnlyCapabilities };
+		var grid = new ReferenceGrid(this) { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, MinimumSize = Size.Empty, Capabilities = VisualGridReferenceBindingBase.ReadOnlyCapabilities };
+		Grid = grid;
 		Grid.SelectedEntityDirect = selectedEntity;
 		Grid.EntitySelected += (_, entity) => {
-			if (!_loading && !Grid.IsReconcilingSelection)
+			// A click on a record's Edit or Delete command highlights its row without choosing the record
+			if (!_loading && !Grid.IsReconcilingSelection && !grid.IsRunningCommand && !IsCommand(Grid.SelectedColumnBinding))
 				AcceptSelection(entity);
+		};
+		Grid.EntityCreated += (_, entity) => AcceptSelection(entity);
+		Grid.EntityUpdated += (_, _) => ShowCurrent();
+		Grid.EntityDeleted += (_, entity) => {
+			if (HasSelection || !Equals(entity, SelectedEntity))
+				return;
+			if (_binding.AllowNull)
+				AcceptSelection(null);
+			else
+				_status.Text = "Current: (deleted)";
 		};
 		_status = new Label { AutoEllipsis = true, Dock = DockStyle.Top, Height = Font.Height + 10, Padding = new Padding(3, 5, 3, 5), Text = $"Current: {binding.GetDisplayText(selectedEntity)}" };
 		var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
@@ -121,6 +137,14 @@ public class VisualGridReferencePicker : UserControlEx {
 		Size = new Size(Math.Min(Width, limit.Width), Math.Min(Height, limit.Height));
 	}
 
+	private void ShowCurrent() {
+		if (!IsDisposed && !HasSelection)
+			_status.Text = $"Current: {_binding.GetDisplayText(SelectedEntity)}";
+	}
+
+	private static bool IsCommand(IVisualGridColumn column)
+		=> column?.DisplayType is VisualGridCellDisplayType.EditCommand or VisualGridCellDisplayType.DeleteCommand;
+
 	private async Task LoadItemsInternalAsync() {
 		_loading = true;
 		using (Tools.Scope.ExecuteOnDispose(() => _loading = false)) {
@@ -136,7 +160,49 @@ public class VisualGridReferencePicker : UserControlEx {
 	#region Inner Types
 
 	private sealed class ReferenceGrid : VisualGrid {
-		public override Task EditEntity(object entity) => Task.CompletedTask;
+		private readonly VisualGridReferencePicker _picker;
+		private int _commands;
+
+		public ReferenceGrid(VisualGridReferencePicker picker) => _picker = picker;
+
+		/// <summary>True while a record is being created, edited or deleted, when a row's highlight is not a choice.</summary>
+		public bool IsRunningCommand => _commands > 0;
+
+		public override async Task CreateNewRecord() {
+			using (EnterCommand())
+				await base.CreateNewRecord();
+		}
+
+		// A double click chooses the row it was on, as a click does, and never opens the record. On the highlighted reference, which a
+		// click cannot choose again, it keeps the reference. The second click of a pair whose first already chose changes nothing
+		protected override Task OnDoubleClicked(object entity) {
+			if (entity != null && !IsRunningCommand && !_picker.HasSelection && !IsCommand(SelectedColumnBinding) && Equals(entity, SelectedEntity))
+				_picker.AcceptSelection(entity);
+			return Task.CompletedTask;
+		}
+
+		// Only the Edit command of a binding that allows updates opens a record: the one in its row, and the one of the row menu
+		public override async Task EditEntity(object entity) {
+			if (!Capabilities.HasFlag(DataSourceCapabilities.CanUpdate))
+				return;
+			using (EnterCommand())
+				await base.EditEntity(entity);
+		}
+
+		public override async Task DeleteEntity(object entity) {
+			using (EnterCommand())
+				await base.DeleteEntity(entity);
+		}
+
+		private IDisposable EnterCommand() {
+			_commands++;
+			return Tools.Scope.ExecuteOnDispose(() => {
+				// The command's click highlighted its row; the highlight returns to the reference, so that row can still be chosen
+				if (!IsDisposed && !_picker.HasSelection && !ReferenceEquals(SelectedEntity, _picker.SelectedEntity))
+					SelectedEntity = _picker.SelectedEntity;
+				_commands--;
+			});
+		}
 	}
 
 	#endregion

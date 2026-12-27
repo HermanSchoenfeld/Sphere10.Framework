@@ -225,13 +225,16 @@ public class NativeScreenCommandProviderTests {
 			}));
 			var plugin = new CommandPlugin(activeBlock, pluginMenu, pluginTool);
 			using var screen = new NativeCommandScreen("File") { Block = activeBlock };
-			var applicationMenus = form.MenuEntries;
-			var file = applicationMenus.OfType<ToolStripMenuItem>().Single(item => Caption(item.Text) == "File");
-			var applicationFileItems = file.DropDownItems.Cast<ToolStripItem>().ToArray();
-			var applicationTools = form.ToolEntries;
 			await using var application = new FormsUI.Application(form, new[] { browsedBlock }, new[] { plugin });
 			await application.InitializeAsync();
 			form.Show(owner);
+
+			// The started application's own commands, in the menu bar's order (owner, 21 November 2026), are the baseline
+			var applicationMenus = form.MenuEntries;
+			Assert.That(applicationMenus.Select(item => Caption(item.Text)), Is.EqualTo(new[] { "File", "Options", "Screens", "Help" }));
+			var file = applicationMenus.OfType<ToolStripMenuItem>().Single(item => Caption(item.Text) == "File");
+			var applicationFileItems = file.DropDownItems.Cast<ToolStripItem>().ToArray();
+			var applicationTools = form.ToolEntries;
 			form.SelectedBlock = browsedBlock;
 
 			Assert.That(form.ActiveScreen, Is.Null);

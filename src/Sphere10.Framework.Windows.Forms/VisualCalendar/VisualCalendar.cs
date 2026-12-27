@@ -51,7 +51,6 @@ public class VisualCalendar : BaseVisualCalendar {
 	private IVisualCalendarDataSource _dataSource;
 	private Tuple<int, int> _resizingStart;
 	private Tuple<int, int> _resizingEnd;
-	private Tuple<int, int, bool> _lastDraggedOver;
 	private bool _resizing;
 	private ResizedAppointmentBorder _resizingBorder;
 	private TimePeriodType _timePeriodType;
@@ -61,7 +60,7 @@ public class VisualCalendar : BaseVisualCalendar {
 	private TimePeriodType _slotPeriodType;
 	private DayOfWeek _firstDayOfWeek = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
 	private int _refreshGeneration;
-	private static readonly Icon _cannotDropIcon = SystemIcons.Error;
+	private const int DragFrameThickness = 4;
 
 	public VisualCalendar()
 		: this(new DataSourceToViewModelConverter()) {
@@ -72,7 +71,6 @@ public class VisualCalendar : BaseVisualCalendar {
 		_timePeriodType = _slotPeriodType = TimePeriodType.DailyHourly;
 		_timePeriodStart = DateTime.Now.ToMidnight();
 		_columnFilter = VisualCalendarViewModelFilter.All;
-		_lastDraggedOver = Tuple.Create(int.MinValue, int.MinValue, false);
 		ViewModelGenerator = viewModelGenerator;
 		_resizing = false;
 		base.AllowDrop = true;
@@ -308,33 +306,15 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 
 			var column = ViewModel.GetColumnAt(col);
 
-			var appointmentDragObject = new AppointmentDragObject {
+			// The drag holds the appointment's picture and the cursors drawn from it, and releases them when it ends
+			using var appointmentDragObject = new AppointmentDragObject {
 				SourceColumn = Own(column, appointment),
 				Appointment = appointment.AppointmentDataObject
 			};
 
 			using (var controlBitmap = new Bitmap(_grid.Width, _grid.Height)) {
 				_grid.DrawToBitmap(controlBitmap, new Rectangle(0, 0, _grid.Width, _grid.Height));
-				appointmentDragObject.CanDropAppointmentBitmap = controlBitmap.Copy(rectangle);
-				appointmentDragObject.CannotDropAppointmentBitmap =
-					appointmentDragObject
-						.CanDropAppointmentBitmap
-						.Resize(
-							new Size(
-								Tools.Values.ClipValue(appointmentDragObject.CanDropAppointmentBitmap.Width, _cannotDropIcon.Width, appointmentDragObject.CanDropAppointmentBitmap.Width),
-								Tools.Values.ClipValue(appointmentDragObject.CanDropAppointmentBitmap.Height, _cannotDropIcon.Height, appointmentDragObject.CanDropAppointmentBitmap.Height)
-							),
-							ResizeMethod.AspectFitPadded,
-							ResizeAlignment.TopLeft,
-							InterpolationMode.Low,
-							Color.Transparent,
-							PixelFormat.Format32bppArgb
-						);
-
-				// Draw a cross on the CannotDrop bitmap
-				using (var graphics = Graphics.FromImage(appointmentDragObject.CannotDropAppointmentBitmap)) {
-					graphics.DrawIcon(_cannotDropIcon, 0, 0);
-				}
+				appointmentDragObject.AppointmentBitmap = controlBitmap.Copy(rectangle);
 			}
 
 			Debug.Assert(appointment != null);
@@ -344,7 +324,6 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 			Cursor.Position = Cursor.Position.Subtract(offset);
 			appointmentDragObject.CursorOffset = offset;
 			var result = base.DoDragDrop(appointmentDragObject, DragDropEffects.Move);
-			Cursor.Tag = null;
 			if (result.HasAnyFlags(DragDropEffects.Move, DragDropEffects.Copy))
 				FireAppointmentDraggedEvent(appointmentDragObject);
 
@@ -546,7 +525,7 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 
 			var dragAccepted = OnAppointmentDragStarting(Own(column, appointment), appointment.AppointmentDataObject);
 			if (dragAccepted) {
-				if (AppointmentResizingFinished != null) {
+				if (AppointmentDragStarting != null) {
 					foreach (EventHandlerEx<AppointmentDragStartingEvent> handler in AppointmentDragStarting.GetInvocationList()) {
 						var eventArgs = new AppointmentDragStartingEvent {
 							Source = this,
@@ -588,12 +567,14 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 		}
 	}
 
+	/// <summary>Asks whether the dragged appointment can be dropped on a cell, and leaves the answer and its words in the drag. One drag
+	/// asks once for each cell it enters.</summary>
 	internal bool FireAppointmentDraggingEvent(int col, int row, AppointmentDragObject dragObject) {
-		var result = _lastDraggedOver.Item3;
-		try {
-			if (_lastDraggedOver.Item1 == col && _lastDraggedOver.Item2 == row)
-				return _lastDraggedOver.Item3;
+		if (dragObject.IsOver(this, col, row))
+			return dragObject.Feedback.CanDrop;
 
+		var feedback = AppointmentDropAssessment.Refuse();
+		try {
 			var dragOverColumn = ViewModel.GetColumnAt(col);
 			if (dragOverColumn == null)
 				return false;
@@ -603,35 +584,46 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 			if (appointment == null)
 				throw new ArgumentException("dragObject", "Appointment property is null");
 
+			var targetColumn = Target(dragOverColumn, sourceColumn);
 			var draggingOverStartTime = base.HasColHeaders && row == -1 ? appointment.StartTime : ViewModel.RowToStartTime(col, row);
 			var draggingOverEndTime = draggingOverStartTime.Add(appointment.EndTime.Subtract(appointment.StartTime));
-			var dragCompatible = OnAppointmentDragging(appointment, Target(dragOverColumn, sourceColumn), draggingOverStartTime, draggingOverEndTime);
-			if (dragCompatible) {
-				if (AppointmentDragging != null) {
-					foreach (EventHandlerEx<AppointmentDraggingEvent> handler in AppointmentDragging.GetInvocationList()) {
-						var eventArgs = new AppointmentDraggingEvent {
-							Source = this,
-							SourceColumn = sourceColumn,
-							DestinationColumn = Target(dragOverColumn, sourceColumn),
-							DestinationStartTime = draggingOverStartTime,
-							DestinationEndTime = draggingOverEndTime,
-							Appointment = appointment
-						};
-						handler.Invoke(eventArgs);
-						dragCompatible = eventArgs.IsDestinationCompatible;
-						if (!dragCompatible)
-							break;
-					}
+			var assessment = OnAppointmentDragging(appointment, sourceColumn, targetColumn, draggingOverStartTime, draggingOverEndTime) ?? AppointmentDropAssessment.Accept();
+			assessment = WithCalendarWords(assessment, appointment, sourceColumn, targetColumn, draggingOverStartTime, draggingOverEndTime);
+			if (assessment.CanDrop && AppointmentDragging != null) {
+				foreach (EventHandlerEx<AppointmentDraggingEvent> handler in AppointmentDragging.GetInvocationList()) {
+					var eventArgs = new AppointmentDraggingEvent {
+						Source = this,
+						SourceColumn = sourceColumn,
+						DestinationColumn = targetColumn,
+						DestinationStartTime = draggingOverStartTime,
+						DestinationEndTime = draggingOverEndTime,
+						Appointment = appointment,
+						Title = assessment.Title,
+						Detail = assessment.Detail
+					};
+					handler.Invoke(eventArgs);
+					if (!eventArgs.IsDestinationCompatible) {
+						// Words the subscriber left as they were say what dropping would do, which is not a reason to refuse
+						assessment = new AppointmentDropAssessment(
+							false,
+							eventArgs.Title == assessment.Title ? null : eventArgs.Title,
+							eventArgs.Detail == assessment.Detail ? null : eventArgs.Detail
+						);
+					} else
+						assessment = assessment with { Title = eventArgs.Title, Detail = eventArgs.Detail };
+					assessment = WithCalendarWords(assessment, appointment, sourceColumn, targetColumn, draggingOverStartTime, draggingOverEndTime);
+					if (!assessment.CanDrop)
+						break;
 				}
 			}
-			result = dragCompatible;
+			feedback = assessment;
 		} catch (Exception error) {
 			_ = ExceptionDialog.ShowAsync(this, error);
-			result = false;
+			feedback = AppointmentDropAssessment.Refuse();
 		} finally {
-			_lastDraggedOver = Tuple.Create(col, row, result);
+			dragObject.MoveOver(this, col, row, feedback);
 		}
-		return result;
+		return feedback.CanDrop;
 	}
 
 	internal bool FireAppointmentDropStartingEvent(AppointmentDragObject dragObject, int col, int row) {
@@ -643,6 +635,11 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 			var sourceColumn = dragObject.SourceColumn;
 			var appointment = dragObject.Appointment;
 			if (appointment == null)
+				return false;
+
+			// The drop is decided by what the user was shown while dragging: a place framed in red takes no drop. A drop on a cell the
+			// drag was never over is assessed here, as it lands.
+			if (!FireAppointmentDraggingEvent(col, row, dragObject))
 				return false;
 
 			DateTime startTime, endTime;
@@ -659,7 +656,7 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 
 			var dragAccepted = OnAppointmentDropStarting(sourceColumn, Target(column, sourceColumn), appointment, startTime, endTime);
 			if (dragAccepted) {
-				if (AppointmentResizingFinished != null) {
+				if (AppointmentDropStarting != null) {
 					foreach (EventHandlerEx<AppointmentDropStartingEvent> handler in AppointmentDropStarting.GetInvocationList()) {
 						var eventArgs =
 							new AppointmentDropStartingEvent {
@@ -833,9 +830,8 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 
 	private async void ResourceCalendar_DragGiveFeedback(object sender, GiveFeedbackEventArgs args) {
 		try {
+			// Over a calendar the cursor is the drag's own picture, which the calendar under the mouse sets
 			args.UseDefaultCursors = args.Effect != DragDropEffects.Move;
-			if (args.UseDefaultCursors)
-				SetDragCursor(null, null);
 		} catch (Exception error) {
 			await ExceptionDialog.ShowAsync(this, error);
 		}
@@ -896,13 +892,6 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 	private async void ResourceCalendar_DragEnter(object sender, DragEventArgs args) {
 		try {
 			ProcessAppointmentDraggedOver(args);
-			if (!args.Data.GetDataPresent(typeof(AppointmentDragObject))) {
-				SetDragCursor(null, null);
-				return;
-			}
-			var appointmentDragObject = args.Data.GetData(typeof(AppointmentDragObject)) as AppointmentDragObject;
-			Debug.Assert(appointmentDragObject != null, "appointmentDragObject != null");
-			SetDragCursor(true, appointmentDragObject);
 		} catch (Exception error) {
 			await ExceptionDialog.ShowAsync(this, error);
 		}
@@ -925,43 +914,20 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 
 		if (col < 0 || row < -1) {
 			args.Effect = DragDropEffects.None;
-			SetDragCursor(null, null);
 			return;
 		}
 
 		var columnViewModel = ViewModel.GetColumnAt(col);
 		if (columnViewModel == null) {
 			args.Effect = DragDropEffects.None;
-			SetDragCursor(null, null);
 			return;
 		}
 
-		if (FireAppointmentDraggingEvent(col, row, appointmentDragObject))
-			SetDragCursor(true, appointmentDragObject);
-		else
-			SetDragCursor(false, appointmentDragObject);
-
+		// A place that refuses the appointment still shows the drag's picture, framed in red with the reason. The drop itself is refused
+		// when it starts, by the same assessment.
+		FireAppointmentDraggingEvent(col, row, appointmentDragObject);
+		appointmentDragObject.ShowCursor(Font, LogicalToDeviceUnits(DragFrameThickness));
 		args.Effect = DragDropEffects.Move;
-	}
-
-	private void SetDragCursor(bool? columnIsCompatible, AppointmentDragObject appointmentDragObject) {
-		const string cannotDropTag = "0";
-		const string canDropTag = "1";
-		if (columnIsCompatible == null)
-			Cursor.Tag = null;
-		else {
-			if (columnIsCompatible.Value) {
-				if ((Cursor.Tag as string) != canDropTag) {
-					Cursor.Current = Tools.WinForms.CreateCursor(appointmentDragObject.CanDropAppointmentBitmap, 0, 0);
-					Cursor.Tag = canDropTag;
-				}
-			} else {
-				if ((Cursor.Tag as string) != cannotDropTag) {
-					Cursor.Current = Tools.WinForms.CreateCursor(appointmentDragObject.CannotDropAppointmentBitmap, 0, 0);
-					Cursor.Tag = cannotDropTag;
-				}
-			}
-		}
 	}
 
 	#endregion
@@ -988,21 +954,17 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 
 	#region Appointment Drag-n-Drop
 
-	protected virtual bool OnAppointmentDragging(Appointment appointment, AppointmentColumn overColumn, DateTime startTime, DateTime endTime)
-		=> IsTimeAvailable(overColumn, appointment, startTime, endTime);
+	/// <summary>Decides whether an appointment being dragged can be dropped on a column at a time, and what the bubble above it says. The
+	/// calendar asks its data source, and writes the title and the detail the answer leaves out. This answer, with what the subscribers of
+	/// <see cref="AppointmentDragging"/> make of it, also decides the drop: a refused place takes none.</summary>
+	protected virtual AppointmentDropAssessment OnAppointmentDragging(Appointment appointment, AppointmentColumn sourceColumn, AppointmentColumn overColumn, DateTime startTime, DateTime endTime)
+		=> DataSource.AssessDrop(appointment, sourceColumn, overColumn, startTime, endTime);
 
-	protected virtual bool OnAppointmentDropStarting(AppointmentColumn originalColumn, AppointmentColumn targetColumn, Appointment appointment, DateTime startTime, DateTime endTime) {
-		// Check 1 - start is less than or equal to finish
-		// REMOVED Check 2 - appointment starts and finishes on same day (or midnight of next day)
-		// Check 3 - no appointments overlap period
-		var check1 = startTime <= endTime;
-		//var check2 = startTime.Day == endTime.Day || endTime == startTime.Add(TimeSpan.FromDays(1)).ToMidnight();
-		var check3 = IsTimeAvailable(targetColumn, appointment, startTime, endTime);
-		return check1 && true && check3;
-	}
-
-	protected virtual bool IsTimeAvailable(AppointmentColumn column, Appointment appointment, DateTime startTime, DateTime endTime)
-		=> DataSource.IsTimeAvailable(column, appointment, startTime, endTime);
+	/// <summary>The calendar's last word on a drop that <see cref="OnAppointmentDragging"/> and the dragging subscribers accepted, before
+	/// the subscribers of <see cref="AppointmentDropStarting"/> are asked. Whether the place can take the appointment is not decided here:
+	/// that is the assessment the user was shown while dragging.</summary>
+	protected virtual bool OnAppointmentDropStarting(AppointmentColumn originalColumn, AppointmentColumn targetColumn, Appointment appointment, DateTime startTime, DateTime endTime)
+		=> startTime <= endTime;
 
 	protected virtual void OnAppointmentDrop(AppointmentColumn originalColumn, AppointmentColumn targetColumn, Appointment appointment, DateTime startTime, DateTime endTime)
 		=> RescheduleAppointment(appointment, originalColumn, targetColumn, startTime, endTime);
@@ -1025,6 +987,43 @@ new Position(startRow, startCol), new Position(endRow, endCol)));
 		var narrowestDay = LogicalToDeviceUnits(60);
 		var share = Math.Max(narrowestDay, DataColumnsWidth / columns);
 		return (Math.Min(limits.Minimum > 0 ? limits.Minimum : share, share), share);
+	}
+
+	// Fills the title and the detail an assessment leaves out with the calendar's own words
+	private static AppointmentDropAssessment WithCalendarWords(AppointmentDropAssessment assessment, Appointment appointment, AppointmentColumn sourceColumn, AppointmentColumn targetColumn, DateTime startTime, DateTime endTime) {
+		var unallocating = targetColumn is UnallocatedColumn;
+		var otherDay = startTime.Date != appointment.StartTime.Date;
+		var title = assessment.Title;
+		if (string.IsNullOrWhiteSpace(title)) {
+			var action = unallocating ? "Unallocate" : $"Reschedule {AppointmentDropAssessment.FormatPeriod(startTime, endTime, otherDay)}";
+			title = assessment.CanDrop ? action : $"Cannot {action}";
+		}
+		var detail = assessment.Detail;
+		if (string.IsNullOrWhiteSpace(detail)) {
+			var subject = InOneLine(appointment.Subject, "the appointment");
+			var source = InOneLine(sourceColumn?.Name, "its column");
+			var target = InOneLine(targetColumn?.Name, "that column");
+			if (!assessment.CanDrop)
+				detail = unallocating ? $"{subject} cannot be unallocated." : $"{target} is not available at that time.";
+			else if (unallocating)
+				detail = sourceColumn is UnallocatedColumn ? $"{subject} stays where it is." : $"Removes {subject} from {source}.";
+			else if (sourceColumn is UnallocatedColumn)
+				detail = $"Allocates {subject} to {target}.";
+			else if (!Equals(sourceColumn, targetColumn))
+				detail = $"Moves {subject} from {source} to {target}.";
+			else if (startTime == appointment.StartTime && endTime == appointment.EndTime)
+				detail = $"{subject} stays where it is.";
+			else
+				detail = $"Moves {subject} from {AppointmentDropAssessment.FormatPeriod(appointment.StartTime, appointment.EndTime, otherDay)}.";
+		}
+		return assessment with { Title = title, Detail = detail };
+	}
+
+	// A subject or a column name may run over several lines in the calendar; in a sentence it is one line
+	private static string InOneLine(string text, string whenEmpty) {
+		if (string.IsNullOrWhiteSpace(text))
+			return whenEmpty;
+		return string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)).Truncate(60);
 	}
 
 	// A day column of the week view stands for no column of the data source; the appointment's own column does.

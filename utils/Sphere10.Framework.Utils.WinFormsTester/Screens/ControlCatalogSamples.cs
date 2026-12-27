@@ -150,6 +150,15 @@ public static class ControlCatalogSamples {
 			Window<ProductProductReportBugDialog>(() => new ProductProductReportBugDialog(), "Inspect the product feedback form. Sending feedback is a separate explicit action."),
 			Window<ProductProductRequestFeatureDialog>(() => new ProductProductRequestFeatureDialog(), "Inspect the feature request form. Sending feedback is a separate explicit action."),
 			Window<ProductProductSendCommentsDialog>(() => new ProductProductSendCommentsDialog(), "Inspect the comments form. Sending feedback is a separate explicit action."),
+			Window<ProductUpdateDialog>(() => new ProductUpdateDialog {
+				Updater = new ReleaseServerProductUpdater(new NoOpProductUpdateService()),
+				AvailableUpdate = new ReleaseServerProductUpdate {
+					Version = ApplicationVersion.Parse("2.0.0.0"),
+					DownloadUrl = "https://example.com/downloads/sample-setup.exe",
+					ReleaseNotes = "Starts faster.\nNames the file that failed in its error messages."
+				},
+				Product = new ProductInformation { ProductName = "Sample Product", ProductVersion = ApplicationVersion.Parse("1.0.0.0") }
+			}, "Inspect the notice for a sample release. Download And Install uses the portable updater, which installs nothing and says so."),
 			Sample<ProgressBarEx>("Feedback", () => new ProgressBarEx { Value = 65, Height = 28 }),
 			Sample<PropertyGridEx>("Editors", () => new PropertyGridEx { SelectedObject = CreateEmployee() }),
 			Window<QuestionDialog>(() => new QuestionDialog(SystemIconType.Question, "Sample question", "Choose one of the sample responses.", "First", "Second", "Cancel")),

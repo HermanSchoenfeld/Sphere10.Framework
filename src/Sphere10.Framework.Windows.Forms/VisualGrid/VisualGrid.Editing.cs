@@ -47,10 +47,17 @@ public partial class VisualGrid {
 
 	#region Properties
 
-	[Description("Allows editing a cell directly. With LeftClickToDeselect enabled, double-click the cell or press F2 to edit; otherwise a single click edits.")]
+	/// <summary>
+	/// Which left click starts editing an editable cell in place. <see cref="VisualGridCellEditMode.ClickCellOfSelectedRow"/> takes two clicks:
+	/// the first selects the row, and a click on an editable cell of the selected row edits that cell. <see cref="VisualGridCellEditMode.ClickCellDirectly"/>
+	/// edits with the first click. <b>F2</b> edits in both, and so does a double-click on an editable cell while
+	/// <see cref="LeftClickToDeselect"/> is on; with it off a double-click opens the row's record instead. A cell is editable when its
+	/// column has <see cref="IVisualGridColumn.CanEditCell"/> and the grid may update its source.
+	/// </summary>
+	[Description("Which left click edits an editable cell in place: none, a click on a cell of the row that is already selected, or any click on the cell.")]
 	[Category("Behavior")]
-	[DefaultValue(false)]
-	public bool AllowCellEditing {
+	[DefaultValue(VisualGridCellEditMode.None)]
+	public VisualGridCellEditMode CellEditMode {
 		get;
 
 		set {
@@ -60,6 +67,26 @@ public partial class VisualGrid {
 			UpdateCellInteraction();
 		}
 	}
+
+	/// <summary>
+	/// Whether cells are edited in place, which is <see cref="CellEditMode"/> as a yes or no. Setting it to true selects
+	/// <see cref="VisualGridCellEditMode.ClickCellOfSelectedRow"/> unless an editing mode is already chosen, and false selects
+	/// <see cref="VisualGridCellEditMode.None"/>.
+	/// </summary>
+	[Browsable(false)]
+	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+	public bool AllowCellEditing {
+		get => CellEditMode != VisualGridCellEditMode.None;
+
+		set {
+			if (value != AllowCellEditing)
+				CellEditMode = value ? VisualGridCellEditMode.ClickCellOfSelectedRow : VisualGridCellEditMode.None;
+		}
+	}
+
+	// Whether SourceGrid itself starts an editor from a click, which it does through the focus the click gives a cell. In every
+	// other mode the grid decides from the click and the selection, and cells take no focus of their own.
+	private bool CellsEditOnFocus => CellEditMode == VisualGridCellEditMode.ClickCellDirectly && !LeftClickToDeselect;
 
 	[Description("When a new entity is created successfully this will select that entity.")]
 	[Category("Behavior")]
@@ -76,8 +103,19 @@ public partial class VisualGrid {
 	[DefaultValue(false)]
 	public bool RefreshEntireGridOnDelete { get; set; }
 
+	[Description("Offers a Copy button in the entity editor dialog, which copies or saves the record being edited as text.")]
+	[Category("Behavior")]
+	[DefaultValue(true)]
+	public bool AllowEntityCopy { get; set; } = true;
+
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 	public Type EntityEditorDisplay { get; set; }
+
+	/// <summary>
+	/// Whether a row's record can be opened for editing: the grid's capabilities allow an update, as for the row menu's Edit command.
+	/// A grid that opens its records another way overrides this together with <see cref="EditEntity"/>.
+	/// </summary>
+	protected virtual bool CanEditEntities => _crudCapabilities.HasFlag(DataSourceCapabilities.CanUpdate);
 
 	[Browsable(false)]
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -134,15 +172,19 @@ public partial class VisualGrid {
 	/// <summary>Confirms and deletes an entity through the bound source, then updates the visible grid.</summary>
 	public virtual async Task DeleteEntity(object entity) {
 		if (await DialogEx.ShowAsync(this, SystemIconType.Question, "Confirm Delete", "Are you sure you want to delete this record?", "&No", "&Yes") == DialogExResult.Button2) {
+			var deleted = false;
 			using (EnterVisualState(VisualState.Loading))
 			using (EnterLoadingIndicator()) {
 				var deleteValidationResult = await _dataSource.ValidateAsync(entity, CrudAction.Delete);
 				if (deleteValidationResult.IsSuccess) {
 					await _dataSource.DeleteAsync(entity);
-					await UpdateGridAfterDelete(entity);
+					deleted = true;
 				} else
 					await DialogEx.ShowAsync(this, SystemIconType.Shield, "Validation Error", deleteValidationResult.ErrorMessages.ToParagraphCase(), "OK");
 			}
+			// The grid reads no rows while it is loading, so its rows follow the delete once that state has ended
+			if (deleted)
+				await UpdateGridAfterDelete(entity);
 		}
 	}
 
@@ -150,7 +192,8 @@ public partial class VisualGrid {
 	public void SetEntityEditor<TEntity>([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] Type entityEditorType) {
 		if (!typeof(IVisualEntityEditor<TEntity>).IsAssignableFrom(entityEditorType) && !typeof(IVisualEntityEditor<object>).IsAssignableFrom(entityEditorType))
 			throw new ArgumentException(string.Format("Does not implement {0}", typeof(IVisualEntityEditor<TEntity>)), "entityEditorType");
-		_entityEditorAdapter = new VisualEntityEditorAdapter<TEntity>();
+		// An editor of any object, such as the standard property editor and editors derived from it, is adapted as what it is
+		_entityEditorAdapter = typeof(IVisualEntityEditor<TEntity>).IsAssignableFrom(entityEditorType) ? new VisualEntityEditorAdapter<TEntity>() : new VisualEntityEditorAdapter<object>();
 		_entityEditorType = entityEditorType;
 	}
 
@@ -270,7 +313,7 @@ public partial class VisualGrid {
 		_grid.Selection.SelectRow(position.Row, true);
 		context.Cell.RemoveController(SourceGrid.Cells.Controllers.Unselectable.Default);
 		using (Tools.Scope.ExecuteOnDispose(() => {
-			if (LeftClickToDeselect)
+			if (!CellsEditOnFocus)
 				context.Cell.AddController(SourceGrid.Cells.Controllers.Unselectable.Default);
 		})) {
 			// Activating an editor resets SourceGrid's focus internally without changing the selected entity.
@@ -300,7 +343,7 @@ public partial class VisualGrid {
 
 	private async Task<CrudAction?> ShowEntityEditor(object entity, bool isNewEntity) {
 		using (EnterSourceNotificationEdit()) {
-			using (var entityEditorDialog = new VisualEntityEditorDialog()) {
+			using (var entityEditorDialog = new VisualEntityEditorDialog { AllowCopy = AllowEntityCopy }) {
 				var entityEditor = Tools.Object.Create(_entityEditorType);
 				if (entityEditor is VisualEntityEditor defaultEditor)
 					ConfigureReferenceBindings(defaultEditor, entity);

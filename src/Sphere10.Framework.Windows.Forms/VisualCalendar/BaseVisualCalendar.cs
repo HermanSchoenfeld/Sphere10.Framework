@@ -46,6 +46,14 @@ public partial class BaseVisualCalendar : UserControlEx {
 	private const int CellTextPadding = 8;
 	private readonly IDictionary<FontStyle, Font> _appointmentFonts;
 	private BaseVisualCalendarViewModel _viewModel;
+	// The heading row is two lines high, so a column's name that is wider than its column continues on the second line
+	private readonly SourceGrid.Cells.Views.Header _columnHeadingView = new() { WordWrap = true };
+	// A column with a picture shows it centred above its name
+	private readonly SourceGrid.Cells.Views.Header _pictureColumnHeadingView = new() {
+		WordWrap = true,
+		ImageAlignment = ContentAlignment.TopCenter,
+		TextAlignment = ContentAlignment.TopCenter
+	};
 	private Tuple<int, int, DateTime, Point> _lastMouseDown;
 	private Tuple<int, int, DateTime, Point> _lastMouseUp;
 	private Tuple<int, int, DateTime, Point> _lastMouseOver;
@@ -384,7 +392,7 @@ public partial class BaseVisualCalendar : UserControlEx {
 		for (var index = 0; index < _grid.RowsCount; index++)
 			_grid.Rows[index].Height = lineHeight + CellTextPadding;
 		if (HasColHeaders)
-			_grid.Rows[0].Height = 2 * lineHeight + CellTextPadding;
+			_grid.Rows[0].Height = 2 * lineHeight + CellTextPadding + GetColumnHeaderPictureHeight(dataSourceColCount);
 
 		var (minColumnWidth, maxColumnWidth) = GetColumnWidthLimits(dataSourceColCount);
 		for (var index = 0; index < _grid.ColumnsCount; index++) {
@@ -440,7 +448,12 @@ public partial class BaseVisualCalendar : UserControlEx {
 			// A heading can span further columns, as a day's does over the columns its overlapping appointments need.
 			for (var dataColIndex = 0; dataColIndex < dataSourceColCount;) {
 				var span = Math.Clamp(_viewModel.GetColumnHeaderSpan(dataColIndex), 1, dataSourceColCount - dataColIndex);
-				_grid[0, dataColIndex + colIndexOffset] = new SourceGrid.Cells.Header(_viewModel.GetColumnHeaderText(dataColIndex)) { ColumnSpan = span };
+				var picture = _viewModel.GetColumnHeaderImage(dataColIndex);
+				_grid[0, dataColIndex + colIndexOffset] = new SourceGrid.Cells.Header(_viewModel.GetColumnHeaderText(dataColIndex)) {
+					ColumnSpan = span,
+					Image = picture,
+					View = picture != null ? _pictureColumnHeadingView : _columnHeadingView
+				};
 				dataColIndex += span;
 			}
 		}
@@ -466,6 +479,14 @@ public partial class BaseVisualCalendar : UserControlEx {
 
 	/// <summary>The narrowest and widest a data column may be for the number of columns shown. Zero leaves a limit unset.</summary>
 	protected virtual (int Minimum, int Maximum) GetColumnWidthLimits(int columns) => (MinColumnWidth, MaxColumnWidth);
+
+	// The room the heading row gives the tallest column picture above the names, or none when no column has a picture.
+	private int GetColumnHeaderPictureHeight(int columnCount) {
+		var tallest = 0;
+		for (var column = 0; column < columnCount; column++)
+			tallest = Math.Max(tallest, _viewModel.GetColumnHeaderImage(column)?.Height ?? 0);
+		return tallest > 0 ? tallest + CellTextPadding / 2 : 0;
+	}
 
 	/// <summary>The width left for data columns beside the time column.</summary>
 	protected int DataColumnsWidth => Math.Max(0, _grid.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - SystemInformation.Border3DSize.Width * 2 - (HasRowHeaders ? 2 * RowHeaderPixels : 0));

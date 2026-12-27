@@ -355,7 +355,7 @@ Custom forms use .NET WinForms directly: `using var dialog = new MyDialog(); var
 
 `IApplicationDialog` declares the native `ShowDialogAsync` overloads, implemented directly by the inherited `Form` methods; on .NET 8 the interface implements them itself through `FormExtensions`. There is no legacy synchronous fallback. The caller retains ownership of an existing dialog. CRUD create, edit, and delete methods return `Task`; SourceGrid deletion uses `DeleteSelectedRowsAsync`. Custom `DialogEx` button behavior overrides `OnProcessButtonAsync`.
 
-`await wizard.Start(owner)` on `IWinFormsWizard<TModel>` also awaits native `Form.ShowDialogAsync`, keeping its owner disabled until completion or cancellation and disposing the wizard dialog afterward.
+`await wizard.Start(owner)` on `IWinFormsWizard<TModel>` also awaits native `Form.ShowDialogAsync`, keeping its owner disabled until completion or cancellation and disposing the wizard dialog afterward. The button of the last step reads "Finish", or what `WinFormsWizardBuilder<TModel>.WithFinishText` names.
 
 Wizard screens receive their `Wizard` and `Model` before `Initialize`, including screens added with `InjectScreen`. Navigation calls `Validate` before `OnNext`; commit accepted input in `OnNext` when invalid input must not change the model. Set `UpdateModelOnStateChanged = false` for this pattern. The default `OnPresent` calls `CopyModelToUI`, so input and summary screens can refresh their controls each time they are shown.
 
@@ -417,7 +417,9 @@ The root's `Logger` is the framework `Sphere10.Framework.ILogger`, resolved from
 Use [application and screen lifetimes](../../docs/guidelines/patterns/application-ownership.md#application-and-screen-lifetimes)
 to assign refresh work, subscriptions and capture leases. Screen overrides own
 screen work; initializers/finalizers own shared application services. In
-particular, `OnHide` is a preflight guard, not a destruction callback.
+particular, `OnHide` is a preflight guard, not a destruction callback, and
+`ConfirmCloseAsync` is the question a screen with unsaved edits answers before
+its host closes it (see [Multiple screens and detachable tabs](#multiple-screens-and-detachable-tabs)).
 
 `IApplicationScreenHost` in `Sphere10.Framework.Application.UI` owns available and registered blocks, active navigation, the active screen, UI services, view mode, unsaved changes and lifecycle guards. `ISingleApplicationScreenHost` adds operations on the current screen; `IMultiApplicationScreenHost` adds retained/open collections, ordering and instance operations. The native host implements both interfaces and can switch modes through the guarded `ScreenMode` setter or `TrySetScreenModeAsync`. `IUserInterfaceServices` owns dialogs, status, UI dispatch and command execution. Read them from `application.ScreenHost.UserInterfaceServices`. The application exposes live `Blocks`, successful startup `LoadedPlugins`, its host and application commands; `ScreenHost.ActiveBlock` owns the selected block.
 
@@ -468,6 +470,22 @@ available to `OpenScreenAsync(block, definition)` and has no invented activator.
 Give same-type registrations distinct `WithStableKey` values when their identity
 must survive a restart. Changing captions, menu order or adding an earlier menu
 item does not redefine a registration's persistent identity.
+
+A screen that is known only while the application runs, such as one per table
+of the database in use, is registered with `IApplication.AddScreenDefinitionAsync`
+on the UI thread. It adds the definition to one of the application's blocks and
+restores the definition's stored settings, as startup does for the definitions a
+block declares, so Options lists it and a screen opened from it finds its
+settings. Open such a screen with `ShowScreenAsync(screen, definition.Registration)`.
+
+```csharp
+var definition = new ApplicationScreenDefinition(typeof(TableScreen), tableName, ScreenActivationMode.MultiInstance, stableKey: tableName);
+await application.AddScreenDefinitionAsync(block, definition);
+```
+
+A definition whose stable key the block already holds is refused and not added.
+Remove a definition with the block's `RemoveScreenDefinition`; its stored
+settings stay for when it is registered again.
 
 Menu items expose their declaring menu through `Parent`, and menus expose their block through `Parent`. Adding and removing items and menus through their containers maintains these references. A screen definition's `Activators` array is a snapshot of the commands attached to menus that reference it; replacing a command's definition or removing the command updates that reverse membership. Application-level menus have no block parent. Rendering merged menus preserves each command's original parent. Screen commands, including toolbar commands, require their declaring menu's block through `item.Parent.Parent`. Ordinary application actions can run without a block or menu parent.
 
@@ -613,7 +631,7 @@ refresh is reading and after the refresh completes.
 
 `VisualGrid` hides the create and delete buttons when their respective capabilities are unavailable. Delete is also hidden unless a visible row is selected. Toolbar and paging controls size to their contents, including scaled fonts and DPI.
 
-Set `AllowCellEditing = true` to edit columns with `CanEditCell = true` and a `SetPropertyValue` binding; `CanUpdate` must also be enabled. Changing the editing setting updates existing cells immediately. `LeftClickToDeselect` defaults to `true` and toggles a row on successive single clicks, including Ctrl-clicks. When both settings are enabled, double-click an editable cell or press **F2** to edit while keeping its row selected; checkbox values also change only through that explicit edit gesture. Set `LeftClickToDeselect = false` to retain selection on repeated clicks and enable single-click editing. These selection modes also support `SelectOnMouseUp`. `EnableKeyNavigation` (default `true`) lets **Up** and **Down** select the previous and next row and scroll it into view; with no row selected they select the first or last row. The mouse wheel does the same, one row for each notch, while a row is selected, and scrolls the grid as usual while none is. **Page Up** and **Page Down** turn the page in the Manual and Auto page modes; in Single mode, where every row is on one scrolling page, they move the selection by the rows the grid shows, less one. **Home** and **End** select the first and last row of the whole result, turning to the first or last page first.
+Set `CellEditMode` to edit columns with `CanEditCell = true` and a `SetPropertyValue` binding in place; `CanUpdate` must also be enabled. `VisualGridCellEditMode.None` (the default) edits no cell in place. `ClickCellOfSelectedRow` takes two clicks: the first click on a row selects it, and a click on an editable cell of the selected row edits that cell. `ClickCellDirectly` edits an editable cell with the first click, which also selects its row. A checkbox changes with the click that edits its cell. In both editing modes **F2** edits as well, and so does a double-click on an editable cell while `LeftClickToDeselect` is on; the row stays selected, and a double-click whose first click edited the cell already edits it once, so a checkbox changes once. With `LeftClickToDeselect` off a double-click opens the row's record and edits no cell, so a grid that should edit with one click there takes `ClickCellDirectly`. `AllowCellEditing` is the mode as a yes or no: `true` selects `ClickCellOfSelectedRow` unless a mode is chosen already, and `false` selects `None`. Changing the mode updates existing cells immediately. `LeftClickToDeselect` defaults to `true` and toggles a row on successive single clicks, including Ctrl-clicks; set it to `false` to retain selection on repeated clicks. `SelectedRowClick` chooses what a click on the already selected row does while `LeftClickToDeselect` is on and the click does not edit a cell in place: `Deselect` (the default) deselects it, and `Edit` keeps it selected and opens its record through `EditSelectedEntity`, as the row menu's Edit command does. A double-click on an unselected row then selects it and opens its record once. A grid without `CanUpdate` opens nothing and keeps the row selected; a subclass that opens records its own way overrides `CanEditEntities` together with `EditEntity`. These selection modes also support `SelectOnMouseUp`. `EnableKeyNavigation` (default `true`) lets **Up** and **Down** select the previous and next row and scroll it into view; with no row selected they select the first or last row. The mouse wheel does the same, one row for each notch, while a row is selected, and scrolls the grid as usual while none is. **Page Up** and **Page Down** turn the page in the Manual and Auto page modes; in Single mode, where every row is on one scrolling page, they move the selection by the rows the grid shows, less one. **Home** and **End** select the first and last row of the whole result, turning to the first or last page first.
 
 Read-only text cells retain type conversion through SourceGrid's nonvisual
 `EditorBase`, without constructing a WinForms editor control or attaching a
@@ -1437,6 +1455,12 @@ optional native presentation flags and command capture. Callbacks and existing
 `AddShowScreenItem`/`AddActionItem` conveniences remain available. These overloads
 preserve deferred activation and the native builders' retained product behavior.
 
+A block's menus are fixed once the application is active, but a captured menu's items are not: `ApplicationMenu.AddItem` and
+`RemoveItem` work while the application runs, for a menu whose items come from data, such as one item per table of a database.
+After changing them, call `BlockMainForm.RefreshNavigationPane()` so the selected block's navigation pane and the window's
+merged commands are built again from the menus. A block that is not selected needs no call, because its pane is built when it
+is selected.
+
 Owner-aware actions receive the executing `IUserInterfaceServices`, including actions marked `executeOnLoad`:
 
 ```csharp
@@ -1853,13 +1877,40 @@ the configured default without overwriting the preference. Override
 `ApplicationScreen.CanRestoreAtStartup` to false for screens that require
 session arguments; their context action remains visible with an explanation.
 
-`BlockMainForm.RegisterBlock` initializes new permanent screens without replacing an ordinary active screen. If an active Empty screen refuses the transition, the new block remains unregistered and undisposed so the caller can retry after clearing the guard. For a standalone host, `InitializeScreens(blocks)` returns whether initialization was accepted. `UnregisterScreenTypes(block)` removes its definitions and owned screens after all close guards agree. The form's existing `UnregisterBlock` uses that path, allowing administrative removal of permanent screens and disposal of hidden Empty instances. `CanCloseScreens(Screens)` remains the application-exit guard: permanent lifetime does not prevent shutdown.
+`BlockMainForm.RegisterBlock` initializes new permanent screens without replacing an ordinary active screen. If an active Empty screen refuses the transition, the new block remains unregistered and undisposed so the caller can retry after clearing the guard. For a standalone host, `InitializeScreens(blocks)` returns whether initialization was accepted. `UnregisterScreenTypes(block)` removes its definitions and owned screens after all close guards agree. The form's existing `UnregisterBlock` uses that path, allowing administrative removal of permanent screens and disposal of hidden Empty instances. `CanCloseScreens(Screens)` remains the application-exit guard for the hide guards: permanent lifetime does not prevent shutdown. `CanNavigateAsync` adds the screens' close questions.
 
 The main window's status bar shows `IUserInterfaceServices.LoadingIndicator`: a loading circle and its message while any scope returned by `LoadingIndicator.Show(message)` lasts, from any thread. The screen host shows it while it creates a screen ("Opening …") and while it closes screens ("Closing …"), entered before the transition suspends drawing so it paints first. A screen that works in the background shows what it is doing the same way.
 
 Each screen change runs inside two rendering scopes, so the change paints once. The screen host's tree, which the change replaces, has its layout and redraw suspended and is painted again whole. The rest of the window (menus, tool bars, application bar, status strip) only has its paint requests held, so it repaints just what the change touched in it, such as merged screen commands. The command rebuild that follows a screen change holds paint the same way. Work a screen starts asynchronously after it is shown (such as reading and binding its tables) paints when it completes; `VisualGrid` binds a page and settles its geometry under one paint. Do not keep a rendering scope across message processing to wait for that work: suppressed redraw removes a window's native visibility, so its controls can neither be clicked nor take focus meanwhile, and a top-level window would pass clicks to the window behind it.
 
 The existing `OnHide(ref bool CancelHide)` and `ScreenHidden` event can cancel navigation, close, undock, redock, block removal, and changes to SingleView. Batch close and mode changes check all affected screens before removing any. `ScreenDisplayedFirstTime` runs once per instance; `ScreenDisplayed` runs on each subsequent selection or hosting transition. Closing or disposing the host also disposes hidden and detached instances, with `ScreenDestroyed` raised once per instance.
+
+`OnHide` cannot wait for an answer, so a screen that must ask the user before it closes uses the close question instead. Override `HasUnsavedChanges` and `SaveChangesAsync`, and the host asks **Save**, **Discard** or **Cancel** before it closes the screen:
+
+```csharp
+public class PriceListScreen : ApplicationScreen {
+	public override bool HasUnsavedChanges => _editor.HasChanges;
+
+	// Optional: the default text names the screen by its title.
+	protected override string UnsavedChangesText => "The price list has changes that are not saved.\n\nSave the changes, or discard them?";
+
+	// A save that fails throws. The failure is reported like any command's and the screen stays open.
+	protected override Task SaveChangesAsync(CancellationToken cancellationToken) => SavePricesAsync(cancellationToken);
+}
+```
+
+The host asks after every affected screen's `OnHide` guard allowed the close, one screen at a time in order, and closes nothing unless every screen agreed. So a screen discards nothing when the answer is **Discard**: it only agrees, and keeps its edits if a later screen answers **Cancel**. The question is asked when:
+
+- a tab or detached window closes, and for **Close All** and **Close All Others** (`CloseScreenAsync`, `CloseScreensAsync`, `CloseScreen`, `CloseScreens`);
+- the application exits (`CanNavigateAsync`, which `Application.ExitAsync` awaits; a `MainForm` without an application object asks after its exit confirmation);
+- a transition destroys the screen: another screen replacing a multi-instance screen in SingleView, `ClearSelectionAsync`, a change to SingleView, and `UnregisterScreenTypes`;
+- a caller asks `CanCloseScreenAsync` or `CanCloseActiveScreenAsync`.
+
+An activation, and a window that unregisters a block, ask before they hold the window's drawing for the transition and before the screen that would follow is built. So the question's dialog is answered over a window that still paints, and a hide guard that refuses or an answer of **Cancel** leaves no half-built screen to dispose. A request whose token is cancelled while the question is open does not act on the answer: the asked screen stays, although **Save** has saved by then. If building the next screen changes the active screen, the screen that is active then is asked in turn. Two things still happen inside the transition's update scope: a screen restored at startup asks there, where only the placeholder can be left, and the leaving screen's settings are written there. A main form that sets `SuppressExitConfirmation` skips "Are you sure you want to exit?" alone; its screens are still asked, and only a forced exit (`Exit(force: true)`, `Application.ExitAsync(true)`) or a session that is ending closes the window without a question.
+
+A screen that is only hidden is not asked: changing tabs, undocking, docking, and leaving a single-instance screen that SingleView keeps off screen. While a screen's question is open, its hide guard refuses, so no other command can hide or close it. A screen with a different question overrides `ConfirmCloseAsync(CancellationToken)` and returns false to stay open; the dialog itself is `AskUnsavedChangesAsync`, which a test overrides to answer without a window.
+
+The close and exit paths await the answer. The transitions that run on the host's synchronous core (showing another screen, changing to SingleView, unregistering a block, and the synchronous `CloseScreen`) handle messages until the answer comes, as they already do while a closing screen's settings are saved. `CanCloseScreens` stays a synchronous check of the hide guards and asks nothing.
 
 The reusable host follows `IApplicationScreenHost` → `ApplicationScreenHostBase` → `ApplicationScreenHost`, with `ApplicationScreenHostDecorator` for extensions. `ApplicationScreenTabControl` supplies the tab interactions and `ApplicationScreenForm` hosts detached screens.
 

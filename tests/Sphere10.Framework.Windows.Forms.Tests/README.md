@@ -77,7 +77,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [ApplicationSettingsStoreTests](ApplicationSettingsStoreTests.cs) | Typed provider records for native settings, encryption, transient state and failed or cancelled saves. |
 | [ApplicationStartupScreenTests](ApplicationStartupScreenTests.cs) | Saved startup screen choices, stable keys, legacy choices and fallbacks. |
 | [ApplicationToolbarLayoutTests](ApplicationToolbarLayoutTests.cs) | Toolbar row height, visibility changes, hosted controls and font changes keep content in place. |
-| [AsyncModalTests](AsyncModalTests.cs) | Asynchronous modal and wizard cleanup on the owning UI dispatcher, and global shortcut cleanup. |
+| [AsyncModalTests](AsyncModalTests.cs) | Asynchronous modal and wizard cleanup on the owning UI dispatcher, global shortcut cleanup, and UI dispatch from a control without a handle while an open form has none. |
 | [BuilderConvenienceTests](BuilderConvenienceTests.cs) | Inline builder overloads against native ownership and deferred activation. |
 | [BuiltinApplicationCommandTests](BuiltinApplicationCommandTests.cs) | Designer-added menu and toolbar commands through the application command contract. |
 | [CalendarRecurrenceEditorTests](CalendarRecurrenceEditorTests.cs) | The recurrence editor reads back the rule it shows, enables only the choices its frequency uses, keeps another frequency's choices out of the rule, raises its change event and explains an unusable rule. |

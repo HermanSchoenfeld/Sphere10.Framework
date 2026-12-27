@@ -58,11 +58,17 @@ public partial class VisualGrid {
 
 	private bool _rowMenuRequestedForRow;
 
+	// Whether the last left click opened the selected row's record, which the double click it begins must not open again
+	private bool _lastClickOpenedRecord;
+
+	// The cell the last left click edited in place, which the double click it begins must not edit again: a checkbox would change back
+	private Position _lastClickEditedCell = Position.Empty;
+
 	#endregion
 
 	#region Properties
 
-	[Description("A single click toggles row selection. When AllowCellEditing is enabled, double-click an editable cell or press F2 to edit without deselecting the row.")]
+	[Description("A single click toggles row selection. A click on an editable cell edits it as CellEditMode says and keeps its row selected.")]
 	[Category("Behavior")]
 	[DefaultValue(true)]
 	public bool LeftClickToDeselect {
@@ -75,6 +81,16 @@ public partial class VisualGrid {
 			UpdateCellInteraction();
 		}
 	}
+
+	/// <summary>
+	/// What a left click on the row that is already selected does while <see cref="LeftClickToDeselect"/> is on, when it is not a click that
+	/// <see cref="CellEditMode"/> edits a cell with. <see cref="VisualGridSelectedRowClick.Edit"/> keeps the row selected and opens its record through
+	/// <see cref="EditSelectedEntity"/>. The row menu's Deselect command still clears the selection.
+	/// </summary>
+	[Description("What a left click on the row that is already selected does when LeftClickToDeselect is enabled and the click does not edit a cell in place: deselect the row, or open its record.")]
+	[Category("Behavior")]
+	[DefaultValue(VisualGridSelectedRowClick.Deselect)]
+	public VisualGridSelectedRowClick SelectedRowClick { get; set; }
 
 	[Description("When clicking a selected row this will deselect that row")]
 	[Category("Behavior")]
@@ -323,15 +339,30 @@ public partial class VisualGrid {
 		return item;
 	}
 
+	/// <summary>
+	/// What a double click does once the grid has dealt with selection and in-place editing. Here it opens the selected record through
+	/// <see cref="EditSelectedEntity"/>, wherever in the grid the double click was. A grid whose rows are chosen and not opened, such as
+	/// the one of a reference picker, overrides it.
+	/// </summary>
+	/// <param name="entity">The record of the row that was double clicked, or null when the double click was beside the rows, such as on a heading.</param>
+	protected virtual Task OnDoubleClicked(object entity) => EditSelectedEntity();
+
 	private async void Grid_MouseDoubleClick(object sender, MouseEventArgs args) {
 		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(async () => {
 			if (!CanInteractWithCommittedRows)
 				return;
+			var position = _grid.PositionAtPoint(args.Location);
+			var entity = !position.IsEmpty() && _rowToEntityMap.TryGetValue(position.Row, out var onRow) ? onRow : null;
 			if (LeftClickToDeselect && args.Button == MouseButtons.Left) {
-				if (!TryStartCellEdit(_grid.PositionAtPoint(args.Location)))
-					ToggleRowSelection(args);
+				// The click that began the double click has opened the selected row's record already, or has edited this cell already
+				var openedByClick = _lastClickOpenedRecord;
+				var editedByClick = !position.IsEmpty() && _lastClickEditedCell == position;
+				_lastClickOpenedRecord = false;
+				_lastClickEditedCell = Position.Empty;
+				if (!editedByClick && !TryStartCellEdit(position) && ToggleRowSelection(args) && !openedByClick)
+					await OnDoubleClicked(entity);
 			} else if (!LeftClickToDeselect)
-				await EditSelectedEntity();
+				await OnDoubleClicked(entity);
 		});
 		if (error != null)
 			await ExceptionDialog.ShowAsync(this, error);
@@ -369,6 +400,10 @@ public partial class VisualGrid {
 	}
 
 	private async void Grid_MouseClick(object sender, MouseEventArgs args) {
+		if (args.Button == MouseButtons.Left) {
+			_lastClickOpenedRecord = false;
+			_lastClickEditedCell = Position.Empty;
+		}
 		if (args.Button == MouseButtons.Left && CanInteractWithCommittedRows && TryHitOutline(args.Location, out var outlineRow)) {
 			await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => await SetOutlineExpandedAsync(outlineRow, !Outline.IsOutlineExpanded(outlineRow)),
 				error => {
@@ -385,11 +420,14 @@ public partial class VisualGrid {
 				});
 			return;
 		}
+		var editRecord = false;
 		Tools.Exceptions.ExecuteCapturingException(() => {
 			switch (args.Button) {
 				case MouseButtons.Left:
 					if (LeftClickToDeselect)
-						ToggleRowSelection(args);
+						editRecord = ToggleRowSelection(args);
+					else if (CellEditMode == VisualGridCellEditMode.ClickCellOfSelectedRow)
+						EditCellOfSelectedRow(args);
 					break;
 				case MouseButtons.Right:
 					var position = _grid.PositionAtPoint(args.Location);
@@ -413,6 +451,11 @@ public partial class VisualGrid {
 					break;
 			}
 		}, out var error);
+		// The click on the selected row has kept it selected; its record is opened once SourceGrid has finished with the click.
+		if (error == null && editRecord) {
+			_lastClickOpenedRecord = true;
+			error = await Tools.Exceptions.ExecuteCapturingExceptionAsync<Exception>(() => EditSelectedEntity());
+		}
 		if (error != null)
 			await ExceptionDialog.ShowAsync(this, error);
 	}
@@ -452,7 +495,7 @@ public partial class VisualGrid {
 			return;
 		}
 		Tools.Exceptions.ExecuteCapturingException<Exception>(() => {
-			if (!LeftClickToDeselect || !AllowCellEditing || args.KeyCode != Keys.F2)
+			if (!AllowCellEditing || CellsEditOnFocus || args.KeyCode != Keys.F2)
 				return;
 
 			var position = _lastClickedCell;
@@ -558,18 +601,52 @@ public partial class VisualGrid {
 		_grid.ShowCell(new Position(row, 0), true);
 	}
 
-	private void ToggleRowSelection(MouseEventArgs args) {
+	// Applies a left click to the row under the pointer: an unselected row is selected, and the selected row is deselected or edited
+	// as SelectedRowClick says. Returns true when the click asks for the row's record to be opened, which the caller awaits.
+	private bool ToggleRowSelection(MouseEventArgs args) {
+		if (!CanInteractWithCommittedRows)
+			return false;
+
+		var position = _grid.PositionAtPoint(args.Location);
+		if (position.IsEmpty() || !_rowToEntityMap.ContainsKey(position.Row))
+			return false;
+
+		if (_selectedRowOnMouseDown != position.Row) {
+			// The click selects the row, and edits the cell as well where one click is all that editing takes
+			if (CellEditMode != VisualGridCellEditMode.ClickCellDirectly || !EditCellByClick(position))
+				_grid.Selection.SelectRow(position.Row, true);
+			return false;
+		}
+
+		// The row was selected before the click. An editable cell is edited in place, which keeps the row selected
+		if (EditCellByClick(position))
+			return false;
+		if (SelectedRowClick == VisualGridSelectedRowClick.Deselect) {
+			_grid.Selection.ResetSelection(false);
+			return false;
+		}
+
+		// Any other cell opens the record when the grid can.
+		return CanEditEntities;
+	}
+
+	// Applies a left click in a grid whose clicks do not toggle rows and that edits with a second click: SourceGrid has selected the
+	// row, and a click on an editable cell of a row that was selected before the click edits that cell.
+	private void EditCellOfSelectedRow(MouseEventArgs args) {
 		if (!CanInteractWithCommittedRows)
 			return;
 
 		var position = _grid.PositionAtPoint(args.Location);
-		if (position.IsEmpty() || !_rowToEntityMap.ContainsKey(position.Row))
-			return;
+		if (!position.IsEmpty() && _rowToEntityMap.ContainsKey(position.Row) && _selectedRowOnMouseDown == position.Row)
+			EditCellByClick(position);
+	}
 
-		if (_selectedRowOnMouseDown == position.Row)
-			_grid.Selection.ResetSelection(false);
-		else
-			_grid.Selection.SelectRow(position.Row, true);
+	// Edits a cell in place for a left click, and remembers the cell for the double click that the click may begin.
+	private bool EditCellByClick(Position position) {
+		if (!TryStartCellEdit(position))
+			return false;
+		_lastClickEditedCell = position;
+		return true;
 	}
 
 	private async void DeselectToolStripMenuItem_Click(object sender, EventArgs args) {

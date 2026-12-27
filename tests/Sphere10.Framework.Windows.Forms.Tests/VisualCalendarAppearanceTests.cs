@@ -151,7 +151,7 @@ public class VisualCalendarAppearanceTests {
 	private static SourceGrid.Cells.Views.Cell View(SourceGrid.Grid grid, int row, int column) => (SourceGrid.Cells.Views.Cell)grid[row, column].View;
 
 	// A schedule with the saturated colours, multi-line details and lengths that the sample generator produces.
-	private static MyVisualCalendarDataSource CreateSchedule() {
+	internal static MyVisualCalendarDataSource CreateSchedule() {
 		var source = new MyVisualCalendarDataSource();
 		var day = source.StartTime;
 		var colors = new[] { Color.Magenta, Color.Red, Color.Gold, Color.OrangeRed, Color.DeepPink, Color.DodgerBlue, Color.LimeGreen, Color.DarkOrange };
@@ -201,7 +201,7 @@ public class VisualCalendarAppearanceTests {
 	}
 
 	// Each case owns a real UI dispatcher off-screen, closes stray dialogs and restores the caller's context.
-	private static void RunWithMessageLoop(Func<Form, Task> test) {
+	internal static void RunWithMessageLoop(Func<Form, Task> test) {
 		Exception failure = null;
 		var previous = SynchronizationContext.Current;
 		using var context = new WindowsFormsSynchronizationContext();

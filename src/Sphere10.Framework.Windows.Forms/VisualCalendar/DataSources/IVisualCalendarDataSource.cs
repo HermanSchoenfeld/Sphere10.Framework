@@ -26,5 +26,12 @@ public interface IVisualCalendarDataSource {
 	IEnumerable<Appointment> GetAppointments(AppointmentColumn column);
 
 	bool IsTimeAvailable(AppointmentColumn column, Appointment appointment, DateTime startTime, DateTime endTime);
+
+	/// <summary>Says whether an appointment being dragged can be dropped on a column at a time, and in words what dropping does or why it
+	/// is refused. The calendar shows the words above the dragged appointment, and writes its own where the source gives none. The
+	/// answer also decides the drop itself: the calendar performs none on a place this refuses, and asks <see cref="IsTimeAvailable"/>
+	/// only through this method. A source that does not implement this answers from <see cref="IsTimeAvailable"/>, without words.</summary>
+	AppointmentDropAssessment AssessDrop(Appointment appointment, AppointmentColumn sourceColumn, AppointmentColumn destColumn, DateTime startTime, DateTime endTime)
+		=> IsTimeAvailable(destColumn, appointment, startTime, endTime) ? AppointmentDropAssessment.Accept() : AppointmentDropAssessment.Refuse();
 }
 
