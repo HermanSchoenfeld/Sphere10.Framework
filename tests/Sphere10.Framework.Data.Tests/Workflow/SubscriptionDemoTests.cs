@@ -11,8 +11,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>
 /// Runs the subscription workflow of the library's design demo from start to end on the engine, once left alone and once cancelled by
@@ -119,9 +120,14 @@ public class SubscriptionDemoTests {
 		quick.SubscriptionDuration = TimeSpan.FromMilliseconds(900);
 		quick.ReminderPeriod = TimeSpan.FromMilliseconds(300);
 		quick.ReminderOffset = TimeSpan.FromMilliseconds(300);
-		run.Orchestrator.StartWorkflow(SubscriptionTrigger.New, quick, out var quickID);
-		await run.WhenAtStepAsync(quickID, 5);
-		Assert.That(await run.Orchestrator.ReadStateAsync<WorkflowData, string[]>(quickID, state => state.Emails.ToArray()), Is.EqualTo(new[] { "Begin", "Reminder" }));
+
+		// Its arrival at the second Delay is held until its state is read, so a slow machine cannot let it wake first
+		Guid quickID;
+		using (var reminded = run.HoldWhen((_, status, step) => status == WorkflowStatus.Active && step == 5)) {
+			run.Orchestrator.StartWorkflow(SubscriptionTrigger.New, quick, out quickID);
+			Assert.That(await reminded.Reached, Is.EqualTo(quickID));
+			Assert.That(await run.Orchestrator.ReadStateAsync<WorkflowData, string[]>(quickID, state => state.Emails.ToArray()), Is.EqualTo(new[] { "Begin", "Reminder" }));
+		}
 		await run.WhenAsync(quickID, WorkflowStatus.Completed);
 		Assert.That(cancellations, Is.Empty);
 

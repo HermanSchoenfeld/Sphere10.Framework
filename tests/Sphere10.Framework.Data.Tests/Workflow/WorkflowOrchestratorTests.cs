@@ -14,8 +14,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>
 /// Runs workflows on an orchestrator over a folder: starts, steps, triggers, failures with their rollback, the schedule, and what is left
@@ -363,16 +364,22 @@ public class WorkflowOrchestratorTests {
 		Assert.That(Directory.GetFileSystemEntries(folder).Select(Path.GetFileName), Is.EqualTo(new[] { "scheduler.db" }));
 	}
 
-	/// <summary>TerminateWorkflow deletes a sleeping instance and takes it off the schedule.</summary>
+	/// <summary>
+	/// TerminateWorkflow deletes a sleeping instance and takes it off the schedule. The instance's arrival at its Delay is held until it is
+	/// terminated, so a slow machine cannot let it wake first.
+	/// </summary>
 	[Test]
 	public async Task TerminateWorkflow_DeletesASleepingInstance() {
 		var folder = OrchestratorRun.NewFolder(out var cleanup);
 		using var scope = cleanup;
 		var definition = SampleWorkflows.Sleeper();
 		await using (var run = new OrchestratorRun(folder, definition)) {
-			run.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromMilliseconds(400) }, out var id);
-			await run.WhenAtStepAsync(id, 2);
-			Assert.That(await run.Orchestrator.TerminateWorkflowAsync(id), Is.True);
+			Guid id;
+			using (var asleep = run.HoldWhen((_, status, step) => status == WorkflowStatus.Active && step == 2)) {
+				run.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromMilliseconds(400) }, out id);
+				Assert.That(await asleep.Reached, Is.EqualTo(id));
+				Assert.That(await run.Orchestrator.TerminateWorkflowAsync(id), Is.True);
+			}
 			Assert.That(await run.Orchestrator.TerminateWorkflowAsync(id), Is.False);
 			Assert.That(await run.Orchestrator.GetWorkflowsAsync(WorkflowStatus.Active), Is.Empty);
 
@@ -504,12 +511,14 @@ public class WorkflowOrchestratorTests {
 	/// <summary>A sleeping instance is put on the schedule again at the next start and wakes on time.</summary>
 	[Test]
 	public async Task SleepingInstance_SurvivesARestart_AndWakes() {
-		// An instance that went to sleep before the orchestrator stopped
+		// An instance that went to sleep before the orchestrator stopped. The orchestrator stops as the instance arrives at its Delay, so a
+		// slow machine cannot let it wake before the restart.
 		var folder = OrchestratorRun.NewFolder(out var cleanup);
 		using var scope = cleanup;
 		var definition = SampleWorkflows.Sleeper();
 		Guid id;
 		await using (var first = new OrchestratorRun(folder, definition)) {
+			first.ShutDownWhen((_, status, step) => status == WorkflowStatus.Active && step == 2);
 			first.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromSeconds(1) }, out id);
 			await first.WhenAtStepAsync(id, 2);
 		}
@@ -526,18 +535,20 @@ public class WorkflowOrchestratorTests {
 	/// <summary>ImportFrom copies the instances of another folder into a new one, where they continue, also with another state class.</summary>
 	[Test]
 	public async Task ImportFrom_CopiesInstancesIntoANewFolder([Values] bool convertState) {
-		// A folder with an instance that sleeps for a second, one that sleeps for an hour and a suspended one
+		// A folder with an instance that sleeps for a second, one that sleeps for an hour and a suspended one. The one that sleeps for a second
+		// goes to sleep last, and the orchestrator stops as it arrives at its Delay, so a slow machine cannot let it wake before the copy.
 		var folder = OrchestratorRun.NewFolder(out var cleanup);
 		using var scope = cleanup;
 		var broken = true;
 		Guid sleeping, resting, suspended;
 		await using (var first = new OrchestratorRun(folder, SampleWorkflows.Sleeper(), SampleWorkflows.Failing(() => broken, null))) {
-			first.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromSeconds(1), Count = 3 }, out sleeping);
 			first.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromHours(1), Count = 4 }, out resting);
 			first.Orchestrator.StartWorkflow("Failing", new TestState(), out suspended);
-			await first.WhenAtStepAsync(sleeping, 2);
 			await first.WhenAtStepAsync(resting, 2);
 			await first.WhenAsync(suspended, WorkflowStatus.Suspended);
+			first.ShutDownWhen((id, status, step) => id != resting && id != suspended && status == WorkflowStatus.Active && step == 2);
+			first.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromSeconds(1), Count = 3 }, out sleeping);
+			await first.WhenAtStepAsync(sleeping, 2);
 		}
 
 		// The next build has one more workflow, and with a converter its Sleeper workflow has changed its state class

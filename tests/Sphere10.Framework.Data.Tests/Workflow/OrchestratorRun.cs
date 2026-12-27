@@ -10,10 +10,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>
 /// A running orchestrator over a folder, for one test. It remembers every committed unit of work the orchestrator announced, so a test can
@@ -100,6 +102,33 @@ internal sealed class OrchestratorRun : IAsyncDisposable {
 			return _changes.Count(change => change.ID == id && change.Status == status);
 	}
 
+	/// <summary>
+	/// Asks the orchestrator to stop from inside its announcement of the first unit of work that meets the condition. The instance is put on
+	/// the schedule only after its announcement, so it does not run on this orchestrator again, however long the test takes. A test uses it
+	/// to leave an instance asleep for the next orchestrator over the folder.
+	/// </summary>
+	public void ShutDownWhen(Func<Guid, WorkflowStatus, int, bool> condition) {
+		var hasMet = 0;
+		Orchestrator.WorkflowChanged += (id, status, step) => {
+			if (condition(id, status, step) && Interlocked.Exchange(ref hasMet, 1) == 0)
+				Orchestrator.NotifyShutdown();
+		};
+	}
+
+	/// <summary>
+	/// Holds the orchestrator's announcement of the first unit of work that meets the condition until the hold is disposed. The instance's
+	/// next step waits for the announcement, so a test does what it wants to do while the instance sleeps without racing the instance's
+	/// wake time. The hold lets go by itself after thirty seconds, so a test that fails does not keep its run from ending.
+	/// </summary>
+	public StepHold HoldWhen(Func<Guid, WorkflowStatus, int, bool> condition) {
+		var hold = new StepHold();
+		Orchestrator.WorkflowChanged += (id, status, step) => {
+			if (condition(id, status, step))
+				hold.Hold(id);
+		};
+		return hold;
+	}
+
 	/// <summary>Shuts the orchestrator down and waits until its last unit of work has ended.</summary>
 	public async ValueTask DisposeAsync() {
 		Orchestrator.NotifyShutdown();
@@ -113,6 +142,28 @@ internal sealed class OrchestratorRun : IAsyncDisposable {
 
 	/// <summary>A wait for a unit of work that meets a condition.</summary>
 	private sealed record Waiter(Func<Guid, WorkflowStatus, int, bool> Condition, TaskCompletionSource<bool> Completion);
+
+	/// <summary>An announcement that <see cref="HoldWhen"/> holds. Disposing it lets the announcement end.</summary>
+	internal sealed class StepHold : IDisposable {
+		private readonly TaskCompletionSource<Guid> _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly ManualResetEventSlim _released = new();
+		private int _hasMet;
+
+		/// <summary>Completes with the instance's ID once its announcement is held. A wait of more than thirty seconds fails the test.</summary>
+		public Task<Guid> Reached => _reached.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+		/// <summary>Lets the held announcement end, so the instance runs on. An announcement that comes later is not held.</summary>
+		public void Dispose()
+			=> _released.Set();
+
+		// Holds the first announcement that meets the condition, on the thread that announces it, until the hold is disposed
+		internal void Hold(Guid id) {
+			if (Interlocked.Exchange(ref _hasMet, 1) != 0)
+				return;
+			_reached.TrySetResult(id);
+			_released.Wait(TimeSpan.FromSeconds(30));
+		}
+	}
 
 	#endregion
 }

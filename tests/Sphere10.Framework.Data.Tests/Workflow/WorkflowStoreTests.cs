@@ -14,8 +14,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>
 /// Tests the files the orchestrator keeps its instances in: their names, what a start makes of files that an interrupted process, another
@@ -513,10 +514,15 @@ public class WorkflowStoreTests {
 				hasFailed.Set();
 		});
 		await using var run = new OrchestratorRun(orchestrator);
+
+		// Its arrival at the Delay is held until the file is held, so a slow machine cannot let it wake first
+		using var asleep = run.HoldWhen((_, status, step) => status == WorkflowStatus.Active && step == 2);
 		orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromSeconds(1) }, out var id);
-		await run.WhenAtStepAsync(id, 2);
-		using (File.Open(files.GetFilePath(id), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+		await asleep.Reached;
+		using (File.Open(files.GetFilePath(id), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+			asleep.Dispose();
 			Assert.That(hasFailed.Wait(Limit), Is.True);
+		}
 
 		// It completes without being suspended
 		await run.WhenAsync(id, WorkflowStatus.Completed);

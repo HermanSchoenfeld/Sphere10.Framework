@@ -13,8 +13,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>
 /// Tests what happens at the same time on one orchestrator: several instances side by side, calls while a step runs, starts while the
@@ -269,19 +270,27 @@ public class WorkflowConcurrencyTests {
 				.Execute(_ => log.Add("trigger"))
 			)
 			.Build();
+
+		// The instance's arrival at the Delay is held until the handler of the trigger runs, so a slow machine cannot let it wake before the
+		// trigger. It falls due while that handler is busy.
 		var orchestrator = OrchestratorRun.Create(folder, definition);
+		OrchestratorRun.StepHold asleep = null;
 		orchestrator.WorkflowChanged += (_, _, _) => {
 			if (log.LastOrDefault() != "trigger" || Interlocked.Exchange(ref isHandled, 1) != 0)
 				return;
+			asleep.Dispose();
 			Thread.Sleep(2000);
 			log.Add("handler");
 		};
 		await using var run = new OrchestratorRun(orchestrator);
-		orchestrator.StartWorkflow("Handled", new TestState(), out var id);
-		await run.WhenAtStepAsync(id, 1);
+		Guid id;
+		using (asleep = run.HoldWhen((_, status, step) => status == WorkflowStatus.Active && step == 1)) {
+			orchestrator.StartWorkflow("Handled", new TestState(), out id);
+			await asleep.Reached;
 
-		// The step follows the handler, and the instance runs to its end
-		Assert.That(await orchestrator.FireTriggerAsync(id, TestTrigger.Poke), Is.True);
+			// The step follows the handler, and the instance runs to its end
+			Assert.That(await orchestrator.FireTriggerAsync(id, TestTrigger.Poke), Is.True);
+		}
 		await run.WhenAsync(id, WorkflowStatus.Completed);
 		Assert.That(log, Is.EqualTo(new[] { "trigger", "handler", "step" }));
 	}

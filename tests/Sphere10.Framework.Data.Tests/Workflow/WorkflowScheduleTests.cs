@@ -14,8 +14,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Sphere10.Framework.Data;
+using Sphere10.Framework.Data.Workflow;
 
-namespace Sphere10.Framework.Workflow.Tests;
+namespace Sphere10.Framework.Data.Tests.Workflow;
 
 /// <summary>
 /// Tests the scheduler's Object Space: that it holds a job for exactly the instances that sleep, that a start trusts it and reads only the
@@ -148,15 +149,17 @@ public class WorkflowScheduleTests {
 	/// </summary>
 	[Test]
 	public async Task Start_DoesNotOpenSleepingInstances() {
-		// Two sleeping instances, one of them for a second only
+		// Two sleeping instances, one of them for a second only. The orchestrator stops as that one arrives at its Delay, so a slow machine
+		// cannot let it wake before the restart.
 		var folder = OrchestratorRun.NewFolder(out var cleanup);
 		using var scope = cleanup;
 		using var files = new GuidFileStore(folder);
 		Guid sleeping, overdue;
 		await using (var first = new OrchestratorRun(folder, SampleWorkflows.Sleeper())) {
 			first.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromHours(1) }, out sleeping);
-			first.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromSeconds(1) }, out overdue);
 			await first.WhenAtStepAsync(sleeping, 2);
+			first.ShutDownWhen((id, status, step) => id != sleeping && status == WorkflowStatus.Active && step == 2);
+			first.Orchestrator.StartWorkflow("Sleeper", new TestState { Wait = TimeSpan.FromSeconds(1) }, out overdue);
 			await first.WhenAtStepAsync(overdue, 2);
 		}
 		await Task.Delay(1100);
