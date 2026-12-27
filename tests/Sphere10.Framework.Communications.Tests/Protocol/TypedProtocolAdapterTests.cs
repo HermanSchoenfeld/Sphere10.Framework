@@ -355,6 +355,63 @@ public class TypedProtocolAdapterTests {
 		Assert.That(received, Is.EqualTo(7));
 	}
 
+	/// <summary>Every runtime request overload without a response callback registers the request handler alone and runs it only at dispatch.</summary>
+	[TestCase(0)]
+	[TestCase(1)]
+	[TestCase(2)]
+	public void RuntimeRequestOverloadsWithoutAResponseCallbackRegisterNoResponseHandler(int overload) {
+		// Each overload registers a callback that counts its calls
+		var calls = 0;
+		var builder = new ProtocolBuilder();
+		switch (overload) {
+			case 0:
+				builder.OnRequest<string, int>(() => {
+					calls++;
+					return 7;
+				});
+				break;
+			case 1:
+				builder.OnRequest<string, int>(request => {
+					calls++;
+					return request.Length;
+				});
+				break;
+			default:
+				builder.OnRequest<string, int>((orchestrator, request) => {
+					Assert.That(orchestrator, Is.SameAs(_orchestrator));
+					calls++;
+					return request.Length;
+				});
+				break;
+		}
+		var protocol = builder.Build();
+		Assert.That(calls, Is.Zero);
+		Assert.That(protocol.Modes[0].ResponseHandlers.Keys, Is.Empty);
+
+		// Dispatch runs the callback once and the handler names the response type
+		Assert.That(protocol.Modes[0].RequestHandlers[typeof(string)].Execute(_orchestrator, "request"), Is.EqualTo(7));
+		Assert.That(protocol.Modes[0].RequestHandlers[typeof(string)].ResponseType, Is.EqualTo(typeof(int)));
+		Assert.That(calls, Is.EqualTo(1));
+	}
+
+	/// <summary>A request added without a response handler keeps the caller's handler and reports no response handler.</summary>
+	[Test]
+	public void RequestsWithoutAResponseHandlerRetainTheirRequestHandler() {
+		// One request is added as a handler instance and one through the child builder
+		var request = new ActionRequestHandler<int, long>((_, value) => value);
+		var protocol = new ProtocolBuilder()
+			.AddRequest(request, out var requestRegistration)
+			.AddRequest<string>(exchange => exchange.HandleRequestWith(text => text.Length), out var exchangeRegistration)
+			.Build();
+
+		// Both registrations are the handlers the mode dispatches to
+		Assert.That(requestRegistration, Is.SameAs(request));
+		Assert.That(protocol.Modes[0].RequestHandlers[typeof(int)], Is.SameAs(request));
+		Assert.That(protocol.Modes[0].RequestHandlers[typeof(string)], Is.SameAs(exchangeRegistration.RequestHandler));
+		Assert.That(exchangeRegistration.ResponseHandler, Is.Null);
+		Assert.That(protocol.Modes[0].ResponseHandlers.Keys, Is.Empty);
+	}
+
 	/// <summary>Replacement handshake composition remains immediate and preserves the last configured value.</summary>
 	[Test]
 	public void HandshakeCompositionReplacesRatherThanAppends() {
@@ -597,12 +654,12 @@ public class TypedProtocolAdapterTests {
 
 		public override bool IsConnectionAlive() => false;
 
-		protected override Task OpenInternal() => Task.CompletedTask;
+		protected override Task OpenInternalAsync() => Task.CompletedTask;
 
-		protected override Task CloseInternal() => Task.CompletedTask;
+		protected override Task CloseInternalAsync() => Task.CompletedTask;
 
-		protected override Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) => Task.FromResult(Array.Empty<byte>());
+		protected override Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) => Task.FromResult(Array.Empty<byte>());
 
-		protected override Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) => Task.FromResult(false);
+		protected override Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) => Task.FromResult(false);
 	}
 }

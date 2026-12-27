@@ -11,13 +11,13 @@ namespace Sphere10.Framework.Communications.Protocols;
 /// <summary>Serializes a <see cref="KademliaFindNodeRequest"/> as the header and the target.</summary>
 public sealed class KademliaFindNodeRequestSerializer : KademliaMessageSerializerBase<KademliaFindNodeRequest> {
 	/// <summary>The target's 20 bytes.</summary>
-	protected override long CalculateBodySize(SerializationContext context, KademliaFindNodeRequest item) => KademliaID.ByteLength;
+	protected override long CalculateBodySize(SerializationContext context, KademliaFindNodeRequest item) => KademliaIDSerializer.Instance.ConstantSize;
 
 	/// <summary>Writes the target.</summary>
 	protected override void SerializeBody(KademliaFindNodeRequest item, EndianBinaryWriter writer, SerializationContext context)
 		=> KademliaIDSerializer.Instance.Serialize(item.Target, writer, context);
 
 	/// <summary>Reads the target.</summary>
-	protected override KademliaFindNodeRequest DeserializeBody(KademliaID senderID, KademliaID randomID, EndianBinaryReader reader, SerializationContext context)
-		=> new() { SenderID = senderID, RandomID = randomID, Target = KademliaIDSerializer.Instance.Deserialize(reader, context) };
+	protected override KademliaFindNodeRequest DeserializeBody(EndianBinaryReader reader, SerializationContext context)
+		=> new() { Target = KademliaIDSerializer.Instance.Deserialize(reader, context) };
 }

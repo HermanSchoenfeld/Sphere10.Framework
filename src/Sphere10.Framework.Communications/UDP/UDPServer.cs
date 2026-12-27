@@ -20,28 +20,43 @@ namespace Sphere10.Framework.Communications;
 /// Serves many peers from one UDP socket, giving every remote endpoint its own <see cref="UDPServerChannel"/> that sends through that socket.
 /// </summary>
 /// <remarks>
-/// <para><see cref="Run"/> binds the socket before it returns its task, so <see cref="LocalEndpoint"/> then names the bound port, including one the
+/// <para><see cref="RunAsync"/> binds the socket before it returns its task, so <see cref="LocalEndpoint"/> then names the bound port, including one the
 /// system chose for port 0, and a bind failure is thrown to the caller. The loop routes each datagram to its endpoint's channel until <see cref="Stop"/>
 /// or disposal ends it, then closes every channel.</para>
 /// <para>A channel is created when an accepted endpoint sends its first datagram, with the local role <see cref="CommunicationRole.Server"/>, or when
-/// <see cref="GetChannel"/> asks for an endpoint, with the role <see cref="CommunicationRole.Client"/>. <see cref="ChannelCreated"/> is raised before the
-/// new channel carries any datagram, so a handler that attaches a <see cref="ProtocolOrchestrator"/> sees all of its traffic. Handlers run while the
-/// server admits no other channel change and must not call <see cref="GetChannel"/> or <see cref="CloseChannel"/>.</para>
-/// <para><see cref="CloseChannel"/> ends one channel and raises <see cref="ChannelDestroyed"/>, and a later datagram from that endpoint creates a new
-/// channel. Endpoints are compared as given, so an IPv4 peer and its IPv4-mapped IPv6 form are different endpoints.</para>
+/// <see cref="GetChannelAsync"/> asks for an endpoint, with the role <see cref="CommunicationRole.Client"/>. <see cref="ChannelCreated"/> is raised before the
+/// new channel carries any datagram, so a handler that attaches a <see cref="ProtocolOrchestrator"/> sees all of its traffic. <see cref="MaxChannels"/>
+/// and <see cref="MaxChannelsPerAddress"/> bound the channels. The server closes no channel by itself, so a server that faces untrusted peers sets both
+/// and closes idle channels, as <c>KademliaNode</c> does.</para>
+/// <para>An owner that closes an idle channel retires it first with <see cref="ProtocolChannel.TryRetire"/>, which fails while the channel is in use,
+/// and passes it to <see cref="CloseChannelAsync"/> only if that succeeded. A channel is in use from the arrival of a datagram until its handlers have
+/// it, and for as long as a <see cref="ProtocolOrchestrator"/> is answering it, so such a close cuts off no answer. A datagram that arrives for a
+/// retired channel is not given to it. The server closes that channel and gives the datagram to a new one.</para>
+/// <para>A channel is forgotten as soon as it starts closing, whether <see cref="CloseChannelAsync"/>, its own <see cref="ProtocolChannel.CloseAsync"/> or a
+/// <see cref="ProtocolOrchestrator.FinishAsync"/> closed it, and <see cref="ChannelDestroyed"/> is raised once it has closed. A later datagram from that
+/// endpoint creates a new channel. Endpoints are compared as given, so an IPv4 peer and its IPv4-mapped IPv6 form are different endpoints and
+/// addresses.</para>
+/// <para>The server makes one channel change at a time. Handlers of <see cref="ChannelCreated"/>, and of <see cref="ChannelDestroyed"/> when
+/// <see cref="CloseChannelAsync"/> closed the channel, run during that change, so a handler that calls <see cref="GetChannelAsync"/> or
+/// <see cref="CloseChannelAsync"/>, or waits for work that does, deadlocks the server. Start such work on its own task without waiting for it. The
+/// channels that <see cref="Stop"/> closes are forgotten first, outside any change.</para>
 /// </remarks>
 public class UDPServer : AsyncDisposable {
 	// Windows reports a datagram that reached no listener on the socket's next receive unless this control code turns the report off
 	private const int SIO_UDP_CONNRESET = -1744830452;
 
-	/// <summary>Raised on the creating thread for a new channel, before the channel carries any datagram.</summary>
+	/// <summary>
+	/// Raised on the creating thread for a new channel, before the channel carries any datagram. A handler must not call <see cref="GetChannelAsync"/> or
+	/// <see cref="CloseChannelAsync"/>, or wait for work that does.
+	/// </summary>
 	public event EventHandlerEx<UDPServerChannel> ChannelCreated;
 
-	/// <summary>Raised after a channel has been closed and forgotten.</summary>
+	/// <summary>Raised once for every channel, on the thread that closed it, after it has been forgotten and closed.</summary>
 	public event EventHandlerEx<UDPServerChannel> ChannelDestroyed;
 
 	private readonly IPEndPoint _requestedEndpoint;
 	private readonly SynchronizedDictionary<IPEndPoint, UDPServerChannel> _channels;
+	private readonly Dictionary<IPAddress, int> _addressChannels;
 	private readonly AsyncSynchronizedGate _channelChanges;
 	private readonly Synchronized<ServerRun> _run;
 
@@ -50,12 +65,15 @@ public class UDPServer : AsyncDisposable {
 		: this(new IPEndPoint(IPAddress.Any, port)) {
 	}
 
-	/// <summary>Creates a server that will listen on <paramref name="localEndpoint"/>, whose port 0 lets the system choose a port when <see cref="Run"/> binds.</summary>
+	/// <summary>
+	/// Creates a server that will listen on <paramref name="localEndpoint"/>, whose port 0 lets the system choose a port when <see cref="RunAsync"/> binds.
+	/// </summary>
 	public UDPServer(IPEndPoint localEndpoint) {
 		// The server starts stopped and without channels
 		Guard.ArgumentNotNull(localEndpoint, nameof(localEndpoint));
 		_requestedEndpoint = localEndpoint;
 		_channels = new SynchronizedDictionary<IPEndPoint, UDPServerChannel>();
+		_addressChannels = new Dictionary<IPAddress, int>();
 		_channelChanges = new AsyncSynchronizedGate();
 		_run = new Synchronized<ServerRun>(null);
 	}
@@ -80,13 +98,19 @@ public class UDPServer : AsyncDisposable {
 
 	/// <summary>
 	/// The most channels the server keeps at once, which is unlimited by default. While the server has this many, a datagram from a new endpoint is
-	/// dropped and <see cref="GetChannel"/> fails with a <see cref="ProtocolException"/>.
+	/// dropped and <see cref="GetChannelAsync"/> fails with a <see cref="ProtocolException"/>.
 	/// </summary>
 	public int MaxChannels { get; init; } = int.MaxValue;
 
+	/// <summary>
+	/// The most channels the server keeps at once for the endpoints of one IP address, which is unlimited by default. While an address has this many, a
+	/// datagram from a new endpoint of that address is dropped and <see cref="GetChannelAsync"/> fails with a <see cref="ProtocolException"/>.
+	/// </summary>
+	public int MaxChannelsPerAddress { get; init; } = int.MaxValue;
+
 	/// <summary>Binds the socket, then routes datagrams to their channels until <see cref="Stop"/> or disposal, and finally closes every channel.</summary>
 	/// <remarks>The socket is bound before this method returns, so a bind failure is thrown here rather than from the returned task.</remarks>
-	public Task Run() {
+	public Task RunAsync() {
 		// Bind before returning, so callers can read the bound endpoint at once
 		ServerRun run;
 		using (_run.EnterWriteScope()) {
@@ -119,30 +143,34 @@ public class UDPServer : AsyncDisposable {
 					var routingFailure = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
 						if (!IsEndpointAccepted(datagram.RemoteEndPoint)) {
 							if (_channels.TryGetValue(datagram.RemoteEndPoint, out var withdrawnChannel))
-								await CloseChannel(withdrawnChannel);
+								await CloseChannelAsync(withdrawnChannel);
 							return;
 						}
-						var channel = await GetChannel(datagram.RemoteEndPoint, CommunicationRole.Server);
-						channel?.InjectIncomingBytes(datagram.Buffer);
+						// A channel that was retired takes no datagram, so it is closed and the datagram goes to the endpoint's next channel
+						while (true) {
+							var channel = await GetChannelAsync(datagram.RemoteEndPoint, CommunicationRole.Server);
+							if (channel is null || channel.TryInjectIncomingBytes(datagram.Buffer))
+								break;
+							await CloseChannelAsync(channel);
+						}
 					});
 					if (routingFailure is not null)
 						SystemLog.Exception(routingFailure, $"Failed to route a datagram from {datagram.RemoteEndPoint}");
 				}
 			} finally {
-				// No channel can be created once the run is cleared, then the channels it served are closed one by one and the socket released
+				// No channel can be created once the run is cleared, then the channels it served are closed one by one, which destroys them, and the
+				// socket is released
 				UDPServerChannel[] channels;
 				using (await _channelChanges.EnterScopeAsync()) {
 					_run.Value = null;
 					using (_channels.EnterWriteScope()) {
 						channels = _channels.Values.ToArray();
 						_channels.Clear();
+						_addressChannels.Clear();
 					}
 				}
 				foreach (var channel in channels) {
-					var closeFailure = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
-						await channel.Close();
-						NotifyChannelDestroyed(channel);
-					});
+					var closeFailure = await Tools.Exceptions.ExecuteCapturingExceptionAsync(channel.CloseAsync);
 					if (closeFailure is not null)
 						SystemLog.Exception(closeFailure, $"Failed to close the UDP channel of {channel.Endpoint}");
 				}
@@ -152,7 +180,7 @@ public class UDPServer : AsyncDisposable {
 		});
 	}
 
-	/// <summary>Ends <see cref="Run"/>, which then closes every channel and releases the socket.</summary>
+	/// <summary>Ends <see cref="RunAsync"/>, which then closes every channel and releases the socket.</summary>
 	public void Stop() {
 		// Only a running server stops, and its loop releases what it holds
 		var run = _run.Value;
@@ -162,20 +190,18 @@ public class UDPServer : AsyncDisposable {
 
 	/// <summary>Returns the channel of <paramref name="remoteEndpoint"/>, creating, opening and announcing it first when there is none.</summary>
 	/// <remarks>A channel created here has the local role <see cref="CommunicationRole.Client"/>. The server must be running.</remarks>
-	public Task<UDPServerChannel> GetChannel(IPEndPoint remoteEndpoint) => GetChannel(remoteEndpoint, CommunicationRole.Client);
+	public Task<UDPServerChannel> GetChannelAsync(IPEndPoint remoteEndpoint) => GetChannelAsync(remoteEndpoint, CommunicationRole.Client);
 
-	/// <summary>Closes <paramref name="channel"/>, forgets it and raises <see cref="ChannelDestroyed"/>. A channel that was already closed is left alone.</summary>
-	public async Task CloseChannel(UDPServerChannel channel) {
-		// Only the channel still registered for its endpoint is closed here, as one channel change
+	/// <summary>
+	/// Closes <paramref name="channel"/>, which forgets it and raises <see cref="ChannelDestroyed"/>. A channel that the server already forgot is left
+	/// alone.
+	/// </summary>
+	public async Task CloseChannelAsync(UDPServerChannel channel) {
+		// Only the channel still registered for its endpoint is closed here, as one channel change, and its close forgets it
 		Guard.ArgumentNotNull(channel, nameof(channel));
 		using (await _channelChanges.EnterScopeAsync()) {
-			using (_channels.EnterWriteScope()) {
-				if (!_channels.TryGetValue(channel.Endpoint, out var registered) || !ReferenceEquals(registered, channel))
-					return;
-				_channels.Remove(channel.Endpoint);
-			}
-			await channel.Close();
-			NotifyChannelDestroyed(channel);
+			if (_channels.TryGetValue(channel.Endpoint, out var registered) && ReferenceEquals(registered, channel))
+				await channel.CloseAsync();
 		}
 	}
 
@@ -216,26 +242,37 @@ public class UDPServer : AsyncDisposable {
 
 	/// <summary>
 	/// Returns the channel of <paramref name="remoteEndpoint"/>, creating, opening and announcing it with <paramref name="localRole"/> first when there is
-	/// none. A datagram from a new endpoint at <see cref="MaxChannels"/> gets null.
+	/// none. A datagram from a new endpoint at <see cref="MaxChannels"/> or at its address's <see cref="MaxChannelsPerAddress"/> gets null.
 	/// </summary>
-	private async Task<UDPServerChannel> GetChannel(IPEndPoint remoteEndpoint, CommunicationRole localRole) {
+	private async Task<UDPServerChannel> GetChannelAsync(IPEndPoint remoteEndpoint, CommunicationRole localRole) {
 		// Most datagrams belong to a channel that already exists
 		Guard.ArgumentNotNull(remoteEndpoint, nameof(remoteEndpoint));
 		if (_channels.TryGetValue(remoteEndpoint, out var channel))
 			return channel;
 
 		// Channels are created one at a time and published only once their handlers are attached, so no datagram reaches a channel before them.
-		// At the channel limit a datagram from a new endpoint gets no channel, and a channel asked for is refused.
+		// At either limit a datagram from a new endpoint gets no channel, and a channel asked for is refused. Only this change adds channels, so the
+		// counts cannot rise between the check and the addition.
 		using (await _channelChanges.EnterScopeAsync()) {
 			if (_channels.TryGetValue(remoteEndpoint, out channel))
 				return channel;
 			Guard.Ensure(Running, "Not running");
-			if (_channels.Count >= MaxChannels)
-				return localRole == CommunicationRole.Server ? null : throw new ProtocolException($"The server already has its limit of {MaxChannels} channels");
+			string refusal;
+			using (_channels.EnterReadScope())
+				refusal = _channels.Count >= MaxChannels
+					? $"The server already has its limit of {MaxChannels} channels"
+					: _addressChannels.GetValueOrDefault(remoteEndpoint.Address) >= MaxChannelsPerAddress
+						? $"The server already has its limit of {MaxChannelsPerAddress} channels for {remoteEndpoint.Address}"
+						: null;
+			if (refusal is not null)
+				return localRole == CommunicationRole.Server ? null : throw new ProtocolException(refusal);
 			channel = new UDPServerChannel(this, remoteEndpoint, localRole);
-			await channel.Open();
+			await channel.OpenAsync();
 			NotifyChannelCreated(channel);
-			_channels.Add(remoteEndpoint, channel);
+			using (_channels.EnterWriteScope()) {
+				_channels.Add(remoteEndpoint, channel);
+				_addressChannels[remoteEndpoint.Address] = _addressChannels.GetValueOrDefault(remoteEndpoint.Address) + 1;
+			}
 			return channel;
 		}
 	}
@@ -248,11 +285,13 @@ public class UDPServer : AsyncDisposable {
 	/// </summary>
 	public class UDPServerChannel : ProtocolChannel {
 		private readonly UDPServer _server;
+		private readonly Synchronized<bool> _destroyed;
 
 		/// <summary>Creates the channel of <paramref name="endpoint"/> on <paramref name="server"/>.</summary>
 		internal UDPServerChannel(UDPServer server, IPEndPoint endpoint, CommunicationRole localRole) {
 			// The server owns the socket the channel sends through
 			_server = server;
+			_destroyed = new Synchronized<bool>(false);
 			Endpoint = endpoint;
 			LocalRole = localRole;
 		}
@@ -268,28 +307,57 @@ public class UDPServer : AsyncDisposable {
 		/// <summary>An open channel can send, for UDP has no connection to lose.</summary>
 		public override bool IsConnectionAlive() => State == ProtocolChannelState.Open;
 
-		/// <summary>Raises the received bytes of a datagram the server routed to this channel.</summary>
-		internal void InjectIncomingBytes(byte[] bytes) {
-			// An empty datagram carries nothing to raise
-			if (bytes?.Length > 0)
-				NotifyReceivedBytes(bytes);
+		/// <summary>Raises the received bytes of a datagram the server routed to this channel, unless the channel is retired.</summary>
+		/// <returns>False when the channel is retired, in which case nothing was raised.</returns>
+		internal bool TryInjectIncomingBytes(byte[] bytes) {
+			// The channel is in use while the datagram is handed over, so it is not retired between the check and the raising. An empty datagram
+			// carries nothing to raise.
+			if (!TryEnterUseScope(out var use))
+				return false;
+			using (use)
+				if (bytes?.Length > 0)
+					NotifyReceivedBytes(bytes);
+			return true;
 		}
 
 		/// <summary>Nothing to open, for the server owns the socket.</summary>
-		protected override Task OpenInternal() => Task.CompletedTask;
+		protected override Task OpenInternalAsync() => Task.CompletedTask;
 
 		/// <summary>Nothing to close, for the server owns the socket.</summary>
-		protected override Task CloseInternal() => Task.CompletedTask;
+		protected override Task CloseInternalAsync() => Task.CompletedTask;
+
+		/// <summary>Has the server forget the channel as it starts closing, however the close began, so its endpoint's next datagram gets a new channel.</summary>
+		protected override void OnClosing() {
+			// A channel that the server replaced or cleared is no longer registered, and its place for its address is given back with it
+			using (_server._channels.EnterWriteScope()) {
+				if (!_server._channels.TryGetValue(Endpoint, out var registered) || !ReferenceEquals(registered, this))
+					return;
+				_server._channels.Remove(Endpoint);
+				if (--_server._addressChannels[Endpoint.Address] == 0)
+					_server._addressChannels.Remove(Endpoint.Address);
+			}
+		}
+
+		/// <summary>Raises the server's <see cref="ChannelDestroyed"/> once the channel has closed, even when two closes overlap.</summary>
+		protected override void OnClosed() {
+			// Only the first close announces the channel
+			using (_destroyed.EnterWriteScope()) {
+				if (_destroyed.Value)
+					return;
+				_destroyed.Value = true;
+			}
+			_server.NotifyChannelDestroyed(this);
+		}
 
 		/// <summary>Starts no loop, for the server routes this channel's datagrams to it.</summary>
 		protected override void StartReceiveLoop() {
 		}
 
 		/// <summary>Never called, since the channel runs no receive loop.</summary>
-		protected override Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) => throw new NotSupportedException();
+		protected override Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
 
 		/// <summary>Sends one datagram to <see cref="Endpoint"/> through the server's socket, and fails when the server has stopped.</summary>
-		protected override async Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
+		protected override async Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
 			// A stopped server has no socket, and a send that fails or is cut short reports false
 			var run = _server._run.Value;
 			if (run is null)
@@ -302,7 +370,7 @@ public class UDPServer : AsyncDisposable {
 		}
 	}
 
-	/// <summary>The state of one <see cref="Run"/>: the bound socket and endpoint, the trigger that stops it and the completion raised when it has ended.</summary>
+	/// <summary>The state of one <see cref="RunAsync"/>: the bound socket and endpoint, the trigger that stops it and the completion raised when it has ended.</summary>
 	/// <param name="Socket">The bound socket every channel sends through.</param>
 	/// <param name="LocalEndpoint">The endpoint the socket is bound to.</param>
 	/// <param name="StopTrigger">Cancelled to end the run.</param>

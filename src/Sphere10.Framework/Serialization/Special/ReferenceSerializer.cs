@@ -41,6 +41,18 @@ public sealed class ReferenceSerializer<TItem> : ItemSerializerDecorator<TItem> 
 
 	public override bool SupportsNull => true;
 
+	/// <summary>
+	/// Whether every item takes the same count of bytes, which holds only for a serializer that writes neither nulls nor references around a value
+	/// of constant size. A null is the discriminator byte alone and a reference is that byte and an index, so neither has the size of a value.
+	/// </summary>
+	public override bool IsConstantSize => !_supportsNull && !_supportsReferences && Internal.IsConstantSize;
+
+	/// <summary>The discriminator byte and the value's constant size, or -1 when items differ in size.</summary>
+	public override long ConstantSize => IsConstantSize ? sizeof(byte) + Internal.ConstantSize : -1;
+
+	/// <summary>The byte that tells a null, a value and a reference apart, which is all that a null takes and which precedes everything else.</summary>
+	internal override long MinimumSize => sizeof(byte);
+
 	/// <summary>The original reference handling flags supplied at construction, retained for serializer reconstruction.</summary>
 	public ReferenceSerializerMode Mode { get; }
 

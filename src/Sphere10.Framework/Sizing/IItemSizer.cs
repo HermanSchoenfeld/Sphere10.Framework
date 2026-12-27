@@ -22,6 +22,13 @@ public interface IItemSizer {
 
 	long ConstantSize { get; }
 
+	/// <summary>
+	/// The fewest bytes that any item serializes to, or zero when no minimum is known. A reader divides the bytes left in a stream by it to refuse an
+	/// announced count of items that the stream cannot hold, so a value above the size of some item would make valid data unreadable. Only the
+	/// Framework's own serializers state one.
+	/// </summary>
+	internal long MinimumSize => 0;
+
 	long PackedCalculateTotalSize(SerializationContext context, IEnumerable<object> items, bool calculateIndividualItems, out long[] itemSizes);
 
 	long PackedCalculateSize(SerializationContext context, object item);

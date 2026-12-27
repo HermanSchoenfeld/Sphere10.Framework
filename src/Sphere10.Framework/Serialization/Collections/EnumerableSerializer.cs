@@ -13,9 +13,16 @@ namespace Sphere10.Framework;
 
 public sealed class EnumerableSerializer<T> : CollectionSerializerBase<IEnumerable<T>, T> {
 
-	public EnumerableSerializer(IItemSerializer<T> itemSerializer, SizeDescriptorStrategy sizeDescriptorStrategy) 
+	public EnumerableSerializer(IItemSerializer<T> itemSerializer, SizeDescriptorStrategy sizeDescriptorStrategy)
 		: base(itemSerializer, sizeDescriptorStrategy) {
 	}
+
+	/// <summary>
+	/// Reads the enumerable back as an array. An array cannot grow in place as the collections of the base class do, so it is built as
+	/// <see cref="ArraySerializer{T}"/> builds one, which reserves it in full only when the stream is known to hold the announced count of items.
+	/// </summary>
+	public override IEnumerable<T> Deserialize(EndianBinaryReader reader, SerializationContext context)
+		=> ArraySerializer<T>.DeserializeItems(SizeSerializer, ItemSerializer, ShouldNotifyInstanceActivation, reader, context);
 
 	protected override long GetLength(IEnumerable<T> collection) => collection.LongCount();
 

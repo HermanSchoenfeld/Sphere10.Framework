@@ -9,7 +9,7 @@
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Asks a node for the value of a key, or else for the contacts it knows closest to the key, which is the paper's FIND_VALUE.</summary>
-public sealed class KademliaFindValueRequest : KademliaMessage {
+public sealed record KademliaFindValueRequest : KademliaMessage {
 	/// <summary>The key whose value is sought.</summary>
 	public KademliaID Key { get; init; }
 }

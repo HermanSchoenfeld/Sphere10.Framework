@@ -25,10 +25,25 @@ namespace Sphere10.Framework.Communications.Protocols;
 /// Without a replacement a stale contact stays, as the paper advises, so a node whose own network fails keeps its table.
 /// <see cref="GetClosestAnsweringContacts"/> leaves out every contact whose last request failed, so a node does not name contacts that stopped
 /// answering to its peers.</para>
-/// <para>An identifier keeps the endpoint it was first seen at until it leaves the table, so a node cannot take another node's place by sending its
-/// identifier from elsewhere.</para>
+/// <para>A contact enters the table only once it has answered a request of the node, so a request whose source address or identifier was forged adds
+/// nothing. <see cref="Add"/> returns <see cref="KademliaContactAdmission.Unverified"/> for a contact that only sent a request, and the node checks it
+/// with a ping. An identifier keeps its endpoint while its contact answers, so no node can take another's place by sending its identifier from
+/// elsewhere. Once a request to the contact has failed, another endpoint that answers for the identifier takes its place, so a node whose address
+/// changed is not shut out.</para>
 /// </remarks>
 public sealed class KademliaRoutingTable : SynchronizedObject {
+	/// <summary>
+	/// Raised when a contact has entered a bucket, with that contact. The table raises it after the change and outside its lock, on the thread
+	/// that made the change, so a subscriber reads the table's state from the table and does not rebuild it from the order of the events.
+	/// </summary>
+	public event EventHandlerEx<KademliaContact> ContactAdded;
+
+	/// <summary>
+	/// Raised when a contact has left a bucket because another took its place, with the contact that left. It is raised as
+	/// <see cref="ContactAdded"/> is, which follows it for the contact that took the place.
+	/// </summary>
+	public event EventHandlerEx<KademliaContact> ContactRemoved;
+
 	private readonly KademliaSettings _settings;
 	private readonly TimeProvider _timeProvider;
 	private readonly List<Bucket> _buckets;
@@ -57,6 +72,15 @@ public sealed class KademliaRoutingTable : SynchronizedObject {
 		}
 	}
 
+	/// <summary>A snapshot of the contacts in the buckets, not counting replacements, in no particular order.</summary>
+	public KademliaContact[] Contacts {
+		get {
+			// The contacts are copied under one lock
+			using (EnterReadScope())
+				return _buckets.SelectMany(x => x.Entries).Select(x => x.Contact).ToArray();
+		}
+	}
+
 	/// <summary>A snapshot of the buckets, ordered by prefix.</summary>
 	public KademliaBucket[] Buckets {
 		get {
@@ -71,41 +95,54 @@ public sealed class KademliaRoutingTable : SynchronizedObject {
 	private DateTime Now => _timeProvider.GetUtcNow().UtcDateTime;
 
 	/// <summary>
-	/// Records that <paramref name="contact"/> was seen, which adds it to its bucket, splits a full bucket where the rules allow or keeps the contact
-	/// as a replacement.
+	/// Records that <paramref name="contact"/> was seen, which adds an answering contact to its bucket, splits a full bucket where the rules allow or
+	/// keeps the contact as a replacement.
 	/// </summary>
 	/// <param name="contact">The contact that sent a message.</param>
+	/// <param name="answered">Whether the contact answered a request of the node, which proves its endpoint, rather than only sending a request.</param>
 	/// <param name="leastRecentlySeen">For <see cref="KademliaContactAdmission.Pending"/> the bucket's least recently seen contact, which the node should
 	/// ping, otherwise null.</param>
-	public KademliaContactAdmission Add(KademliaContact contact, out KademliaContact leastRecentlySeen) {
+	public KademliaContactAdmission Add(KademliaContact contact, bool answered, out KademliaContact leastRecentlySeen) {
 		// The node itself never enters its table
 		Guard.ArgumentNotNull(contact, nameof(contact));
 		leastRecentlySeen = null;
 		if (contact.ID == OwnID)
 			return KademliaContactAdmission.Refused;
+		KademliaContactAdmission? admission = null;
+		KademliaContact removed = null;
+		var entered = false;
 		using (EnterWriteScope()) {
-			while (true) {
-				// A known contact becomes the most recently seen, unless it claims another endpoint
+			while (admission is null) {
 				var bucket = _buckets.First(x => x.Covers(contact.ID));
 				var known = bucket.Entries.Find(x => x.Contact.ID == contact.ID);
-				if (known is not null) {
-					if (!known.Contact.Endpoint.Equals(contact.Endpoint))
-						return KademliaContactAdmission.Refused;
+				if (known is not null && known.Contact.Endpoint.Equals(contact.Endpoint)) {
+					// A known contact at its endpoint becomes the most recently seen, and an answer clears its failures
 					bucket.Entries.Remove(known);
 					bucket.Entries.Add(known);
-					known.Failures = 0;
-					return KademliaContactAdmission.Updated;
-				}
-
-				// A bucket with room takes the contact
-				if (bucket.Entries.Count < _settings.BucketCapacity) {
+					if (answered)
+						known.Failures = 0;
+					admission = KademliaContactAdmission.Updated;
+				} else if (known is not null && known.Failures == 0) {
+					// Another endpoint never takes the place of a contact that still answers
+					admission = KademliaContactAdmission.Refused;
+				} else if (!answered) {
+					// A contact the table does not hold, or holds at another endpoint, enters only once it has answered
+					admission = KademliaContactAdmission.Unverified;
+				} else if (known is not null) {
+					// An endpoint that answered takes the place of the failing contact with its identifier
+					bucket.Entries.Remove(known);
+					bucket.Entries.Add(new Entry(contact));
+					removed = known.Contact;
+					entered = true;
+					admission = KademliaContactAdmission.Updated;
+				} else if (bucket.Entries.Count < _settings.BucketCapacity) {
+					// A bucket with room takes the contact
 					bucket.Replacements.RemoveAll(x => x.ID == contact.ID);
 					bucket.Entries.Add(new Entry(contact));
-					return KademliaContactAdmission.Added;
-				}
-
-				// A full bucket splits when it covers the node's own ID or its depth is not a multiple of b, and the contact is placed again
-				if (bucket.Depth < KademliaID.BitLength && (bucket.Covers(OwnID) || bucket.Depth % _settings.DigitBits != 0)) {
+					entered = true;
+					admission = KademliaContactAdmission.Added;
+				} else if (bucket.Depth < KademliaID.BitLength && (bucket.Covers(OwnID) || bucket.Depth % _settings.DigitBits != 0)) {
+					// A full bucket splits when it covers the node's own ID or its depth is not a multiple of b, and the contact is placed again
 					var index = _buckets.IndexOf(bucket);
 					var low = new Bucket(bucket.Prefix, bucket.Depth + 1, bucket.LastLookup);
 					var high = new Bucket(bucket.Prefix.WithBitSet(bucket.Depth), bucket.Depth + 1, bucket.LastLookup);
@@ -115,48 +152,64 @@ public sealed class KademliaRoutingTable : SynchronizedObject {
 						(high.Covers(replacement.ID) ? high : low).Replacements.Add(replacement);
 					_buckets[index] = low;
 					_buckets.Insert(index + 1, high);
-					continue;
-				}
-
-				// A stale contact gives its place to the new one
-				var stale = bucket.Entries.Find(x => x.Failures >= _settings.EvictionLimit);
-				if (stale is not null) {
+				} else if (bucket.Entries.Find(x => x.Failures >= _settings.EvictionLimit) is { } stale) {
+					// A stale contact gives its place to the new one
 					bucket.Entries.Remove(stale);
 					bucket.Replacements.RemoveAll(x => x.ID == contact.ID);
 					bucket.Entries.Add(new Entry(contact));
-					return KademliaContactAdmission.Added;
+					removed = stale.Contact;
+					entered = true;
+					admission = KademliaContactAdmission.Added;
+				} else {
+					// Otherwise the contact waits as the newest replacement, and the least recently seen contact should prove that it still answers
+					bucket.Replacements.RemoveAll(x => x.ID == contact.ID);
+					bucket.Replacements.Insert(0, contact);
+					if (bucket.Replacements.Count > _settings.BucketCapacity)
+						bucket.Replacements.RemoveAt(bucket.Replacements.Count - 1);
+					leastRecentlySeen = bucket.Entries[0].Contact;
+					admission = KademliaContactAdmission.Pending;
 				}
-
-				// Otherwise the contact waits as the newest replacement, and the least recently seen contact should prove that it still answers
-				bucket.Replacements.RemoveAll(x => x.ID == contact.ID);
-				bucket.Replacements.Insert(0, contact);
-				if (bucket.Replacements.Count > _settings.BucketCapacity)
-					bucket.Replacements.RemoveAt(bucket.Replacements.Count - 1);
-				leastRecentlySeen = bucket.Entries[0].Contact;
-				return KademliaContactAdmission.Pending;
 			}
 		}
+
+		// Subscribers hear of the contacts that left and entered the buckets once the table's lock is released
+		if (removed is not null)
+			NotifyContactRemoved(removed);
+		if (entered)
+			NotifyContactAdded(contact);
+		return admission.Value;
 	}
 
 	/// <summary>
-	/// Records that a request to the contact <paramref name="id"/> failed. A contact that fails <see cref="KademliaSettings.EvictionLimit"/> requests in
-	/// a row is stale, and the newest replacement takes its place if its bucket has one.
+	/// Records that a request to <paramref name="contact"/> failed. A contact that fails <see cref="KademliaSettings.EvictionLimit"/> requests in a row is
+	/// stale, and the newest replacement takes its place if its bucket has one.
 	/// </summary>
-	public void RecordFailure(KademliaID id) {
+	/// <remarks>A failure counts only against the contact the table holds at that endpoint, so a request to another endpoint that claims the identifier
+	/// costs the contact nothing.</remarks>
+	public void RecordFailure(KademliaContact contact) {
 		// Only a contact in a bucket counts its failures
+		Guard.ArgumentNotNull(contact, nameof(contact));
+		KademliaContact replacement = null;
 		using (EnterWriteScope()) {
-			var bucket = _buckets.First(x => x.Covers(id));
-			var entry = bucket.Entries.Find(x => x.Contact.ID == id);
+			var bucket = _buckets.First(x => x.Covers(contact.ID));
+			var entry = bucket.Entries.Find(x => x.Contact.Equals(contact));
 			if (entry is null)
 				return;
 			entry.Failures++;
 
 			// A stale contact is replaced only when a replacement exists
 			if (entry.Failures >= _settings.EvictionLimit && bucket.Replacements.Count > 0) {
+				replacement = bucket.Replacements[0];
 				bucket.Entries.Remove(entry);
-				bucket.Entries.Add(new Entry(bucket.Replacements[0]));
+				bucket.Entries.Add(new Entry(replacement));
 				bucket.Replacements.RemoveAt(0);
 			}
+		}
+
+		// Subscribers hear of the replacement once the table's lock is released
+		if (replacement is not null) {
+			NotifyContactRemoved(contact);
+			NotifyContactAdded(replacement);
 		}
 	}
 
@@ -197,6 +250,22 @@ public sealed class KademliaRoutingTable : SynchronizedObject {
 				.OrderBy(x => x.ID ^ target)
 				.Take(count)
 				.ToArray();
+	}
+
+	// Tells the subscribers that a contact entered a bucket
+	private void NotifyContactAdded(KademliaContact contact) => Notify(ContactAdded, contact);
+
+	// Tells the subscribers that a contact left a bucket
+	private void NotifyContactRemoved(KademliaContact contact) => Notify(ContactRemoved, contact);
+
+	// Calls each subscriber on its own, so that one subscriber's failure reaches neither the others nor the request that changed the table
+	private static void Notify(EventHandlerEx<KademliaContact> subscribers, KademliaContact contact) {
+		// An event without subscribers has no list
+		if (subscribers is null)
+			return;
+		foreach (EventHandlerEx<KademliaContact> subscriber in subscribers.GetInvocationList())
+			Tools.Exceptions.Execute(() => subscriber(contact),
+				error => Tools.Exceptions.ExecuteIgnoringException(() => SystemLog.Logger.Exception(error, "A subscriber of a Kademlia routing table failed.")));
 	}
 
 	#region Inner Types

@@ -57,14 +57,14 @@ public class Program {
 				// NOTE: this will open the channel if not already opened and commence the receive loop. It will
 				// handle requests/responses in the background until finished.
 
-				await orchestator.Start();
+				await orchestator.StartAsync();
 
 				// 5. Run for 2 seconds. 
-				// NOTE: we cannot use orchestator.RunToEnd in UDPChannels because channels cannot detect when remote endpoint closes.
+				// NOTE: we cannot use orchestator.RunToEndAsync in UDPChannels because channels cannot detect when remote endpoint closes.
 				await Task.Delay(2000);
 
 				// 6. Finish the client
-				await orchestator.Finish();
+				await orchestator.FinishAsync();
 			});
 
 			var endpoint2 = Task.Run(async () => {
@@ -101,14 +101,14 @@ public class Program {
 				// 4. Start the orchestrator
 				// note: this will open the channel if not already opened and commence the receive loop. It will
 				// handle requests/responses in the background until finished.
-				await orchestator.Start();
+				await orchestator.StartAsync();
 
 				// Let's sleep 200 ms to allow other endpointtask to setup
 				await Task.Delay(200);
 				orchestator.SendMessage(ProtocolDispatchType.Request, new RequestBytes());
 
 				// 5. Finish the client
-				await orchestator.Finish();
+				await orchestator.FinishAsync();
 			});
 
 			await Task.WhenAll(endpoint1, endpoint2);

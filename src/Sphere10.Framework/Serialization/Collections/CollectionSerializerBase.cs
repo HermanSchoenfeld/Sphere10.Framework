@@ -30,6 +30,15 @@ public abstract class CollectionSerializerBase<TCollection, TItem> : ItemSeriali
 	/// </summary>
 	public bool ShouldNotifyInstanceActivation { get; set; }
 
+	/// <summary>The bytes that an empty collection takes, which are those of its count.</summary>
+	internal override long MinimumSize => _sizeSerializer.MinimumSize;
+
+	/// <summary>The serializer of the count that precedes the items.</summary>
+	private protected SizeDescriptorSerializer SizeSerializer => _sizeSerializer;
+
+	/// <summary>The serializer of one item.</summary>
+	private protected IItemSerializer<TItem> ItemSerializer => _itemSerializer;
+
 	public override long CalculateSize(SerializationContext context, TCollection collection) {
 		var sizeSize = _sizeSerializer.CalculateSize(context, GetLength(collection));
 		
@@ -51,9 +60,16 @@ public abstract class CollectionSerializerBase<TCollection, TItem> : ItemSeriali
 			_itemSerializer.Serialize(element, writer, context);
 	}
 
+	/// <summary>
+	/// Reads a count and that many items into a new collection. The count is trusted only as far as the stream holds that many items: a count that the
+	/// bytes left in the stream cannot hold is refused, and a collection whose count nothing vouches for is activated with a first step of capacity and
+	/// grows as its items arrive.
+	/// </summary>
+	/// <exception cref="InvalidDataException">The stream announces a negative count, or one that the bytes left in it cannot hold.</exception>
 	public override TCollection Deserialize(EndianBinaryReader reader, SerializationContext context) {
-		var length = _sizeSerializer.Deserialize(reader, context);
-		var collection = Activate(length);
+		// The count is whatever the stream announces, so it becomes the capacity only when the stream is known to hold that many items
+		var length = _sizeSerializer.DeserializeCount(reader, context, _itemSerializer.MinimumSize, out var reservable);
+		var collection = Activate(reservable);
 		if (ShouldNotifyInstanceActivation)
 			context.SetDeserializingItem(collection);  // needed for cyclic references (items may reference collection)
 		for (var i = 0L; i < length; i++) {
@@ -66,6 +82,10 @@ public abstract class CollectionSerializerBase<TCollection, TItem> : ItemSeriali
 
 	protected abstract long GetLength(TCollection collection);
 
+	/// <summary>
+	/// Creates the collection that the items are set into. The capacity is a hint and may be below the count of the items that follow, because a count
+	/// that the stream cannot vouch for is reserved only in a first step.
+	/// </summary>
 	protected abstract TCollection Activate(long capacity);
 	
 	protected abstract void SetItem(TCollection collection, long index, TItem item);

@@ -19,6 +19,12 @@ public enum KademliaContactAdmission {
 	/// <summary>The contact's bucket is full and cannot split, so the contact waits among the bucket's replacements.</summary>
 	Pending,
 
-	/// <summary>The contact was refused, because it names the node itself or a known identifier at another endpoint.</summary>
+	/// <summary>
+	/// The contact is not admitted until it answers a request of the node, because it only sent one. It is new, or it claims a known identifier whose
+	/// last request failed from another endpoint.
+	/// </summary>
+	Unverified,
+
+	/// <summary>The contact was refused, because it names the node itself or claims, from another endpoint, a known identifier that still answers.</summary>
 	Refused
 }

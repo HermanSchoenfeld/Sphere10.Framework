@@ -29,6 +29,9 @@ public class ProjectedSerializer<TFrom, TTo> : IItemSerializer<TTo> {
 
 	public long ConstantSize => _sourceSerializer.ConstantSize;
 
+	/// <summary>The fewest bytes that any item takes, which the source serializer tells because it writes every byte of a projected item.</summary>
+	long IItemSizer.MinimumSize => _sourceSerializer.MinimumSize;
+
 	public long CalculateTotalSize(SerializationContext context, IEnumerable<TTo> items, bool calculateIndividualItems, out long[] itemSizes) 
 		=> _sourceSerializer.CalculateTotalSize(context, items.Select(_inverseProjection), calculateIndividualItems, out itemSizes);
 

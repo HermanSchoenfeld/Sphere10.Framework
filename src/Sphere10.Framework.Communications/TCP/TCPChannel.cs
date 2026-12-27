@@ -32,12 +32,12 @@ public class TCPChannel : ProtocolChannel {
 
 	public override CommunicationRole LocalRole { get; }
 
-	protected override async Task OpenInternal() {
+	protected override async Task OpenInternalAsync() {
 		_tcpListener.Start();
 		SystemLog.Info("TCPChannel Opened");
 	}
 
-	protected override async Task CloseInternal() {
+	protected override async Task CloseInternalAsync() {
 		_tcpListener?.Stop();
 		SystemLog.Info("TCPChannel Closed");
 	}
@@ -46,7 +46,7 @@ public class TCPChannel : ProtocolChannel {
 		return _tcpListener != null;
 	}
 
-	protected override async Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) {
+	protected override async Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) {
 
 //SystemLog.Info("TCPChannel About to Block Waiting for Connection");
 		using (var client = await _tcpListener.AcceptTcpClientAsync().WithCancellationToken(cancellationToken)) {
@@ -66,14 +66,15 @@ public class TCPChannel : ProtocolChannel {
 		}
 	}
 
-	protected override async Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
+	protected override async Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
 
 		try {
 //SystemLog.Info($"TCP Channel Sending to: {RemoteEndpoint.Address} Port: {RemoteEndpoint.Port}");
 
-			using (var sender = new TcpClient(RemoteEndpoint.Address.ToString(), RemoteEndpoint.Port)) {
+			using (var sender = new TcpClient(RemoteEndpoint.AddressFamily)) {
+				await sender.ConnectAsync(RemoteEndpoint.Address, RemoteEndpoint.Port, cancellationToken);
 				using (var stream = sender.GetStream()) {
-					stream.WriteBytes(bytes.ToArray());
+					await stream.WriteAsync(bytes, cancellationToken);
 					return true;
 				}
 			}

@@ -87,7 +87,7 @@ public partial class CommunicationsTestScreen : ApplicationScreen {
 			SetAvailability();
 			_reportTimer.Start();
 			_status.Text = "Opening channel. A WebSocket server waits for a client.";
-			await Task.Run(channel.Open);
+			await Task.Run(channel.OpenAsync);
 			if (!IsDisposed && !Disposing && ReferenceEquals(_channel, channel))
 				_status.Text = "Channel opened. Send transmits the captured UTF-8 message.";
 		} catch (Exception error) {
@@ -125,7 +125,7 @@ public partial class CommunicationsTestScreen : ApplicationScreen {
 		if (channel == null || channel.State != ProtocolChannelState.Open)
 			return;
 		try {
-			var sent = await channel.TrySendBytes(Encoding.UTF8.GetBytes(_message.Text));
+			var sent = await channel.TrySendBytesAsync(Encoding.UTF8.GetBytes(_message.Text));
 			if (!IsDisposed && !Disposing)
 				_status.Text = sent ? "Message sent." : "The channel did not accept the message.";
 		} catch (Exception error) {

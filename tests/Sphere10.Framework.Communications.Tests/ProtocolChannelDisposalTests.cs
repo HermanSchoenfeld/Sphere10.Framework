@@ -70,7 +70,7 @@ public class ProtocolChannelDisposalTests {
 		var read = new CleanupPipeStream(PipeDirection.In, blockReadPipe ? cleanup : () => ValueTask.CompletedTask);
 		var write = new CleanupPipeStream(PipeDirection.Out, blockReadPipe ? () => ValueTask.CompletedTask : cleanup);
 		var channel = new TestAnonymousPipe(read, write);
-		await channel.Open();
+		await channel.OpenAsync();
 		var operation = channel.DisposeAsync();
 		try {
 			await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -95,19 +95,19 @@ public class ProtocolChannelDisposalTests {
 		public override CommunicationRole LocalRole => CommunicationRole.Client;
 		public override ValueTask DisposeAsync() => cleanup();
 		public override bool IsConnectionAlive() => false;
-		protected override Task OpenInternal() => Task.CompletedTask;
-		protected override Task CloseInternal() => Task.CompletedTask;
-		protected override Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) => throw new NotSupportedException();
-		protected override Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) => throw new NotSupportedException();
+		protected override Task OpenInternalAsync() => Task.CompletedTask;
+		protected override Task CloseInternalAsync() => Task.CompletedTask;
+		protected override Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+		protected override Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) => throw new NotSupportedException();
 	}
 
 	private sealed class TestAnonymousPipe(PipeStream read, PipeStream write) : AnonymousPipe {
 		public override CommunicationRole LocalRole => CommunicationRole.Client;
-		protected override Task<(AnonymousPipeEndpoint, PipeStream, PipeStream)> OpenPipeInternal()
+		protected override Task<(AnonymousPipeEndpoint, PipeStream, PipeStream)> OpenPipeInternalAsync()
 			=> Task.FromResult((AnonymousPipeEndpoint.Empty, read, write));
 		protected override void StartReceiveLoop() {
 		}
-		protected override Task StopReceiveLoop() => Task.CompletedTask;
+		protected override Task StopReceiveLoopAsync() => Task.CompletedTask;
 	}
 
 	private sealed class CleanupPipeStream : PipeStream {

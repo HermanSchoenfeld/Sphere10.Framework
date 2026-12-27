@@ -23,12 +23,12 @@ using Sphere10.Framework.Communications.Protocols;
 
 await using var node = new KademliaNode(new IPEndPoint(IPAddress.Any, 4000));
 node.Start();
-await node.Bootstrap(new IPEndPoint(IPAddress.Parse("192.0.2.10"), 4000));
-await node.Store(KademliaID.FromKey("greeting"), Encoding.UTF8.GetBytes("hello"));
-var value = await node.FindValue(KademliaID.FromKey("greeting"));
+await node.BootstrapAsync(new IPEndPoint(IPAddress.Parse("192.0.2.10"), 4000));
+await node.StoreAsync(KademliaID.FromKey("greeting"), Encoding.UTF8.GetBytes("hello"));
+var value = await node.FindValueAsync(KademliaID.FromKey("greeting"));
 ```
 
-The [Kademlia](Kademlia/README.md) README describes the routing table, lookups, replication, settings and where the implementation departs from the paper. The WinForms tester's **Protocols** block has a Kademlia DHT screen that starts a network of nodes on the loopback interface, adds and removes nodes, and stores and looks up pairs from any node.
+The [Kademlia](Kademlia/README.md) README describes the routing table, lookups, replication, storages, value validation, events, settings and where the implementation departs from the paper. The WinForms tester's **Protocols** block has a Kademlia DHT screen that starts a network of nodes on the loopback interface, adds and removes nodes, and stores and looks up pairs from any node.
 
 <!-- domains:begin -->
 ## Domains

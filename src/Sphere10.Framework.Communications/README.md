@@ -352,13 +352,13 @@ public interface IEndPoint {
 
 ## 🔗 Protocol Channels
 
-`ProtocolChannel` is defined in this package's [Protocol](Protocol/README.md) folder, in the `Sphere10.Framework.Communications` namespace. `Open` or `TryOpen` opens a channel and starts its receive loop, and `Close` stops it. Data is sent with `TrySendBytes` and arrives through the `ReceivedBytes` event. `State` moves through `Closed`, `Opening`, `Open` and `Closing`, and the `Opening`, `Opened`, `Closing` and `Closed` events report each change. The channel raises its events asynchronously.
+`ProtocolChannel` is defined in this package's [Protocol](Protocol/README.md) folder, in the `Sphere10.Framework.Communications` namespace. `OpenAsync` or `TryOpenAsync` opens a channel and starts its receive loop, and `CloseAsync` stops it. Data is sent with `TrySendBytesAsync` and arrives through the `ReceivedBytes` event. `State` moves through `Closed`, `Opening`, `Open` and `Closing`, and the `Opening`, `Opened`, `Closing` and `Closed` events report each change. The channel raises its events asynchronously.
 
 | Channel | Transport | State of the implementation |
 |---|---|---|
 | `AnonymousPipe` | Two anonymous pipes between a parent process and a child process that it starts | Tests cover its disposal |
 | `UDPChannel` | Datagrams between one local and one remote endpoint | The UDP recipe below uses it |
-| `UDPServer` and `UDPServerChannel` | One channel per remote UDP endpoint | `Run` binds before it returns and serves every peer from one socket until `Stop`, keeping at most `MaxChannels` channels. `ChannelCreated` comes before a channel's first datagram and `ChannelDestroyed` after the channel closes. `UDPServerTests` and the Protocols project's Kademlia node exchange datagrams through it |
+| `UDPServer` and `UDPServerChannel` | One channel per remote UDP endpoint | `RunAsync` binds before it returns and serves every peer from one socket until `Stop`, keeping at most `MaxChannels` channels. `ChannelCreated` comes before a channel's first datagram and `ChannelDestroyed` after the channel closes. `UDPServerTests` and the Protocols project's Kademlia node exchange datagrams through it |
 | `TCPChannel` | A new TCP connection for every send, and one accepted connection per receive | Its source marks it for a rewrite |
 | `ClientWebSocketsChannel`, `ServerWebSocketsChannel` and `ServerWebSocketsChannelHub` | WebSockets, with a channel ID that the server sends after the upgrade handshake completes | Unencrypted only. Passing `secure: true` throws `NotImplementedException` |
 | `WebSocketsChannel` | An older combined WebSocket channel | Server role only. The client role throws `NotImplementedException` when it opens, sends or receives |
@@ -376,8 +376,8 @@ var pipe = AnonymousPipe.ToChildProcess(
 	"child.exe",
 	argInjectorFunc: (args, readHandle, writeHandle) => $"{args} --read={readHandle} --write={writeHandle}");
 pipe.ReceivedBytes += bytes => Console.WriteLine(Encoding.UTF8.GetString(bytes.Span));
-await pipe.Open();
-await pipe.TrySendBytes(Encoding.UTF8.GetBytes("Hello from parent"));
+await pipe.OpenAsync();
+await pipe.TrySendBytesAsync(Encoding.UTF8.GetBytes("Hello from parent"));
 ```
 
 The child builds an `AnonymousPipeEndpoint` from the same two handles under the parent's names, and `AnonymousClientPipe` reverses their directions:
@@ -386,17 +386,17 @@ The child builds an `AnonymousPipeEndpoint` from the same two handles under the 
 // readHandle and writeHandle are the --read and --write values from the command line.
 var pipe = AnonymousPipe.FromChildProcess(new AnonymousPipeEndpoint(readHandle, writeHandle));
 pipe.ReceivedBytes += bytes => Console.WriteLine(Encoding.UTF8.GetString(bytes.Span));
-await pipe.Open();
-await pipe.TrySendBytes(Encoding.UTF8.GetBytes("Hello from child"));
+await pipe.OpenAsync();
+await pipe.TrySendBytesAsync(Encoding.UTF8.GetBytes("Hello from child"));
 ```
 
 - `ToChildProcess` requires the executable to exist. Without an `argInjectorFunc`, it appends the read handle and then the write handle to the arguments.
-- Each message travels as one line of text. `TrySendBytes` writes the bytes as Base64, and the receive loop decodes each Base64 line to raise `ReceivedBytes`.
-- `TrySendString` writes a raw line, and the `ReceivedString` and `SentString` events report raw lines. A line that is not Base64 raises only `ReceivedString` on the receiving pipe. A raw line that happens to be valid Base64 also raises `ReceivedBytes`, so do not mix raw strings and bytes when the strings could look like Base64.
+- Each message travels as one line of text. `TrySendBytesAsync` writes the bytes as Base64, and the receive loop decodes each Base64 line to raise `ReceivedBytes`.
+- `TrySendStringAsync` writes a raw line, and the `ReceivedString` and `SentString` events report raw lines. A line that is not Base64 raises only `ReceivedString` on the receiving pipe. A raw line that happens to be valid Base64 also raises `ReceivedBytes`, so do not mix raw strings and bytes when the strings could look like Base64.
 - On Windows, each send first waits for the other process to drain the previous message. Other platforms write directly.
 - Closing the parent's pipe waits up to `DefaultTimeout` (five seconds) for the child to exit, and kills the child if it is still running.
 
-Either side can exchange raw text lines instead of bytes. `TryWaitForString` completes with `true` when the next line that arrives equals its value. It completes with `false` when its token is cancelled, so pass a token with a timeout:
+Either side can exchange raw text lines instead of bytes. `TryWaitForStringAsync` completes with `true` when the next line that arrives equals its value. It completes with `false` when its token is cancelled, so pass a token with a timeout:
 
 ```csharp
 using System;
@@ -406,13 +406,13 @@ pipe.ReceivedString += line => Console.WriteLine($"Received: {line}");
 pipe.SentString += line => Console.WriteLine($"Sent: {line}");
 
 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-var ready = pipe.TryWaitForString("ready", timeout.Token); // subscribes before the child can answer
-await pipe.TrySendString("start", timeout.Token);
+var ready = pipe.TryWaitForStringAsync("ready", timeout.Token); // subscribes before the child can answer
+await pipe.TrySendStringAsync("start", timeout.Token);
 if (!await ready)
 	Console.WriteLine("The child did not answer with 'ready' in time");
 ```
 
-When the next line has different text, `TryWaitForString` stops watching and completes only when its token is cancelled.
+When the next line has different text, `TryWaitForStringAsync` stops watching and completes only when its token is cancelled.
 
 ### UDP and typed protocols
 
@@ -427,9 +427,9 @@ var local = new IPEndPoint(IPAddress.Loopback, 9001);
 var peer = new IPEndPoint(IPAddress.Loopback, 9002);
 var channel = new UDPChannel(local, peer, CommunicationRole.Client);
 channel.ReceivedBytes += bytes => Console.WriteLine($"Received {bytes.Length} bytes");
-await channel.Open();
-await channel.TrySendBytes(new byte[] { 1, 2, 3 });
-await channel.Close();
+await channel.OpenAsync();
+await channel.TrySendBytesAsync(new byte[] { 1, 2, 3 });
+await channel.CloseAsync();
 ```
 
 For typed messages, pass any channel to a `ProtocolOrchestrator` together with a `Protocol` that `ProtocolBuilder` builds. The orchestrator opens the channel, runs the handshake and dispatches requests, responses and commands, as the [Protocol](Protocol/README.md) domain describes. The [UDP protocol recipe](../../recipes/AbstractProtocol.UPDSimple/Program.cs) runs a client and a server over `UDPChannel` with a three-way handshake. It belongs to the Windows solution and binds UDP ports 100 and 101 on the loopback address:
@@ -440,7 +440,7 @@ dotnet run --project ./recipes/AbstractProtocol.UPDSimple/AbstractProtocol.UDPSi
 
 ### WebSockets
 
-A `ServerWebSocketsChannel` listens on its local endpoint, and its `Open` completes when one client has connected and finished the upgrade handshake. The server then sends the channel ID, which the client's `Open` reads into `Id`:
+A `ServerWebSocketsChannel` listens on its local endpoint, and its `OpenAsync` completes when one client has connected and finished the upgrade handshake. The server then sends the channel ID, which the client's `OpenAsync` reads into `Id`:
 
 ```csharp
 using System;
@@ -450,21 +450,21 @@ using Sphere10.Framework.Communications;
 
 var server = new ServerWebSocketsChannel(new IPEndPoint(IPAddress.Loopback, 8090), remoteEndpoint: null, secure: false);
 server.ReceivedBytes += bytes => Console.WriteLine($"Server received: {Encoding.UTF8.GetString(bytes.Span)}");
-var serverOpened = server.Open(); // completes when a client has connected
+var serverOpened = server.OpenAsync(); // completes when a client has connected
 
 var client = new ClientWebSocketsChannel("ws://127.0.0.1:8090", secure: false);
-await client.Open();
+await client.OpenAsync();
 await serverOpened;
 Console.WriteLine($"Channel ID: {client.Id}");
-await client.TrySendBytes(Encoding.UTF8.GetBytes("Hello"));
-await client.Close();
+await client.TrySendBytesAsync(Encoding.UTF8.GetBytes("Hello"));
+await client.CloseAsync();
 ```
 
 Both channels send every message as one WebSocket text frame. The `ReceivedWebSocketMessage` event reports each received frame, including the close frame that starts the closing handshake.
 
 ### Custom channels
 
-A new transport derives from `ProtocolChannel` and implements its template methods. The base class runs the receive loop, which calls `ReceiveBytesInternal` until the channel closes, and it raises the events. This in-memory channel delivers each send to the receive loop of its peer:
+A new transport derives from `ProtocolChannel` and implements its template methods. The base class runs the receive loop, which calls `ReceiveBytesInternalAsync` until the channel closes, and it raises the events. This in-memory channel delivers each send to the receive loop of its peer:
 
 ```csharp
 using System;
@@ -487,20 +487,20 @@ public sealed class InMemoryChannel : ProtocolChannel {
 
 	public override bool IsConnectionAlive() => _connected;
 
-	protected override Task OpenInternal() {
+	protected override Task OpenInternalAsync() {
 		_connected = true;
 		return Task.CompletedTask;
 	}
 
-	protected override Task CloseInternal() {
+	protected override Task CloseInternalAsync() {
 		_connected = false;
 		return Task.CompletedTask;
 	}
 
-	protected override async Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken)
+	protected override async Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken)
 		=> await _inbox.Reader.ReadAsync(cancellationToken);
 
-	protected override Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
+	protected override Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
 		=> Task.FromResult(Peer is { _connected: true } && Peer._inbox.Writer.TryWrite(bytes.ToArray()));
 }
 ```
@@ -515,14 +515,14 @@ a.Opened += () => Console.WriteLine("a opened");
 a.Closed += () => Console.WriteLine("a closed");
 b.ReceivedBytes += bytes => Console.WriteLine($"b received {bytes.Length} bytes");
 
-await a.Open();
-await b.Open();
-await a.TrySendBytes(new byte[] { 1, 2, 3 });
-await a.Close();
-await b.Close();
+await a.OpenAsync();
+await b.OpenAsync();
+await a.TrySendBytesAsync(new byte[] { 1, 2, 3 });
+await a.CloseAsync();
+await b.CloseAsync();
 ```
 
-`TrySendBytes` returns `false` when `IsConnectionAlive` is `false` or the transport rejects the bytes. `Close` cancels a pending `ReceiveBytesInternal` after 150 milliseconds if the receive loop has not ended by then, and the channel raises `Closed` when the loop ends.
+`TrySendBytesAsync` returns `false` when `IsConnectionAlive` is `false` or the transport rejects the bytes. `CloseAsync` cancels a pending `ReceiveBytesInternalAsync` after 150 milliseconds if the receive loop has not ended by then, and the channel raises `Closed` when the loop ends.
 
 ## 🌐 Network Tools
 

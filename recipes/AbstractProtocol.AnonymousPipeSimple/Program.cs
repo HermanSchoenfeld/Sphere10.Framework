@@ -120,7 +120,7 @@ public class Program {
 //				// Note:
 //				//   - if channel is the server (parent process -> child process), this will launch the child process and initiate handshake
 //				//   - if channel is the client (child process -> parent process), this will connect to parent process and finalize handshake
-//				await channel.Open();
+//				await channel.OpenAsync();
 
 //				// channel handshake has completed by this point
 
@@ -143,10 +143,10 @@ public class Program {
 //				orchestrator.SentMessage += (message) => SystemLog.Info($"Sent Message: {message}");
 
 //				// start the orchestrator
-//				await orchestrator.Start();
+//				await orchestrator.StartAsync();
 
 //				// trigger the background run-loop (note: no await here)
-//				var runProtocolTask = orchestrator.RunToEnd();
+//				var runProtocolTask = orchestrator.RunToEndAsync();
 
 //				// Both client and server will ping each other (each will pong to the other)
 //				orchestrator.SendMessage(ProtocolDispatchType.Request, new Ping());
@@ -157,7 +157,7 @@ public class Program {
 //					// Note: if client awaited protocol then it would await indefinitely, so we let protocol run in background
 //					// and intervene after 1 seconds to stop it by closing the client channel directly.
 //					await Task.Delay(TimeSpan.FromSeconds(1));
-//					await channel.Close();
+//					await channel.CloseAsync();
 //				} else {
 //					// server will run protocol (until closed by client)
 //					await runProtocolTask;

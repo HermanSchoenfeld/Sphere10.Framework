@@ -34,6 +34,62 @@ public class Crypto {
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static bool FixedTimeEquals(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right) => CryptographicOperations.FixedTimeEquals(left, right);
 
+	/// <summary>
+	/// Computes the keyed hash of <paramref name="data"/> under <paramref name="key"/>, as RFC 2104 defines the HMAC of the hash function
+	/// <paramref name="algorithm"/>. Only a holder of the key can compute or check it. Compare two codes with <see cref="FixedTimeEquals"/>.
+	/// </summary>
+	/// <param name="algorithm">SHA-1 or SHA-2 of 256, 384 or 512 bits, which are the hash functions that .NET computes an HMAC with.</param>
+	/// <param name="key">The secret key, of any length.</param>
+	/// <param name="data">The bytes to authenticate.</param>
+	/// <returns>The code, which is as long as the digest of <paramref name="algorithm"/>.</returns>
+	/// <exception cref="NotSupportedException"><paramref name="algorithm"/> is another hash function.</exception>
+	public static byte[] HMAC(CHF algorithm, ReadOnlySpan<byte> key, ReadOnlySpan<byte> data) {
+		// The code fills an array of exactly its length
+		var code = new byte[GetHMACSizeBytes(algorithm)];
+		HMAC(algorithm, key, data, code);
+		return code;
+	}
+
+	/// <summary>
+	/// Computes the keyed hash of <paramref name="data"/> under <paramref name="key"/> into <paramref name="destination"/>, as RFC 2104 defines the
+	/// HMAC of the hash function <paramref name="algorithm"/>.
+	/// </summary>
+	/// <param name="algorithm">SHA-1 or SHA-2 of 256, 384 or 512 bits, which are the hash functions that .NET computes an HMAC with.</param>
+	/// <param name="key">The secret key, of any length.</param>
+	/// <param name="data">The bytes to authenticate.</param>
+	/// <param name="destination">Receives the code, and is exactly <see cref="GetHMACSizeBytes"/> long.</param>
+	/// <exception cref="NotSupportedException"><paramref name="algorithm"/> is another hash function.</exception>
+	public static void HMAC(CHF algorithm, ReadOnlySpan<byte> key, ReadOnlySpan<byte> data, Span<byte> destination) {
+		// A destination of another length would hide a wrong assumption about the code's length
+		var size = GetHMACSizeBytes(algorithm);
+		Guard.Argument(destination.Length == size, nameof(destination), $"The HMAC of {algorithm} is {size} bytes, and the destination holds {destination.Length}");
+		switch (algorithm) {
+			case CHF.SHA1_160:
+				HMACSHA1.HashData(key, data, destination);
+				break;
+			case CHF.SHA2_256:
+				HMACSHA256.HashData(key, data, destination);
+				break;
+			case CHF.SHA2_384:
+				HMACSHA384.HashData(key, data, destination);
+				break;
+			default:
+				HMACSHA512.HashData(key, data, destination);
+				break;
+		}
+	}
+
+	/// <summary>The length in bytes of the code that <see cref="HMAC(CHF, ReadOnlySpan{byte}, ReadOnlySpan{byte})"/> computes, which is that of the digest.</summary>
+	/// <exception cref="NotSupportedException"><paramref name="algorithm"/> is a hash function that .NET computes no HMAC with.</exception>
+	public static int GetHMACSizeBytes(CHF algorithm)
+		=> algorithm switch {
+			CHF.SHA1_160 => HMACSHA1.HashSizeInBytes,
+			CHF.SHA2_256 => HMACSHA256.HashSizeInBytes,
+			CHF.SHA2_384 => HMACSHA384.HashSizeInBytes,
+			CHF.SHA2_512 => HMACSHA512.HashSizeInBytes,
+			_ => throw new NotSupportedException($"No HMAC is available for {algorithm}")
+		};
+
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static string PasswordHash(string password) => PasswordHasher.CreateHash(password);
 

@@ -9,7 +9,7 @@
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Answers a <see cref="KademliaFindValueRequest"/> with the value, or with contacts when the recipient does not hold the key.</summary>
-public sealed class KademliaFindValueResponse : KademliaMessage {
+public sealed record KademliaFindValueResponse : KademliaMessage {
 	/// <summary>The value, or null when the recipient does not hold the key.</summary>
 	public byte[] Value { get; init; }
 

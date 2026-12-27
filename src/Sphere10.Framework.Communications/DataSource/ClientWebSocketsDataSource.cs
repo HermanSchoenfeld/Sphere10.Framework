@@ -32,7 +32,7 @@ public class ClientWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 	}
 
 	async public void Close() {
-		await ProtocolChannel.Close();
+		await ProtocolChannel.CloseAsync();
 	}
 
 	private void ProtocolChannel_ReceivedBytes(ReadOnlyMemory<byte> message) {

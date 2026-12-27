@@ -75,18 +75,18 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 
 	public CommunicationRole? CloseInitiator { get; set; }
 
-	public override Task Close() {
+	public override Task CloseAsync() {
 		CloseInitiator ??= this.LocalRole;
-		return base.Close();
+		return base.CloseAsync();
 	}
 
-	async Task RespondToCloseMessage() {
+	async Task RespondToCloseMessageAsync() {
 		if (WebSocket.State != WebSocketState.Closed) {
 			await WebSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, string.Empty, CancellationToken.None);
 		}
 	}
 
-	protected override async Task BeginClose(CancellationToken cancellationToken) {
+	protected override async Task BeginCloseAsync(CancellationToken cancellationToken) {
 		if (CloseInitiator != LocalRole)
 			return;
 
@@ -100,7 +100,7 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 		await tcs.Task;
 	}
 
-	protected override async Task CloseInternal() {
+	protected override async Task CloseInternalAsync() {
 		TcpClient.Close();
 		TcpClient.Dispose();
 		TcpClient = null;
@@ -122,7 +122,7 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 		return WebSocket.State == WebSocketState.Open;
 	}
 
-	protected override async Task OpenInternal() {
+	protected override async Task OpenInternalAsync() {
 		if (!Server.Server.IsBound) {
 			Server.Start();
 			SystemLog.Info("Server Started");
@@ -134,7 +134,7 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 		NetworkStream = TcpClient.GetStream();
 		// "ws" probably does nothing and should be ignored
 		WebSocket = WebSocket.CreateFromStream(NetworkStream, true, "ws", new TimeSpan(0, 30, 0)); // 30 Minute timeout, this seems to do nothing and is default at about 30 secs
-		await DoHandshake(NetworkStream);
+		await DoHandshakeAsync(NetworkStream);
 
 		// send back the Id for this channel to the client
 		// if this could be done in the handshake, that would be even better
@@ -153,9 +153,9 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 					_ => throw new SoftwareException("Unsupported communication role: {0}", LocalRole),
 				};
 				// handle close response
-				await RespondToCloseMessage();
+				await RespondToCloseMessageAsync();
 				CloseInitiator ??= this.LocalRole;
-				await CloseInternal();
+				await CloseInternalAsync();
 			}
 
 			//if (!CreatedHub) {
@@ -168,7 +168,7 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 		if (Hub != null) Hub.ConnectionMade(this);
 	}
 
-	protected override async Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) {
+	protected override async Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) {
 		var buffer = new byte[1024];
 		using (var memoryStream = new MemoryStream()) {
 			while (true) {
@@ -189,7 +189,7 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 		}
 	}
 
-	protected override async Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
+	protected override async Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
 		await WebSocket.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken);
 
 		return true;
@@ -203,7 +203,7 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 		ReceivedWebSocketMessage?.Invoke(result);
 	}
 
-	async static Task DoHandshake(NetworkStream stream) {
+	async static Task DoHandshakeAsync(NetworkStream stream) {
 		using (var memoryStream = new MemoryStream()) {
 			var size = 0;
 			var buffer = new byte[1024];
@@ -220,7 +220,7 @@ public class ServerWebSocketsChannel : ProtocolChannel, IDisposable {
 			}
 		}
 
-		//SystemLog.Info("DoHandshake() Completed");
+		//SystemLog.Info("DoHandshakeAsync() Completed");
 	}
 
 	static void SwitchHttpToWebSockets(byte[] bytes, Stream stream) {

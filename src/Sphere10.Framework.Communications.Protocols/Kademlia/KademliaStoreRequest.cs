@@ -11,7 +11,7 @@ using System;
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Asks a node to hold a key-value pair, which is the paper's STORE.</summary>
-public sealed class KademliaStoreRequest : KademliaMessage {
+public sealed record KademliaStoreRequest : KademliaMessage {
 	/// <summary>The key the pair is stored under.</summary>
 	public KademliaID Key { get; init; }
 

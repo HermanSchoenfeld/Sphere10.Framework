@@ -26,7 +26,7 @@ public abstract class ProtocolChannelDataSource<TItem> : AsyncBatchDataSourceBas
 		ProtocolChannel = protocolChannel;
 		//ProtocolChannel.ReceivedBytes += ProtocolChannel_ReceivedBytes;
 		// A constructor cannot await, and a server channel's open waits for its first client, so the open runs in the background and stays observable
-		OpenTask = ProtocolChannel.Open();
+		OpenTask = ProtocolChannel.OpenAsync();
 	}
 
 	protected ProtocolChannel ProtocolChannel { get; set; }
@@ -38,7 +38,7 @@ public abstract class ProtocolChannelDataSource<TItem> : AsyncBatchDataSourceBas
 
 	public event EventHandlerEx<DataSourceMutatedItems<TItem>> MutatedItems;
 
-	protected void SendBytes(System.ReadOnlyMemory<byte> bytes) => ProtocolChannel.TrySendBytes(bytes.ToArray());
+	protected void SendBytes(System.ReadOnlyMemory<byte> bytes) => ProtocolChannel.TrySendBytesAsync(bytes.ToArray());
 
 	protected void RaiseMutatedItems(DataSourceMutatedItems<TItem> items) => MutatedItems?.Invoke(items);
 

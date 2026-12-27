@@ -106,7 +106,7 @@ public sealed class Encrypted<TObject> : Encrypted, IEncrypted<TObject> {
 	}
 
 	private byte[] Authenticate(byte[] keys, byte[] salt, byte[] initialCounter, byte[] ciphertext) {
-		// Standard HMAC with an independent key; framework hash helpers do not expose a standard HMAC primitive.
+		// Standard HMAC with an independent key, computed incrementally because its input is several parts that Tools.Crypto.HMAC would need joined.
 		using var authentication = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, keys.AsSpan(32));
 		authentication.AppendData("Sphere10.Encrypted.v1"u8);
 		authentication.AppendData(EndianBitConverter.Little.GetBytes(KeyDerivationIterations));

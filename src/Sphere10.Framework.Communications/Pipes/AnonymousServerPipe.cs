@@ -39,7 +39,7 @@ public sealed class AnonymousServerPipe : AnonymousPipe {
 
 	public override CommunicationRole LocalRole => CommunicationRole.Server;
 
-	protected override async Task<(AnonymousPipeEndpoint endpoint, PipeStream readStream, PipeStream writeStream)> OpenPipeInternal() {
+	protected override async Task<(AnonymousPipeEndpoint endpoint, PipeStream readStream, PipeStream writeStream)> OpenPipeInternalAsync() {
 		var readPipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
 		var writePipe = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
 		var endpoint = new AnonymousPipeEndpoint {
@@ -65,8 +65,8 @@ public sealed class AnonymousServerPipe : AnonymousPipe {
 	}
 
 
-	protected override async Task CloseInternal() {
-		await base.CloseInternal();
+	protected override async Task CloseInternalAsync() {
+		await base.CloseInternalAsync();
 		await Task.Run(() => _childProcess.WaitForExit(DefaultTimeout));
 		if (!_childProcess.HasExited)
 			_childProcess.Kill();

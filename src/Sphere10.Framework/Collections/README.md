@@ -345,7 +345,7 @@ Low-memory stores of binary small objects under binary keys in one transactional
 | [`IHeap<T>`](Queues/IHeap.cs) | interface | Collection contract with `Peek` and `Pop` of the top item. |
 | [`IQueue<T>`](Queues/IQueue.cs) | interface | Collection contract with `Enqueue`, `TryPeek` and `TryDequeue`. |
 | [`IQueueExtensions`](Queues/IQueue.cs) | static class | Adds throwing `Dequeue` and `Peek` to `IQueue<T>`. |
-| [`ProcessingQueue<T>`](Queues/ProcessingQueue.cs) | class | Accepts items from many threads and processes them one at a time on a pool thread once `Enabled` is set, raising success, failure and error events. |
+| [`ProcessingQueue<T>`](Queues/ProcessingQueue.cs) | class | Accepts items from many threads and processes them one at a time, in arrival order, once `Enabled` is set, raising success, failure and error events. A processor is synchronous or asynchronous. An asynchronous one is awaited, so no thread is held while an item's processing is pending. |
 | [`ProducerConsumerQueue<T>`](Queues/ProducerConsumerQueue.cs) | class | Producer/consumer queue bounded by a size estimate, whose puts wait for capacity, with batch put and take and completion signals. |
 | [`QueueAdapter<T>`](Queues/QueueAdapter.cs) | class | Exposes a `Queue<T>` as an `IQueue<T>`. |
 | [`QueueListAdapter<T>`](Queues/QueueListAdapter.cs) | class | Exposes an `IList<T>` as an `IQueue<T>` that enqueues at the end and dequeues from the start, first in, first out. `TryPeek` reads the first item without removing it. |

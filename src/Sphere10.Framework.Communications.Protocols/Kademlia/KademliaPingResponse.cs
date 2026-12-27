@@ -9,5 +9,5 @@
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Answers a <see cref="KademliaPingRequest"/>.</summary>
-public sealed class KademliaPingResponse : KademliaMessage {
+public sealed record KademliaPingResponse : KademliaMessage {
 }

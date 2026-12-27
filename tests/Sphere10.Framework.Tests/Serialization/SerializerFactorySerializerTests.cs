@@ -124,6 +124,7 @@ public class SerializerFactorySerializerTests {
 		Assert.That(originalSerializer.IsConstantSize, Is.True);
 		Assert.That(restoredSerializer.IsConstantSize, Is.EqualTo(originalSerializer.IsConstantSize));
 		Assert.That(restoredSerializer.ConstantSize, Is.EqualTo(originalSerializer.ConstantSize));
+		Assert.That(originalSerializer.ConstantSize, Is.EqualTo(originalSerializer.SerializeToBytes(item, endianness).Length));
 		Assert.That(restoredSerializer.CalculateSize(item), Is.EqualTo(originalSerializer.CalculateSize(item)));
 		var payload = originalSerializer.SerializeToBytes(item, endianness);
 		Assert.That(restoredSerializer.SerializeToBytes(item, endianness), Is.EqualTo(payload));
@@ -410,8 +411,11 @@ public class SerializerFactorySerializerTests {
 		public ConstantChild Child { get; set; }
 	}
 
-	/// <summary>Provides the fixed-size leaf of the nested composite sizing scenario.</summary>
-	public sealed class ConstantChild {
+	/// <summary>
+	/// Provides the fixed-size leaf of the nested composite sizing scenario. It is a value type, because a member of a class type is written behind a
+	/// discriminator byte and as that byte alone when it is null, which leaves its parent without a constant size.
+	/// </summary>
+	public struct ConstantChild {
 		public int Value { get; set; }
 	}
 

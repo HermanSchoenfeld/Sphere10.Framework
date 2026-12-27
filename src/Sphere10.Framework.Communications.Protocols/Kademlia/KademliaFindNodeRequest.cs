@@ -9,7 +9,7 @@
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Asks a node for the contacts it knows closest to a target, which is the paper's FIND_NODE.</summary>
-public sealed class KademliaFindNodeRequest : KademliaMessage {
+public sealed record KademliaFindNodeRequest : KademliaMessage {
 	/// <summary>The identifier the contacts should be close to.</summary>
 	public KademliaID Target { get; init; }
 }

@@ -101,9 +101,20 @@ Tests for the [protocol domain](../../src/Sphere10.Framework.Communications/Prot
 
 | Fixture | Purpose |
 | --- | --- |
+| [AsynchronousNamingTests](Protocol/AsynchronousNamingTests.cs) | Every method of a protocol channel, the UDP server or the orchestrator that returns a task carries the `Async` suffix, whatever its visibility, local functions included. |
 | [ProtocolOrchestratorQueueTests](Protocol/ProtocolOrchestratorQueueTests.cs) | Outgoing messages wait for orchestrator startup and keep their order, and a failing message reports its envelope while the queue continues. |
-| [ProtocolRequestTests](Protocol/ProtocolRequestTests.cs) | The envelope's calculated size, the builder's own serializer factory, and awaited requests over loopback UDP with wrong response types, a forged response refused by the sender's filter, timeouts and `Finish`. |
+| [ProtocolChannelUseTests](Protocol/ProtocolChannelUseTests.cs) | A channel in use until every use scope is disposed, retirement that fails while in use and is final, closing that retires and reopening that ends it, a channel that is retired when its lost connection closes it, and the work an orchestrator keeps its channel in use for: a received request until its response has left, a failed handler or send, messages nothing handles, and an awaited request until its wait ends. |
+| [ProtocolOrchestratorSendTests](Protocol/ProtocolOrchestratorSendTests.cs) | Sends that have not completed hold no thread-pool thread, messages leave one at a time and in order when each send completes later, and a send that fails later ends its awaited request while the queue continues. |
+| [ProtocolRequestTests](Protocol/ProtocolRequestTests.cs) | The envelope's calculated size, the builder's own serializer factory, and awaited requests over loopback UDP with wrong response types, a forged response refused by the sender's filter, timeouts and `FinishAsync`. |
 | [TypedProtocolAdapterTests](Protocol/TypedProtocolAdapterTests.cs) | Typed command, request, response, handshake and generator dispatch, and `ProtocolBuilder` composition. |
+
+### TCP
+
+Tests for the [TCP domain](../../src/Sphere10.Framework.Communications/TCP/README.md).
+
+| Fixture | Purpose |
+| --- | --- |
+| [TCPChannelTests](TCP/TCPChannelTests.cs) | A send delivering its bytes to a loopback listener and closing the connection, and a send to an endpoint where nothing listens reporting false. |
 
 ### UDP
 
@@ -111,4 +122,4 @@ Tests for the [UDP domain](../../src/Sphere10.Framework.Communications/UDP/READM
 
 | Fixture | Purpose |
 | --- | --- |
-| [UDPServerTests](UDP/UDPServerTests.cs) | One client channel per endpoint from `GetChannel`, datagrams reaching their sender's channel, a closed channel replaced by the next datagram, the channel limit dropping new endpoints and `Stop` destroying every channel. |
+| [UDPServerTests](UDP/UDPServerTests.cs) | One client channel per endpoint from `GetChannelAsync`, datagrams reaching their sender's channel, a closed channel replaced by the next datagram, the channel limit dropping new endpoints, a datagram for a retired channel opening a new one, `Stop` destroying every channel, and a `ChannelDestroyed` handler that throws still letting the channel raise `Closed`. |

@@ -10,6 +10,7 @@ public class CompositeSerializer<TItem> : ItemSerializerBase<TItem>, IItemSerial
 	private MemberSerializationBinding[] _memberBindings;
 	private bool _isConstantSize;
 	private long _constantSize;
+	private long _minimumSize;
 	private bool _configured;
 
 	public CompositeSerializer(Func<TItem> activator, MemberSerializationBinding[] memberBindings) : this() {
@@ -40,6 +41,7 @@ public class CompositeSerializer<TItem> : ItemSerializerBase<TItem>, IItemSerial
 		_memberBindings = memberBindings;
 		_isConstantSize = _memberBindings.All(x => x.Serializer.IsConstantSize);
 		_constantSize =  IsConstantSize ? _memberBindings.Sum(x => x.Serializer.ConstantSize) : -1;
+		_minimumSize = _memberBindings.Sum(x => x.Serializer.MinimumSize);
 		_configured = true;
 	}
 
@@ -48,6 +50,9 @@ public class CompositeSerializer<TItem> : ItemSerializerBase<TItem>, IItemSerial
 	public override bool IsConstantSize => _isConstantSize;
 
 	public override long ConstantSize => _constantSize;
+
+	/// <summary>The sum of the fewest bytes that each member takes, since every member is written for every item.</summary>
+	internal override long MinimumSize => _minimumSize;
 
 	public MemberSerializationBinding[] MemberBindings => _memberBindings;
 

@@ -7,6 +7,7 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.Net;
 
 namespace Sphere10.Framework.Communications.Protocols;
 
@@ -15,4 +16,6 @@ namespace Sphere10.Framework.Communications.Protocols;
 /// <param name="Value">The value's bytes.</param>
 /// <param name="StoredOn">When the pair was last stored at this node or republished by it.</param>
 /// <param name="ExpiresOn">When the pair stops being served and is removed.</param>
-public sealed record KademliaStoredValue(KademliaID Key, byte[] Value, DateTime StoredOn, DateTime ExpiresOn);
+/// <param name="Source">The IP address of the node that stored the pair here, which the node's limits per source count against, or null for a pair this
+/// node published or the application set.</param>
+public sealed record KademliaStoredValue(KademliaID Key, byte[] Value, DateTime StoredOn, DateTime ExpiresOn, IPAddress Source = null);

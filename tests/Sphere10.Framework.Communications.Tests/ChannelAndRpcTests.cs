@@ -31,7 +31,7 @@ public class ChannelAndRpcTests {
 		using var read = new AnonymousPipeClientStream(PipeDirection.In, sender.ClientSafePipeHandle);
 		using var writeServer = new AnonymousPipeServerStream(PipeDirection.Out);
 		await using var channel = new ReceivingAnonymousPipe(read, writeServer);
-		await channel.Open();
+		await channel.OpenAsync();
 		var receivedStrings = new List<string>();
 		channel.ReceivedString += receivedStrings.Add;
 
@@ -40,8 +40,8 @@ public class ChannelAndRpcTests {
 			await writer.WriteLineAsync(Convert.ToBase64String(new byte[] { 1, 2, 3 }));
 		}
 
-		Assert.That(await channel.ReceiveBytes(CancellationToken.None), Is.Empty);
-		Assert.That(await channel.ReceiveBytes(CancellationToken.None), Is.EqualTo(new byte[] { 1, 2, 3 }));
+		Assert.That(await channel.ReceiveBytesAsync(CancellationToken.None), Is.Empty);
+		Assert.That(await channel.ReceiveBytesAsync(CancellationToken.None), Is.EqualTo(new byte[] { 1, 2, 3 }));
 		Assert.That(receivedStrings, Has.Member("plain text"));
 	}
 
@@ -103,7 +103,7 @@ public class ChannelAndRpcTests {
 	public async Task UDPServer_RunsAndStops() {
 		Assert.That(new UDPServer(45678).Port, Is.EqualTo(45678));
 		await using var server = new UDPServer(0);
-		var run = server.Run();
+		var run = server.RunAsync();
 		Assert.That(server.Running, Is.True);
 		server.Stop();
 		Assert.That(await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(5))), Is.SameAs(run));
@@ -122,14 +122,14 @@ public class ChannelAndRpcTests {
 	private sealed class ReceivingAnonymousPipe(PipeStream read, PipeStream write) : AnonymousPipe {
 		public override CommunicationRole LocalRole => CommunicationRole.Client;
 
-		public Task<byte[]> ReceiveBytes(CancellationToken cancellationToken) => ReceiveBytesInternal(cancellationToken);
+		public Task<byte[]> ReceiveBytesAsync(CancellationToken cancellationToken) => ReceiveBytesInternalAsync(cancellationToken);
 
-		protected override Task<(AnonymousPipeEndpoint, PipeStream, PipeStream)> OpenPipeInternal()
+		protected override Task<(AnonymousPipeEndpoint, PipeStream, PipeStream)> OpenPipeInternalAsync()
 			=> Task.FromResult((AnonymousPipeEndpoint.Empty, read, write));
 
 		protected override void StartReceiveLoop() {
 		}
 
-		protected override Task StopReceiveLoop() => Task.CompletedTask;
+		protected override Task StopReceiveLoopAsync() => Task.CompletedTask;
 	}
 }

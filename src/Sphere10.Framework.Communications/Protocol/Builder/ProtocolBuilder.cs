@@ -51,16 +51,48 @@ public class ProtocolBuilder {
 		return this;
 	}
 
-	/// <summary>Immediately configures and registers one request/response handler pair.</summary>
+	/// <summary>Immediately configures and registers one request handler, with its response handler when the child builder configures one.</summary>
 	public ProtocolBuilder AddRequest<TRequest>(Action<ProtocolRequestBuilder<TRequest>> requestBuild) => AddRequest(requestBuild, out _);
 
-	/// <summary>Adds one configured request/response pair and returns its exact registered handlers.</summary>
+	/// <summary>
+	/// Adds one configured request and returns its exact registered handlers. The response handler is null when the child builder configured none,
+	/// which leaves each response to the sender that awaits it.
+	/// </summary>
 	public ProtocolBuilder AddRequest<TRequest>(Action<ProtocolRequestBuilder<TRequest>> requestBuild,
 		out (IRequestHandler RequestHandler, IResponseHandler ResponseHandler) registration) {
 		var requestBuilder = new ProtocolRequestBuilder<TRequest>();
 		requestBuild(requestBuilder);
 		registration = requestBuilder.Build();
-		return AddRequestResponse(registration.RequestHandler, registration.ResponseHandler);
+		return registration.ResponseHandler is null
+			? AddRequest(registration.RequestHandler)
+			: AddRequestResponse(registration.RequestHandler, registration.ResponseHandler);
+	}
+
+	/// <summary>Registers a runtime request callback that does not require the request, and leaves its response to the sender that awaits it.</summary>
+	public ProtocolBuilder OnRequest<TRequest, TResponse>(Func<TResponse> requestHandler)
+		=> OnRequest<TRequest, TResponse>((_, _) => requestHandler());
+
+	/// <summary>Registers a runtime request callback over its typed request, and leaves its response to the sender that awaits it.</summary>
+	public ProtocolBuilder OnRequest<TRequest, TResponse>(Func<TRequest, TResponse> requestHandler)
+		=> OnRequest<TRequest, TResponse>((_, request) => requestHandler(request));
+
+	/// <summary>Registers a runtime request callback with its executing orchestrator, and leaves its response to the sender that awaits it.</summary>
+	public ProtocolBuilder OnRequest<TRequest, TResponse>(Func<ProtocolOrchestrator, TRequest, TResponse> requestHandler)
+		=> AddRequest(new ActionRequestHandler<TRequest, TResponse>(requestHandler));
+
+	public ProtocolBuilder AddRequest(IRequestHandler requestHandler) => AddRequest(requestHandler, out _);
+
+	/// <summary>
+	/// Adds an existing request handler without a response handler and returns that same registered product. The exchange's response type is the
+	/// handler's <see cref="IRequestHandler.ResponseType"/>, and each response goes to the sender that awaits it with
+	/// <see cref="ProtocolOrchestrator.SendRequestAsync{TResponse}(object, System.Threading.CancellationToken)"/>.
+	/// </summary>
+	public ProtocolBuilder AddRequest(IRequestHandler requestHandler, out IRequestHandler registration) {
+		// The request handler alone declares the exchange
+		Guard.ArgumentNotNull(requestHandler, nameof(requestHandler));
+		_protocol.Modes[ActiveMode].RequestHandlers.Add(requestHandler.RequestType, requestHandler);
+		registration = requestHandler;
+		return this;
 	}
 
 	/// <summary>Registers runtime request and response callbacks that do not require message arguments.</summary>

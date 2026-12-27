@@ -270,6 +270,7 @@ Tests for queues.
 
 | Fixture | Purpose |
 |---|---|
+| [ProcessingQueueTests](Collections/Queue/ProcessingQueueTests.cs) | `ProcessingQueue<T>` order and start on `Enabled`, its `Succeeded`, `Failed` and `Errors` notifications for synchronous and asynchronous processors, an item that arrives as the queue falls idle, and a pending asynchronous processor holding no thread-pool thread. |
 | [ProducerConsumerQueueTest](Collections/Queue/ProducerConsumerQueueTest.cs) | `ProducerConsumerQueue` producer and consumer runs, including a semaphore regression. |
 
 ### Collections/Sets

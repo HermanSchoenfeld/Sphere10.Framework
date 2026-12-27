@@ -7,11 +7,15 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
+using System.IO;
 using System.Text;
 
 namespace Sphere10.Framework;
 
 public class StringSerializer : ItemSerializerBase<string> {
+	// The longest string in bytes whose buffer is taken from the stack
+	private const int MaximumStackByteCount = 512;
+
 	private readonly SizeDescriptorSerializer _sizeSerializer;
 
 	public StringSerializer()
@@ -54,6 +58,9 @@ public class StringSerializer : ItemSerializerBase<string> {
 	public Encoding TextEncoding { get; }
 	public int MaximumByteCount { get; }
 
+	/// <summary>The bytes that an empty string takes, which are those of its length.</summary>
+	internal override long MinimumSize => _sizeSerializer.MinimumSize;
+
 	public override long CalculateSize(SerializationContext context, string item) {
 		var textByteCount = TextEncoding.GetByteCount(item);
 		Guard.Ensure(textByteCount <= MaximumByteCount, $"The encoded string exceeds its configured byte limit ({MaximumByteCount}).");
@@ -65,21 +72,41 @@ public class StringSerializer : ItemSerializerBase<string> {
 		var byteCount = TextEncoding.GetByteCount(item);
 		Guard.Ensure(byteCount <= MaximumByteCount, $"The encoded string exceeds its configured byte limit ({MaximumByteCount}).");
 		_sizeSerializer.Serialize(byteCount, writer, context);
-		using BorrowArrayScope<byte>? rented = byteCount <= 512 ? null : Tools.Scope.EnterBorrowArrayScope(byteCount);
+		using BorrowArrayScope<byte>? rented = byteCount <= MaximumStackByteCount ? null : Tools.Scope.EnterBorrowArrayScope(byteCount);
 		Span<byte> bytes = rented.HasValue ? rented.Value.Span : stackalloc byte[byteCount];
 		bytes.Clear();
 		TextEncoding.GetBytes(item.AsSpan(), bytes);
 		writer.Write(bytes);
 	}
 
+	/// <summary>
+	/// Reads a string. The length is trusted only as far as the stream holds that many bytes: a length beyond them is refused before a buffer of that
+	/// length is taken, so a damaged or hostile stream cannot make a reader reserve memory.
+	/// </summary>
+	/// <exception cref="InvalidDataException">The stream holds fewer bytes than the length it announces, or announces a length no array can have.</exception>
 	public override string Deserialize(EndianBinaryReader reader, SerializationContext context) {
-		var size = _sizeSerializer.Deserialize(reader, context);
-		var byteCount = reader.ValidateReadBytesLength(size);
+		// The length is whatever the stream announces, so a stream that knows its length is asked at once whether the bytes are there
+		var byteCount = _sizeSerializer.DeserializeLength(reader, context);
 		Guard.Ensure(byteCount <= MaximumByteCount, $"The declared string exceeds its configured byte limit ({MaximumByteCount}).");
-		using BorrowArrayScope<byte>? rented = byteCount <= 512 ? null : Tools.Scope.EnterBorrowArrayScope(byteCount);
+		var knowsLength = reader.TryGetBytesLeft(out var bytesLeft);
+		if (knowsLength && byteCount > bytesLeft)
+			throw new InvalidDataException($"The stream announces a string of {byteCount} bytes and holds {bytesLeft}");
+
+		// A stream that cannot tell its length vouches for no buffer, so the reader reserves the bytes of a long string in steps as they arrive
+		if (!knowsLength && byteCount > MaximumStackByteCount) {
+			var arrived = reader.ReadBytes(byteCount);
+			if (arrived.Length != byteCount)
+				throw new InvalidDataException($"The stream announces a string of {byteCount} bytes and ended after {arrived.Length}");
+			return TextEncoding.GetString(arrived.AsSpan());
+		}
+
+		// The bytes are there, or few enough for the stack, so they are read into one buffer
+		using BorrowArrayScope<byte>? rented = byteCount <= MaximumStackByteCount ? null : Tools.Scope.EnterBorrowArrayScope(byteCount);
 		Span<byte> bytes = rented.HasValue ? rented.Value.Span : stackalloc byte[byteCount];
 		var read = reader.ReadBytes(bytes);
-		return TextEncoding.GetString(bytes[..read]);
+		if (read != byteCount)
+			throw new InvalidDataException($"The stream announces a string of {byteCount} bytes and ended after {read}");
+		return TextEncoding.GetString(bytes);
 	}
 }
 

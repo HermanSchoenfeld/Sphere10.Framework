@@ -14,6 +14,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using NUnit.Framework;
+using Sphere10.Framework.Communications.Protocols;
 using Sphere10.Framework.Utils.WinFormsTester;
 
 namespace Sphere10.Framework.Windows.Forms.Tests;
@@ -52,7 +53,7 @@ public class KademliaScreenTests {
 			Item(toolBar, "_storeButton").PerformClick();
 			var log = Find<TextBox>(screen, "_log");
 			await WaitUntilAsync(() => !screen.IsWorking && log.Text.Contains("stored 'colour' at"));
-			Assert.That(screen.Nodes[0].OriginatorStorage.GetAll(), Has.Length.EqualTo(1));
+			Assert.That(screen.Nodes[0].OriginatorStorage.Count, Is.EqualTo(1));
 
 			// Another node, once selected, finds the value and the nodes closest to the key
 			nodes.Items[4].Selected = true;
@@ -107,19 +108,37 @@ public class KademliaScreenTests {
 	[Test]
 	public void AddNodeJoinsTheRunningNetworkAndTheLastNodeStopsOnlyWithIt() {
 		RunWithMessageLoop(async (owner, screen) => {
-			// A one-node network accepts a second node, which learns the first
+			// A one-node network accepts a second node, which learns the first from its answer, and the first learns the second once the second has
+			// answered the first's ping, which the first node's routing table tells the screen of
 			await screen.StartNetworkAsync(1, 20, 3);
 			var toolBar = Find<ToolStrip>(screen, "_toolBar");
 			Item(toolBar, "_addNodeButton").PerformClick();
 			await WaitUntilAsync(() => !screen.IsWorking && screen.Nodes.Count == 2);
 			Assert.That(screen.Nodes[1].RoutingTable.Count, Is.EqualTo(1));
-			Assert.That(screen.StatusText, Does.StartWith("2 Nodes • 2 Contacts"));
+			await WaitUntilAsync(() => screen.StatusText.StartsWith("2 Nodes • 2 Contacts"));
 
 			// Of two nodes one can stop, and the remaining one cannot
 			await screen.RemoveNodeAsync(screen.Nodes[0]);
 			Find<ListView>(screen, "_nodesList").Items[0].Selected = true;
 			Assert.That(Item(toolBar, "_removeNodeButton").Enabled, Is.False);
 			Assert.That(() => screen.RemoveNodeAsync(screen.Nodes[0]), Throws.InvalidOperationException);
+			await screen.StopNetworkAsync();
+		});
+	}
+
+	[Test]
+	public void NodeListFollowsAChangeThatNoCommandMade() {
+		RunWithMessageLoop(async (owner, screen) => {
+			// Of two nodes that know each other, the first publishes a pair without the screen's Store command
+			await screen.StartNetworkAsync(2, 20, 3);
+			await WaitUntilAsync(() => screen.StatusText.StartsWith("2 Nodes • 2 Contacts"));
+			var nodes = Find<ListView>(screen, "_nodesList");
+			Assert.That(nodes.Items.Cast<ListViewItem>().Select(item => item.SubItems[4].Text + item.SubItems[5].Text), Is.All.EqualTo("00"));
+			await screen.Nodes[0].StoreAsync(KademliaID.FromKey("colour"), [1]);
+
+			// The publisher's row counts its own pair and the other node's row its replica, which the nodes' events told the screen of
+			await WaitUntilAsync(() => nodes.Items[0].SubItems[4].Text == "1" && nodes.Items[1].SubItems[5].Text == "1");
+			Assert.That(screen.StatusText, Is.EqualTo("2 Nodes • 2 Contacts • 2 Pairs Held"));
 			await screen.StopNetworkAsync();
 		});
 	}

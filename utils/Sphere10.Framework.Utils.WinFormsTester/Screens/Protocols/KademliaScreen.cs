@@ -25,9 +25,16 @@ namespace Sphere10.Framework.Utils.WinFormsTester;
 /// nodes, and stores and looks up pairs from the selected node, while the node list shows each node's contacts and held pairs and the
 /// activity log shows the results and the nodes' failures.
 /// </summary>
+/// <remarks>
+/// The node list is refreshed when one of the screen's commands ends, and between commands it follows the nodes' own events. A node tells of
+/// each contact that enters or leaves its routing table and of each pair that enters or leaves its storages, on the node's threads, and the
+/// screen then reads the nodes' state on its own thread. A burst of events makes one refresh at its start and one more for the changes that
+/// arrived meanwhile, so the list is never polled.
+/// </remarks>
 public partial class KademliaScreen : ApplicationScreen {
 	private readonly List<KademliaNode> _nodes = new();
 	private readonly CancellationTokenSource _lifetime = new();
+	private readonly Throttle _refreshThrottle = new(TimeSpan.FromMilliseconds(100));
 	private readonly ILogger _logger;
 	private KademliaSettings _settings;
 
@@ -56,10 +63,13 @@ public partial class KademliaScreen : ApplicationScreen {
 	/// <param name="bucketCapacity">The number of contacts a bucket holds and a lookup returns (k).</param>
 	/// <param name="lookupParallelism">The number of requests a lookup sends at once (α).</param>
 	public async Task StartNetworkAsync(int nodeCount, int bucketCapacity, int lookupParallelism) {
-		// Only one network runs, and its settings are checked before any node starts
+		// Only one network runs, and its settings are checked before any node starts. Its nodes share the loopback address, so each node keeps a channel
+		// for as many peers at that address as for all peers.
 		Guard.Ensure(_settings is null, "A network is already running");
 		Guard.ArgumentInRange(nodeCount, 1, int.MaxValue, nameof(nodeCount));
-		var settings = KademliaSettings.Default with { BucketCapacity = bucketCapacity, LookupParallelism = lookupParallelism };
+		var settings = KademliaSettings.Default with {
+			BucketCapacity = bucketCapacity, LookupParallelism = lookupParallelism, MaxPeersPerAddress = KademliaSettings.Default.MaxPeers
+		};
 		settings.Validate();
 		_settings = settings;
 
@@ -72,18 +82,20 @@ public partial class KademliaScreen : ApplicationScreen {
 	/// <summary>Starts another node with the network's settings on a free loopback port and joins it through the first node.</summary>
 	/// <returns>The node, which has joined the network.</returns>
 	public async Task<KademliaNode> AddNodeAsync() {
-		// The node is listed as soon as it listens, and its failures go to the activity log
+		// The node is listed as soon as it listens, its failures go to the activity log, and its events keep its row current from then on
 		Guard.Ensure(_settings is not null, "No network is running");
-		var node = new KademliaNode(new IPEndPoint(IPAddress.Loopback, 0), _settings, _logger);
+		var node = new KademliaNodeBuilder(new IPEndPoint(IPAddress.Loopback, 0)).WithSettings(_settings).WithLogger(_logger).Build();
+		Observe(node, true);
 		node.Start();
 		_nodes.Add(node);
 		RefreshNodes();
 
-		// A node that cannot join leaves the network again, and one that joined shows the contacts it found
+		// A node that cannot join leaves the network again, and one that joined shows the contacts it found at once
 		try {
 			if (_nodes.Count > 1)
-				await node.Bootstrap(_nodes[0].LocalEndpoint, _lifetime.Token);
+				await node.BootstrapAsync(_nodes[0].LocalEndpoint, _lifetime.Token);
 		} catch {
+			Observe(node, false);
 			_nodes.Remove(node);
 			RefreshNodes();
 			await node.DisposeAsync();
@@ -102,6 +114,7 @@ public partial class KademliaScreen : ApplicationScreen {
 		Guard.Ensure(_nodes.Count > 1, "The last node stops with the network");
 
 		// The node leaves the list before it stops
+		Observe(node, false);
 		_nodes.Remove(node);
 		RefreshNodes();
 		var endpoint = node.LocalEndpoint;
@@ -116,8 +129,10 @@ public partial class KademliaScreen : ApplicationScreen {
 		_nodes.Clear();
 		_settings = null;
 		RefreshNodes();
-		foreach (var node in nodes)
+		foreach (var node in nodes) {
+			Observe(node, false);
 			await node.DisposeAsync();
+		}
 		_logger.Info($"Stopped a network of {nodes.Length} nodes");
 	}
 
@@ -131,7 +146,7 @@ public partial class KademliaScreen : ApplicationScreen {
 		Guard.ArgumentNotNull(value, nameof(value));
 		var node = SelectedNode;
 		Guard.Ensure(node is not null, "No network is running");
-		var storers = await node.Store(KademliaID.FromKey(key), Encoding.UTF8.GetBytes(value), _lifetime.Token);
+		var storers = await node.StoreAsync(KademliaID.FromKey(key), Encoding.UTF8.GetBytes(value), _lifetime.Token);
 		_logger.Info($"The node at {node.LocalEndpoint} stored '{key}' at {storers.Length} nodes");
 		RefreshNodes();
 		return storers;
@@ -145,7 +160,7 @@ public partial class KademliaScreen : ApplicationScreen {
 		Guard.ArgumentNotNullOrEmpty(key, nameof(key));
 		var node = SelectedNode;
 		Guard.Ensure(node is not null, "No network is running");
-		var value = await node.FindValue(KademliaID.FromKey(key), _lifetime.Token);
+		var value = await node.FindValueAsync(KademliaID.FromKey(key), _lifetime.Token);
 		var text = value is null ? null : Encoding.UTF8.GetString(value);
 		_logger.Info(text is null ? $"The node at {node.LocalEndpoint} found no value for '{key}'" : $"The node at {node.LocalEndpoint} found '{key}' = '{text}'");
 		RefreshNodes();
@@ -161,7 +176,7 @@ public partial class KademliaScreen : ApplicationScreen {
 		var node = SelectedNode;
 		Guard.Ensure(node is not null, "No network is running");
 		var target = KademliaID.FromKey(key);
-		var contacts = await node.FindNode(target, _lifetime.Token);
+		var contacts = await node.FindNodeAsync(target, _lifetime.Token);
 		_logger.Info($"The node at {node.LocalEndpoint} found {contacts.Length} nodes closest to {target}: {string.Join(", ", contacts.Select(x => x.Endpoint))}");
 		RefreshNodes();
 		return contacts;
@@ -180,14 +195,59 @@ public partial class KademliaScreen : ApplicationScreen {
 	/// <summary>Cancels the lookups and stops the nodes when the screen closes.</summary>
 	protected override void OnDestroyScreen() {
 		// The lookups end first, then the nodes stop in the background and report a failure to the log
-		_refreshTimer.Stop();
 		_lifetime.Cancel();
 		var nodes = _nodes.ToArray();
 		_nodes.Clear();
 		_settings = null;
-		foreach (var node in nodes)
+		foreach (var node in nodes) {
+			Observe(node, false);
 			_ = node.DisposeAsync().AsTask().WithExceptionHandler(error => _logger.Exception(error, $"Stopping the node at {node.LocalEndpoint} failed"));
+		}
 		base.OnDestroyScreen();
+	}
+
+	// Follows or stops following a node's contacts and pairs.
+	private void Observe(KademliaNode node, bool follow) {
+		// A node raises these on its own threads, for as long as it runs
+		if (follow) {
+			node.RoutingTable.ContactAdded += ContactChanged;
+			node.RoutingTable.ContactRemoved += ContactChanged;
+			node.ValueStored += ValueChanged;
+			node.ValueRemoved += ValueChanged;
+		} else {
+			node.RoutingTable.ContactAdded -= ContactChanged;
+			node.RoutingTable.ContactRemoved -= ContactChanged;
+			node.ValueStored -= ValueChanged;
+			node.ValueRemoved -= ValueChanged;
+		}
+	}
+
+	// A contact entered or left a node's routing table, on one of the node's threads.
+	private void ContactChanged(KademliaContact contact) => QueueRefresh();
+
+	// A pair entered or left one of a node's storages, on one of the node's threads.
+	private void ValueChanged(IKademliaStorage storage, KademliaStoredValue pair) => QueueRefresh();
+
+	// Asks for a refresh of the node list from any thread. The throttle runs the first request of a burst at once and one more for the requests
+	// that arrive within its interval, so a busy network does not redraw the list for every message.
+	private void QueueRefresh() {
+		// A screen that is closing shows nothing more
+		if (IsDisposed || Disposing || !IsHandleCreated)
+			return;
+		_ = _refreshThrottle.ExecuteAsync(PresentNodesAsync);
+	}
+
+	// Refreshes the node list on the screen's thread. The screen's handle can be destroyed while a refresh is queued, which is no failure.
+	private async Task PresentNodesAsync() {
+		// The failure is captured here, as nobody awaits the throttle
+		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => this.InvokeAsyncEx(_ => {
+			// The nodes may have stopped since the change that asked for this
+			if (!IsDisposed && !Disposing)
+				RefreshNodes();
+			return Task.CompletedTask;
+		})).ConfigureAwait(false);
+		if (error is not null and not InvalidOperationException and not OperationCanceledException)
+			Tools.Exceptions.ExecuteIgnoringException(() => _logger.Exception(error, "Could not show the nodes' changes"));
 	}
 
 	// Shows each node's contacts and held pairs, keeping the selection on the node it was on, and sums them in the status line.
@@ -200,7 +260,7 @@ public partial class KademliaScreen : ApplicationScreen {
 			var node = _nodes[i];
 			var values = new[] {
 				node.LocalEndpoint.ToString(), node.ID.ToString(), node.RoutingTable.Count.ToString(), node.RoutingTable.Buckets.Length.ToString(),
-				node.OriginatorStorage.GetAll().Length.ToString(), node.ReplicaStorage.GetAll().Length.ToString(), node.CacheStorage.GetAll().Length.ToString()
+				node.OriginatorStorage.Count.ToString(), node.ReplicaStorage.Count.ToString(), node.CacheStorage.Count.ToString()
 			};
 			if (i == _nodesList.Items.Count)
 				_nodesList.Items.Add(new ListViewItem(values));
@@ -214,11 +274,10 @@ public partial class KademliaScreen : ApplicationScreen {
 		}
 		_nodesList.EndUpdate();
 
-		// The status line sums the network, which is refreshed every second while it runs
+		// The status line sums the network
 		var contacts = _nodes.Sum(x => x.RoutingTable.Count);
-		var pairs = _nodes.Sum(x => x.OriginatorStorage.GetAll().Length + x.ReplicaStorage.GetAll().Length + x.CacheStorage.GetAll().Length);
+		var pairs = _nodes.Sum(x => x.OriginatorStorage.Count + x.ReplicaStorage.Count + x.CacheStorage.Count);
 		StatusText = _nodes.Count == 0 ? "No network running" : $"{_nodes.Count} Nodes • {contacts} Contacts • {pairs} Pairs Held";
-		_refreshTimer.Enabled = _nodes.Count > 0;
 		UpdateCommands();
 	}
 
@@ -262,9 +321,6 @@ public partial class KademliaScreen : ApplicationScreen {
 
 	// Empties the activity log.
 	private void ClearLogClicked(object sender, EventArgs e) => _log.Clear();
-
-	// Shows the nodes' background changes, such as pairs handed over to a new node.
-	private void RefreshTimerTicked(object sender, EventArgs e) => RefreshNodes();
 
 	// The key and the selection decide which commands apply.
 	private void InputChanged(object sender, EventArgs e) => UpdateCommands();

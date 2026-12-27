@@ -87,7 +87,7 @@ public sealed class ItemSealer<TItem> {
 		Guard.Ensure(block.Length + ChecksumSize <= MaxBlockLength, $"The sealed item is longer than {MaxBlockLength} bytes.");
 
 		// The checksum covers the header too, so a block cannot be made to name another version or key
-		block.Write(HMACSHA256.HashData(keys.Checksum, block.GetBuffer().AsSpan(0, (int)block.Length)));
+		block.Write(Tools.Crypto.HMAC(CHF.SHA2_256, keys.Checksum, block.GetBuffer().AsSpan(0, (int)block.Length)));
 		return block.ToArray();
 	}
 
@@ -109,7 +109,7 @@ public sealed class ItemSealer<TItem> {
 		// The checksum is compared in constant time, so a forger learns nothing from how long a refusal takes
 		var sealedPart = block[..^ChecksumSize];
 		Span<byte> checksum = stackalloc byte[ChecksumSize];
-		HMACSHA256.HashData(keys.Checksum, sealedPart, checksum);
+		Tools.Crypto.HMAC(CHF.SHA2_256, keys.Checksum, sealedPart, checksum);
 		if (!Tools.Crypto.FixedTimeEquals(checksum, block[^ChecksumSize..]))
 			return false;
 

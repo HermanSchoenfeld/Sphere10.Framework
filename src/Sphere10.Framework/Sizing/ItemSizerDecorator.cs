@@ -30,6 +30,14 @@ public class ItemSizerDecorator<TItem, TObjectSizer> : IItemSizer<TItem> where T
 
 	public virtual long ConstantSize => Internal.ConstantSize;
 
+	/// <summary>
+	/// The fewest bytes that any item serializes to, which is unknown unless the decorator states it. The inner sizer's minimum is not passed on,
+	/// because a decorator may write less than the sizer it wraps, as one that writes a null as a single byte does.
+	/// </summary>
+	internal virtual long MinimumSize => 0;
+
+	long IItemSizer.MinimumSize => MinimumSize;
+
 	public virtual long CalculateTotalSize(SerializationContext context, IEnumerable<TItem> items, bool calculateIndividualItems, out long[] itemSizes)
 		=> Internal.CalculateTotalSize(context, items, calculateIndividualItems, out itemSizes);
 

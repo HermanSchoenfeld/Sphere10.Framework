@@ -24,6 +24,11 @@ public class EndianBinaryReader : IDisposable {
 	#region Fields not directly related to properties
 
 	/// <summary>
+	/// The bytes first reserved for a read whose count the stream cannot vouch for, after which the array doubles as bytes arrive.
+	/// </summary>
+	private const int ReadBytesStep = 64 * 1024;
+
+	/// <summary>
 	/// Whether or not this reader has been disposed yet.
 	/// </summary>
 	private bool _disposed = false;
@@ -458,16 +463,46 @@ public class EndianBinaryReader : IDisposable {
 
 
 	/// <summary>
+	/// Tells how many bytes lie between the position and the end of the stream, which only a stream that can seek knows.
+	/// </summary>
+	/// <param name="bytesLeft">The bytes left to read, or zero when the stream cannot tell.</param>
+	/// <returns>False when the stream cannot seek, so that nothing is known of what it still holds.</returns>
+	internal bool TryGetBytesLeft(out long bytesLeft) {
+		// A stream that cannot seek tells neither its length nor its position
+		CheckDisposed();
+		if (!_stream.CanSeek) {
+			bytesLeft = 0;
+			return false;
+		}
+		bytesLeft = Math.Max(0, _stream.Length - _stream.Position);
+		return true;
+	}
+
+	/// <summary>
 	/// Reads the specified number of bytes, returning them in a new byte array.
 	/// If not enough bytes are available before the end of the stream, this
-	/// method will return what is available.
+	/// method will return what is available. The count may come from the data
+	/// being read, so the array is reserved only as far as the stream is known
+	/// to hold bytes, or in steps as they arrive when the stream cannot tell.
 	/// </summary>
 	/// <param name="count">The number of bytes to read</param>
 	/// <returns>The bytes read</returns>
 	public byte[] ReadBytes(long count) {
 		var countI = ValidateReadBytesLength(count);
-		byte[] ret = new byte[countI];
+
+		// A count within one step is reserved at once. Beyond it the stream's own length bounds what is reserved, or the first step does
+		var reserved = countI;
+		if (countI > ReadBytesStep)
+			reserved = TryGetBytesLeft(out var bytesLeft) ? (int)Math.Min(countI, bytesLeft) : ReadBytesStep;
+		byte[] ret = new byte[reserved];
 		var bytesRead = ReadBytes(ret.AsSpan());
+
+		// Bytes that filled what was reserved may be followed by more, so the array grows towards the count for as long as the stream gives them
+		while (bytesRead == ret.Length && ret.Length < countI && !(TryGetBytesLeft(out var remaining) && remaining == 0)) {
+			Array.Resize(ref ret, (int)Math.Min(countI, Math.Max(ret.Length * 2L, ReadBytesStep)));
+			bytesRead += ReadBytes(ret.AsSpan(bytesRead));
+		}
+
 		// Stream has finished half way through. That's fine, return what we've got.
 		if (bytesRead != ret.Length) {
 			var copy = new byte[bytesRead];

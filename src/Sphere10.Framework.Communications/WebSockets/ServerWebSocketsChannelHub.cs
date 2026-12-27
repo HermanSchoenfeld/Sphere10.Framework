@@ -49,13 +49,13 @@ public class ServerWebSocketsChannelHub {
 
 	async public void CloseConnection(string id) {
 		if (Channels.ContainsKey(id)) {
-			await Channels[id].Close();
+			await Channels[id].CloseAsync();
 		}
 	}
 
 	public void Close() {
 		foreach (var channel in Channels) {
-			channel.Value.Close();
+			channel.Value.CloseAsync();
 		}
 		Channels.Clear();
 	}
@@ -63,7 +63,7 @@ public class ServerWebSocketsChannelHub {
 	public async void ConnectionMade(ServerWebSocketsChannel channel) {
 		var newChannel = new ServerWebSocketsChannel(channel, this);
 		Channels.Add(newChannel.InternalId, newChannel);
-		await newChannel.Open();
+		await newChannel.OpenAsync();
 		SystemLog.Info($"HUB ConnectionMade() - Id: {newChannel.InternalId}");
 	}
 
@@ -81,11 +81,11 @@ public class ServerWebSocketsChannelHub {
 		if (all) {
 			foreach (var channel in Channels) {
 				packet.Id = channel.Key;
-				Channels[packet.Id].TrySendBytes(packet.ToBytes());
+				Channels[packet.Id].TrySendBytesAsync(packet.ToBytes());
 			}
 		} else {
 			if (Channels.ContainsKey(packet.Id)) {
-				Channels[packet.Id].TrySendBytes(packet.ToBytes());
+				Channels[packet.Id].TrySendBytesAsync(packet.ToBytes());
 			} else {
 				SystemLog.Info($"Hub ERROR trying to send to bad Id {packet.Id} ");
 			}

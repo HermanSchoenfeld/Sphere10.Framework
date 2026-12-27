@@ -215,7 +215,7 @@ public class ServerWebSocketsDataSource<TItem> : ProtocolChannelDataSource<TItem
 		if (Hub != null)
 			Hub.TrySendBytes(packet, all);
 		else
-			ProtocolChannel.TrySendBytes(packet.ToBytes());
+			ProtocolChannel.TrySendBytesAsync(packet.ToBytes());
 	}
 
 	public void NewDelayed(int count) => throw new NotImplementedException();

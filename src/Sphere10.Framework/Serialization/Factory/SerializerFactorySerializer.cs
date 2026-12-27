@@ -319,7 +319,7 @@ public sealed class SerializerFactorySerializer : ItemSerializerBase<SerializerF
 		}
 
 		/// <summary>The smallest possible registration encoding, used to validate a claimed row count.</summary>
-		internal long MinimumSize { get; }
+		internal override long MinimumSize { get; }
 
 		/// <summary>Calculates the registration prefix and the sizes of its ordered member records.</summary>
 		public override long CalculateSize(SerializationContext context, Registration item) {
@@ -376,7 +376,7 @@ public sealed class SerializerFactorySerializer : ItemSerializerBase<SerializerF
 		}
 
 		/// <summary>The smallest possible member encoding, used to validate a claimed binding count.</summary>
-		internal long MinimumSize { get; }
+		internal override long MinimumSize { get; }
 
 		/// <summary>Calculates the encoded size of reflection identity and serializer wrapper settings.</summary>
 		public override long CalculateSize(SerializationContext context, Member item) {

@@ -15,14 +15,11 @@ namespace Sphere10.Framework.Communications.Protocols;
 /// <summary>Serializes a <see cref="KademliaContact"/> as its identifier followed by its endpoint.</summary>
 public sealed class KademliaContactSerializer : ItemSerializerBase<KademliaContact> {
 	/// <summary>The fewest bytes a contact takes, which is that of a contact with an IPv4 endpoint.</summary>
-	public const int MinimumSize = KademliaID.ByteLength + 1 + 4 + 2;
-
-	/// <summary>The shared instance, which keeps no state.</summary>
-	public static KademliaContactSerializer Instance { get; } = new();
+	public static long MinimumSize => KademliaIDSerializer.Instance.ConstantSize + IPEndPointSerializer.MinimumSize;
 
 	/// <summary>The identifier's 20 bytes and the endpoint's size.</summary>
 	public override long CalculateSize(SerializationContext context, KademliaContact item)
-		=> KademliaID.ByteLength + IPEndPointSerializer.Instance.CalculateSize(context, item.Endpoint);
+		=> KademliaIDSerializer.Instance.ConstantSize + IPEndPointSerializer.Instance.CalculateSize(context, item.Endpoint);
 
 	/// <summary>Writes the identifier, then the endpoint.</summary>
 	public override void Serialize(KademliaContact item, EndianBinaryWriter writer, SerializationContext context) {

@@ -14,6 +14,9 @@ public sealed class ConstantSizeReferenceTypeSerializer<TItem> : ItemSerializerD
 		_padding = new byte[_internalConstantSize];
 	}
 
+	/// <summary>Always true, because a null is padded to the size of a value. The reference serializer that is wrapped reports a variable size.</summary>
+	public override bool IsConstantSize => true;
+
 	public override long ConstantSize => sizeof(byte) + _internalConstantSize;
 
 	public override long CalculateSize(SerializationContext context, TItem item) => sizeof(bool) + _internalConstantSize;

@@ -30,6 +30,9 @@ public class CastedSerializer<TFrom, TTo> : IItemSerializer<TTo>  {
 
 	public long ConstantSize => _serializer.ConstantSize;
 
+	/// <summary>The fewest bytes that any item takes, which the inner serializer tells because it writes every byte of a cast item.</summary>
+	long IItemSizer.MinimumSize => _serializer.MinimumSize;
+
 	public long CalculateTotalSize(SerializationContext context, IEnumerable<TTo> items, bool calculateIndividualItems, out long[] itemSizes) 
 		=> _serializer.CalculateTotalSize(context, items.Cast<TFrom>(), calculateIndividualItems, out itemSizes);
 

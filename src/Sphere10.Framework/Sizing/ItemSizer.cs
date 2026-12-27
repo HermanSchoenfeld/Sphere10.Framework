@@ -19,6 +19,11 @@ public abstract class ItemSizer<TItem> : IItemSizer<TItem> {
 
 	public virtual long ConstantSize => -1;
 
+	/// <summary>The fewest bytes that any item serializes to, or zero when the sizer states none.</summary>
+	internal virtual long MinimumSize => 0;
+
+	long IItemSizer.MinimumSize => MinimumSize;
+
 	public virtual long CalculateTotalSize(SerializationContext context, IEnumerable<TItem> items, bool calculateIndividualItems, out long[] itemSizes) {
 		var sizes = items.Select(item => CalculateSize(context, item)).ToArray();
 		itemSizes = calculateIndividualItems ? sizes.ToArray() : null;

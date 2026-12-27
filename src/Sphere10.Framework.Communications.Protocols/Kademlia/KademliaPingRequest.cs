@@ -9,5 +9,5 @@
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Asks a node whether it is online, which is the paper's PING.</summary>
-public sealed class KademliaPingRequest : KademliaMessage {
+public sealed record KademliaPingRequest : KademliaMessage {
 }

@@ -19,8 +19,19 @@ namespace Sphere10.Framework.Communications;
 /// handshaking, request-response workflow, command workflow.
 /// </summary>
 /// <remarks>
-/// A request sent with <see cref="SendMessage(ProtocolDispatchType, object)"/> is handed to its response handler alone, while
-/// <see cref="SendRequest{TResponse}(object, CancellationToken)"/> also returns the response to the awaiting sender.
+/// The response to a request sent with <see cref="SendMessage(ProtocolDispatchType, object)"/> is handed to its response handler alone, while
+/// <see cref="SendRequestAsync{TResponse}(object, CancellationToken)"/> also returns the response to the awaiting sender. An exchange registered without
+/// a response handler has only the awaiting sender to take its response.
+///
+/// Messages leave through the channel one at a time, in the order they were queued. The orchestrator awaits each send, so a send that
+/// the transport has not completed holds no thread, however many orchestrators are sending, when the channel's own send is asynchronous.
+/// A channel that blocks in its send, as <see cref="AnonymousPipe"/> does on Windows while the pipe drains, still holds a thread for it.
+///
+/// The orchestrator keeps its channel in use, through <see cref="ProtocolChannel.TryEnterUseScope"/>, while a received message waits for its
+/// handler or the handler runs, while a message waits to be sent, and while a request sent with
+/// <see cref="SendRequestAsync{TResponse}(object, CancellationToken)"/> awaits its response. A request it received therefore keeps the channel in use
+/// until its response has left, so an owner that closes only the channels it could retire with <see cref="ProtocolChannel.TryRetire"/> cuts no
+/// answer off.
 /// </remarks>
 public class ProtocolOrchestrator {
 	public const int DefaultTimeoutMS = 5000;
@@ -31,8 +42,8 @@ public class ProtocolOrchestrator {
 	private HandshakeState _handshakeState;
 	private object _handshakeSync, _handshakeAck, _handshakeVerack;
 	private readonly TaskCompletionSource<bool> _handshakeFinishedTrigger;
-	private readonly ProcessingQueue<ProtocolMessageEnvelope> _outgoingMessages;
-	private readonly ProcessingQueue<ProtocolMessageEnvelope> _incomingMessages;
+	private readonly ProcessingQueue<QueuedMessage> _outgoingMessages;
+	private readonly ProcessingQueue<QueuedMessage> _incomingMessages;
 
 
 	public event EventHandlerEx<ProtocolMessageEnvelope> ReceivedMessage;
@@ -54,12 +65,12 @@ public class ProtocolOrchestrator {
 		_handshakeState = HandshakeState.NotStarted;
 		_handshakeSync = _handshakeAck = _handshakeVerack = null;
 		_handshakeFinishedTrigger = new TaskCompletionSource<bool>();
-		_outgoingMessages = new ProcessingQueue<ProtocolMessageEnvelope>(ProcessSendMessage);
-		_incomingMessages = new ProcessingQueue<ProtocolMessageEnvelope>(ProcessReceivedMessage);
-		_incomingMessages.Errors += (env, error) => MessageError?.InvokeAsync(ProtocolOrchestratorQueue.Inbound, env, error);
-		_outgoingMessages.Errors += (env, error) => MessageError?.InvokeAsync(ProtocolOrchestratorQueue.Outbound, env, error);
+		_outgoingMessages = new ProcessingQueue<QueuedMessage>(SendQueuedMessageAsync);
+		_incomingMessages = new ProcessingQueue<QueuedMessage>(ReceiveQueuedMessage);
+		_incomingMessages.Errors += (queued, error) => MessageError?.InvokeAsync(ProtocolOrchestratorQueue.Inbound, queued.Envelope, error);
+		_outgoingMessages.Errors += (queued, error) => MessageError?.InvokeAsync(ProtocolOrchestratorQueue.Outbound, queued.Envelope, error);
 		Channel.ReceivedBytes += ProcessReceivedBytes;
-		Channel.Closed += async () => await Finish();
+		Channel.Closed += async () => await FinishAsync();
 		Channel.Closed += () => _handshakeFinishedTrigger.TrySetCanceled(CancellationToken.None);
 
 	}
@@ -93,27 +104,27 @@ public class ProtocolOrchestrator {
 
 	protected ProtocolMessageEnvelopeSerializer EnvelopeSerializer { get; private set; }
 
-	public static async Task RunToEnd(ProtocolChannel channel, Protocol protocol, CancellationToken cancellationToken, ILogger logger = null) {
+	public static async Task RunToEndAsync(ProtocolChannel channel, Protocol protocol, CancellationToken cancellationToken, ILogger logger = null) {
 		var orchestrator = new ProtocolOrchestrator(channel, protocol) { Logger = logger ?? new NoOpLogger() };
-		await orchestrator.Start(cancellationToken);
-		await orchestrator.RunToEnd(cancellationToken);
+		await orchestrator.StartAsync(cancellationToken);
+		await orchestrator.RunToEndAsync(cancellationToken);
 	}
 
-	public Task Start() => Start(Channel.DefaultTimeout);
+	public Task StartAsync() => StartAsync(Channel.DefaultTimeout);
 
-	public Task Start(TimeSpan timeout) => Start(new CancellationTokenSource(timeout).Token);
+	public Task StartAsync(TimeSpan timeout) => StartAsync(new CancellationTokenSource(timeout).Token);
 
-	public async Task Start(CancellationToken cancellationToken) {
-		if (!await TryStart(cancellationToken))
+	public async Task StartAsync(CancellationToken cancellationToken) {
+		if (!await TryStartAsync(cancellationToken))
 			throw new InvalidOperationException("Protocol orchestrator failed to start");
 	}
 
-	public async Task<bool> TryStart(CancellationToken cancellationToken) {
+	public async Task<bool> TryStartAsync(CancellationToken cancellationToken) {
 		CheckState(ProtocolOrchestratorState.NotStarted);
 
 		// Open channel if closed
 		if (Channel.State != ProtocolChannelState.Open)
-			if (!await Channel.TryOpen())
+			if (!await Channel.TryOpenAsync())
 				return false;
 
 		// Handshake needs to complete before it is started
@@ -136,11 +147,11 @@ public class ProtocolOrchestrator {
 
 	/// <summary>
 	/// Closes the channel if it is open, marks the orchestrator finished and cancels the wait of every request sent with
-	/// <see cref="SendRequest{TResponse}(object, CancellationToken)"/>.
+	/// <see cref="SendRequestAsync{TResponse}(object, CancellationToken)"/>.
 	/// </summary>
-	public async Task Finish() {
+	public async Task FinishAsync() {
 		if (Channel.State.IsIn(ProtocolChannelState.Open, ProtocolChannelState.Opening)) {
-			await Channel.Close();
+			await Channel.CloseAsync();
 		}
 		State = ProtocolOrchestratorState.Finished;
 
@@ -155,16 +166,16 @@ public class ProtocolOrchestrator {
 			awaitedRequest.Value.Completion.SetCanceled();
 	}
 
-	public Task RunToEnd() => RunToEnd(default);
+	public Task RunToEndAsync() => RunToEndAsync(default);
 
-	public async Task RunToEnd(CancellationToken cancellationToken) {
+	public async Task RunToEndAsync(CancellationToken cancellationToken) {
 		CheckState(ProtocolOrchestratorState.Started);
 		// Run until channel closed by other end (or cancelled by token)
 		var tcs = new TaskCompletionSource();
 		cancellationToken.Register(async () => {
 			// cancellation token wants to cancel, so call Finish here (will trigger Finish state changed event)
 			if (State != ProtocolOrchestratorState.Finished)
-				await Finish();
+				await FinishAsync();
 		});
 		StateChanged += state => {
 			// Method blocks until finished state is triggered
@@ -188,30 +199,30 @@ public class ProtocolOrchestrator {
 	}
 
 	public virtual void SendMessage(ProtocolMessageEnvelope envelope) {
-		_outgoingMessages.Enqueue(envelope);
+		Enqueue(_outgoingMessages, envelope);
 	}
 
-	/// <summary>Sends <paramref name="request"/> and returns its response once the response handler registered for the pair has run.</summary>
+	/// <summary>Sends <paramref name="request"/> and returns its response, once the response handler registered for the pair, if there is one, has run.</summary>
 	/// <remarks>
-	/// The request is registered before it is queued, so a fast response always finds it, and its first response fulfils it. A failed send faults
-	/// the wait, <see cref="Finish"/> cancels it, and cancelling <paramref name="cancellationToken"/> abandons it. Once the wait has ended the request
-	/// is forgotten, so a response that arrives later raises <see cref="MessageError"/>. A response of another type than
-	/// <typeparamref name="TResponse"/> faults the wait with a <see cref="ProtocolException"/>.
+	/// The request is registered before it is queued, so a fast response always finds it, and its first response fulfils it. A send that fails on an
+	/// open channel faults the wait, while <see cref="Finish"/>, or the closing of the channel before the request was sent, cancels it, and cancelling
+	/// <paramref name="cancellationToken"/> abandons it. Once the wait has ended the request is forgotten, so a response that arrives later raises
+	/// <see cref="MessageError"/>. A response of another type than <typeparamref name="TResponse"/> faults the wait with a <see cref="ProtocolException"/>.
 	/// </remarks>
-	public Task<TResponse> SendRequest<TResponse>(object request, CancellationToken cancellationToken)
-		=> SendRequest<TResponse>(request, null, cancellationToken);
+	public Task<TResponse> SendRequestAsync<TResponse>(object request, CancellationToken cancellationToken)
+		=> SendRequestAsync<TResponse>(request, null, cancellationToken);
 
 	/// <summary>
 	/// Sends <paramref name="request"/> and returns the first response that <paramref name="accept"/> accepts, once the response handler registered
-	/// for the pair has run.
+	/// for the pair, if there is one, has run.
 	/// </summary>
 	/// <remarks>
 	/// A response that is not a <typeparamref name="TResponse"/>, or that <paramref name="accept"/> refuses, raises <see cref="MessageError"/> and
 	/// leaves the request waiting for another, so a response forged for its request ID does not end the wait. With a null
-	/// <paramref name="accept"/> the first response fulfils the request, as with <see cref="SendRequest{TResponse}(object, CancellationToken)"/>. The filter
+	/// <paramref name="accept"/> the first response fulfils the request, as with <see cref="SendRequestAsync{TResponse}(object, CancellationToken)"/>. The filter
 	/// runs while the orchestrator matches responses to requests, so it must be quick and must not call the orchestrator.
 	/// </remarks>
-	public async Task<TResponse> SendRequest<TResponse>(object request, Func<TResponse, bool> accept, CancellationToken cancellationToken) {
+	public async Task<TResponse> SendRequestAsync<TResponse>(object request, Func<TResponse, bool> accept, CancellationToken cancellationToken) {
 		// Only a started orchestrator sends requests
 		Guard.ArgumentNotNull(request, nameof(request));
 		CheckState(ProtocolOrchestratorState.Started);
@@ -224,7 +235,8 @@ public class ProtocolOrchestrator {
 			accept is null ? null : response => response is TResponse typedResponse && accept(typedResponse));
 		_unfulfilledRequests.Add(requestID, awaitedRequest);
 
-		// Send it and wait for its response, forgetting the request however the wait ends
+		// Send it and wait for its response, forgetting the request however the wait ends. The channel is in use for as long.
+		using var use = Channel.TryEnterUseScope(out var scope) ? scope : null;
 		try {
 			SendMessage(new AwaitedRequestEnvelope {
 				DispatchType = ProtocolDispatchType.Request,
@@ -241,7 +253,9 @@ public class ProtocolOrchestrator {
 		}
 	}
 
-	protected bool ProcessSendMessage(ProtocolMessageEnvelope envelope) {
+	/// <summary>Sends one queued message through the channel and returns whether it left. The outgoing queue awaits it before it starts the next.</summary>
+	protected async Task<bool> ProcessSendMessageAsync(ProtocolMessageEnvelope envelope) {
+		// A message that cannot be serialized never reaches the channel
 		if (!Tools.Lambda.Try( () => EnvelopeSerializer.SerializeBytesLE(envelope), out var data, out var error)) {
 			Logger.Exception(error, "Failed to serialize message envelope");
 			// An awaited request that cannot be sent fails at once rather than waiting until its sender gives up
@@ -250,12 +264,21 @@ public class ProtocolOrchestrator {
 			return false;
 		}
 
-		if (!Channel.TrySendBytes(data, Channel.DefaultTimeout).Result) {
+		// The send is awaited, so the queue holds no thread while the channel has it
+		if (!await Channel.TrySendBytesAsync(data, Channel.DefaultTimeout)) {
 			Logger.Error("Failed to transmit message envelope");
-			if (TryTakeAwaitedRequest(envelope, out var untransmittedRequest))
-				untransmittedRequest.Completion.SetException(new ProtocolException($"Failed to transmit request {envelope.RequestID} (mode: {ActiveMode})"));
+			// An awaited request that a closed or closing channel kept from being sent is cancelled, as Finish cancels the requests awaiting a response,
+			// while one that an open channel failed to send fails
+			if (TryTakeAwaitedRequest(envelope, out var untransmittedRequest)) {
+				if (Channel.State != ProtocolChannelState.Open)
+					untransmittedRequest.Completion.SetCanceled();
+				else
+					untransmittedRequest.Completion.SetException(new ProtocolException($"Failed to transmit request {envelope.RequestID} (mode: {ActiveMode})"));
+			}
 			return false;
 		}
+
+		// A message that left is announced and, if it is a request, recorded for its response
 		NotifySentMessage(envelope);
 		ProcessSentMessage(envelope);
 		return true;
@@ -271,7 +294,7 @@ public class ProtocolOrchestrator {
 
 		// In Started mode, the orchestrator pushes received messages down the usual pipeline
 		NotifyReceivedMessage(envelope);
-		_incomingMessages.Enqueue(envelope); // calls ProcessReceivedMessage one-at-a-time
+		Enqueue(_incomingMessages, envelope); // calls ProcessReceivedMessage one-at-a-time
 	}
 
 	protected virtual void ProcessReceivedMessage(ProtocolMessageEnvelope envelope) {
@@ -294,7 +317,7 @@ public class ProtocolOrchestrator {
 	}
 
 	/// <summary>
-	/// Records a sent request so its response finds it. A request sent with <see cref="SendRequest{TResponse}(object, CancellationToken)"/> was recorded before it
+	/// Records a sent request so its response finds it. A request sent with <see cref="SendRequestAsync{TResponse}(object, CancellationToken)"/> was recorded before it
 	/// was queued.
 	/// </summary>
 	protected virtual void ProcessSentMessage(ProtocolMessageEnvelope envelope) {
@@ -307,7 +330,7 @@ public class ProtocolOrchestrator {
 	protected virtual void ProcessReceivedCommand(object command) {
 		var commandType = command.GetType();
 		var commandHandler = ResolveCommandHandler(commandType);
-		ThreadPool.QueueUserWorkItem(_ => {
+		RunHandler(() => {
 			try {
 				commandHandler.Execute(this, command);
 			} catch (Exception error) {
@@ -319,7 +342,7 @@ public class ProtocolOrchestrator {
 	protected virtual void ProcessReceivedRequest(int requestID, object request) {
 		var requestType = request.GetType();
 		var requestHandler = ResolveRequestHandler(requestType);
-		ThreadPool.QueueUserWorkItem(_ => {
+		RunHandler(() => {
 			try {
 				var response = requestHandler.Execute(this, request);
 				var envelope = new ProtocolMessageEnvelope {
@@ -335,10 +358,13 @@ public class ProtocolOrchestrator {
 	}
 
 	/// <summary>
-	/// Runs the response handler of the request a response answers, then completes the wait of a request sent with
-	/// <see cref="SendRequest{TResponse}(object, CancellationToken)"/>.
+	/// Runs the response handler of the request a response answers, if its exchange has one, then completes the wait of a request sent with
+	/// <see cref="SendRequestAsync{TResponse}(object, CancellationToken)"/>.
 	/// </summary>
-	/// <remarks>An awaited request is taken from the table by its first response, which makes this the one place that completes its wait.</remarks>
+	/// <remarks>
+	/// An awaited request is taken from the table by its first response, which makes this the one place that completes its wait. An exchange registered
+	/// without a response handler gives its response to the awaiting sender alone, so a response to a request of it that nobody awaits is an error.
+	/// </remarks>
 	protected virtual void ProcessReceivedResponse(int requestID, object response) {
 		var responseType = response.GetType();
 		UnfulfilledRequest unfulfilledRequest;
@@ -352,15 +378,21 @@ public class ProtocolOrchestrator {
 			if (unfulfilledRequest.Completion is not null)
 				_unfulfilledRequests.Remove(requestID);
 			var requestType = unfulfilledRequest.Request.GetType();
-			// A response that no handler accepts also ends the wait for it
+			// A response that its exchange does not declare, or that nobody takes, also ends the wait for it
 			try {
-				responseHandler = ResolveResponseHandler(requestType, responseType);
+				responseHandler = ResolveResponseHandler(requestType, responseType, unfulfilledRequest.Completion is not null);
 			} catch (Exception error) {
 				unfulfilledRequest.Completion?.SetException(error);
 				throw;
 			}
 		}
-		ThreadPool.QueueUserWorkItem(_ => {
+
+		// Without a response handler the awaiting sender takes the response at once
+		if (responseHandler is null) {
+			unfulfilledRequest.Completion.SetResult(response);
+			return;
+		}
+		RunHandler(() => {
 			try {
 				responseHandler.Execute(this, unfulfilledRequest.Request, response);
 			} catch (Exception error) {
@@ -502,10 +534,17 @@ public class ProtocolOrchestrator {
 		return requestHandler;
 	}
 
-	private IResponseHandler ResolveResponseHandler(Type requestType, Type responseType) {
-		if (!Protocol.Modes[ActiveMode].ResponseHandlers.TryGetValue(requestType, responseType, out var responseHandler))
-			throw new ProtocolException($"Response handler for '{responseType}' for Request '{requestType}' not found (mode: {ActiveMode})");
-		return responseHandler;
+	// The response handler of an exchange, or null for an exchange registered without one when its sender awaits the response
+	private IResponseHandler ResolveResponseHandler(Type requestType, Type responseType, bool awaited) {
+		// A registered response handler takes the response whether or not its sender awaits it
+		var mode = Protocol.Modes[ActiveMode];
+		if (mode.ResponseHandlers.TryGetValue(requestType, responseType, out var responseHandler))
+			return responseHandler;
+
+		// Otherwise the request handler declares the exchange's response type, and only an awaiting sender takes a response of it
+		if (awaited && mode.RequestHandlers.TryGetValue(requestType, out var requestHandler) && requestHandler.ResponseType == responseType)
+			return null;
+		throw new ProtocolException($"Response handler for '{responseType}' for Request '{requestType}' not found (mode: {ActiveMode})");
 	}
 
 	private void NotifyReceivedMessage(ProtocolMessageEnvelope messageEnvelope) {
@@ -526,6 +565,43 @@ public class ProtocolOrchestrator {
 	private void CheckState(params ProtocolOrchestratorState[] expectedStates) {
 		if (!State.IsIn(expectedStates))
 			throw new InvalidOperationException($"Orchestrator state was not in {expectedStates.ToDelimittedString(", ")} (was {State})");
+	}
+
+	// Queues a message with a use of the channel, which the queue's processor ends once it has finished with the message
+	private void Enqueue(ProcessingQueue<QueuedMessage> queue, ProtocolMessageEnvelope envelope) {
+		// A retired channel is closing and gives no use, and a message queued on it fails as it is processed
+		var use = Channel.TryEnterUseScope(out var scope) ? scope : null;
+		try {
+			queue.Enqueue(new QueuedMessage(envelope, use));
+		} catch (Exception) {
+			use?.Dispose();
+			throw;
+		}
+	}
+
+	// Sends one queued message, which uses the channel until it has left or failed
+	private async Task<bool> SendQueuedMessageAsync(QueuedMessage queued) {
+		// The use ends whatever the send returns or throws
+		using (queued.Use)
+			return await ProcessSendMessageAsync(queued.Envelope);
+	}
+
+	// Processes one received message, which uses the channel until its handler has been started with a use of its own
+	private void ReceiveQueuedMessage(QueuedMessage queued) {
+		// The use ends whether the message reached a handler or failed on the way
+		using (queued.Use)
+			ProcessReceivedMessage(queued.Envelope);
+	}
+
+	// Runs a handler on a worker. The channel is in use until the handler has returned, by when the message it answers with is queued under a use
+	// of its own.
+	private void RunHandler(Action handler) {
+		// A retired channel is closing and gives no use
+		var use = Channel.TryEnterUseScope(out var scope) ? scope : null;
+		ThreadPool.QueueUserWorkItem(_ => {
+			using (use)
+				handler();
+		});
 	}
 
 	// Takes the awaited request an envelope carries out of the table, which makes the caller the one party that completes its wait
@@ -550,9 +626,14 @@ public class ProtocolOrchestrator {
 		AwaitingVerack,
 	}
 
+	/// <summary>A message in one of the orchestrator's two queues, with the use of the channel that lasts until the queue has processed it.</summary>
+	/// <param name="Envelope">The message's envelope.</param>
+	/// <param name="Use">The use scope to dispose once the message is processed, or null when the channel was retired as the message was queued.</param>
+	private sealed record QueuedMessage(ProtocolMessageEnvelope Envelope, IDisposable Use);
+
 	/// <summary>
 	/// A sent request that awaits its response, with the completion its sender awaits and the filter its responses must pass when it was sent by
-	/// <see cref="SendRequest{TResponse}(object, Func{TResponse, bool}, CancellationToken)"/>.
+	/// <see cref="SendRequestAsync{TResponse}(object, Func{TResponse, bool}, CancellationToken)"/>.
 	/// </summary>
 	/// <param name="Request">The request message.</param>
 	/// <param name="Completion">The awaited completion, or null for a request sent without awaiting its response.</param>
@@ -560,7 +641,7 @@ public class ProtocolOrchestrator {
 	private sealed record UnfulfilledRequest(object Request, TaskCompletionSource<object> Completion, Func<object, bool> Accepts);
 
 	/// <summary>
-	/// The envelope of a request sent by <see cref="SendRequest{TResponse}(object, Func{TResponse, bool}, CancellationToken)"/>, which was recorded
+	/// The envelope of a request sent by <see cref="SendRequestAsync{TResponse}(object, Func{TResponse, bool}, CancellationToken)"/>, which was recorded
 	/// before it was queued.
 	/// </summary>
 	private sealed class AwaitedRequestEnvelope : ProtocolMessageEnvelope {

@@ -20,6 +20,9 @@ public class SizeDescriptorSizer : ItemSizerBase<long> {
 
 	public override long ConstantSize => IsConstantSize ? sizeof(ulong) : throw new InvalidOperationException($"Size is not statically sized for {SizeDescriptorStrategy}");
 
+	/// <summary>The bytes that the descriptor of a size of zero takes, which is the least that the descriptor of any size takes.</summary>
+	internal override long MinimumSize => CalculateSize(null, 0);
+
 	public override long CalculateSize(SerializationContext context, long item) => SizeDescriptorStrategy switch {
 		SizeDescriptorStrategy.UseVarInt => VarInt.SizeOf(unchecked((ulong)item)),
 		SizeDescriptorStrategy.UseCVarInt => CVarInt.SizeOf(unchecked((ulong)item)),

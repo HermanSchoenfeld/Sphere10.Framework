@@ -41,13 +41,13 @@ public class ProtocolOrchestratorQueueTests {
 			orchestrator.SendMessage(CreateEnvelope(index));
 		Assert.That(processed, Is.Empty, "Messages must remain buffered until startup completes.");
 
-		await orchestrator.Start();
+		await orchestrator.StartAsync();
 		for (var index = bufferedCount; index < expectedCount; index++)
 			orchestrator.SendMessage(CreateEnvelope(index));
 		await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
 		Assert.That(processed, Is.EqualTo(Enumerable.Range(0, expectedCount)));
-		await orchestrator.Finish();
+		await orchestrator.FinishAsync();
 	}
 
 	[Test]
@@ -64,7 +64,7 @@ public class ProtocolOrchestratorQueueTests {
 		orchestrator.SendMessage(failedEnvelope);
 		orchestrator.SendMessage(CreateEnvelope(1));
 
-		await orchestrator.Start();
+		await orchestrator.StartAsync();
 		await Task.WhenAll(finished.Task, errorReported.Task).WaitAsync(TimeSpan.FromSeconds(10));
 		var failure = await errorReported.Task;
 
@@ -72,7 +72,7 @@ public class ProtocolOrchestratorQueueTests {
 		Assert.That(failure.Envelope, Is.SameAs(failedEnvelope));
 		Assert.That(failure.Error, Is.TypeOf<InvalidOperationException>());
 		Assert.That(failure.Error.Message, Is.EqualTo("Expected processing failure"));
-		await orchestrator.Finish();
+		await orchestrator.FinishAsync();
 	}
 
 	private static ProtocolMessageEnvelope CreateEnvelope(int requestId) => new() {
@@ -95,18 +95,18 @@ public class ProtocolOrchestratorQueueTests {
 	private sealed class TestChannel : ProtocolChannel {
 		public override CommunicationRole LocalRole => CommunicationRole.Client;
 
-		public override Task<bool> TryOpen() => Task.FromResult(true);
+		public override Task<bool> TryOpenAsync() => Task.FromResult(true);
 
-		public override Task<bool> TrySendBytes(byte[] bytes, TimeSpan timeout) => Task.FromResult(true);
+		public override Task<bool> TrySendBytesAsync(byte[] bytes, TimeSpan timeout) => Task.FromResult(true);
 
 		public override bool IsConnectionAlive() => true;
 
-		protected override Task OpenInternal() => Task.CompletedTask;
+		protected override Task OpenInternalAsync() => Task.CompletedTask;
 
-		protected override Task CloseInternal() => Task.CompletedTask;
+		protected override Task CloseInternalAsync() => Task.CompletedTask;
 
-		protected override Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) => Task.FromResult(Array.Empty<byte>());
+		protected override Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) => Task.FromResult(Array.Empty<byte>());
 
-		protected override Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) => Task.FromResult(true);
+		protected override Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) => Task.FromResult(true);
 	}
 }

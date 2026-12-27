@@ -112,4 +112,4 @@ The sample types here are test data rather than reusable components. `Employee`,
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`KademliaScreen`](Protocols/KademliaScreen.cs) | class | Runs a Kademlia network of loopback nodes, adds and removes nodes, and stores, finds and locates pairs from the selected node, with public async methods that tests drive. |
+| [`KademliaScreen`](Protocols/KademliaScreen.cs) | class | Runs a Kademlia network of loopback nodes, adds and removes nodes, and stores, finds and locates pairs from the selected node, with a node list that follows the nodes' events and public async methods that tests drive. |

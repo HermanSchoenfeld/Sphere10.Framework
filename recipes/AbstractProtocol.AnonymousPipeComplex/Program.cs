@@ -107,7 +107,7 @@ public class Program {
 //				// Note:
 //				//   - if channel is the server (parent process -> child process), this will launch the child process and initiate handshake
 //				//   - if channel is the client (child process -> parent process), this will connect to parent process and finalize handshake
-//				//await channel.Open();
+//				//await channel.OpenAsync();
 
 //				// channel handshake has completed by this point
 
@@ -121,7 +121,7 @@ public class Program {
 
 
 //				// Both client and server start
-//				await orchestrator.Start();
+//				await orchestrator.StartAsync();
 
 
 //				// Both client and server will ping each other (each will pong to the other)
@@ -138,10 +138,10 @@ public class Program {
 //				// Client: Wait 2 seconds before closing
 //				if (isClient) {
 //					await Task.Delay(TimeSpan.FromSeconds(5));
-//					await channel.Close();
+//					await channel.CloseAsync();
 //				} else {
 //					// Server: waits for end of orchestrator
-//					await orchestrator.RunToEnd();
+//					await orchestrator.RunToEndAsync();
 //				}
 //			} catch (Exception error) {
 //				SystemLog.Exception(error);

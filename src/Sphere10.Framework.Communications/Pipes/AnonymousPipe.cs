@@ -43,7 +43,7 @@ public abstract class AnonymousPipe : ProtocolChannel, IDisposable {
 
 	public AnonymousPipeEndpoint Endpoint { get; protected set; }
 
-	public async Task<bool> TrySendString(string @string, CancellationToken cancellationToken) {
+	public async Task<bool> TrySendStringAsync(string @string, CancellationToken cancellationToken) {
 		Guard.ArgumentNotNull(@string, nameof(@string));
 		if (!State.IsIn(ProtocolChannelState.Opening, ProtocolChannelState.Open) || !IsConnectionAlive()) {
 			return false;
@@ -66,7 +66,7 @@ public abstract class AnonymousPipe : ProtocolChannel, IDisposable {
 
 	public override bool IsConnectionAlive() => _readStream is { IsConnected: true } && _writeStream is { IsConnected: true };
 
-	public async Task<bool> TryWaitForString(string value, CancellationToken cancellationToken) {
+	public async Task<bool> TryWaitForStringAsync(string value, CancellationToken cancellationToken) {
 		var taskCompletionSource = new TaskCompletionSource<bool>();
 		cancellationToken.Register(() => { taskCompletionSource.TrySetResult(false); });
 
@@ -81,24 +81,24 @@ public abstract class AnonymousPipe : ProtocolChannel, IDisposable {
 		return await taskCompletionSource.Task;
 	}
 
-	protected override async Task OpenInternal() {
-		(Endpoint, _readStream, _writeStream) = await OpenPipeInternal();
+	protected override async Task OpenInternalAsync() {
+		(Endpoint, _readStream, _writeStream) = await OpenPipeInternalAsync();
 		_writer = new StreamWriter(_writeStream, leaveOpen: true) { AutoFlush = true };
 		_reader = new StreamReader(_readStream, leaveOpen: true);
 	}
 
-	protected abstract Task<(AnonymousPipeEndpoint endpoint, PipeStream readStream, PipeStream writeStream)> OpenPipeInternal();
+	protected abstract Task<(AnonymousPipeEndpoint endpoint, PipeStream readStream, PipeStream writeStream)> OpenPipeInternalAsync();
 
-	protected override Task CloseInternal() => DisposePipeResourcesAsync();
+	protected override Task CloseInternalAsync() => DisposePipeResourcesAsync();
 
-	protected override Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
-		=> TrySendString(Convert.ToBase64String(bytes.Span), cancellationToken);
+	protected override Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
+		=> TrySendStringAsync(Convert.ToBase64String(bytes.Span), cancellationToken);
 
-	protected override async Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) {
-		var str = await ReceiveString(cancellationToken);
+	protected override async Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) {
+		var str = await ReceiveStringAsync(cancellationToken);
 		if (string.IsNullOrEmpty(str))
 			return Array.Empty<byte>();
-		// Lines sent by TrySendString are plain text, already raised through ReceivedString, and carry no message bytes
+		// Lines sent by TrySendStringAsync are plain text, already raised through ReceivedString, and carry no message bytes
 		var buffer = new byte[str.Length * 3 / 4];
 		if (!Convert.TryFromBase64String(str, buffer, out var bytesWritten))
 			return Array.Empty<byte>();
@@ -111,7 +111,7 @@ public abstract class AnonymousPipe : ProtocolChannel, IDisposable {
 	protected virtual void OnSentString(string @string) {
 	}
 
-	private async Task<string> ReceiveString(CancellationToken cancellationToken) {
+	private async Task<string> ReceiveStringAsync(CancellationToken cancellationToken) {
 		var @string = await _reader.ReadLineAsync().WithCancellationToken(cancellationToken).IgnoringCancellationException();
 		if (!string.IsNullOrEmpty(@string))
 			NotifyReceivedString(@string);

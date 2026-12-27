@@ -9,7 +9,7 @@
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Answers a <see cref="KademliaFindNodeRequest"/>.</summary>
-public sealed class KademliaFindNodeResponse : KademliaMessage {
+public sealed record KademliaFindNodeResponse : KademliaMessage {
 	/// <summary>Up to k contacts closest to the target, without the node that asked.</summary>
 	public KademliaContact[] Contacts { get; init; } = [];
 }

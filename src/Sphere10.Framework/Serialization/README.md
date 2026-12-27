@@ -49,6 +49,17 @@ Every type in the table is a registration of `SerializerFactory.Default`, so `Se
 
 A serializer added to the defaults later never moves the code of one of your types, and a type you register later never takes a code an earlier payload used for an ephemeral type: registrations cannot generate or be given a code in the ephemeral band. A payload whose ephemeral type is later registered in its factory resolves that type to the new registration, so its stored ephemeral code no longer maps; keep such a type registered from the start if its payloads are stored. Data written before 22 November 2026 used other bands and cannot be read by later builds.
 
+## Lengths and counts from a stream
+
+A length-prefixed serializer reads a number and then that many bytes or items. The number is whatever the stream holds, so the serializers of byte arrays, strings, arrays and collections trust it only as far as the stream holds what it announces. A stream that damage or a hostile peer made announce more is refused with `InvalidDataException`, and nothing of the announced size is reserved for it.
+
+- A stream that can seek knows the bytes it has left. A length in bytes beyond them is refused at once.
+- A count of items is refused when the bytes left cannot hold that many items of the fewest bytes one item takes. The constant-size serializers, the length-prefixed ones, `ReferenceSerializer<TItem>` and `CompositeSerializer<TItem>` state that minimum. A decorator does not pass on the minimum of the serializer it wraps, and a serializer outside the core library states none, because the member is internal.
+- A count that the stream cannot vouch for reserves at most 4,096 items, and the array or collection grows as its items arrive. `EndianBinaryReader.ReadBytes` grows its array in the same way.
+- An array that `ReferenceSerializer<TItem>` wraps must exist in full before its first item is read. It is reserved as announced when nothing vouches for its count, so read such graphs from a buffer that holds the whole message, as `DeserializeBytes` does.
+
+A serializer of your own that reads a length or a count checks it against `reader.BaseStream.Length - reader.BaseStream.Position` before it allocates, when the stream can seek, and throws `InvalidDataException` for one that the bytes left cannot hold. Inside the core library, `SizeDescriptorSerializer.DeserializeLength` and `DeserializeCount` do this, and a serializer that states a minimum never states more than its smallest item takes, because a reader would then refuse valid data.
+
 ## Contents
 
 | Type | Kind | Purpose |
@@ -94,7 +105,7 @@ A serializer added to the defaults later never moves the code of one of your typ
 | [`ObjectSerializer`](BaseTypes/ObjectSerializer.cs) | class | Reference-tracked polymorphic serializer for `object` values over a given factory. |
 | [`PrimitiveSerializer<T>`](BaseTypes/PrimitiveSerializer.cs) | class | Constant-size serializer for the .NET primitive types, chosen by `TypeCode`. |
 | [`PureObjectSerializer`](BaseTypes/PureObjectSerializer.cs) | class | Zero-byte serializer for a plain `object`, which deserializes to `new object()`. |
-| [`StringSerializer`](BaseTypes/StringSerializer.cs) | class | Length-prefixed string in a chosen `Encoding`, with an optional maximum byte count and shared `UTF8`, `ASCII` and other instances. |
+| [`StringSerializer`](BaseTypes/StringSerializer.cs) | class | Length-prefixed string in a chosen `Encoding`, with an optional maximum byte count and shared `UTF8`, `ASCII` and other instances. Refuses a length beyond the bytes the stream holds. |
 | [`TimeSpanSerializer`](BaseTypes/TimeSpanSerializer.cs) | class | 8-byte `TimeSpan` serializer. |
 | [`TypeSerializer`](BaseTypes/TypeSerializer.cs) | class | Serializes a `Type` as its assembly-qualified name and resolves it with `Type.GetType`. |
 | [`VarIntSerializer`](BaseTypes/VarIntSerializer.cs) | class | Serializes a `VarInt` variable-length integer. |
@@ -128,16 +139,16 @@ A serializer added to the defaults later never moves the code of one of your typ
 | Type | Kind | Purpose |
 |---|---|---|
 | [`ArrayListSerializer`](Collections/ArrayListSerializer.cs) | class | Count-prefixed `ArrayList` whose elements use a factory's object serializer. |
-| [`ArraySerializer<T>`](Collections/ArraySerializer.cs) | class | Count-prefixed `T[]` serializer that can register the array before its elements for cyclic references. |
-| [`ByteArraySerializer`](Collections/ByteArraySerializer.cs) | class | Length-prefixed `byte[]` serializer. |
+| [`ArraySerializer<T>`](Collections/ArraySerializer.cs) | class | Count-prefixed `T[]` serializer that can register the array before its elements for cyclic references. Refuses a count that the stream cannot hold, and otherwise grows the array as items arrive. |
+| [`ByteArraySerializer`](Collections/ByteArraySerializer.cs) | class | Length-prefixed `byte[]` serializer that refuses a length beyond the bytes the stream holds. |
 | [`CollectionSerializer<T>`](Collections/CollectionSerializer.cs) | class | Count-prefixed `Collection<T>` serializer. |
-| [`CollectionSerializerBase<TCollection, TItem>`](Collections/CollectionSerializerBase.cs) | abstract class | Base for count-prefixed collection serializers that implement `GetLength`, `Activate` and `SetItem`, with an optional `OnItemsSet` step after the last item. |
+| [`CollectionSerializerBase<TCollection, TItem>`](Collections/CollectionSerializerBase.cs) | abstract class | Base for count-prefixed collection serializers that implement `GetLength`, `Activate` and `SetItem`, with an optional `OnItemsSet` step after the last item. It refuses a count that the stream cannot hold, and passes `Activate` a capacity that may be below the count. |
 | [`ConcurrentBagSerializer<T>`](Collections/ConcurrentBagSerializer.cs) | class | Count-prefixed `ConcurrentBag<T>` serializer, which does not preserve item order. |
 | [`ConcurrentDictionarySerializer<TKey, TValue>`](Collections/DictionarySerializers.cs) | class | `ConcurrentDictionary<TKey, TValue>` written as a count followed by key-value pairs. |
 | [`ConcurrentQueueSerializer<T>`](Collections/ConcurrentQueueSerializer.cs) | class | Count-prefixed `ConcurrentQueue<T>` serializer that preserves dequeue order. |
 | [`ConcurrentStackSerializer<T>`](Collections/ConcurrentStackSerializer.cs) | class | Count-prefixed `ConcurrentStack<T>` serializer that preserves pop order. |
 | [`DictionarySerializer<TKey, TValue>`](Collections/DictionarySerializers.cs) | class | `Dictionary<TKey, TValue>` written as a count followed by key-value pairs. |
-| [`EnumerableSerializer<T>`](Collections/EnumerableSerializer.cs) | class | Writes any `IEnumerable<T>` with its count and reads it back as an array. |
+| [`EnumerableSerializer<T>`](Collections/EnumerableSerializer.cs) | class | Writes any `IEnumerable<T>` with its count and reads it back as an array, which it builds as `ArraySerializer<T>` does. |
 | [`ExtendedListSerializer<T>`](Collections/ExtendedListSerializers.cs) | class | Count-prefixed `ExtendedList<T>` serializer. |
 | [`HashSetSerializer<TItem>`](Collections/HashSetSerializer.cs) | class | Count-prefixed `HashSet<TItem>` serializer. |
 | [`LinkedListSerializer<T>`](Collections/LinkedListSerializer.cs) | class | Count-prefixed `LinkedList<T>` serializer that preserves node order. |
@@ -192,9 +203,9 @@ A serializer added to the defaults later never moves the code of one of your typ
 | [`PolymorphicSerializer`](Special/PolymorphicSerializer.cs) | static class | Creates a `PolymorphicSerializer<TItem>` for a run-time type. |
 | [`PolymorphicSerializer<TItem>`](Special/PolymorphicSerializer.cs) | class | Writes a reference to the concrete type's serializer before the item so that sub-types round-trip. |
 | [`ProjectedSerializer<TFrom, TTo>`](Special/ProjectedSerializer.cs) | class | Serializes `TTo` values through a `TFrom` serializer with a projection and its inverse. |
-| [`ReferenceSerializer<TItem>`](Special/ReferenceSerializer.cs) | class | Prefixes each item with a byte that marks null, a new value, a back-reference to an object in the context, or an external reference. |
+| [`ReferenceSerializer<TItem>`](Special/ReferenceSerializer.cs) | class | Prefixes each item with a byte that marks null, a new value, a back-reference to an object in the context, or an external reference. It has a constant size only in `ReferenceSerializerMode.None` around a constant-size serializer, and that size counts the byte. |
 | [`ReferenceSerializerMode`](Special/ReferenceSerializerMode.cs) | enum | Flags that enable null values, context references and external references, all enabled by `Default`. |
-| [`SizeDescriptorSerializer`](Special/SizeDescriptorSerializer.cs) | class | Writes and reads length prefixes with a `SizeDescriptorStrategy`, CVarInt by default. |
+| [`SizeDescriptorSerializer`](Special/SizeDescriptorSerializer.cs) | class | Writes and reads length prefixes with a `SizeDescriptorStrategy`, CVarInt by default. Inside the core library it also reads a prefix without trusting it beyond what an array can have and the stream holds. |
 | [`TaggedTypeCollectionSerializer<TTag>`](Special/TaggedTypeCollectionSerializer.cs) | class | Serializes (type, tag) pairs grouped by assembly, without preserving their order. |
 | [`TupleSerializer<T1>`](Special/TupleSerializer.cs) | class | Serializes `Tuple<T1>` with one component serializer. |
 | [`TupleSerializer<T1, T2>`](Special/TupleSerializer.cs) | class | Serializes `Tuple<T1, T2>` component by component. |

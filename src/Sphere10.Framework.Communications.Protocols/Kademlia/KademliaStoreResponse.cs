@@ -9,7 +9,7 @@
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Answers a <see cref="KademliaStoreRequest"/>.</summary>
-public sealed class KademliaStoreResponse : KademliaMessage {
+public sealed record KademliaStoreResponse : KademliaMessage {
 	/// <summary>Whether the recipient holds the pair, which it declines when the value exceeds its <see cref="KademliaSettings.MaxValueLength"/>.</summary>
 	public bool Stored { get; init; }
 }

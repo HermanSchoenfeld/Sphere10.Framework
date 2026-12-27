@@ -25,6 +25,11 @@ public class ConstantLengthItemSizer<TItem> : IItemSizer<TItem> {
 	public bool IsConstantSize => true;
 
 	public long ConstantSize { get; }
+
+	/// <summary>The fewest bytes that any item serializes to, which is the size that every item has.</summary>
+	internal long MinimumSize => ConstantSize;
+
+	long IItemSizer.MinimumSize => MinimumSize;
 	
 	public long CalculateTotalSize(SerializationContext context, IEnumerable<TItem> items, bool calculateIndividualItems, out long[] itemSizes) {
 		return CalculateTotalSize(items.Count(), calculateIndividualItems, out itemSizes);

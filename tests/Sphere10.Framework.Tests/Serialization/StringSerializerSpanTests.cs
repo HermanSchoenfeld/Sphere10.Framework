@@ -35,10 +35,15 @@ public class StringSerializerSpanTests {
 		Assert.That(serializer.Deserialize(shortReader, context), Is.EqualTo(text));
 	}
 
+	/// <summary>
+	/// A payload that ends before the announced length is refused. Until 3.2.8 the bytes that had arrived were decoded as the string, which gave a
+	/// reader a shorter string than was written without telling it.
+	/// </summary>
 	[TestCase(0)]
 	[TestCase(7)]
 	[TestCase(513)]
-	public void TruncatedPayloadIsDecodedWithoutZeroPadding(int available) {
+	public void TruncatedPayloadIsRefused(int available) {
+		// Three bytes fewer follow the length than it announces
 		var serializer = new StringSerializer(Encoding.UTF8, SizeDescriptorStrategy.UseUInt32);
 		using var context = SerializationContext.New;
 		using var stream = new MemoryStream();
@@ -47,15 +52,15 @@ public class StringSerializerSpanTests {
 		writer.Write(Encoding.UTF8.GetBytes(new string('A', available)));
 		stream.Position = 0;
 		using var reader = new EndianBinaryReader(EndianBitConverter.Little, new ShortReadStream(stream));
-		Assert.That(serializer.Deserialize(reader, context), Is.EqualTo(new string('A', available)));
-		Assert.That(stream.Position, Is.EqualTo(stream.Length));
+		Assert.That(() => serializer.Deserialize(reader, context), Throws.TypeOf<InvalidDataException>());
 	}
 
 	[Test]
 	public void IncompleteUtf8RetainsReplacementOrStrictDecoderBehavior([Values] bool strict) {
+		// The one byte that the length announces opens a sequence of two
 		var serializer = new StringSerializer(new UTF8Encoding(false, strict), SizeDescriptorStrategy.UseByte);
 		using var context = SerializationContext.New;
-		using var stream = new MemoryStream(new byte[] { 2, 0xC3 });
+		using var stream = new MemoryStream(new byte[] { 1, 0xC3 });
 		using var reader = new EndianBinaryReader(EndianBitConverter.Little, stream);
 		if (strict)
 			Assert.That(() => serializer.Deserialize(reader, context), Throws.TypeOf<DecoderFallbackException>());
@@ -74,10 +79,9 @@ public class StringSerializerSpanTests {
 		writer.Write(size);
 		stream.Position = 0;
 		using var reader = new EndianBinaryReader(EndianBitConverter.Little, new NonClosingStream(stream));
-		if (size < 0)
-			Assert.That(() => serializer.Deserialize(reader, context), Throws.TypeOf<ArgumentOutOfRangeException>().With.Property("ParamName").EqualTo("count"));
-		else
-			Assert.That(() => serializer.Deserialize(reader, context), Throws.TypeOf<NotImplementedException>());
+
+		// A length that no array can have is bad data, whichever side of the range it lies on
+		Assert.That(() => serializer.Deserialize(reader, context), Throws.TypeOf<InvalidDataException>());
 		Assert.That(stream.Position, Is.EqualTo(8));
 	}
 

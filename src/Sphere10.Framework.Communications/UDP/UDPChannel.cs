@@ -57,17 +57,17 @@ public class UDPChannel : ProtocolChannel, IDisposable {
 
 	public IPEndPoint RemoteEndpoint { get; }
 
-	protected override async Task OpenInternal() {
+	protected override async Task OpenInternalAsync() {
 		_client?.Connect(RemoteEndpoint);
 		SystemLog.Info($"UDPChannel Opened Listening On {LocalEndpoint.Address}:{LocalEndpoint.Port}  to  {RemoteEndpoint.Address}:{RemoteEndpoint.Port}");
 	}
 
-	protected override async Task CloseInternal() {
+	protected override async Task CloseInternalAsync() {
 		_client?.Close();
 		SystemLog.Info("UDPChannel Closed");
 	}
 
-	protected override async Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) {
+	protected override async Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) {
 //SystemLog.Info("UDPChannel About to Block Waiting for Connection");
 		var result = await _client.ReceiveAsync().WithCancellationToken(cancellationToken);
 //SystemLog.Info("UDPChannel Received Data");
@@ -75,7 +75,7 @@ public class UDPChannel : ProtocolChannel, IDisposable {
 		return result.Buffer;
 	}
 
-	protected override async Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
+	protected override async Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
 		try {
 			SystemLog.Info($"UDP Channel Sending to: {RemoteEndpoint.Address} Port: {RemoteEndpoint.Port}");
 			var sentLength = await _client.SendAsync(bytes.ToArray(), bytes.Length).WithCancellationToken(cancellationToken);

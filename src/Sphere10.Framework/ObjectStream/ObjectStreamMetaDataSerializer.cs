@@ -129,7 +129,7 @@ public sealed class ObjectStreamMetaDataSerializer : ItemSerializerBase<ObjectSt
 		}
 
 		/// <summary>The smallest possible row size, used to bound decoded index counts.</summary>
-		internal long MinimumSize { get; }
+		internal override long MinimumSize { get; }
 
 		/// <summary>Calculates the row size for this attachment kind and its optional names.</summary>
 		public override long CalculateSize(SerializationContext context, ObjectStreamMetaData.Index item) {

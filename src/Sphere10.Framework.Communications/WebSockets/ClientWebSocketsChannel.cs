@@ -40,18 +40,18 @@ public class ClientWebSocketsChannel : ProtocolChannel, IDisposable {
 
 	public CommunicationRole? CloseInitiator { get; set; }
 
-	public override Task Close() {
+	public override Task CloseAsync() {
 		CloseInitiator ??= this.LocalRole;
-		return base.Close();
+		return base.CloseAsync();
 	}
 
-	async Task RespondToCloseMessage() {
+	async Task RespondToCloseMessageAsync() {
 		if (ClientWebSocket.State != WebSocketState.Closed) {
 			await ClientWebSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, string.Empty, CancellationToken.None);
 		}
 	}
 
-	protected override async Task BeginClose(CancellationToken cancellationToken) {
+	protected override async Task BeginCloseAsync(CancellationToken cancellationToken) {
 		if (CloseInitiator != LocalRole)
 			return;
 
@@ -64,7 +64,7 @@ public class ClientWebSocketsChannel : ProtocolChannel, IDisposable {
 		await tcs.Task;
 	}
 
-	protected override async Task CloseInternal() {
+	protected override async Task CloseInternalAsync() {
 		ClientWebSocket = null;
 	}
 
@@ -72,7 +72,7 @@ public class ClientWebSocketsChannel : ProtocolChannel, IDisposable {
 		return ClientWebSocket.State == WebSocketState.Open;
 	}
 
-	protected override async Task OpenInternal() {
+	protected override async Task OpenInternalAsync() {
 
 		try {
 			await ClientWebSocket.ConnectAsync(new Uri(URI), CancellationToken.None);
@@ -102,16 +102,16 @@ public class ClientWebSocketsChannel : ProtocolChannel, IDisposable {
 					_ => throw new SoftwareException("Unsupported communication role: {0}", LocalRole),
 				};
 				// handle close response
-				await RespondToCloseMessage();
+				await RespondToCloseMessageAsync();
 				CloseInitiator ??= this.LocalRole;
-				await CloseInternal();
+				await CloseInternalAsync();
 			}
 		};
 	}
 
-	protected override async Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) {
+	protected override async Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) {
 
-		//SystemLog.Info($"ReceiveBytesInternal()");
+		//SystemLog.Info($"ReceiveBytesInternalAsync()");
 
 		var buffer = new byte[1024];
 
@@ -128,7 +128,7 @@ public class ClientWebSocketsChannel : ProtocolChannel, IDisposable {
 		}
 	}
 
-	protected override async Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
+	protected override async Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
 		await ClientWebSocket.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken);
 
 		return true;

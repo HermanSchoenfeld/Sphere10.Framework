@@ -7,37 +7,42 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
 using System;
-using System.IO;
 
 namespace Sphere10.Framework.Communications.Protocols;
 
-/// <summary>Serializes a <see cref="KademliaStoreRequest"/> as the key, the value, the lifetime in whole seconds and the cached flag.</summary>
+/// <summary>
+/// Serializes a <see cref="KademliaStoreRequest"/> as the key, the value as its length in four bytes and its bytes, the lifetime in whole seconds
+/// and the cached flag.
+/// </summary>
 public sealed class KademliaStoreRequestSerializer : KademliaMessageSerializerBase<KademliaStoreRequest> {
+	private readonly ByteArraySerializer _valueSerializer;
+
+	/// <summary>Creates the serializer of the value the request carries.</summary>
+	public KademliaStoreRequestSerializer() {
+		// The value's length takes four bytes, and the serializer refuses a length the message does not hold before it allocates the value
+		_valueSerializer = new ByteArraySerializer(SizeDescriptorStrategy.UseUInt32);
+	}
+
 	/// <summary>The key, the length-prefixed value, four bytes of lifetime and the flag.</summary>
 	protected override long CalculateBodySize(SerializationContext context, KademliaStoreRequest item)
-		=> KademliaID.ByteLength + CalculateValueSize(item.Value) + sizeof(uint) + sizeof(bool);
+		=> KademliaIDSerializer.Instance.ConstantSize + _valueSerializer.CalculateSize(context, item.Value) + PrimitiveSerializer<uint>.Instance.ConstantSize
+			+ PrimitiveSerializer<bool>.Instance.ConstantSize;
 
 	/// <summary>Writes the key, the value, the lifetime and the flag.</summary>
 	protected override void SerializeBody(KademliaStoreRequest item, EndianBinaryWriter writer, SerializationContext context) {
 		// The lifetime travels in whole seconds
 		KademliaIDSerializer.Instance.Serialize(item.Key, writer, context);
-		WriteValue(item.Value, writer);
-		writer.Write((uint)Math.Clamp(Math.Floor(item.Lifetime.TotalSeconds), 0, uint.MaxValue));
-		writer.Write(item.IsCached);
+		_valueSerializer.Serialize(item.Value, writer, context);
+		PrimitiveSerializer<uint>.Instance.Serialize((uint)Math.Clamp(Math.Floor(item.Lifetime.TotalSeconds), 0, uint.MaxValue), writer, context);
+		PrimitiveSerializer<bool>.Instance.Serialize(item.IsCached, writer, context);
 	}
 
-	/// <summary>Reads the fields, refusing a STORE without a value.</summary>
-	protected override KademliaStoreRequest DeserializeBody(KademliaID senderID, KademliaID randomID, EndianBinaryReader reader, SerializationContext context) {
-		// A STORE always carries a value
+	/// <summary>Reads the key, the value, the lifetime and the flag.</summary>
+	protected override KademliaStoreRequest DeserializeBody(EndianBinaryReader reader, SerializationContext context) {
+		// A STORE always carries a value, which may be empty
 		var key = KademliaIDSerializer.Instance.Deserialize(reader, context);
-		var value = ReadValue(reader) ?? throw new InvalidDataException("A STORE carries no value");
-		return new KademliaStoreRequest {
-			SenderID = senderID,
-			RandomID = randomID,
-			Key = key,
-			Value = value,
-			Lifetime = TimeSpan.FromSeconds(reader.ReadUInt32()),
-			IsCached = reader.ReadBoolean()
-		};
+		var value = _valueSerializer.Deserialize(reader, context);
+		var lifetime = TimeSpan.FromSeconds(PrimitiveSerializer<uint>.Instance.Deserialize(reader, context));
+		return new KademliaStoreRequest { Key = key, Value = value, Lifetime = lifetime, IsCached = PrimitiveSerializer<bool>.Instance.Deserialize(reader, context) };
 	}
 }

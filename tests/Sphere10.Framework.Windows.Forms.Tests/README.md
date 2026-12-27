@@ -122,7 +122,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [HotKeyEditorTests](HotKeyEditorTests.cs) | The shortcut editor round trip, accepted keys, descriptions and Windows-key shortcuts. |
 | [ImageComboBoxTests](ImageComboBoxTests.cs) | Image combo choices, commits, metrics, painting, DPI and the underlying custom combo drop-down. |
 | [ImportedUtilityReuseTests](ImportedUtilityReuseTests.cs) | Imported property resolution and record separator parsing through their consumer APIs. |
-| [KademliaScreenTests](KademliaScreenTests.cs) | The tester's Kademlia DHT screen driven through its toolbar on an STA message loop, covering starting a loopback network, storing and finding pairs, a pair that outlives the node that stored it, joining and removing nodes, and settings the nodes refuse. |
+| [KademliaScreenTests](KademliaScreenTests.cs) | The tester's Kademlia DHT screen driven through its toolbar on an STA message loop, covering starting a loopback network, storing and finding pairs, a pair that outlives the node that stored it, joining and removing nodes, a node list that follows a change no command made, and settings the nodes refuse. |
 | [LoadingCircleGalleryTests](LoadingCircleGalleryTests.cs) | The loading indicator gallery's bindings, cancellable examples and screen lifetime. |
 | [LoadingCircleTests](LoadingCircleTests.cs) | Loading circle styles, colours, geometry, transparent painting and restoration of borrowed controls. |
 | [LogOutputDestinationWizardScreenTests](LogOutputDestinationWizardScreenTests.cs) | Log destination wizard explanations, scaling and selection. |
@@ -171,6 +171,7 @@ The project keeps all of its own fixtures at the root. `NativeTestEnvironment` i
 | [TesterControlShowcaseTests](TesterControlShowcaseTests.cs) | The tester's control showcase workflows and resource boundaries. |
 | [TesterDataShowcaseTests](TesterDataShowcaseTests.cs) | The tester's data showcase settings, observable collections and worker cancellation. |
 | [TesterIntegrationShowcaseTests](TesterIntegrationShowcaseTests.cs) | The tester's integration workbenches without mail, audio, hooks or network traffic. |
+| [TextBoxWriterTests](TextBoxWriterTests.cs) | The text box writer appends a worker's text on the text box's UI thread and drops text written after the text box is disposed. |
 | [TextLogTests](TextLogTests.cs) | The text log control's construction, text, selection and append behaviour. |
 | [ToggleSwitchTests](ToggleSwitchTests.cs) | The toggle switch's check behaviour, preferred size, DPI scaling and painting. |
 | [ToolStripChoiceSelectorTests](ToolStripChoiceSelectorTests.cs) | The tool strip choice selector's models, keyboard selection, checks and disposal. |

@@ -61,8 +61,13 @@ public class ProtocolMode {
 		return result;
 	}
 
-	internal IEnumerable<Type> GetAllUsedMessageTypes() 
-		=> RequestHandlers.Keys.Union(ResponseHandlers.Keys.SelectMany(x => new[] {x.Item1, x.Item2 })).Union(CommandHandlers.Keys).Union(MessageGenerators.Keys);
+	/// <summary>Every message type the mode sends or receives. A request handler names its response type, so an exchange without a response handler counts too.</summary>
+	internal IEnumerable<Type> GetAllUsedMessageTypes()
+		=> RequestHandlers.Keys
+			.Union(RequestHandlers.Values.Select(x => x.ResponseType))
+			.Union(ResponseHandlers.Keys.SelectMany(x => new[] { x.Item1, x.Item2 }))
+			.Union(CommandHandlers.Keys)
+			.Union(MessageGenerators.Keys);
 
 }
 

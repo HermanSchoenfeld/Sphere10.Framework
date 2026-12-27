@@ -45,11 +45,17 @@ public class ProtocolRequestBuilder<TRequest>  {
 		return this;
 	}
 
+	/// <summary>
+	/// Returns the configured handlers. The response handler is null when none was configured, which leaves each response to the sender that awaits
+	/// it with <see cref="ProtocolOrchestrator.SendRequestAsync{TResponse}(object, System.Threading.CancellationToken)"/>.
+	/// </summary>
 	public (IRequestHandler, IResponseHandler) Build() {
+		// A request handler is required, and a response handler must be for the same exchange
 		Guard.Ensure(_requestHandler is not null, "Request handler not set");
-		Guard.Ensure(_responseHandler is not null, "Response handler not set");
-		Guard.Ensure(_requestHandler.RequestType == _responseHandler.RequestType, "Request type mismatch on handlers");
-		Guard.Ensure(_requestHandler.ResponseType == _responseHandler.ResponseType, "Response type mismatch on handlers");
+		if (_responseHandler is not null) {
+			Guard.Ensure(_requestHandler.RequestType == _responseHandler.RequestType, "Request type mismatch on handlers");
+			Guard.Ensure(_requestHandler.ResponseType == _responseHandler.ResponseType, "Response type mismatch on handlers");
+		}
 		return (_requestHandler, _responseHandler);
 	}
 

@@ -58,6 +58,7 @@ The Application module installs the settings and product information services. [
 | Cryptography | [Cryptography practice](guidelines/patterns/framework-utilities.md#cryptography) / [Sphere10.Framework.CryptoEx](../src/Sphere10.Framework.CryptoEx/README.md) |
 | Networking & RPC | [Sphere10.Framework.Communications](../src/Sphere10.Framework.Communications/README.md) |
 | Network protocols such as the Kademlia distributed hash table | [Sphere10.Framework.Communications.Protocols](../src/Sphere10.Framework.Communications.Protocols/README.md) |
+| Moving UDP servers, orchestrators and Kademlia nodes to 3.3 | [Communications 3.3 migration](usage/communications-3.3-migration.md) |
 | Wrapping an external executable | [Process Sentries](guidelines/patterns/process-sentries.md) |
 | Shared application ownership, plugins and lifecycle | [Application framework](../src/Sphere10.Framework.Application/README.md#shared-ui-framework) / [Initialization and shutdown](../src/Sphere10.Framework.Application/README.md#application-initialization-and-shutdown) |
 | Moving from `Configure*` to `Add*` builder methods | [Builder API migration](usage/builder-api-migration.md) |
@@ -91,6 +92,7 @@ These guides cover individual APIs and migrations in more depth than the project
 | [Screen Options](usage/screen-options.md) | Screen, block and plugin settings objects, the Options editors on WinForms and Blazor, and grid column layouts kept in screen settings |
 | [SourceGrid](usage/sourcegrid.md) | When to use SourceGrid directly instead of VisualGrid, component ownership and the raw engine gallery in the WinForms tester |
 | [Process inspection](usage/process-inspection.md) | `WindowsProcess` tokens and mitigations, module details and identity-checked read handles |
+| [Communications 3.3 migration](usage/communications-3.3-migration.md) | The UDP server, envelope, orchestrator, channel and UDP server naming, asynchronous send path, request-cancellation, length-prefixed serializer and Kademlia changes that break compatibility with 3.2.7 and 3.2.8, and what to do about each |
 | [Blazor theme sources](theming-template-sources.md) | Origin, palettes, font fallbacks and component treatments of each Blazor theme family |
 
 ---

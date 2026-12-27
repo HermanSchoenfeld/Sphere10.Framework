@@ -48,7 +48,7 @@ public class WebSocketsChannel : ProtocolChannel, IDisposable {
 
 	public override CommunicationRole LocalRole => Role;
 
-	protected override async Task CloseInternal() {
+	protected override async Task CloseInternalAsync() {
 		if (Role == CommunicationRole.Server) {
 			Server?.Stop();
 		} else {
@@ -58,7 +58,7 @@ public class WebSocketsChannel : ProtocolChannel, IDisposable {
 
 	public override bool IsConnectionAlive() => WebSocket is { State: WebSocketState.Open };
 
-	protected override async Task OpenInternal() {
+	protected override async Task OpenInternalAsync() {
 
 		if (Role == CommunicationRole.Server) {
 			Server.Start();
@@ -67,7 +67,7 @@ public class WebSocketsChannel : ProtocolChannel, IDisposable {
 			// "ws" probably does nothing and should be ignored
 			WebSocket = WebSocket.CreateFromStream(NetWorkStream, true, "ws", new TimeSpan(0, 30, 0)); // 30 Minute timeout
 
-			DoHandshake(NetWorkStream);
+			DoHandshakeAsync(NetWorkStream);
 
 			SystemLog.Info("WebSocketChannel HTTP to WebSockets Handshake Completed");
 		} else {
@@ -75,7 +75,7 @@ public class WebSocketsChannel : ProtocolChannel, IDisposable {
 		}
 	}
 
-	protected override async Task<byte[]> ReceiveBytesInternal(CancellationToken cancellationToken) {
+	protected override async Task<byte[]> ReceiveBytesInternalAsync(CancellationToken cancellationToken) {
 
 		if (Role == CommunicationRole.Server) {
 
@@ -91,7 +91,7 @@ public class WebSocketsChannel : ProtocolChannel, IDisposable {
 					if (received.EndOfMessage) break;
 				}
 
-				SystemLog.Info("WebSocketChannel ReceiveBytesInternal");
+				SystemLog.Info("WebSocketChannel ReceiveBytesInternalAsync");
 
 				return memoryStream.ToArray();
 			}
@@ -100,7 +100,7 @@ public class WebSocketsChannel : ProtocolChannel, IDisposable {
 		}
 	}
 
-	protected override async Task<bool> TrySendBytesInternal(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
+	protected override async Task<bool> TrySendBytesInternalAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) {
 		if (Role == CommunicationRole.Server) {
 			await WebSocket.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken);
 
@@ -111,7 +111,7 @@ public class WebSocketsChannel : ProtocolChannel, IDisposable {
 	}
 
 
-	static void DoHandshake(NetworkStream stream) {
+	static void DoHandshakeAsync(NetworkStream stream) {
 
 		using (var memoryStream = new MemoryStream()) {
 			var size = 0;

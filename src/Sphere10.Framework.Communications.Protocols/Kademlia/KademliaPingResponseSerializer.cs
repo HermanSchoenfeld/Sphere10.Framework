@@ -18,7 +18,6 @@ public sealed class KademliaPingResponseSerializer : KademliaMessageSerializerBa
 		// The header is the whole message
 	}
 
-	/// <summary>Creates the response from its header.</summary>
-	protected override KademliaPingResponse DeserializeBody(KademliaID senderID, KademliaID randomID, EndianBinaryReader reader, SerializationContext context)
-		=> new() { SenderID = senderID, RandomID = randomID };
+	/// <summary>Creates the response, which reads nothing.</summary>
+	protected override KademliaPingResponse DeserializeBody(EndianBinaryReader reader, SerializationContext context) => new();
 }

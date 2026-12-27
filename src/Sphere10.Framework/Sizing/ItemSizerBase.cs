@@ -12,6 +12,11 @@ public abstract class ItemSizerBase<TItem> : IItemSizer<TItem> {
 
 	public virtual long ConstantSize => throw new InvalidOperationException("Item sizer is not static");
 
+	/// <summary>The fewest bytes that any item serializes to, or zero when the sizer states none.</summary>
+	internal virtual long MinimumSize => 0;
+
+	long IItemSizer.MinimumSize => MinimumSize;
+
 	public virtual long CalculateTotalSize(SerializationContext context1, IEnumerable<TItem> items, bool calculateIndividualItems, out long[] itemSizes) {
 		var sizes = items.Select(item => { 
 			using var context = new SerializationContext(); 

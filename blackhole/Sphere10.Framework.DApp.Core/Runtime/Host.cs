@@ -60,7 +60,7 @@ public class Host : IHost {
 	}
 
 	public virtual async Task RequestShutdown()
-		=> await NodePipe.Close();
+		=> await NodePipe.CloseAsync();
 
 	protected virtual async Task StartNode() {
 		CheckStatus(HostStatus.Stopped, HostStatus.Upgrading);
@@ -69,7 +69,7 @@ public class Host : IHost {
 			await NodePipe.DisposeAsync();
 		NodePipe = AnonymousPipe.ToChildProcess(Paths.NodeExecutable, "-host {0}:{1}", string.Format);
 		NodePipe.Closed += NotifyNodeEnded;
-		await NodePipe.Open();
+		await NodePipe.OpenAsync();
 		if (Status != HostStatus.Upgrading)
 			Status = HostStatus.Running;
 		NotifyNodeStarted(NodePipe);
@@ -79,7 +79,7 @@ public class Host : IHost {
 		CheckStatus(HostStatus.Running, HostStatus.Upgrading);
 		Logger.Info("Requesting node shutdown");
 		_hostProtocolOrchestrator.SendMessage(ProtocolDispatchType.Command, new ShutdownMessage());
-		if (!await NodePipe.TryWaitClose(TimeSpan.FromMinutes(1)))
+		if (!await NodePipe.TryWaitCloseAsync(TimeSpan.FromMinutes(1)))
 			throw new HostException("Node failed to shutdown");
 		if (Status != HostStatus.Upgrading)
 			Status = HostStatus.Stopped;
@@ -104,7 +104,7 @@ public class Host : IHost {
 		// build and run the protocol between the host and node
 		var protocol = BuildProtocol();
 		_hostProtocolOrchestrator = new ProtocolOrchestrator(NodePipe, protocol);
-		_protocolRunner = _hostProtocolOrchestrator.RunToEnd(); // protocol runner is left running in background, awaited in Run method
+		_protocolRunner = _hostProtocolOrchestrator.RunToEndAsync(); // protocol runner is left running in background, awaited in Run method
 	}
 
 	protected virtual void OnNodeEnded() {

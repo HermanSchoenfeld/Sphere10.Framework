@@ -6,13 +6,27 @@
 //
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 
+using System.Net;
+
 namespace Sphere10.Framework.Communications.Protocols;
 
 /// <summary>Holds the key-value pairs of one role of a Kademlia node, such as the pairs it published or the pairs other nodes stored at it.</summary>
-/// <remarks>An implementation is called from several threads at once. The node decides what has expired, so a storage keeps a pair until it is removed.</remarks>
-public interface IKademliaStorage {
+/// <remarks>
+/// <para>A storage is a synchronized object that several threads call at once. Each member is one step by itself. A caller that needs several
+/// members to be one step takes the storage's write scope around them, or its read scope when it only reads, as a node does when it admits a STORE
+/// against the storage's limits. A storage therefore lets the thread that holds one of its scopes call its members.</para>
+/// <para>The node decides what has expired, so a storage keeps a pair until it is removed. A storage may return another instance of a pair than it
+/// was given, as one that reads from disk does, so pairs are compared by their fields and never by reference.</para>
+/// </remarks>
+public interface IKademliaStorage : ISynchronizedObject {
 	/// <summary>The number of pairs held.</summary>
 	int Count { get; }
+
+	/// <summary>The pairs held and the length of their values together.</summary>
+	KademliaStorageUsage Usage { get; }
+
+	/// <summary>The pairs held whose <see cref="KademliaStoredValue.Source"/> is <paramref name="source"/>, and the length of their values together.</summary>
+	KademliaStorageUsage GetUsage(IPAddress source);
 
 	/// <summary>Gets the pair held under <paramref name="key"/>.</summary>
 	bool TryGet(KademliaID key, out KademliaStoredValue value);
@@ -20,14 +34,9 @@ public interface IKademliaStorage {
 	/// <summary>Holds <paramref name="value"/> under its key, replacing any pair held there.</summary>
 	void Set(KademliaStoredValue value);
 
-	/// <summary>
-	/// Holds <paramref name="replacement"/> in place of <paramref name="expected"/> if that is still the pair held under its key, or, for a null
-	/// <paramref name="expected"/>, if no pair is held under the key of <paramref name="replacement"/>. The comparison and the write are one step.
-	/// </summary>
-	bool Replace(KademliaStoredValue expected, KademliaStoredValue replacement);
-
-	/// <summary>Removes <paramref name="value"/> if it is still the pair held under its key, so a pair stored again since is kept.</summary>
-	bool Remove(KademliaStoredValue value);
+	/// <summary>Removes the pair held under <paramref name="key"/>.</summary>
+	/// <returns>Whether a pair was held there.</returns>
+	bool Remove(KademliaID key);
 
 	/// <summary>A snapshot of every pair held.</summary>
 	KademliaStoredValue[] GetAll();

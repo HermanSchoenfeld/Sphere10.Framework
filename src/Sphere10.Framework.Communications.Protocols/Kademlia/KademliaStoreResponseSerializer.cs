@@ -11,12 +11,13 @@ namespace Sphere10.Framework.Communications.Protocols;
 /// <summary>Serializes a <see cref="KademliaStoreResponse"/> as the header and the stored flag.</summary>
 public sealed class KademliaStoreResponseSerializer : KademliaMessageSerializerBase<KademliaStoreResponse> {
 	/// <summary>One byte for the flag.</summary>
-	protected override long CalculateBodySize(SerializationContext context, KademliaStoreResponse item) => sizeof(bool);
+	protected override long CalculateBodySize(SerializationContext context, KademliaStoreResponse item) => PrimitiveSerializer<bool>.Instance.ConstantSize;
 
 	/// <summary>Writes the flag.</summary>
-	protected override void SerializeBody(KademliaStoreResponse item, EndianBinaryWriter writer, SerializationContext context) => writer.Write(item.Stored);
+	protected override void SerializeBody(KademliaStoreResponse item, EndianBinaryWriter writer, SerializationContext context)
+		=> PrimitiveSerializer<bool>.Instance.Serialize(item.Stored, writer, context);
 
 	/// <summary>Reads the flag.</summary>
-	protected override KademliaStoreResponse DeserializeBody(KademliaID senderID, KademliaID randomID, EndianBinaryReader reader, SerializationContext context)
-		=> new() { SenderID = senderID, RandomID = randomID, Stored = reader.ReadBoolean() };
+	protected override KademliaStoreResponse DeserializeBody(EndianBinaryReader reader, SerializationContext context)
+		=> new() { Stored = PrimitiveSerializer<bool>.Instance.Deserialize(reader, context) };
 }

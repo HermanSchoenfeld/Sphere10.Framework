@@ -31,7 +31,6 @@ partial class KademliaScreen {
 	/// the contents of this method with the code editor.
 	/// </summary>
 	private void InitializeComponent() {
-		components = new System.ComponentModel.Container();
 		_toolBar = new System.Windows.Forms.ToolStrip();
 		_startButton = new System.Windows.Forms.ToolStripButton();
 		_stopButton = new System.Windows.Forms.ToolStripButton();
@@ -72,7 +71,6 @@ partial class KademliaScreen {
 		_activityGroup = new System.Windows.Forms.GroupBox();
 		_log = new System.Windows.Forms.TextBox();
 		_statusLine = new Sphere10.Framework.Windows.Forms.ScreenStatusLine();
-		_refreshTimer = new System.Windows.Forms.Timer(components);
 		_toolBar.SuspendLayout();
 		_layout.SuspendLayout();
 		_networkGroup.SuspendLayout();
@@ -481,11 +479,6 @@ partial class KademliaScreen {
 		_statusLine.TabIndex = 2;
 		_statusLine.Text = "No network running";
 		//
-		// _refreshTimer
-		//
-		_refreshTimer.Interval = 1000;
-		_refreshTimer.Tick += RefreshTimerTicked;
-		//
 		// KademliaScreen
 		//
 		AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
@@ -561,5 +554,4 @@ partial class KademliaScreen {
 	private System.Windows.Forms.GroupBox _activityGroup;
 	private System.Windows.Forms.TextBox _log;
 	private Sphere10.Framework.Windows.Forms.ScreenStatusLine _statusLine;
-	private System.Windows.Forms.Timer _refreshTimer;
 }

@@ -20,7 +20,7 @@ public sealed class AnonymousClientPipe : AnonymousPipe {
 
 	public override CommunicationRole LocalRole => CommunicationRole.Client;
 
-	protected override async Task<(AnonymousPipeEndpoint endpoint, PipeStream readStream, PipeStream writeStream)> OpenPipeInternal() {
+	protected override async Task<(AnonymousPipeEndpoint endpoint, PipeStream readStream, PipeStream writeStream)> OpenPipeInternalAsync() {
 		var readPipe = new AnonymousPipeClientStream(PipeDirection.In, Endpoint.WriterHandle);
 		var writePipe = new AnonymousPipeClientStream(PipeDirection.Out, Endpoint.ReaderHandle);
 		return (Endpoint, readPipe, writePipe);
