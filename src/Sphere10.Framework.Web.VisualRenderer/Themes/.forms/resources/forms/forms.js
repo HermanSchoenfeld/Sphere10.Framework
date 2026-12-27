@@ -268,6 +268,17 @@
         if (group) group.classList.toggle("is-invalid", !!message);
     }
 
+    // The message of a field of the page: what its own script says it still needs, or the message of its first failing check.
+    function messageOf(field, values) {
+        const incomplete = field.element.getAttribute("data-ln-form-incomplete");
+        return incomplete ? incomplete : validate(field.spec, values[field.spec.name], values, uploadOf(field.element, field.spec));
+    }
+
+    // A field's message as the banner lists it: a message of the field's own script, which says what to do, after the field's label.
+    function listed(field, message) {
+        return message === field.element.getAttribute("data-ln-form-incomplete") ? (field.spec.label || field.spec.name) + ": " + message : message;
+    }
+
     function fieldsOf(form) {
         return Array.from(form.querySelectorAll("[data-ln-form-field][data-ln-form-spec]")).map(element => {
             let spec;
@@ -463,6 +474,10 @@
         let captchaWidget = null;
         let captchaFrame = null;
         let captchaToken = null;
+        // What the banner lists once a submission has failed: each field's message by its name. It follows the fields from then on.
+        let bannerMessages = null;
+        // The banner's entries by field name, kept while their field is listed so that a link with the focus keeps it.
+        const bannerItems = new Map();
 
         fillFromPage(body);
         if (keepDraft) restoreDraft(body, fields);
@@ -481,24 +496,64 @@
             formError.hidden = !message;
         }
 
+        // A submission that failed lists its fields' messages in the banner and announces it. From then on the banner follows the fields:
+        // a field that becomes valid leaves it, one that fails again comes back, and the banner hides once it lists nothing. Those changes
+        // are not announced again, because each field's own message is, and the focus stays where the visitor is.
         function showSummary(failures) {
+            bannerMessages = failures.length === 0 ? null : new Map();
+            for (const failure of failures)
+                if (!bannerMessages.has(failure.field.spec.name)) bannerMessages.set(failure.field.spec.name, listed(failure.field, failure.message));
+            drawSummary(true);
+        }
+
+        function followSummary(field, message) {
+            message = message === null ? null : listed(field, message);
+            if (bannerMessages === null || bannerMessages.get(field.spec.name) === (message === null ? undefined : message)) return;
+            if (message === null) bannerMessages.delete(field.spec.name);
+            else bannerMessages.set(field.spec.name, message);
+            drawSummary(false);
+        }
+
+        function drawSummary(announce) {
             if (!summary || !summaryList) return;
-            summaryList.replaceChildren();
-            for (const failure of failures) {
-                const item = document.createElement("li");
-                const link = document.createElement("a");
-                const control = controlsOf(failure.field.element)[0];
-                link.href = "#" + (control ? control.id : "");
-                link.textContent = failure.message;
-                link.addEventListener("click", event => {
-                    event.preventDefault();
-                    if (control) control.focus();
-                });
-                item.appendChild(link);
-                summaryList.appendChild(item);
+            const listed = bannerMessages === null ? [] : fields.filter(field => bannerMessages.has(field.spec.name));
+            // An entry whose field left the list goes; a link that had the focus gives it to its field, which is where the visitor is.
+            for (const [name, item] of Array.from(bannerItems)) {
+                if (bannerMessages !== null && bannerMessages.has(name)) continue;
+                const focused = item.contains(document.activeElement);
+                item.remove();
+                bannerItems.delete(name);
+                const control = focused && byName.get(name) ? controlsOf(byName.get(name).element)[0] : null;
+                if (control) control.focus();
             }
-            summary.hidden = failures.length === 0;
-            if (live) live.textContent = failures.length === 0 ? "" : summary.querySelector(".ln-form-summary-heading").textContent;
+            // The listed fields keep their entries, in the order of the form, and a new one is put in its place.
+            let next = summaryList.firstElementChild;
+            for (const field of listed) {
+                let item = bannerItems.get(field.spec.name);
+                if (!item) {
+                    item = document.createElement("li");
+                    const link = document.createElement("a");
+                    const control = controlsOf(field.element)[0];
+                    link.href = "#" + (control ? control.id : "");
+                    link.addEventListener("click", event => {
+                        event.preventDefault();
+                        if (control) control.focus();
+                    });
+                    item.appendChild(link);
+                    bannerItems.set(field.spec.name, item);
+                }
+                const link = item.firstElementChild;
+                if (link.textContent !== bannerMessages.get(field.spec.name)) link.textContent = bannerMessages.get(field.spec.name);
+                if (item === next) next = next.nextElementSibling;
+                else summaryList.insertBefore(item, next);
+            }
+            while (next) {
+                const stale = next;
+                next = next.nextElementSibling;
+                stale.remove();
+            }
+            summary.hidden = listed.length === 0;
+            if (live && (announce || listed.length === 0)) live.textContent = listed.length === 0 ? "" : summary.querySelector(".ln-form-summary-heading").textContent;
         }
 
         // A field is checked once the visitor has left it, and its message goes as soon as its value is valid.
