@@ -15,7 +15,7 @@ Run the script from the Framework repository root with PowerShell and the .NET 1
 |---|---|---|
 | `-solutionPath` | `src/Sphere10.Framework (Win).sln` | The solution whose packable projects under `src/` are packed. The Windows solution covers every active library and needs the Windows desktop targeting pack. The cross-platform solution leaves out the Windows libraries, so the `Windows`, `Desktop` and `Store` consumers are skipped. |
 | `-configuration` | `Release` | The configuration, `Debug` or `Release`, used for packing and for building the consumers. |
-| `-consumerFramework` | `net10.0` | Select `net8.0`, `net9.0`, `net10.0` or `net11.0`. The `Windows` and `Desktop` consumers add the Windows suffix and the `Store` consumer the `windows10.0.19041.0` suffix. The UI packages target only .NET 10 and later, so `net8.0` and `net9.0` skip the `Desktop` and `Web` consumers. CI checks all four. |
+| `-consumerFramework` | `net10.0` | Select `net8.0`, `net9.0`, `net10.0` or `net11.0`. The `Windows` and `Desktop` consumers add the Windows suffix and the `Store` consumer the `windows10.0.19041.0` suffix. The script runs the `Desktop` and `Web` consumers for `net10.0` and `net11.0` only, so the `net8.0` and `net9.0` builds of the UI packages get no consumer check. CI checks all four. |
 | `-packagesDirectory` | Not set | Validate an existing package batch instead of rebuilding it. Requires `-packageVersion`. |
 | `-packageVersion` | Generated validation version | Exact version of the supplied package batch. |
 | `-workspaceDirectory` | New temporary folder | Optional new workspace for isolated consumers, cache and reports. Existing directories are rejected. |

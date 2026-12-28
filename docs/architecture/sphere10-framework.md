@@ -16,7 +16,7 @@
 
 ## Introduction
 
-Sphere10 Framework is a **.NET framework** for building high-performance desktop, web and service applications. Its libraries target `net8.0`, `net9.0` and `net10.0`, plus `net11.0` (with runtime async) when built with a .NET 11 SDK. The Windows Forms and Blazor UI packages target only `net10.0` and `net11.0`, because they build on .NET 10 UI APIs. It provides low-level primitives and high-level abstractions that work together to solve common development challenges.
+Sphere10 Framework is a **.NET framework** for building high-performance desktop, web and service applications. Its libraries, the Windows Forms and Blazor UI packages included, target `net8.0`, `net9.0` and `net10.0`, plus `net11.0` (with runtime async) when built with a .NET 11 SDK. It provides low-level primitives and high-level abstractions that work together to solve common development challenges.
 
 ### What Makes It Different
 

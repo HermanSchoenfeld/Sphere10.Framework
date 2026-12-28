@@ -2,7 +2,7 @@
 
 **Copyright © 2018-Present Herman Schoenfeld. All rights reserved.**
 
-This index links every guide under `docs/` and the Framework project READMEs. Sphere10 Framework is a family of MIT-licensed libraries for .NET 8, 9, 10 and 11 (.NET 10 and 11 for the WinForms and Blazor UI packages) for application shells, data access, embedded object storage, collections, serialization and cryptography. Begin with the entry points below, or look up a task in [By Use Case](#-by-use-case).
+This index links every guide under `docs/` and the Framework project READMEs. Sphere10 Framework is a family of MIT-licensed libraries for .NET 8, 9, 10 and 11, the WinForms and Blazor UI packages included, for application shells, data access, embedded object storage, collections, serialization and cryptography. Begin with the entry points below, or look up a task in [By Use Case](#-by-use-case).
 
 ---
 
@@ -62,7 +62,7 @@ The Application module installs the settings and product information services. [
 | Wrapping an external executable | [Process Sentries](guidelines/patterns/process-sentries.md) |
 | Shared application ownership, plugins and lifecycle | [Application framework](../src/Sphere10.Framework.Application/README.md#shared-ui-framework) / [Initialization and shutdown](../src/Sphere10.Framework.Application/README.md#application-initialization-and-shutdown) |
 | Moving from `Configure*` to `Add*` builder methods | [Builder API migration](usage/builder-api-migration.md) |
-| Moving from Framework 3.2.8 to 3.3 | [Moving to Framework 3.3](usage/framework-3.3-migration.md) |
+| Moving from Framework 3.2 to 3.3 | [Moving to Framework 3.3](usage/framework-3.3-migration.md) |
 | Moving from `IBuffer.AsSpan` to buffer views | [Buffer views migration](usage/buffer-views-migration.md) |
 | Screen, block and plugin preferences | [Screen Options](usage/screen-options.md) |
 | Windows desktop | [Sphere10.Framework.Windows.Forms](../src/Sphere10.Framework.Windows.Forms/README.md) |
@@ -89,7 +89,7 @@ These guides cover individual APIs and migrations in more depth than the project
 | [Serializing a serializer factory](usage/serializer-factory-serialization.md) | `SerializerFactorySerializer`, the registrations it preserves and its construction limits |
 | [Buffered streams](usage/buffered-stream.md) | `BufferedStream` read-ahead, optional length caching, stream ownership and measured file performance |
 | [Builder API migration](usage/builder-api-migration.md) | The `Add*`, `With*` and `On*` names that replace earlier builder methods such as `ConfigurePlugin` and `UseModule`, and screen registration with `AddScreen` |
-| [Moving to Framework 3.3](usage/framework-3.3-migration.md) | What a program built on 3.2.8 notices on 3.3: changed signatures and their data, encrypted streams, user secrets, transactions and BSOB stores, data access, workflows, forms and WinForms, with links to the communications and buffer view notes |
+| [Moving to Framework 3.3](usage/framework-3.3-migration.md) | What a program built on 3.2.8 notices on 3.3, and what one built on 3.2.7 or earlier changes first: changed signatures and their data, encrypted streams, user secrets, transactions and BSOB stores, data access, workflows, forms and WinForms, with links to the communications and buffer view notes |
 | [Buffer views migration](usage/buffer-views-migration.md) | `EnterSpanScope` and `EnterReadOnlySpanScope` in place of the `IBuffer.AsSpan` that 3.2.8 removed, the rules for open views, inserts and removes inside paged buffers, and the buffer, list and dictionary changes that now stop a running enumeration |
 | [Screen Options](usage/screen-options.md) | Screen, block and plugin settings objects, the Options editors on WinForms and Blazor, and grid column layouts kept in screen settings |
 | [SourceGrid](usage/sourcegrid.md) | When to use SourceGrid directly instead of VisualGrid, component ownership and the raw engine gallery in the WinForms tester |

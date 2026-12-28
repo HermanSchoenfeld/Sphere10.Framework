@@ -26,9 +26,9 @@ and pin these shared tools to a reviewed Framework commit.
 ## Stable and prerelease channels
 
 Successful pushes to `master` produce a version of the form
-`3.2.0-ci.<run-number>.<run-id>.<attempt>`. The numeric base comes from
-`VersionPrefix` in `Directory.Build.props`, which records the next intended
-release. For example, one run can publish `3.2.0-ci.123.43225298194.1`.
+`<VersionPrefix>-ci.<run-number>.<run-id>.<attempt>`. `VersionPrefix` in
+`Directory.Build.props` records the next intended release. While it was `3.2.0`,
+for example, one run could publish `3.2.0-ci.123.43225298194.1`.
 
 Run IDs distinguish concurrent runs, and attempts distinguish complete reruns.
 Retrying only a failed publishing job reuses the original package job's version
@@ -69,18 +69,18 @@ git tag -a v3.2.0-alpha.1 <full-commit-sha> -m "Sphere10 Framework 3.2.0 alpha 1
 git push <remote-for-HermanSchoenfeld/Sphere10.Framework> refs/tags/v3.2.0-alpha.1
 ```
 
-Use `v3.2.0` for the stable release. Do not move a published tag. Advance
-`VersionPrefix` to the next intended version, such as `3.2.1`, in a separate
-reviewed change after the stable release. Review third-party prerelease dependencies
-in `Directory.Packages.props` before announcing a stable release. For 3.2.0 the
-packed libraries depend only on stable releases, including Newtonsoft.Json 13.0.4
-and FirebirdSql.Data.FirebirdClient 10.3.4. The remaining previews, AutoFixture
+Use the plain version, such as `v3.2.0`, for the stable release. Do not move a
+published tag. Advance `VersionPrefix` to the next intended version, such as
+`3.2.1`, in a separate reviewed change after the stable release. Otherwise CI
+builds carry a version below the release. Review third-party prerelease dependencies
+in `Directory.Packages.props` before announcing a stable release. The packed
+libraries depend only on stable releases. The remaining previews, AutoFixture
 and BenchmarkDotNet, are referenced only by test and profiling projects.
 
 ## Checks and package provenance
 
-Publication waits for the build, the .NET 8, 9, 10 and 11 NUnit jobs, wizard browser tests,
-release-contract tests and full Windows package validation. Pull requests, forks,
+Publication waits for the build, the .NET 8, 9, 10 and 11 NUnit jobs, the wizard and
+renderer browser tests, release-contract tests and full Windows package validation. Pull requests, forks,
 feature branches and manual workflow dispatches cannot enter the publishing job.
 Their package checks use local `0.0.0-validation.*` artifacts, which are never
 published by this workflow.
@@ -98,10 +98,10 @@ license/readme/icon files, portable symbols and source-commit links. The establi
 consumer checks restore from an isolated local feed and empty cache, build the
 desktop and library consumers, execute the renderer with its embedded themes and
 copied notices, and exercise the published web host on .NET 10 and 11. They run
-once for each of `net8.0`, `net9.0`, `net10.0` and `net11.0`; the WinForms and
-web host consumers, whose UI packages target only .NET 10 and later, run for
-`net10.0` and `net11.0`, and a separate Windows consumer covers the non-UI
-Windows packages on every target.
+once for each of `net8.0`, `net9.0`, `net10.0` and `net11.0`. The WinForms and
+web host consumers run for `net10.0` and `net11.0` only, so the `net8.0` and
+`net9.0` builds of the UI packages get no consumer check. A separate Windows
+consumer covers the non-UI Windows packages on every target.
 
 The `nuget-<run-id>-<attempt>` artifact contains the validated CI batch. Tag runs use
 `nuget-<run-id>-tag`, retained for 90 days and reused on complete reruns. Keep a
@@ -143,12 +143,11 @@ The default command selects a stable version:
 dotnet add package Sphere10.Framework
 ```
 
-Opt into prereleases or select a deliberate alpha release explicitly:
+Opt into prereleases or select an exact version explicitly:
 
 ```shell
 dotnet add package Sphere10.Framework --prerelease
-dotnet add package Sphere10.Framework --version 3.2.0-alpha.1
-dotnet add package Sphere10.Framework.Web.VisualRenderer --prerelease
+dotnet add package Sphere10.Framework --version <exact-version>
 ```
 
 Visual Studio's **Include prerelease** checkbox enables preview versions in its
@@ -158,11 +157,12 @@ according to NuGet ordering. An exact version is preferable for reproducible bui
 For a development project deliberately following the CI builds of one base:
 
 ```xml
-<PackageReference Include="Sphere10.Framework" Version="3.2.0-ci.*" />
+<PackageReference Include="Sphere10.Framework" Version="3.3.1-ci.*" />
 ```
 
-`3.2.*` floats stable patch releases. `3.2.0-*` allows all prereleases of that base
-and its stable release. Floating versions resolve during restore, not while the
+Take the base from `VersionPrefix`. The CI builds of an earlier base are older
+than the stable release of that base. `3.3.*` floats stable patch releases.
+`3.3.1-*` allows all prereleases of that base and its stable release. Floating versions resolve during restore, not while the
 application runs. Keep related Framework references aligned rather than floating
 them independently across release bases. To deliberately reevaluate a floating
 reference and a lock file:
@@ -177,6 +177,19 @@ reproducibility should use exact versions or a committed lock file with
 can affect whether a restore contacts the feed. Clear only the relevant cache when
 diagnosing a stale listing, rather than changing a project's dependencies implicitly.
 See [NuGet dependency resolution](https://learn.microsoft.com/en-us/nuget/concepts/dependency-resolution).
+
+## Deprecated versions and packages
+
+| Package | Deprecated versions | Use instead |
+|---|---|---|
+| `Sphere10.Framework.Forms` | Every version | `Sphere10.Framework.Data` 3.3.0 or later |
+| `Sphere10.Framework.Workflow` | Every version | `Sphere10.Framework.Data` 3.3.0 or later |
+| Every other package that has them | `3.2.8`, `3.2.8-ci.*` and `3.2.9-ci.*` | 3.3.0 or later |
+
+There is no stable 3.2.9. A deprecated version stays listed and still restores. The publishing workflow
+does not deprecate anything. A package owner does that on NuGet.org, on the page
+of each package. Before moving, read
+[Moving to Framework 3.3](usage/framework-3.3-migration.md).
 
 ## Retrying and recovering publication
 
@@ -206,6 +219,11 @@ stop publication. There is no unconditional `--skip-duplicate` path in sealed mo
    already published contents. It may fail because toolchain or dependency inputs
    changed. Recover the saved original batch or publish a new version, never bypass
    the comparison or retag an existing public version.
+
+A test or browser job that fails for a reason outside the change is repeated in
+the same way. **Re-run failed jobs** runs it again and then the publishing job,
+which takes the batch that the package job of the first attempt already validated.
+A tag run that published nothing needs no new tag for this.
 
 For a manually recovered original artifact, validate before publishing:
 

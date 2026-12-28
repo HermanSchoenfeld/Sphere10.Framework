@@ -6,14 +6,14 @@ Welcome! This guide gets you oriented with Sphere10 Framework quickly.
 
 ## What is Sphere10 Framework?
 
-**Sphere10 Framework** is a .NET framework for .NET 8, 9 and 10 (and .NET 11 when built with its SDK; the UI packages need .NET 10 or later) providing:
+**Sphere10 Framework** is a .NET framework for .NET 8, 9 and 10 (and .NET 11 when built with its SDK), the UI packages included, providing:
 
 - **Collection types** — Lists, sets, dictionaries with advanced features (stream-backed, paged, merkle-aware)
 - **Advanced serialization** — Binary, JSON, XML with polymorphism and versioning support
 - **Data access abstraction** — Multi-database support (SQLite, SQL Server, MySQL, PostgreSQL, Oracle, Firebird and NHibernate)
 - **Cryptography** — Hashing, signatures, key derivation, post-quantum algorithms
 - **Networking** — Typed protocols over TCP, UDP, WebSockets and pipes, JSON-RPC, and network diagnostics, mail and downloads, all in Sphere10.Framework.Communications
-- **Cross-platform** — `net8.0` to `net10.0` libraries (`net10.0` for the WinForms and Blazor UI packages) with platform-specific adapters; the core library allows no UI, drawing or networking assemblies
+- **Cross-platform** — `net8.0` to `net10.0` libraries, the WinForms and Blazor UI packages included, with platform-specific adapters; the core library allows no UI, drawing or networking assemblies
 - **Tools.* utilities** — Global IntelliSense-discoverable helpers
 - **Testing** — NUnit test suites and NUnit utilities
 

@@ -4,10 +4,9 @@
   <img  src="resources/branding/sphere-10-framework-logo.jpg" alt="Sphere10 Framework logo">
 </p>
 
-![Next release](https://img.shields.io/badge/next%20release-3.2.0-blue)
 [![NuGet](https://img.shields.io/nuget/v/Sphere10.Framework.svg)](https://www.nuget.org/packages/Sphere10.Framework)
 [![Prerelease](https://img.shields.io/nuget/vpre/Sphere10.Framework.svg?label=preview)](https://www.nuget.org/packages/Sphere10.Framework#versions-body-tab)
-![.NET](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-purple)
+![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%209.0%20%7C%2010.0%20%7C%2011.0-purple)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 # Sphere10 Framework
@@ -16,7 +15,7 @@ Copyright © Herman Schoenfeld 2005 - Present
 
 **Build desktop and web applications, embedded storage engines and cryptographic systems with one modular .NET toolkit.**
 
-Sphere10 Framework brings application shells, data access, embedded object storage, collections, binary serialization and cryptography together in one consistent set of C# libraries for .NET 8, 9, 10 and 11, with the WinForms and Blazor UI libraries on .NET 10 and 11. Build a complete desktop or web application, compose your own storage engine, or pick the components your existing application needs.
+Sphere10 Framework brings application shells, data access, embedded object storage, collections, binary serialization and cryptography together in one consistent set of C# libraries for .NET 8, 9, 10 and 11, the WinForms and Blazor UI libraries included. Build a complete desktop or web application, compose your own storage engine, or pick the components your existing application needs.
 
 [Explore the features](#what-you-can-build) · [Try the demos](#see-it-in-action) · [Read the docs](docs/README.md) · [Install](#installation)
 
@@ -172,7 +171,7 @@ its first stable version. See [package channels and installation](docs/nuget-pub
 | [**Sphere10.Framework**](src/Sphere10.Framework/README.md) | General-purpose core library with utilities for caching, collections, cryptography, serialization, streaming, and more, compiled against an allowlist of .NET assemblies with no UI, drawing or networking | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework) [Preview](https://www.nuget.org/packages/Sphere10.Framework#versions-body-tab) |
 | [**Sphere10.Framework.Application**](src/Sphere10.Framework.Application/README.md) | Application lifecycle, dependency injection, shared application/block hierarchy, startup plugins and wizard orchestration | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Application.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Application) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Application#versions-body-tab) |
 | [**Sphere10.Framework.Communications**](src/Sphere10.Framework.Communications/README.md) | Typed message protocols over TCP, UDP, WebSockets and anonymous pipes, JSON-RPC services, and the network diagnostics, mail and download tools | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Communications.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Communications) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Communications#versions-body-tab) |
-| [**Sphere10.Framework.Communications.Protocols**](src/Sphere10.Framework.Communications.Protocols/README.md) | Network protocol implementations on the Communications library, starting with a Kademlia distributed hash table over UDP | |
+| [**Sphere10.Framework.Communications.Protocols**](src/Sphere10.Framework.Communications.Protocols/README.md) | Network protocol implementations on the Communications library, starting with a Kademlia distributed hash table over UDP | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Communications.Protocols.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Communications.Protocols) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Communications.Protocols#versions-body-tab) |
 | [**Sphere10.Framework.Generators**](src/Sphere10.Framework.Generators/README.md) | C# source generators delivered as a compiler analyzer, currently the `AutoDirty` property generator | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Generators.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Generators) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Generators#versions-body-tab) |
 | [**Sphere10.Framework.Runtime**](src/Sphere10.Framework.Runtime/) | Internal C# code builder and math-expression compiler, not packed | |
 | [**Sphere10.HashLib4CSharp**](src/Sphere10.HashLib4CSharp/README.md) | Hashing library with support for MD5, SHA, BLAKE2, CRC, checksums, and more | [![Stable](https://img.shields.io/nuget/v/Sphere10.HashLib4CSharp.svg?label=stable)](https://www.nuget.org/packages/Sphere10.HashLib4CSharp) [Preview](https://www.nuget.org/packages/Sphere10.HashLib4CSharp#versions-body-tab) |
@@ -210,9 +209,9 @@ its first stable version. See [package channels and installation](docs/nuget-pub
 | [**Sphere10.Framework.Windows.Forms.MySQL**](src/Sphere10.Framework.Windows.Forms.MySQL/README.md) | MySQL connection editors for Windows Forms | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Windows.Forms.MySQL.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Windows.Forms.MySQL) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Windows.Forms.MySQL#versions-body-tab) |
 | [**Sphere10.Framework.Windows.Forms.PostgreSQL**](src/Sphere10.Framework.Windows.Forms.PostgreSQL/README.md) | PostgreSQL connection editors for Windows Forms | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Windows.Forms.PostgreSQL.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Windows.Forms.PostgreSQL) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Windows.Forms.PostgreSQL#versions-body-tab) |
 | [**Sphere10.Framework.Windows.Forms.Oracle**](src/Sphere10.Framework.Windows.Forms.Oracle/README.md) | Oracle connection editors for Windows Forms | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Windows.Forms.Oracle.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Windows.Forms.Oracle) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Windows.Forms.Oracle#versions-body-tab) |
-| [**Sphere10.Framework.Windows.Forms.VisualRenderer**](src/Sphere10.Framework.Windows.Forms.VisualRenderer/README.md) | Visual renderer hosts for Windows Forms: a WebView2 view that shows rendered pages from memory, a print preview window with PDF export, and live markup editors for pages and forms | |
+| [**Sphere10.Framework.Windows.Forms.VisualRenderer**](src/Sphere10.Framework.Windows.Forms.VisualRenderer/README.md) | Visual renderer hosts for Windows Forms: a WebView2 view that shows rendered pages from memory, a print preview window with PDF export, and live markup editors for pages and forms | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Windows.Forms.VisualRenderer.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Windows.Forms.VisualRenderer) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Windows.Forms.VisualRenderer#versions-body-tab) |
 | [**Sphere10.Framework.Windows.LevelDB**](src/Sphere10.Framework.Windows.LevelDB/README.md) | LevelDB key-value storage integration | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Windows.LevelDB.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Windows.LevelDB) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Windows.LevelDB#versions-body-tab) |
-| [**Sphere10.Framework.Windows.Store**](src/Sphere10.Framework.Windows.Store/README.md) | Windows Store distributions: the product updater that checks the Microsoft Store and hands installation to it, selected at build time | |
+| [**Sphere10.Framework.Windows.Store**](src/Sphere10.Framework.Windows.Store/README.md) | Windows Store distributions: the product updater that checks the Microsoft Store and hands installation to it, selected at build time | [![Stable](https://img.shields.io/nuget/v/Sphere10.Framework.Windows.Store.svg?label=stable)](https://www.nuget.org/packages/Sphere10.Framework.Windows.Store) [Preview](https://www.nuget.org/packages/Sphere10.Framework.Windows.Store#versions-body-tab) |
 
 ### :globe_with_meridians: Web & Cross-Platform
 
@@ -318,13 +317,15 @@ dotnet add package Sphere10.Framework.Data.Sqlite
 dotnet add package Sphere10.Framework.CryptoEx
 dotnet add package Sphere10.Framework.Communications
 
-# Opt into previews, including the new visual renderer
-dotnet add package Sphere10.Framework.Web.VisualRenderer --prerelease
+# Draw pages and forms
+dotnet add package Sphere10.Framework.Web.VisualRenderer
 ```
 
 Each package ID matches a project in the [library catalog](#browse-the-libraries). `Sphere10.Framework.Generators` ships only a compiler analyzer, so reference it with `PrivateAssets="all"`.
 
-Stable users receive stable updates. Add `--prerelease` to opt into previews, or pin an exact version. Successful development pushes publish `3.2.0-ci.*` versions, and version tags publish deliberate alpha, RC or stable releases. See [NuGet publishing](docs/nuget-publishing.md) for channels, floating references, lock files and recovery.
+Stable users receive stable updates. Add `--prerelease` to opt into previews, or pin an exact version. Successful development pushes publish `-ci.*` prereleases of the next version, and version tags publish deliberate alpha, RC or stable releases. See [NuGet publishing](docs/nuget-publishing.md) for channels, floating references, lock files and recovery.
+
+**Moving from 3.2.** Version 3.3.0 changes some APIs, some stored data and some signatures. Read [Moving to Framework 3.3](docs/usage/framework-3.3-migration.md) before you update. Version 3.2.8 is deprecated on NuGet.org, so move from it to 3.3.0 or later. The packages `Sphere10.Framework.Forms` and `Sphere10.Framework.Workflow` are deprecated too and get no new versions. Forms and workflows are part of `Sphere10.Framework.Data` from 3.3.0.
 
 To switch an application between Framework project references and packages, follow [Interchangeable source and NuGet references](docs/guidelines/patterns/new-projects.md#interchangeable-source-and-nuget-references). A [private folder feed](#private-feed) is also available for local development.
 
@@ -343,15 +344,15 @@ dotnet test tests/Sphere10.Framework.Tests/Sphere10.Framework.Tests.csproj -c Re
 | `src/Sphere10.Framework (CrossPlatform).sln` | The cross-platform libraries, most of their test projects, the Blazor and MVC testers, the profiler and the protocol recipes |
 | `src/Sphere10.Framework (Win).sln` | Every active library, including the Windows, WinForms and DataVisualization projects, with their test projects, the WinForms, Blazor and MVC testers, the profiler and the protocol recipes |
 
-`-p:BuildRevision=0` stamps the file version `3.2.0.0` and leaves the local build counter unchanged. Test projects with a README list their filters and environment needs, such as a Windows desktop session or a browser. In Visual Studio, both solutions list the documentation under **Developer Documentation**, and the root README and packaging scripts under **Misc**.
+`-p:BuildRevision=0` stamps a file version that ends in `.0`, such as `3.2.0.0`, and leaves the local build counter unchanged. Test projects with a README list their filters and environment needs, such as a Windows desktop session or a browser. In Visual Studio, both solutions list the documentation under **Developer Documentation**, and the root README and packaging scripts under **Misc**.
 
 ## Building and publishing packages
 
-Build the full package set on Windows with the .NET 11 SDK to include every supported runtime target: `net8.0` to `net11.0` for most packages, and `net10.0` and `net11.0` for the UI packages listed under [Prerequisites](#prerequisites).
+Build the full package set on Windows with the .NET 11 SDK to include every supported runtime target, `net8.0` to `net11.0`, for the libraries and the UI packages alike. [Prerequisites](#prerequisites) lists the targets of each project.
 
 ### Versions
 
-`VersionPrefix` in [Directory.Build.props](Directory.Build.props) holds the next intended numeric release, currently `3.2.0`. Automatic packages use `3.2.0-ci.<run-number>.<run-id>.<attempt>`. Tags such as `v3.2.0-alpha.1` and `v3.2.0` publish their exact versions. All intended packages share that version, including Windows and VisualRenderer. [The publishing guide](docs/nuget-publishing.md) covers version advancement, Trusted Publishing and recovery.
+`VersionPrefix` in [Directory.Build.props](Directory.Build.props) holds the next intended numeric release. Automatic packages use `<VersionPrefix>-ci.<run-number>.<run-id>.<attempt>`. Tags such as `v3.3.0-alpha.1` and `v3.3.0` publish their exact versions. All intended packages share that version, including Windows and VisualRenderer. [The publishing guide](docs/nuget-publishing.md) covers version advancement, Trusted Publishing and recovery.
 
 | Build | `BuildRevision` | File version |
 |---|---|---|
