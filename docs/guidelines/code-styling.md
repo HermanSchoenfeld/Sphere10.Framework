@@ -188,6 +188,17 @@ and let the caller schedule it. Follow
 [asynchronous methods perform asynchronous work](patterns/sync-async.md#asynchronous-methods-perform-asynchronous-work),
 which also describes the directional `Sync...Base` adapter exception.
 
+A method that returns `Task`, `Task<T>`, `ValueTask` or `ValueTask<T>` is named
+with the `Async` suffix, whatever its visibility, template and private methods
+included. A synchronous method never has the suffix, so a pair is `Foo` and
+`FooAsync`. A name that an external contract fixes stays as it is, such as an
+override of a .NET member, an event handler or an entry point. NUnit test methods
+keep the name of the behaviour they check. Some older public members, such as
+`VisualGrid.RefreshGrid`, keep their established names until their API next
+breaks. The rename is then in that release's migration note.
+`AsynchronousNamingTests` checks the protocol channels, the UDP server and the
+orchestrator.
+
 ### Custom events
 
 Owned events use `EventHandlerEx` with meaningful typed arguments; never declare
