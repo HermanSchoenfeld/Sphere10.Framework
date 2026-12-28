@@ -46,7 +46,7 @@ The runner starts the framework, installs the blocks, and awaits `application.In
 
 Startup registration also rejects recursive attempts to load the same plugin name. If registration fails, newly added lifecycle task descriptors under that name are discarded so a later successful plugin cannot inherit abandoned tasks; ordinary `AddServices` side effects retain their existing behavior.
 
-Run from the repository root. The tester targets `net10.0-windows`, and also `net11.0-windows` with a .NET 11 SDK, when `dotnet run` needs `-f` to pick one; `-f net10.0-windows` works with either SDK:
+Run from the repository root. The tester targets `net8.0-windows`, `net9.0-windows` and `net10.0-windows`, and also `net11.0-windows` with a .NET 11 SDK, so `dotnet run` needs `-f` to pick one. `-f net10.0-windows` works with either SDK:
 
 ```powershell
 dotnet run --project utils/Sphere10.Framework.Utils.WinFormsTester -c Release -f net10.0-windows -p:BuildRevision=0

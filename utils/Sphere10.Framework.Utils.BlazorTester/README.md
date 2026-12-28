@@ -8,13 +8,13 @@ provider and refreshes the mounted screen; Cancel keeps earlier successful
 Applies and discards subsequent edits. Reload the same browser origin to verify
 persistence. A conflicting builder settings type is rejected during registration.
 
-A Blazor Web App, targeting `net10.0` (and `net11.0` with a .NET 11 SDK), that presents every component demo through one full-page ApplicationBlock shell. It uses prerendered Interactive Server rendering and local sample data. No WebAssembly workload, database, backend node or WebSocket server is required.
+A Blazor Web App, targeting `net8.0`, `net9.0` and `net10.0` (and `net11.0` with a .NET 11 SDK), that presents every component demo through one full-page ApplicationBlock shell. It uses prerendered Interactive Server rendering and local sample data. No WebAssembly workload, database, backend node or WebSocket server is required.
 
 Open `/` for the organized tour or `/components/grid` for the editable Visual grid. The **Application patterns** block adds complete card, menu, workflow and theme examples alongside the component reference and preserved legacy examples. Every entry uses the same application shell; compatibility URLs select registered screens and become canonical `/application?block=...&screen=...&instance=...` URLs. See [the Blazor library guide](../../src/Sphere10.Framework.Web.AspNetCore.Blazor/README.md) for the reusable APIs and host integration.
 
 ## Run the tester
 
-Install the .NET 10 SDK and run these commands **from the repository root**. The first run restores the project references and NuGet dependencies. A .NET 11 SDK builds both `net10.0` and `net11.0`, and `dotnet run` then needs `-f` to choose one; the commands pass `-f net10.0` so they work with either SDK.
+Install the .NET 10 SDK and run these commands **from the repository root**. The first run restores the project references and NuGet dependencies. The project builds for several targets, so `dotnet run` needs `-f` to choose one. The commands pass `-f net10.0`, which works with either SDK.
 
 ```powershell
 dotnet run --project utils/Sphere10.Framework.Utils.BlazorTester/Sphere10.Framework.Utils.BlazorTester.csproj -c Release -f net10.0 -p:BuildRevision=0
@@ -356,6 +356,8 @@ The active host uses import maps and fingerprinted static assets. Grid styles co
 - Start editing a grid row, change a value and change the theme. Browse another block (the grid should stay active), then open one of its screens and return via the grid tab, or follow a Related component demos link. The same draft and selection should survive; Cancel should restore the original record.
 - Open a modern dialog and an original dialog, one at a time. Verify focus, dismissal and colors, and confirm their content appears in the appropriate shared modal host.
 - Add an endpoint on `/servers`, select it from the top-left dropdown and verify the page selection changes too. Navigate to another example and confirm the endpoint is retained.
+A change to what a screen shows or does is finished by a walk through this tester in a real browser, not by its tests alone: open every screen the change reaches at desktop size, use each control it touches, and walk an optional setting both ways, off and on. The [test guide](../../tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests/README.md#browser-verification-and-troubleshooting) says what the automated checks leave unseen.
+
 - Browse all configured blocks using the bottom icons; verify that only the left menus change and the active screen URL stays fixed. Check that Component gallery and Legacy examples have separate icons and menus despite sharing the Widget Gallery plugin. Open screens from those menus to check retained state, history and merged screen commands.
 - Compare the same single-instance screen reopened twice with two newly opened multi-instance screens. Lock one instance with **Prevent tab switching**, verify menu/tab selection is blocked while block browsing works, then unlock and retry.
 - Verify the browser title is **Sphere10 Blazor demos** and the tab icon uses the configured Sphere10 SVG logo.

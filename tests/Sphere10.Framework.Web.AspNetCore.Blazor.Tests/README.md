@@ -6,7 +6,7 @@ The default suite runs without a browser driver, external service, database or W
 
 ## Run the tests
 
-Install the .NET 10 SDK and run these commands **from the repository root**. The project targets `net10.0`, like the Blazor library it tests, and a machine with a .NET 11 SDK also builds and runs `net11.0`. `dotnet test` restores and builds the required projects before running NUnit. `BuildRevision=0` supplies an explicit local build revision.
+Install the .NET 10 SDK and the ASP.NET Core 8 and 9 runtimes, and run these commands **from the repository root**. The project targets `net8.0`, `net9.0` and `net10.0`, like the Blazor library it tests, and a machine with a .NET 11 SDK also builds and runs `net11.0`. Add `-f net10.0` to run one target. `dotnet test` restores and builds the required projects before running NUnit. `BuildRevision=0` supplies an explicit local build revision.
 
 ```powershell
 dotnet test tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests.csproj -c Release -p:BuildRevision=0
@@ -196,6 +196,8 @@ Use NUnit constraint assertions (`Assert.That`) and a fixture focused on the beh
 After changing Razor event handling, CSS or interop, run the [Blazor tester](../../utils/Sphere10.Framework.Utils.BlazorTester/README.md) and complete its editable-grid walkthrough. Check keyboard editing, Save and Cancel, reference selection, modal focus, header resizing and any automatic page sizing configuration in a real browser. Change the top-right **Theme** selector during a grid edit and on workspace screens. Buffered values and component state must survive. Verify theme retention across navigation, readable inputs, tables and dialogs in all catalogue presets, and both dialog generations through their demo pages. Inspect the browser console and network requests for circuit and module failures.
 
 If discovery finds no matching tests, use `--list-tests` and check the fixture name and filter. If a build cannot replace tester files, stop the running tester before rerunning this project. SDK or NuGet errors occur before NUnit execution. Inspect the first failure and confirm a .NET 10 SDK is installed.
+Passing tests do not finish a change to what a screen shows or does. Finish it with a walk through the tester in a real browser at desktop size: open every screen the change reaches, use each control it touches, look at the result and correct what is wrong. An optional setting is walked both ways, off and on. The browser fixtures run headless and prove only what they assert; a clipped caption, a wrapped menu entry or a gap between two controls passes them unseen.
+
 
 ## Opt-in browser regression checks
 
