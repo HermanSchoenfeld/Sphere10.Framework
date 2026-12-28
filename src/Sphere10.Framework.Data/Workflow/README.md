@@ -10,7 +10,7 @@ Durable workflows for Sphere10 Framework. A workflow is written once with a flue
 
 The workflows are part of [Sphere10.Framework.Data](../README.md), in the namespace `Sphere10.Framework.Data.Workflow`. In a source checkout, reference `src/Sphere10.Framework.Data/Sphere10.Framework.Data.csproj`. They build on [Object Spaces](../../Sphere10.Framework/ObjectSpaces/README.md), on the `GuidFileStore` of the [file stores](../FileStore/README.md) and on [Stateless](https://github.com/dotnet-state-machine/stateless).
 
-Up to Framework 3.2.9 they were the package `Sphere10.Framework.Workflow`, in the namespace of the same name. A folder written by that package opens unchanged, as [Storage](#storage) describes.
+Up to Framework 3.2.8 they were the package `Sphere10.Framework.Workflow`, in the namespace of the same name. A folder written by that package opens unchanged, as [Storage](#storage) describes.
 
 ## A workflow
 

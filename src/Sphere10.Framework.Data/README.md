@@ -521,7 +521,7 @@ var running = orchestrator.RunAsync(cancel);
 orchestrator.StartWorkflow("NewSubscription", new SubscriptionState { Active = true }, out var id);
 ```
 
-The workflows reference [Stateless](https://github.com/dotnet-state-machine/stateless). Up to Framework 3.2.9 they were the package `Sphere10.Framework.Workflow`, and folders that package wrote open unchanged. The [Workflow README](Workflow/README.md) describes the builder, the orchestrator, the storage and its constraints.
+The workflows reference [Stateless](https://github.com/dotnet-state-machine/stateless). Up to Framework 3.2.8 they were the package `Sphere10.Framework.Workflow`, and folders that package wrote open unchanged. The [Workflow README](Workflow/README.md) describes the builder, the orchestrator, the storage and its constraints.
 
 ## 🧾 Forms
 
@@ -537,7 +537,7 @@ var read = FormMarkup.ReadXml(markup, FormMarkupOptions.Safe);
 var form = await provider.GetRequiredService<FormBinder>().BindAsync(read.Form, new FormBindContext());
 ```
 
-`AddFormDataServices` registers what reading, binding and validating need, and `AddFormDataProcessor` adds the processor for a host that registers the stores. A host that draws forms references `Sphere10.Framework.Web.VisualRenderer` as well and calls its `AddFormServices` or `AddFormProcessor`, which add the preparer and the content writer. Up to Framework 3.2.9 the forms were the package `Sphere10.Framework.Forms`, and every form written for it reads, writes and hashes the same. The [Forms README](Forms/README.md) describes the vocabulary, data sources, repeaters, tokens, validation rules and messages, the success message and the stores.
+`AddFormDataServices` registers what reading, binding and validating need, and `AddFormDataProcessor` adds the processor for a host that registers the stores. A host that draws forms references `Sphere10.Framework.Web.VisualRenderer` as well and calls its `AddFormServices` or `AddFormProcessor`, which add the preparer and the content writer. Up to Framework 3.2.8 the forms were the package `Sphere10.Framework.Forms`, and every form written for it reads, writes and hashes the same. The [Forms README](Forms/README.md) describes the vocabulary, data sources, repeaters, tokens, validation rules and messages, the success message and the stores.
 
 The forms name their providers, sources, rule sets and evaluators through the [named service registrations](IoC/README.md) (`AddNamedSingleton`, `GetNamedService`), which this package holds with their namespaces unchanged. The forms and the named registrations are why the package references `Sphere10.Framework.Communications` (for `JsonSubTypeConverter`) and `Microsoft.Extensions.DependencyInjection.Abstractions`.
 

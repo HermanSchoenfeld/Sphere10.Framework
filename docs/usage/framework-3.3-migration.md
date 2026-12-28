@@ -10,6 +10,19 @@ signatures or markup that no longer read the same. Two areas have notes of their
 
 Rows marked **Data** mean something stored or sent by 3.2.8 does not read, verify or compare the same on 3.3.0.
 
+## Coming from 3.2.7 or earlier
+
+3.2.8 changed public types and one default as well. The other sections start from 3.2.8, so apply these changes first. The table has the
+larger changes, not every one. The [communications note](communications-3.3-migration.md) starts from 3.2.7 itself.
+
+| 3.2.7 | 3.3.0 | What to do |
+|---|---|---|
+| The visual model named its types `DocumentBlock`, `VisualNode`, `VisualInline`, `ParagraphBlock`, `HeadingBlock` and so on | The plain names `Page`, `Node`, `Inline`, `Paragraph`, `Heading`. A text block holds strings and inlines in `Content`, where `Text` held `VisualInline[]`, and `HeadingBlock.IsToggleable` and `IsOpen` are `Heading.Toggleable` and `Open` | Rename the types and members in code that builds or walks a page |
+| `ListBlock` with a `ListType`, and `MediaBlock` with a `MediaType` | `BulletedList` or `NumberedList`, and `Image`, `Audio`, `Video`, `Pdf`, `File` or `Embed` | Build the type that the kind named |
+| `FormDefinition`, `FormTextBox` and the other form types in the namespace `Sphere10.Framework.Application` | `Form`, `TextBox` and so on in `Sphere10.Framework.Data.Forms` | Reference `Sphere10.Framework.Data`, change the `using` and rename the types, then read [Forms and the visual renderer](#forms-and-the-visual-renderer) |
+| `IBuffer.AsSpan(long, long)` | `EnterSpanScope` and `EnterReadOnlySpanScope` | See the [buffer views migration](buffer-views-migration.md) |
+| `EncryptedStream(stream, key, initialCounter, leaveOpen)` encrypted with AES-CTR | The constructor takes `initializationVector` and a `StreamEncryptionMode` before `leaveOpen`, and `XTS` is the default | **Data.** What 3.2.7 wrote is CTR, so pass `StreamEncryptionMode.CTR` to read it, and pass `leaveOpen` by name. The [core README](../../src/Sphere10.Framework/README.md#callers-of-327-and-328) has the list |
+
 ## Signatures and hashing
 
 | 3.2.8 | 3.3.0 | What to do |
@@ -95,7 +108,7 @@ so an override that calls the base keeps them. Existing settings types need no c
 
 The package `Sphere10.Framework.Workflow` is deprecated and has no 3.3.0: the workflows are part of `Sphere10.Framework.Data`, in the namespace
 `Sphere10.Framework.Data.Workflow`. Replace the package reference with `Sphere10.Framework.Data`, which now references Stateless, and
-`using Sphere10.Framework.Workflow;` with `using Sphere10.Framework.Data.Workflow;`. A workflows folder written by 3.2.7 to 3.2.9 opens
+`using Sphere10.Framework.Workflow;` with `using Sphere10.Framework.Data.Workflow;`. A workflows folder written by 3.2.7 or 3.2.8 opens
 unchanged: each instance file stores its layout with the library's former class names, and the orchestrator reads those as the current
 ones. A product's own state classes are stored under their own names, so do not move or rename them in the same release. The way back
 is closed once 3.3.0 has started an instance: its file names the new classes, which 3.2.x does not know, so a product moved back to

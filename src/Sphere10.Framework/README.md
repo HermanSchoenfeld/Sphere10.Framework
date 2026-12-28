@@ -2012,27 +2012,43 @@ SMTP TLS behaviour of `Tools.Mail` and the status of the `UrlShortner` providers
 
 ## Length-preserving encrypted streams
 
-`EncryptedStream` (and `EncryptedStream<TStream>`) uses AES-CTR. It takes the backing stream, key, initial counter and optional `leaveOpen` flag (default `false`). Writes encrypt immediately and reads decrypt; 10 plaintext bytes produce exactly 10 ciphertext bytes. The mode is fixed to preserve arbitrary byte lengths and independent random access, including overwrites that touch only the requested bytes. There is no separate cipher interface, factory or inheritance hierarchy.
+`EncryptedStream` (and `EncryptedStream<TStream>`) encrypts with AES and keeps the stream's length, so 10 plaintext bytes produce exactly 10 ciphertext bytes. It takes the backing stream, the key, a 16-byte initialization vector, a `StreamEncryptionMode` and an optional `leaveOpen` flag (default `false`). `XTS`, the default mode, permits rewriting bytes in place. It needs a readable, seekable backing stream and a key of 32 or 64 bytes whose two halves differ. `CTR` is for a stream written once, also over a stream that cannot seek, with a key of 16, 24 or 32 bytes. The [Streams README](Streams/README.md#encrypted-streams) compares the modes and has the rules for initialization vectors and resizing.
 
 ```csharp
+// XTS, the default mode
 var key = Tools.Crypto.GenerateCryptographicallyRandomBytes(32);
-var initialCounter = Tools.Crypto.GenerateCryptographicallyRandomBytes(16);
+var initializationVector = Tools.Crypto.GenerateCryptographicallyRandomBytes(16);
 using var storage = new MemoryStream();
-using var encryptedStream = new EncryptedStream(storage, key, initialCounter, leaveOpen: true);
+using var encryptedStream = new EncryptedStream(storage, key, initializationVector, leaveOpen: true);
 encryptedStream.Write(new byte[10]);
 // storage.Length == 10
 encryptedStream.Position = 3;
 var plaintext = new byte[7];
 encryptedStream.ReadExactly(plaintext);
+
+// CTR, for a stream that is written once
+var ctrKey = Tools.Crypto.GenerateCryptographicallyRandomBytes(32);
+var ctrVector = Tools.Crypto.GenerateCryptographicallyRandomBytes(16);
+using var output = new MemoryStream();
+using var writeOnce = new EncryptedStream(output, ctrKey, ctrVector, StreamEncryptionMode.CTR, leaveOpen: true);
+writeOnce.Write(plaintext);
 ```
 
-Use a 32-byte key for AES-256; AES-128 and AES-192 keys (16 and 24 bytes) are also accepted. The initial counter is always 16 bytes. Both arrays are copied. The stream owns its internal AES instance; `leaveOpen: true` keeps the backing stream open after disposal; the default closes it. Counter blocks increment as big-endian integers, following NIST SP 800-38A section 6.5; AES vectors from appendix F.5 are covered by the tests.
+Both arrays are copied. `leaveOpen: true` keeps the backing stream open after disposal, and the default closes it. CTR counter blocks increment as big-endian integers, following NIST SP 800-38A section 6.5, and the tests cover the AES vectors of its appendix F.5.
 
-[.NET's `CipherMode` enum](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.ciphermode) has no CTR member. The small counter-mode loop therefore lives directly inside `EncryptedStream` and uses .NET AES to encrypt counter blocks without padding. It does not expose ECB as though it were the stream mode.
+Keep the key secret. Give every stream under one key a new random initialization vector and store it separately. Never rewrite bytes of a CTR stream in place, because the old and the new copy together expose them. Neither mode detects tampering, so authenticate the ciphertext before you decrypt untrusted input. `Encrypted<T>` below does that for stored objects.
 
-Keep the key secret and store the initial counter separately. Never reuse the same key/counter blocks for different plaintext, including revisions of overwritten data. CTR supplies confidentiality; authenticate ciphertext separately before decrypting untrusted input. `Encrypted<T>` below supplies that authentication for stored objects.
+The stream supports array/span, async array/memory, byte-at-a-time, copy and legacy Begin/End operations. Seekable streams use absolute positions from the underlying stream's origin, and reads and writes can start within a cipher block. A CTR stream over a stream that cannot seek processes bytes sequentially from its position at wrapping. A write that starts past the end is refused, since the zero-filled gap beneath it would not be encrypted. A CTR stream refuses `SetLength`, and an XTS stream resizes. Callers must serialize access to an instance and discard it after an underlying I/O failure. Closing and disposal add no bytes.
 
-The stream supports array/span, async array/memory, byte-at-a-time, copy and legacy Begin/End operations. Seekable streams use absolute positions from the underlying stream's origin; reads and writes can start within a cipher block. Non-seekable streams process bytes sequentially from their position at wrapping. Resize and writes that create gaps are rejected, since underlying zero-filled gaps are not encrypted zeroes. Callers must serialize access to an instance and discard it after an underlying I/O failure. Closing/disposal adds no bytes.
+### Callers of 3.2.7 and 3.2.8
+
+3.2.7 encrypted with AES-CTR only. Since 3.2.8 the stream takes a mode, and `XTS` is the default.
+
+- Data that 3.2.7 wrote is CTR. Pass `StreamEncryptionMode.CTR` with the same key and counter to read it. With a 32-byte key the default mode returns garbage without an error, and it refuses a key of 16 or 24 bytes.
+- The parameter `initialCounter` is now `initializationVector`.
+- `mode` comes before `leaveOpen`, so pass `leaveOpen` by name.
+- `Encrypted<T>` and `ItemSealer<TItem>` still use CTR, so what they wrote reads as before.
+- XTS data under 16 bytes that 3.2.8 wrote does not read on 3.3.0, as the [3.3 migration note](../../docs/usage/framework-3.3-migration.md#encrypted-streams) says.
 
 ### Encrypted objects
 
