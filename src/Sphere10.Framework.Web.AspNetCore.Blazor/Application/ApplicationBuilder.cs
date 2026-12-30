@@ -22,6 +22,8 @@ public class ApplicationBuilder : ApplicationBuilderBase<ApplicationBuilder, App
 	private BlazorGridDensity _gridDensity;
 	private bool _toolBarText;
 	private bool _tabIcons = true;
+	private bool _autoSizeMenus;
+	private bool _trimToolBarSeparators;
 
 	public ApplicationBuilder(IServiceCollection services)
 		: base(ApplicationOptions.DefaultTitle) {
@@ -60,9 +62,23 @@ public class ApplicationBuilder : ApplicationBuilderBase<ApplicationBuilder, App
 		return this;
 	}
 
+	/// <summary>Makes each open menu as wide as its longest entry, up to the menus' limit and inside the window (<see cref="ApplicationOptions.AutoSizeMenus"/>).</summary>
+	public ApplicationBuilder WithAutoSizedMenus(bool autoSize = true) {
+		EnsureCanConfigure();
+		_autoSizeMenus = autoSize;
+		return this;
+	}
+
+	/// <summary>Leaves out a toolbar separator that would start or end a row of a wrapped toolbar (<see cref="ApplicationOptions.TrimToolBarSeparators"/>).</summary>
+	public ApplicationBuilder WithTrimmedToolBarSeparators(bool trim = true) {
+		EnsureCanConfigure();
+		_trimToolBarSeparators = trim;
+		return this;
+	}
+
 	/// <summary>Registers branding and delegates plugin and circuit setup to the existing Sphere10 registration APIs.</summary>
 	protected override IServiceCollection CreateApplication(IBlazorPlugin[] plugins, Action<Application> configureApplication) {
-		var options = new ApplicationOptions(Title, _faviconUrl, _faviconContentType, _gridDensity, _toolBarText, _tabIcons);
+		var options = new ApplicationOptions(Title, _faviconUrl, _faviconContentType, _gridDensity, _toolBarText, _tabIcons, _autoSizeMenus, _trimToolBarSeparators);
 		ConfigureProductServices?.Invoke(_services);
 		_services.AddSphere10Blazor();
 		foreach (var plugin in plugins)

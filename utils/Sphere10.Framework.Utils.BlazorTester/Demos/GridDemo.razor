@@ -117,6 +117,15 @@
 <p role="status" data-testid="open-grid-status">@_openStatus</p>
 </section>
 
+<section class="demo-example" data-demo="open-rule-grid">
+<h2>Rows with nothing to open</h2>
+<p>Only the records with an odd ID have something to open. The others show no pencil icon, and a click, a double-click or Enter selects them without opening anything.</p>
+<BlazorGrid TItem="TestClass" DataSource="_dataSource" Columns="_referenceColumns" PageSize="4" PersistSettings="false" Caption="Records with and without a target"
+	AllowedCapabilities="DataSourceCapabilities.ReadOnly" ActionStyle="BlazorGridActionStyle.Icons" RowCommands="BlazorGridRowCommands.Open"
+	RowClick="BlazorGridRowClick.Open" ItemOpened="OpenTarget" CanOpenItem="HasTarget" />
+<p role="status" data-testid="open-rule-grid-status">@_openRuleStatus</p>
+</section>
+
 <section class="demo-example" data-demo="navigation-grid">
 <h2>Row navigation</h2>
 <p>Select a row, then use the Up and Down keys or the mouse wheel to move the selection a row at a time. Page Up and Page Down turn the
@@ -173,6 +182,7 @@
 	private int _opens;
 	private int _flags;
 	private string _openStatus = "Opened: none; opens: 0; flags: 0.";
+	private string _openRuleStatus = "Opened: none.";
 	private bool LiveActionsDisabled => _liveGrid == null || _publishing || _liveGrid.Controller.IsLoading || _liveGrid.Controller.IsSaving || _liveGrid.Controller.IsRefreshing;
 
 	public GridDemo() {
@@ -278,6 +288,11 @@
 		_opens++;
 		_openStatus = $"Opened: {item.Name}; opens: {_opens}; flags: {_flags}.";
 	}
+
+	// The rule of the grid whose even-numbered records have nothing to open.
+	private static bool HasTarget(TestClass item) => item.Id % 2 == 1;
+
+	private void OpenTarget(TestClass item) => _openRuleStatus = $"Opened: {item.Name}.";
 
 	private void FlagRecord(TestClass item) {
 		_flags++;

@@ -25,7 +25,8 @@ public static class Program {
 		var builder = WebApplication.CreateBuilder(args);
 		builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 		ConfigureServices(builder.Services, builder.Configuration.GetValue<bool>("Demo:PermanentScreen"),
-			builder.Configuration.GetValue("Demo:EmptyScreenLifetime", ScreenActivationMode.SingleInstance));
+			builder.Configuration.GetValue("Demo:EmptyScreenLifetime", ScreenActivationMode.SingleInstance),
+			builder.Configuration.GetValue("Demo:CommandBarLayoutOptions", true));
 
 		var app = builder.Build();
 #if NET10_0_OR_GREATER
@@ -44,7 +45,7 @@ public static class Program {
 		app.Run();
 	}
 
-	public static void ConfigureServices(IServiceCollection services, bool permanentScreen = false, ScreenActivationMode emptyScreenLifetime = ScreenActivationMode.SingleInstance) {
+	public static void ConfigureServices(IServiceCollection services, bool permanentScreen = false, ScreenActivationMode emptyScreenLifetime = ScreenActivationMode.SingleInstance, bool commandBarLayoutOptions = true) {
 		Guard.Argument(emptyScreenLifetime is ScreenActivationMode.SingleInstance or ScreenActivationMode.MultiInstance, nameof(emptyScreenLifetime), "Choose a supported empty-screen lifetime.");
 		services.TryAddSingleton<ILogger, ConsoleLogger>();
 		services.AddScoped<IThemeService>(_ => new ThemeService(ThemeMode.ClassicBlue));
@@ -53,6 +54,8 @@ public static class Program {
 			.WithTitle("Sphere10 Blazor demos")
 			.WithProductInformation(product => product.ProductName = "Sphere10 Blazor demos")
 			.WithFavicon("img/logo.svg", "image/svg+xml")
+			.WithAutoSizedMenus(commandBarLayoutOptions)
+			.WithTrimmedToolBarSeparators(commandBarLayoutOptions)
 			.OnApplicationCreated(WorkspaceCommands.Configure)
 			.AddPlugin(Sphere10Plugin.Configure)
 			.AddPlugin(WidgetGalleryPlugin.Configure)

@@ -13,7 +13,7 @@ public sealed record ApplicationOptions {
 	public const string DefaultTitle = "Sphere10 application";
 
 	public ApplicationOptions(string title = DefaultTitle, string faviconUrl = null, string faviconContentType = null, BlazorGridDensity gridDensity = BlazorGridDensity.Normal,
-		bool toolBarText = false, bool tabIcons = true) {
+		bool toolBarText = false, bool tabIcons = true, bool autoSizeMenus = false, bool trimToolBarSeparators = false) {
 		Guard.Argument(!string.IsNullOrWhiteSpace(title), nameof(title), "An application title is required.");
 		Guard.Argument(faviconUrl == null || !string.IsNullOrWhiteSpace(faviconUrl), nameof(faviconUrl), "A favicon URL cannot be empty.");
 		Guard.Argument(faviconContentType == null || !string.IsNullOrWhiteSpace(faviconContentType), nameof(faviconContentType), "A favicon content type cannot be empty.");
@@ -24,6 +24,8 @@ public sealed record ApplicationOptions {
 		GridDensity = gridDensity;
 		ToolBarText = toolBarText;
 		TabIcons = tabIcons;
+		AutoSizeMenus = autoSizeMenus;
+		TrimToolBarSeparators = trimToolBarSeparators;
 	}
 
 	public string Title { get; }
@@ -43,4 +45,16 @@ public sealed record ApplicationOptions {
 
 	/// <summary>Whether each circuit's screen host starts with icons on its screens' tabs (<see cref="Sphere10.Framework.Application.UI.IApplicationScreenHost.ShowTabIcons"/>).</summary>
 	public bool TabIcons { get; }
+
+	/// <summary>
+	/// Makes an open menu of the command bar as wide as its longest entry, between its fixed width of 13rem and its limit of 24rem, and
+	/// keeps it inside the window. Otherwise a menu keeps the fixed width and wraps a longer entry.
+	/// </summary>
+	public bool AutoSizeMenus { get; }
+
+	/// <summary>
+	/// Leaves out a toolbar separator that would start or end a row once the toolbar's commands wrap. Otherwise every separator is
+	/// drawn wherever it lands.
+	/// </summary>
+	public bool TrimToolBarSeparators { get; }
 }

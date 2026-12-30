@@ -153,7 +153,7 @@
 					var editing = selected && Controller.IsEditing && !Controller.IsNewItem;
 					var detail = ShowDetailColumn ? FindDetail(item) : null;
 					var clickIndex = rowIndex++;
-					<tr class="@(selected ? "sphere10-grid-selected" : null)" aria-selected="@selected.ToString().ToLowerInvariant()" data-grid-open-row="@(OpensOnClick ? clickIndex : (int?)null)"
+					<tr class="@(selected ? "sphere10-grid-selected" : null)" aria-selected="@selected.ToString().ToLowerInvariant()" data-grid-open-row="@(OpensOnClick && CanOpen(item) ? clickIndex : (int?)null)"
 						tabindex="0" @onclick="args => SelectRowAsync(item, args)" @ondblclick="() => RowDoubleClickAsync(item)" @onkeydown="args => RowKeyDownAsync(item, args)">
 						@if (ShowDetailColumn) {
 							<td class="sphere10-grid-detail-toggle" @onclick:stopPropagation @ondblclick:stopPropagation @onkeydown:stopPropagation>
@@ -231,7 +231,7 @@
 												AllowedCapabilities="AllowedCapabilities" GridType="GridType" Actions="Actions" AllowCellEditing="AllowCellEditing"
 												DetailTemplate="DetailTemplate" HasDetail="HasDetail" DetailIdentity="DetailIdentity" DetailHeight="DetailHeight"
 												MaximumDetailDepth="MaximumDetailDepth" MaximumExpandedDetails="MaximumExpandedDetails"
-												Density="EffectiveDensity" ActionStyle="ActionStyle" RowCommands="RowCommands" RowClick="RowClick" ItemOpened="ItemOpened"
+												Density="EffectiveDensity" ActionStyle="ActionStyle" RowCommands="RowCommands" RowClick="RowClick" ItemOpened="ItemOpened" CanOpenItem="CanOpenItem"
 												OpenCommandIcon="@OpenCommandIcon" EditCommandIcon="@EditCommandIcon" DeleteCommandIcon="@DeleteCommandIcon"
 												ItemCreated="ItemCreated" ItemUpdated="ItemUpdated" ItemDeleted="ItemDeleted" />
 										}

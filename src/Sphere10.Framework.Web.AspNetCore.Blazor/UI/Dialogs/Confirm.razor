@@ -8,18 +8,19 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 *@
 
+@using Sphere10.Framework.Web.AspNetCore.Blazor.Modal
 @inherits ModalComponent
 
 <ModalTemplate Options="@Options">
 	<HeaderTemplate>
-		<h5 class="modal-title">@Title</h5>
+		<h5 class="modal-title" style="overflow-wrap: anywhere">@Title</h5>
 	</HeaderTemplate>
 	<BodyTemplate>
-		<p>@Message</p>
+		<p style="overflow-wrap: anywhere">@Message</p>
 	</BodyTemplate>
 	<FooterTemplate>
 		<button type="button" class="btn btn-secondary btn-sm modal-btn" @onclick="Cancel">@CancelMessageText</button>
-		<button type="button" class="btn btn-success btn-sm modal-btn" @onclick="Ok">@ConfirmMessageText</button>
+		<button type="button" class="btn @(Action == ConfirmAction.Destructive ? "btn-danger" : "btn-success") btn-sm modal-btn" @onclick="Ok">@ConfirmMessageText</button>
 	</FooterTemplate>
 </ModalTemplate>
 
@@ -35,4 +36,10 @@
 
 	[Parameter]
 	public string CancelMessageText { get; set; } = "Cancel";
+
+	/// <summary>
+	/// What the confirming button does. A destructive action draws it red, any other green.
+	/// </summary>
+	[Parameter]
+	public ConfirmAction Action { get; set; } = ConfirmAction.Normal;
 }

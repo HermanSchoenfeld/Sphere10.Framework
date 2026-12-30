@@ -63,6 +63,13 @@ public partial class BlazorGrid<TItem> {
 	/// <summary>Opens a row. When supplied, double-click and Enter open the row instead of starting an inline edit; F2 still edits.</summary>
 	[Parameter] public EventCallback<TItem> ItemOpened { get; set; }
 
+	/// <summary>
+	/// Decides for each row whether it has something to open. A row it refuses shows no Open command and is not opened by a click, a
+	/// double-click, Enter or <see cref="OpenItemAsync"/>; it is still selected. Null, the default, lets every row open.
+	/// </summary>
+	/// <remarks>The grid asks for every displayed row on each render and again when a row is opened, so the rule only reads the row.</remarks>
+	[Parameter] public Func<TItem, bool> CanOpenItem { get; set; }
+
 	// The getter reports the controller's selection and the setter only records a changed request, so this parameter is not an auto-property.
 #pragma warning disable BL0007
 	/// <summary>The entity currently selected in the grid. Bind it with <c>@bind-SelectedItem</c> to drive a detail panel.</summary>
@@ -103,6 +110,9 @@ public partial class BlazorGrid<TItem> {
 	// Whether a single click opens its row; the grid's browser behavior reports such clicks.
 	private bool OpensOnClick => RowClick == BlazorGridRowClick.Open && ItemOpened.HasDelegate;
 
+	// Whether the row has something to open: every row does unless the grid was given a rule that refuses it.
+	private bool CanOpen(TItem item) => CanOpenItem?.Invoke(item) ?? true;
+
 	private bool ShowEditRowCommand => RowCommands.HasFlag(BlazorGridRowCommands.Edit) && Can(DataSourceCapabilities.CanUpdate);
 
 	private bool ShowDeleteRowCommand => RowCommands.HasFlag(BlazorGridRowCommands.Delete) && Can(DataSourceCapabilities.CanDelete);
@@ -111,10 +121,10 @@ public partial class BlazorGrid<TItem> {
 	/// <remarks>
 	/// The item is matched among the displayed rows by the controller's <see cref="IBlazorGridController{TItem}.EntityComparer"/>
 	/// and the displayed row is opened. An item that is no longer displayed, such as a row that a read replaced after it was
-	/// rendered, is ignored.
+	/// rendered, is ignored, and so is a row that <see cref="CanOpenItem"/> refuses.
 	/// </remarks>
 	public async Task OpenItemAsync(TItem item) {
-		if (NavigationDisabled || !ItemOpened.HasDelegate || !TryGetVisibleItem(item, out var row))
+		if (NavigationDisabled || !ItemOpened.HasDelegate || !TryGetVisibleItem(item, out var row) || !CanOpen(row))
 			return;
 		if (!IsSelected(row)) {
 			Controller.Select(row);
@@ -181,7 +191,7 @@ public partial class BlazorGrid<TItem> {
 	}
 
 	// Double-click opens the row when an opener is supplied, otherwise it starts the existing inline edit. A grid whose rows open on a
-	// single click has already opened the row on the double-click's first click.
+	// single click has already opened the row on the double-click's first click. A row with nothing to open stays as the click left it.
 	private Task RowDoubleClickAsync(TItem item) {
 		if (OpensOnClick)
 			return Task.CompletedTask;
@@ -280,7 +290,7 @@ public partial class BlazorGrid<TItem> {
 	// Lists the row's built-in commands, followed by its available custom actions when they are shown as icons.
 	private RowCommand[] GetRowCommands(TItem item) {
 		var commands = new List<RowCommand>();
-		if (ShowOpenRowCommand)
+		if (ShowOpenRowCommand && CanOpen(item))
 			commands.Add(new RowCommand("Open", OpenCommandIcon, OpenIconPath, null, () => OpenItemAsync(item)));
 		if (ShowEditRowCommand)
 			commands.Add(new RowCommand("Edit", EditCommandIcon, EditIconPath, null, () => EditRowAsync(item)));

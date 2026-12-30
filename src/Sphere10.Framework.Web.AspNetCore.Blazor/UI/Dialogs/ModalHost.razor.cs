@@ -69,7 +69,7 @@ public partial class ModalHost {
 		};
 		try {
 			var host = await _confirmationHost.Task.WaitAsync(cancellationToken);
-			var result = await host.ShowAsync<Confirm>(ParameterView.FromDictionary(parameters), new ModalOptions { Size = ModalSize.Small }, cancellationToken);
+			var result = await host.ShowAsync<Confirm>(ParameterView.FromDictionary(parameters), new ModalOptions { Size = ModalSize.Medium }, cancellationToken);
 			return result.ResultType == ModalResultType.Ok;
 		} catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) {
 			// The modal that asked was removed before the question could be shown.

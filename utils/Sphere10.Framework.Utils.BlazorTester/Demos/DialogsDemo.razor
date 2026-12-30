@@ -15,6 +15,8 @@
 	<p>Open information, confirmation or custom content. Each dialog returns control to its caller when closed.</p>
 	<div class="d-flex flex-wrap gap-2">
 		<button type="button" class="btn btn-primary" @onclick="ConfirmAsync"><i class="fas fa-question-circle" aria-hidden="true"></i> Confirm dialog</button>
+		<button type="button" class="btn btn-outline-primary" @onclick="DiscardAsync"><i class="fas fa-trash-alt" aria-hidden="true"></i> Confirm with named buttons</button>
+		<button type="button" class="btn btn-outline-danger" @onclick="DeleteAsync"><i class="fas fa-times-circle" aria-hidden="true"></i> Confirm a destructive action</button>
 		<button type="button" class="btn btn-info" @onclick="InformationAsync"><i class="fas fa-info-circle" aria-hidden="true"></i> Information dialog</button>
 		<button type="button" class="btn btn-secondary" @onclick="CustomAsync"><i class="fas fa-window-maximize" aria-hidden="true"></i> Custom dialog</button>
 	</div>
@@ -26,6 +28,16 @@
 
 	private async Task ConfirmAsync() =>
 		_result = await ViewService.ConfirmDialogAsync("Confirm", "Continue with the demonstration?", "Continue") ? "Confirmed" : "Cancelled";
+
+	// Both buttons say what they do, so the one that declines is not a second "Cancel" beside an action that cancels or discards.
+	private async Task DiscardAsync() =>
+		_result = await ViewService.ConfirmDialogAsync("Discard Draft", "Discard the draft and its changes?", "Discard Draft", "Keep Draft") ? "Draft discarded" : "Draft kept";
+
+	// The confirming button deletes something, so the call marks it and the button is red in place of green.
+	private async Task DeleteAsync() =>
+		_result = await ViewService.ConfirmDialogAsync("Delete Report", "Delete the report? This cannot be undone.", "Delete Report", "Keep Report", ConfirmAction.Destructive)
+			? "Report deleted"
+			: "Report kept";
 
 	private Task InformationAsync() => ViewService.DialogAsync("Information", "Sphere10 dialogs share the application theme and modal host.");
 

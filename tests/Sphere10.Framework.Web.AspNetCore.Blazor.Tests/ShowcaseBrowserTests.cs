@@ -540,6 +540,151 @@ public class ShowcaseBrowserTests {
 		await AttachScreenshotAsync("block-activation");
 	}
 
+	/// <summary>
+	/// The tester turns on the command bar's layout options (owner, 28 December 2026). A menu is as wide as its longest entry, within
+	/// its limit, and is moved back inside the window when it opens beside the edge. A toolbar that wraps draws no separator at the
+	/// start or end of a row, and each row starts at the toolbar's edge.
+	/// </summary>
+	[Test]
+	public async Task MenusFitTheirLongestEntryAndAWrappedToolbarDrawsNoSeparatorAtARowEdge() {
+		await OpenPatternScreenAsync("Menus & commands", "[data-showcase=commands]");
+		var commands = ApplicationCommands;
+
+		// Tools holds an entry longer than a menu of the fixed width shows on one line. The menu grows to it and no entry wraps.
+		var toolsButton = commands.GetByRole(AriaRole.Button, new() { Name = "Tools", Exact = true });
+		await toolsButton.ClickAsync();
+		var tools = commands.GetByRole(AriaRole.Group, new() { Name = "Tools", Exact = true });
+		await tools.GetByRole(AriaRole.Button, new() { Name = "Add the review summary to the activity list", Exact = true }).WaitForAsync();
+		var menu = await tools.EvaluateAsync<double[]>("""
+			menu => {
+				const heights = Array.from(menu.querySelectorAll(':scope > button'), button => button.getBoundingClientRect().height);
+				const unit = parseFloat(getComputedStyle(document.documentElement).fontSize);
+				return [menu.getBoundingClientRect().width, 13 * unit, 24 * unit, Math.min(...heights), Math.max(...heights)];
+			}
+			""");
+		Assert.That(menu[0], Is.GreaterThan(menu[1] + 20).And.LessThanOrEqualTo(menu[2] + 1), "The menu is wider than the fixed width and within its limit.");
+		Assert.That(menu[4], Is.EqualTo(menu[3]).Within(1), "Every entry keeps to one line.");
+		await AttachScreenshotAsync("menu-fits-entries");
+		await toolsButton.PressAsync("Escape");
+		await tools.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+
+		// With the menus at the window's right edge, the last one would pass it. It is moved back inside.
+		await commands.EvaluateAsync("strip => strip.style.justifyContent = 'flex-end'");
+		var lastButton = commands.Locator(".sphere10-menu-button").Last;
+		await lastButton.ClickAsync();
+		var last = commands.Locator(".sphere10-command-menu");
+		await last.WaitForAsync();
+		var edge = await last.EvaluateAsync<double[]>("""
+			menu => {
+				const rect = menu.getBoundingClientRect();
+				return [rect.left, rect.right, menu.previousElementSibling.getBoundingClientRect().left, document.documentElement.clientWidth];
+			}
+			""");
+		Assert.That(edge[1], Is.LessThanOrEqualTo(edge[3]), "The menu ends inside the window.");
+		Assert.That(edge[0], Is.LessThan(edge[2]), "The menu was moved to the left of its button to fit.");
+		Assert.That(edge[0], Is.Not.Negative);
+		await lastButton.PressAsync("Escape");
+		await last.WaitForAsync(new() { State = WaitForSelectorState.Detached });
+		await commands.EvaluateAsync("strip => strip.style.justifyContent = ''");
+
+		// Narrowing the window wraps the toolbar after one command and then another. At every width a drawn separator stands between
+		// two commands of its row, and every row starts at the toolbar's edge.
+		var trimmed = 0;
+		var wrapped = false;
+		for (var width = 1100; width >= 320; width -= 10) {
+			await _page.SetViewportSizeAsync(width, 900);
+			var layout = await _page.EvaluateAsync<double[]>("""
+				() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+					const commands = document.querySelector('[role=toolbar][aria-label="Application toolbar"] .sphere10-tool-commands');
+					const items = Array.from(commands.children, item => ({ separator: item.getAttribute('role') === 'separator',
+						drawn: getComputedStyle(item).visibility !== 'hidden', rect: item.getBoundingClientRect() })).filter(entry => entry.rect.width || entry.rect.height);
+					const rows = [];
+					let bottom = 0;
+					for (const entry of items) {
+						if (!rows.length || entry.rect.top >= bottom - 1) {
+							rows.push([]);
+							bottom = entry.rect.bottom;
+						}
+						bottom = Math.max(bottom, entry.rect.bottom);
+						rows[rows.length - 1].push(entry);
+					}
+					const start = commands.getBoundingClientRect().left;
+					let edges = 0;
+					let indent = 0;
+					for (const row of rows) {
+						const drawn = row.filter(entry => entry.drawn);
+						if (!drawn.length)
+							continue;
+						if (drawn[0].separator || drawn[drawn.length - 1].separator)
+							edges++;
+						indent = Math.max(indent, Math.abs(drawn[0].rect.left - start));
+					}
+					resolve([rows.length, edges, indent, items.filter(entry => entry.separator && !entry.drawn).length]);
+				})))
+				""");
+			Assert.That(layout[1], Is.Zero, $"At {width} pixels a separator is drawn at the start or end of a row.");
+			Assert.That(layout[2], Is.LessThan(1.5), $"At {width} pixels a row does not start at the toolbar's edge.");
+			wrapped |= layout[0] > 1;
+			if (layout[3] > 0 && trimmed++ == 0)
+				await AttachScreenshotAsync($"toolbar-trimmed-{width}");
+		}
+		Assert.That(wrapped, Is.True, "The sweep must wrap the toolbar.");
+		Assert.That(trimmed, Is.GreaterThan(0), "The sweep must wrap the toolbar at a separator at least once.");
+	}
+
+	/// <summary>
+	/// At medium widths the toolbar content kept its whole width, which left the commands a third of the row and wrapped them into
+	/// three rows beside content on one line (owner, 28 December 2026). Whenever the commands wrap, the content has given way too,
+	/// and the commands hold the larger part of a row they need more of.
+	/// </summary>
+	[Test]
+	public async Task ToolbarCommandsAndContentShareARowThatIsTooNarrowForBoth() {
+		await OpenPatternScreenAsync("Menus & commands", "[data-showcase=commands]");
+		var wrapped = 0;
+		for (var width = 1280; width >= 780; width -= 20) {
+			await _page.SetViewportSizeAsync(width, 900);
+			var layout = await _page.EvaluateAsync<double[]>("""
+				() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+					const strip = document.querySelector('[role=toolbar][aria-label="Application toolbar"]');
+					const commands = strip.querySelector('.sphere10-tool-commands');
+					const content = strip.querySelector('.sphere10-tool-content');
+					// A row ends where the next item starts below everything before it; items of one row differ in height.
+					const rows = area => {
+						let count = 0;
+						let bottom = -Infinity;
+						for (const rect of Array.from(area.children, item => item.getBoundingClientRect()).filter(rect => rect.width || rect.height)) {
+							if (rect.top >= bottom - 1)
+								count++;
+							bottom = Math.max(bottom, rect.bottom);
+						}
+						return count;
+					};
+					const widths = [commands.getBoundingClientRect().width, content.getBoundingClientRect().width];
+					// What each area needs on one line.
+					const needs = [commands, content].map(area => {
+						const previous = area.style.cssText;
+						area.style.flex = '0 0 auto';
+						area.style.flexWrap = 'nowrap';
+						const need = area.getBoundingClientRect().width;
+						area.style.cssText = previous;
+						return need;
+					});
+					resolve([rows(commands), rows(content), widths[0], widths[1], needs[0], needs[1]]);
+				})))
+				""");
+			if (layout[0] <= 1)
+				continue;
+			wrapped++;
+			Assert.That(layout[3], Is.LessThan(layout[5] - 1),
+				$"At {width} pixels the commands wrap into {layout[0]} rows ({layout[2]:0} of the {layout[4]:0} pixels they need) while the content keeps its whole width of {layout[5]:0} pixels.");
+			if (layout[4] > layout[5])
+				Assert.That(layout[2], Is.GreaterThan(layout[3]), $"At {width} pixels the commands need more of the row than the content and hold less of it.");
+			if (wrapped == 1)
+				await AttachScreenshotAsync($"toolbar-shared-{width}");
+		}
+		Assert.That(wrapped, Is.GreaterThan(0), "The sweep must wrap the toolbar's commands.");
+	}
+
 	private async Task OpenPatternScreenAsync(string title, string marker) {
 		var sidebar = _page.GetByRole(AriaRole.Complementary, new() { Name = "Application navigation", Exact = true });
 		if (!await sidebar.IsVisibleAsync())

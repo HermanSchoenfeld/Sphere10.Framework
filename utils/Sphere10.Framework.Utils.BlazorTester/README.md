@@ -54,7 +54,7 @@ Types declared in the project folder itself:
 | Type | Kind | Purpose |
 |---|---|---|
 | [`App`](App.razor) | class | Razor HTML document that loads the styles and import map, sets the configured title and favicon and renders `Routes` interactively on the server |
-| [`Program`](Program.cs) | static class | Web host entry point, with `ConfigureServices` that registers the logger, theme service and the Blazor application with its four demo plugins and screen-policy options |
+| [`Program`](Program.cs) | static class | Web host entry point, with `ConfigureServices` that registers the logger, theme service and the Blazor application with its four demo plugins, screen-policy options and command bar layout options |
 | [`Routes`](Routes.razor) | class | Razor `Router` over the tester assembly with `DemoLayout` as the default layout and the Loader `NotFound` page |
 <!-- domains:end -->
 
@@ -102,7 +102,7 @@ The component gallery binds one grid value per role inside its nested `GallerySe
 | --- | --- | --- |
 | `/`, `/application` | Workspace / Overview | Retained counter, single/multiple screen instances, explicit switching guards and scoped actions. |
 | `/patterns/cards` | Application patterns / Cards & collections | Artwork cards, shared searchable/paged data source, table selection, keyed retained editors and Save/Discard guards. |
-| `/patterns/menus` | Application patterns / Menus & commands | Merged File/Tools, nested Export, enabled/hidden commands and preview dialogs. |
+| `/patterns/menus` | Application patterns / Menus & commands | Merged File/Tools, nested Export, enabled/hidden commands and preview dialogs; a Tools menu as wide as its longest entry and a toolbar that draws no separator at a row's edge when it wraps. |
 | `/patterns/records` | Application patterns / Power-user records | Icon toolbar, File and Product menus, a compact grid with icon row commands and a reload icon, and a detail panel bound to the selection in a split container. |
 | `/patterns/wizards` | Application patterns / Guided workflows | The same validated conditional workflow in an embedded host or a dialog, with a preset detour and review. |
 | `/patterns/themes` | Application patterns / Theme studio | All catalogue presets applied to a complete dashboard, selectable chart, editable form and dialog. |
@@ -128,7 +128,7 @@ The single [Workspace.razor](Application/Workspace.razor) route component handle
 | [Layouts/DemoNavigation.cs](Layouts/DemoNavigation.cs) | Compatibility URL mappings and header search over the actual registered application screens. |
 | [Pages](Pages) | Component content reused by hosted screens. |
 | [Modern/UI/Index.razor](Modern/UI/Index.razor) | Grid content and related-demo links, hosted by ComponentScreen. |
-| [Demos/GridDemo.razor](Demos/GridDemo.razor) | Editable CRUD/reference grid plus an independent live-snapshot workspace for paging, retained column layout, no-indicator refresh, row refresh/removal and filtered export, and a grid whose rows open on a single click (`RowClick` Open). |
+| [Demos/GridDemo.razor](Demos/GridDemo.razor) | Editable CRUD/reference grid plus an independent live-snapshot workspace for paging, retained column layout, no-indicator refresh, row refresh/removal and filtered export, a grid whose rows open on a single click (`RowClick` Open), and one in which only some rows have something to open (`CanOpenItem`). |
 | [Modern/UI/Controls/GridDemoDataSource.cs](Modern/UI/Controls/GridDemoDataSource.cs) | Local immutable sample rows in a `ListDataSource`, with no native collection or external services. |
 | [Modern/UI/Controls/GridDemoRefreshableDataSource.cs](Modern/UI/Controls/GridDemoRefreshableDataSource.cs) | `RefreshableDataSourceBase` over the sample rows. It publishes the next revision of every row with stable IDs, and a polling decorator supplies the live cadence. |
 | [Demos/TablesDemo.razor](Demos/TablesDemo.razor), [Demos/DialogsDemo.razor](Demos/DialogsDemo.razor), [Demos/WizardsDemo.razor](Demos/WizardsDemo.razor) | Reusable examples rendered inside registered application screens. |
@@ -231,13 +231,15 @@ This is a source configuration example. It hides create/edit/delete commands whi
 
 [Sphere10Plugin.cs](Loader/Sphere10Plugin.cs) defines the Workspace block and its scoped state/endpoint services. [WidgetGalleryPlugin.cs](WidgetGallery/WidgetGalleryPlugin.cs) contributes the Component gallery and Legacy examples blocks and registers the original gallery's view models, random-number service and validator. [ShowcasePlugin.cs](Showcase/ShowcasePlugin.cs) contributes Application patterns, and [ScreenPoliciesPlugin.cs](Application/ScreenPoliciesPlugin.cs) contributes the empty/permanent screen examples. All use `BlazorPluginBuilder` → `ApplicationBlockBuilder` → `ApplicationMenuBuilder` → `ApplicationMenuItemBuilder`, backed by the shared `Sphere10.Framework.Application.UI` models, validation and UI coordination. Each also registers its own startup and shutdown task. The WinForms tester consumes the same neutral foundation through native adapters.
 
-The active host calls all four definitions directly. The `permanentScreen` and `emptyScreenLifetime` values come from the selected launch profile:
+The active host calls all four definitions directly. The `permanentScreen`, `emptyScreenLifetime` and `commandBarLayoutOptions` values come from the selected launch profile:
 
 ```csharp
 services
 	.BuildBlazorApplication()
 	.WithTitle("Sphere10 Blazor demos")
 	.WithFavicon("img/logo.svg", "image/svg+xml")
+	.WithAutoSizedMenus(commandBarLayoutOptions)
+	.WithTrimmedToolBarSeparators(commandBarLayoutOptions)
 	.OnApplicationCreated(WorkspaceCommands.Configure)
 	.AddPlugin(Sphere10Plugin.Configure)
 	.AddPlugin(WidgetGalleryPlugin.Configure)
@@ -246,7 +248,15 @@ services
 	.Build();
 ```
 
-`ApplicationOptions` supplies the configured title and favicon to `App.razor` and the workspace. The host resolves `img/logo.svg` through its fingerprinted static assets; there is one SVG favicon link in the document head.
+`ApplicationOptions` supplies the configured title and favicon to `App.razor` and the workspace. The host resolves `img/logo.svg` through its fingerprinted static assets; there is one SVG favicon link in the document head. `WithAutoSizedMenus()` and `WithTrimmedToolBarSeparators()` turn on the command bar's two layout options, which the Menus & commands screen shows: its menus are as wide as their longest entry, and its toolbar draws no separator at the start or end of a row when it wraps.
+
+Both options are on unless the tester is started with `Demo:CommandBarLayoutOptions=false`, which the **Default command bar** launch profile sets. That profile shows the library's own defaults on the same screen: every menu 13rem wide, so a longer entry wraps, and every toolbar separator drawn wherever the toolbar wraps. Start the tester once each way to compare the two:
+
+```powershell
+dotnet run --project utils/Sphere10.Framework.Utils.BlazorTester -c Release -f net10.0 -p:BuildRevision=0 --launch-profile "Default command bar"
+```
+
+With `--no-launch-profile`, supply the setting as the `Demo__CommandBarLayoutOptions` environment variable or as the application argument `--Demo:CommandBarLayoutOptions=false`.
 
 `ApplicationBuilder` registers immutable singleton branding options and uses the existing plugin and application registration APIs. [App.razor](App.razor) resolves those options for the document title and SVG favicon, using `Assets` to map the icon path. [Workspace](Application/Workspace.razor) uses the same configured title for `PageTitle` and `ApplicationShell`. Change `WithTitle`/`WithFavicon` in the builder to brand the host; no scoped application is resolved to render the head.
 
@@ -346,6 +356,8 @@ dotnet test tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests/Sphere10.Framew
 
 The [test guide](../../tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests/README.md) describes controller, conversion, rendering, source and interop coverage. `HtmlRenderer` tests inspect markup and managed callbacks. Complete the grid walkthrough in a real browser when changing interactions, keyboard behavior, layout or JavaScript; fake interop tests do not execute DOM code.
 
+A change to what a screen shows or does is finished by a walk through this tester in a real browser, not by its tests alone: open every screen the change reaches at desktop size, use each control it touches, and walk an optional setting both ways, off and on. The [test guide](../../tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests/README.md#browser-verification-and-troubleshooting) says what the automated checks leave unseen.
+
 The active host uses import maps and fingerprinted static assets. Grid styles come through the host styles bundle; the grid imports its collocated JavaScript module on demand. Modal hosts import an isolated module. The active host loads bundled Bootstrap base styles from `wwwroot/vendor/bootstrap` and the shared theme system. `App.razor` also loads Font Awesome Free 5.15 from `wwwroot/modern/css/icons.css` with its fonts in `wwwroot/modern/fonts`; the `fas fa-*` classes of the menu, toolbar and grid row commands come from it, because the library ships no icon font. Archived admin/modern stylesheets remain inactive migration references.
 
 ### Browser checks for the common shell
@@ -356,8 +368,6 @@ The active host uses import maps and fingerprinted static assets. Grid styles co
 - Start editing a grid row, change a value and change the theme. Browse another block (the grid should stay active), then open one of its screens and return via the grid tab, or follow a Related component demos link. The same draft and selection should survive; Cancel should restore the original record.
 - Open a modern dialog and an original dialog, one at a time. Verify focus, dismissal and colors, and confirm their content appears in the appropriate shared modal host.
 - Add an endpoint on `/servers`, select it from the top-left dropdown and verify the page selection changes too. Navigate to another example and confirm the endpoint is retained.
-A change to what a screen shows or does is finished by a walk through this tester in a real browser, not by its tests alone: open every screen the change reaches at desktop size, use each control it touches, and walk an optional setting both ways, off and on. The [test guide](../../tests/Sphere10.Framework.Web.AspNetCore.Blazor.Tests/README.md#browser-verification-and-troubleshooting) says what the automated checks leave unseen.
-
 - Browse all configured blocks using the bottom icons; verify that only the left menus change and the active screen URL stays fixed. Check that Component gallery and Legacy examples have separate icons and menus despite sharing the Widget Gallery plugin. Open screens from those menus to check retained state, history and merged screen commands.
 - Compare the same single-instance screen reopened twice with two newly opened multi-instance screens. Lock one instance with **Prevent tab switching**, verify menu/tab selection is blocked while block browsing works, then unlock and retry.
 - Verify the browser title is **Sphere10 Blazor demos** and the tab icon uses the configured Sphere10 SVG logo.

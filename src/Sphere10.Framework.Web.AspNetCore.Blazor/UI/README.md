@@ -24,7 +24,7 @@ The `Dialogs` components render through `Dialogs.ModalHost`, which the [Modal](.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`BlazorGrid<TItem>`](Controls/BlazorGrid/BlazorGrid.razor.cs) | class | Editable grid over `IDataSource<TItem>` with typed columns, buffered row editing, search, sort, paging, source-owned hierarchical child views, custom detail templates, optional saved preferences and opt-in power-user presentation: compact density, icon row commands, a header reload icon, omitted caption, toolbar and footer, bound `SelectedItem`, `ItemOpened` and rows that open on a click (`RowClick`). Enum cells show their display text. |
+| [`BlazorGrid<TItem>`](Controls/BlazorGrid/BlazorGrid.razor.cs) | class | Editable grid over `IDataSource<TItem>` with typed columns, buffered row editing, search, sort, paging, source-owned hierarchical child views, custom detail templates, optional saved preferences and opt-in power-user presentation: compact density, icon row commands, a header reload icon, omitted caption, toolbar and footer, bound `SelectedItem`, `ItemOpened`, rows that open on a click (`RowClick`) and a rule for the rows that have something to open (`CanOpenItem`). Enum cells show their display text. |
 | [`BlazorGridCellEditor<TItem>`](Controls/BlazorGrid/BlazorGridCellEditor.razor) | class | Default cell editor that renders a select (enum options show their display text), checkbox or typed HTML input for a `BlazorGridCellEditContext<TItem>`. |
 | [`BlazorGridReferencePicker<TItem>`](Controls/BlazorGrid/BlazorGridReferencePicker.razor.cs) | class | Cell editor that chooses an existing record from a data source through a dropdown containing a read-only grid. |
 | [`Cell`](Controls/BlazorGrid/Cell.cs) | class | Legacy cell model with header, row, type information and display text, kept for cell-based consumers. |
@@ -84,7 +84,7 @@ The `Dialogs` components render through `Dialogs.ModalHost`, which the [Modal](.
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`Confirm`](Dialogs/Confirm.razor) | class | Confirmation modal with a title, message and confirm and cancel buttons. |
+| [`Confirm`](Dialogs/Confirm.razor) | class | Confirmation modal with a title, message and confirm and cancel buttons, whose captions are `ConfirmMessageText` and `CancelMessageText`. |
 | [`Dialog`](Dialogs/Dialog.razor) | class | Information modal with a title, message or body fragment and optional custom buttons. |
 | [`ModalComponent`](Dialogs/ModalComponent.razor) | class | Base modal content of this generation with `ModalOptions` and `ShowAsync`, `Ok`, `OkData`, `Cancel` and `RequestCloseAsync`. |
 | [`ModalHost`](Dialogs/ModalHost.razor.cs) | class | Hosts one `Dialogs.ModalComponent` at a time for `Modal.ModalService` until its interaction finishes, and shows the close confirmation of `ConfirmCloseAsync` above it in a second host whose `Id` ends in `-confirmation`. |
@@ -114,7 +114,7 @@ The `Dialogs` components render through `Dialogs.ModalHost`, which the [Modal](.
 | Type | Kind | Purpose |
 |---|---|---|
 | [`ApplicationBlockMenu`](MainFrame/ApplicationBlockMenu.razor) | class | Block list rendered as buttons or links, with an optional compact icon dock. |
-| [`ApplicationCommandBar`](MainFrame/ApplicationCommandBar.razor) | class | Menu bar and toolbar for arrays of application menus and toolbar items with a select callback; icon-bearing toolbar commands show only their icon with the caption as tooltip unless `ShowToolBarText` or the application's `ApplicationOptions.ToolBarText` is set, when they show `ToolBarCaption` beside the icon. |
+| [`ApplicationCommandBar`](MainFrame/ApplicationCommandBar.razor) | class | Menu bar and toolbar for arrays of application menus and toolbar items with a select callback; icon-bearing toolbar commands show only their icon with the caption as tooltip unless `ShowToolBarText` or the application's `ApplicationOptions.ToolBarText` is set, when they show `ToolBarCaption` beside the icon. `AutoSizeMenus` and `TrimToolBarSeparators` (null uses the application's `ApplicationOptions`) size an open menu to its longest entry and leave out a separator at the start or end of a row of a wrapped toolbar; its collocated script module measures and places them. |
 | [`ApplicationMenus`](MainFrame/ApplicationMenus.razor) | class | Renders a block's menus and marks the active menu item. |
 | [`Footer`](MainFrame/Footer.razor) | class | Footer element rendered only when it has child content. |
 | [`MainLayout`](MainFrame/MainLayout.razor) | class | Minimal layout with a header, the page body and a `Dialogs.ModalHost` that it passes to `Modal.ModalService`. |

@@ -400,6 +400,74 @@ public class BlazorGridPowerUserTests {
 		});
 	}
 
+	// A list can hold rows with nothing to open (owner, 28 December 2026): CanOpenItem decides per row, and the Open command, the
+	// double-click, Enter and OpenItemAsync all follow it. Without the rule every row opens, which the tests above cover.
+	[Test]
+	public async Task ARowTheRuleRefusesShowsNoOpenCommandAndIsNotOpenedByDoubleClickOrEnter() {
+		var opened = new List<Record>();
+		var asked = new List<Record>();
+		var source = Source(3);
+		var parameters = Parameters(source);
+		parameters[nameof(BlazorGrid<Record>.ActionStyle)] = BlazorGridActionStyle.Icons;
+		parameters[nameof(BlazorGrid<Record>.RowCommands)] = BlazorGridRowCommands.Open | BlazorGridRowCommands.Edit;
+		parameters[nameof(BlazorGrid<Record>.ItemOpened)] = EventCallback.Factory.Create<Record>(new object(), record => opened.Add(record));
+		parameters[nameof(BlazorGrid<Record>.CanOpenItem)] = new Func<Record, bool>(record => {
+			asked.Add(record);
+			return record.Id != 2;
+		});
+		await RenderAsync(parameters, async (grid, _, rendered) => {
+			// The second row keeps its Edit command and loses only Open; the command column keeps its width.
+			var cells = Regex.Matches(rendered.ToHtmlString(), "<td\\b[^>]*class=\"sphere10-grid-actions\"[^>]*>(?<commands>.*?)</td>", RegexOptions.Singleline)
+				.Select(match => Regex.Matches(match.Groups["commands"].Value, "title=\"(?<name>[^\"]+)\"").Select(command => command.Groups["name"].Value).ToArray()).ToArray();
+			Assert.That(cells, Is.EqualTo(new[] { new[] { "Open", "Edit" }, new[] { "Edit" }, new[] { "Open", "Edit" } }));
+			Assert.That(rendered.ToHtmlString(), Does.Contain("data-grid-width=\"60\" style=\"width: 60px\""));
+			Assert.That(asked, Is.SupersetOf(source.Rows), "The rule is asked for each displayed row.");
+
+			// Nothing opens the refused row. Enter selects it, as it does in a grid without an opener.
+			var refused = source.Rows[1];
+			await grid.OpenItemAsync(refused);
+			await Invoke(grid, "RowDoubleClickAsync", refused);
+			Assert.That(opened, Is.Empty);
+			Assert.That(grid.Controller.HasSelection, Is.False, "Opening a refused row is ignored altogether.");
+			Assert.That(grid.Controller.IsEditing, Is.False, "A double-click on a refused row does not fall back to an inline edit.");
+			await Invoke(grid, "RowKeyDownAsync", refused, new KeyboardEventArgs { Key = "Enter" });
+			Assert.That(opened, Is.Empty);
+			Assert.That(grid.SelectedItem, Is.SameAs(refused));
+
+			// The other rows open as before.
+			await Invoke(grid, "RowDoubleClickAsync", source.Rows[0]);
+			await Invoke(grid, "RowKeyDownAsync", source.Rows[2], new KeyboardEventArgs { Key = "Enter" });
+			Assert.That(opened, Is.EqualTo(new[] { source.Rows[0], source.Rows[2] }));
+		});
+	}
+
+	[Test]
+	public async Task RowClickOpenMarksAndOpensOnlyTheRowsTheRuleAllows() {
+		var opened = new List<Record>();
+		var source = Source(3);
+		var parameters = Parameters(source);
+		parameters[nameof(BlazorGrid<Record>.RowClick)] = BlazorGridRowClick.Open;
+		parameters[nameof(BlazorGrid<Record>.ItemOpened)] = EventCallback.Factory.Create<Record>(new object(), record => opened.Add(record));
+		parameters[nameof(BlazorGrid<Record>.CanOpenItem)] = new Func<Record, bool>(record => record.Id != 2);
+		await RenderAsync(parameters, async (grid, _, rendered) => {
+			// A refused row carries no open mark, so the browser neither reports its clicks nor shows the pointer on it. The other
+			// rows keep their positions among the displayed rows.
+			var html = rendered.ToHtmlString();
+			Assert.That(Regex.Matches(html, "<tr\\b[^>]*data-grid-open-row=\"(?<index>\\d+)\"").Select(match => match.Groups["index"].Value), Is.EqualTo(new[] { "0", "2" }));
+			Assert.That(Regex.Matches(html, "<tr\\b[^>]*aria-selected="), Has.Count.EqualTo(3));
+			var rows = RowSet(html);
+
+			// A click reported for the refused row all the same opens nothing, and Blazor's own click still selects it.
+			await grid.OpenClickedRowAsync(rows, 1);
+			Assert.That(opened, Is.Empty);
+			await Invoke(grid, "SelectRowAsync", source.Rows[1], new MouseEventArgs { Detail = 1 });
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[1]));
+			await grid.OpenClickedRowAsync(rows, 2);
+			Assert.That(opened, Is.EqualTo(new[] { source.Rows[2] }));
+			Assert.That(grid.SelectedItem, Is.SameAs(source.Rows[2]));
+		});
+	}
+
 	// A row opens its record for editing, so the Open command's built-in icon is the edit pencil, never a folder (owner, 22 November 2026).
 	[Test]
 	public async Task TheBuiltInOpenIconIsTheEditPencil() {

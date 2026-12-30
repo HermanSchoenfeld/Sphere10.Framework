@@ -186,6 +186,17 @@ public class ApplicationBuilderTests {
 		Assert.That(provider.GetServices<IBlazorPlugin>().Select(plugin => plugin.Name), Is.EquivalentTo(new[] { "Sphere10.Framework", "Widget Gallery", "Application patterns", "Screen policies" }));
 	}
 
+	[TestCase(true)]
+	[TestCase(false)]
+	public void TesterStartupTurnsTheCommandBarLayoutOptionsOnUnlessItsProfileLeavesThemOut(bool layoutOptions) {
+		var services = new ServiceCollection();
+		Program.ConfigureServices(services, commandBarLayoutOptions: layoutOptions);
+		using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+		var options = provider.GetRequiredService<ApplicationOptions>();
+		Assert.That(options.AutoSizeMenus, Is.EqualTo(layoutOptions));
+		Assert.That(options.TrimToolBarSeparators, Is.EqualTo(layoutOptions));
+	}
+
 	[Test]
 	public async Task WorkspaceRendersConfiguredBrandingInHeadAndShell() {
 		var services = new ServiceCollection().AddLogging();

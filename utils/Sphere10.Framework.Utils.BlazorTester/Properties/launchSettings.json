@@ -43,6 +43,17 @@
         "ASPNETCORE_ENVIRONMENT": "Development",
         "Demo__PermanentScreen": "true"
       }
+    },
+    "Default command bar": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "patterns/menus",
+      "dotnetRunMessages": true,
+      "applicationUrl": "http://localhost:5187",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Demo__CommandBarLayoutOptions": "false"
+      }
     }
   }
 }

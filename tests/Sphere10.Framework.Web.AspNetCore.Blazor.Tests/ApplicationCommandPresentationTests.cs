@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -116,6 +117,70 @@ public class ApplicationCommandPresentationTests {
 			Assert.That(buttons[1].Groups["content"].Value, Does.Contain("class=\"fas fa-sync\"").And.Contain("Refresh"), "A command without its own caption shows its title.");
 			return Task.CompletedTask;
 		}, new BlazorUI.ApplicationOptions(toolBarText: true));
+	}
+
+	// The command bar's layout options (owner, 28 December 2026): menus as wide as their longest entry, and no separator at the start
+	// or end of a row of a wrapped toolbar. Both are off unless the application or the bar turns them on, and a bar with neither
+	// renders as before and calls no script. The bar's root names the options for its stylesheet and its browser behavior, which
+	// measure and place; ShowcaseBrowserTests covers what the browser then shows.
+	[Test]
+	public async Task LayoutOptionsAreOffByDefaultAndComeFromTheApplicationOrTheBar() {
+		static string Root(HtmlRootComponent rendered) => Regex.Match(rendered.ToHtmlString(), "<div\\b[^>]*class=\"sphere10-command-bar\"[^>]*>").Value;
+		var runtime = new RecordingRuntime();
+		await RenderBarAsync(new Dictionary<string, object>(), runtime, null, async (bar, rendered) => {
+			Assert.That(Root(rendered), Does.Not.Contain("data-auto-size-menus").And.Not.Contain("data-trim-separators"));
+			await ((IHandleAfterRender)bar).OnAfterRenderAsync();
+			Assert.That(runtime.Calls, Is.Empty, "A bar without a layout option needs no script.");
+		});
+
+		// The application's choice applies to its bar, and the bar's own choice overrides it either way.
+		var options = new BlazorUI.ApplicationOptions(autoSizeMenus: true, trimToolBarSeparators: true);
+		await RenderBarAsync(new Dictionary<string, object>(), new RecordingRuntime(), options, (_, rendered) => {
+			Assert.That(Root(rendered), Does.Contain("data-auto-size-menus=\"true\"").And.Contain("data-trim-separators=\"true\""));
+			return Task.CompletedTask;
+		});
+		var own = new Dictionary<string, object> { [nameof(ApplicationCommandBar.AutoSizeMenus)] = false };
+		await RenderBarAsync(own, new RecordingRuntime(), options, (_, rendered) => {
+			Assert.That(Root(rendered), Does.Not.Contain("data-auto-size-menus").And.Contain("data-trim-separators=\"true\""));
+			return Task.CompletedTask;
+		});
+		own = new Dictionary<string, object> { [nameof(ApplicationCommandBar.TrimToolBarSeparators)] = true };
+		await RenderBarAsync(own, new RecordingRuntime(), null, (_, rendered) => {
+			Assert.That(Root(rendered), Does.Contain("data-trim-separators=\"true\"").And.Not.Contain("data-auto-size-menus"));
+			return Task.CompletedTask;
+		});
+	}
+
+	[TestCase(nameof(ApplicationCommandBar.AutoSizeMenus))]
+	[TestCase(nameof(ApplicationCommandBar.TrimToolBarSeparators))]
+	public async Task ALayoutOptionAttachesTheBrowserBehaviorOnceAndReleasesItWithTheBar(string option) {
+		var runtime = new RecordingRuntime();
+		await RenderBarAsync(new Dictionary<string, object> { [option] = true }, runtime, null, async (bar, _) => {
+			IHandleAfterRender afterRender = bar;
+			await afterRender.OnAfterRenderAsync();
+			await afterRender.OnAfterRenderAsync();
+			Assert.That(runtime.Calls, Is.EqualTo(new[] { "import ./_content/Sphere10.Framework.Web.AspNetCore.Blazor/UI/MainFrame/ApplicationCommandBar.razor.js", "Initialize" }),
+				"The behavior follows the bar's later changes itself, so later renders call nothing.");
+			await bar.DisposeAsync();
+			await bar.DisposeAsync();
+			Assert.That(runtime.Calls.Skip(2), Is.EqualTo(new[] { "Dispose" }));
+		});
+	}
+
+	[Test]
+	public void ApplicationBuilderSetsTheCommandBarLayoutOptions() {
+		var services = new ServiceCollection().AddLogging();
+		services.BuildBlazorApplication()
+			.WithAutoSizedMenus()
+			.WithTrimmedToolBarSeparators()
+			.Build();
+		using var provider = services.BuildServiceProvider();
+		var options = provider.GetRequiredService<BlazorUI.ApplicationOptions>();
+		Assert.That(options.AutoSizeMenus, Is.True);
+		Assert.That(options.TrimToolBarSeparators, Is.True);
+		var defaults = new BlazorUI.ApplicationOptions();
+		Assert.That(defaults.AutoSizeMenus, Is.False, "A menu keeps its fixed width unless the application asks otherwise.");
+		Assert.That(defaults.TrimToolBarSeparators, Is.False, "Every separator is drawn unless the application asks otherwise.");
 	}
 
 	[Test]
@@ -266,6 +331,25 @@ public class ApplicationCommandPresentationTests {
 		});
 	}
 
+	// Renders a command bar with its own parameters over the supplied script runtime and, optionally, application options.
+	private static async Task RenderBarAsync(Dictionary<string, object> parameters, IJSRuntime runtime, BlazorUI.ApplicationOptions options, Func<ApplicationCommandBar, HtmlRootComponent, Task> assertions) {
+		var services = new ServiceCollection().AddLogging().AddSingleton(runtime);
+		if (options != null)
+			services.AddSingleton(options);
+		await using var provider = services.BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		await renderer.Dispatcher.InvokeAsync(async () => {
+			ComponentParameterLifecycleTests.ComponentHost host = null;
+			var rendered = await renderer.RenderComponentAsync<ComponentParameterLifecycleTests.ComponentHost>(ParameterView.FromDictionary(new Dictionary<string, object> {
+				[nameof(ComponentParameterLifecycleTests.ComponentHost.ComponentType)] = typeof(ApplicationCommandBar),
+				[nameof(ComponentParameterLifecycleTests.ComponentHost.Parameters)] = parameters,
+				[nameof(ComponentParameterLifecycleTests.ComponentHost.Capture)] = (Action<ComponentParameterLifecycleTests.ComponentHost>)(value => host = value)
+			}));
+			await rendered.QuiescenceTask;
+			await assertions((ApplicationCommandBar)host.Component, rendered);
+		});
+	}
+
 	// Renders the shell over one block whose default screen contributes File and Product menus and a toolbar command.
 	private static async Task RenderShellAsync(Action<BlazorUI.Application> configure, Func<ApplicationShell, BlazorUI.IApplicationScreenHost, HtmlRootComponent, Task> assertions) {
 		var services = Services();
@@ -379,6 +463,30 @@ public class ApplicationCommandPresentationTests {
 
 		/// <inheritdoc />
 		protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddContent(0, _canSave ? "Ready" : "Draft");
+	}
+
+	/// <summary>Stands in for the browser and records each call: an import with its path, otherwise the function's name.</summary>
+	private sealed class RecordingRuntime : IJSRuntime {
+		private readonly List<string> _calls = new();
+
+		/// <summary>The calls made to the browser and to the references it returned, in order.</summary>
+		public string[] Calls => _calls.ToArray();
+
+		public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object[] args) => InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+
+		// A call that asks for a reference, such as an import or a behavior, receives one of its own, as a browser returns.
+		public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object[] args) {
+			_calls.Add(identifier == "import" ? $"import {args[0]}" : identifier);
+			return ValueTask.FromResult(typeof(TValue) == typeof(IJSObjectReference) ? (TValue)(object)new Reference(this) : default);
+		}
+
+		private sealed class Reference(RecordingRuntime runtime) : IJSObjectReference {
+			public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object[] args) => runtime.InvokeAsync<TValue>(identifier, args);
+
+			public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object[] args) => runtime.InvokeAsync<TValue>(identifier, cancellationToken, args);
+
+			public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+		}
 	}
 
 	#endregion

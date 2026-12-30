@@ -147,6 +147,64 @@ public class BlazorGridBrowserTests {
 	}
 
 	/// <summary>
+	/// Rows with nothing to open (owner, 28 December 2026): a row the grid's rule refuses shows no Open icon and no pointer, and a
+	/// click, a double-click and Enter select it without opening anything, while the other rows open as before.
+	/// </summary>
+	[Test]
+	public async Task RowsWithNothingToOpenShowNoOpenIconAndAreOnlySelected() {
+		var url = TestContext.Parameters.Get("BlazorTesterUrl", "");
+		Assert.That(Uri.TryCreate(url, UriKind.Absolute, out var origin) && origin.IsLoopback && origin.Scheme is "http" or "https", Is.True);
+		var executable = TestContext.Parameters.Get("BrowserExecutablePath", "");
+		using var playwright = await Playwright.CreateAsync();
+		await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions {
+			Headless = true,
+			ExecutablePath = string.IsNullOrWhiteSpace(executable) ? null : executable
+		});
+		await using var context = await browser.NewContextAsync(new BrowserNewContextOptions {
+			ViewportSize = new ViewportSize { Width = 1280, Height = 1000 }
+		});
+		var page = await context.NewPageAsync();
+		var errors = new List<string>();
+		page.PageError += (_, error) => errors.Add(error);
+		await page.GotoAsync(new Uri(origin, "/components/grid").AbsoluteUri);
+		await page.WaitForFunctionAsync("() => location.pathname === '/application' && !!document.querySelector('.sphere10-screen:not([hidden]) [data-demo=open-rule-grid] > .sphere10-grid > .sphere10-grid-viewport > table')?.style.width");
+		var demo = page.Locator(".sphere10-screen:not([hidden]) [data-demo=open-rule-grid]");
+		var status = demo.GetByTestId("open-rule-grid-status");
+		var rows = demo.Locator(":scope > .sphere10-grid > .sphere10-grid-viewport > table > tbody > tr[aria-selected]");
+		await Assertions.Expect(rows).ToHaveCountAsync(4);
+
+		// The demo's rule lets the records with an odd ID open. Only their rows carry the Open icon and the pointer.
+		var refused = -1;
+		var allowed = -1;
+		for (var index = 0; index < 4; index++) {
+			var opens = int.Parse((await rows.Nth(index).Locator("td").Nth(0).InnerTextAsync()).Trim()) % 2 == 1;
+			Assert.That(await rows.Nth(index).GetByRole(AriaRole.Button, new() { Name = "Open", Exact = true }).CountAsync(), Is.EqualTo(opens ? 1 : 0));
+			Assert.That(await rows.Nth(index).EvaluateAsync<string>("row => getComputedStyle(row).cursor") == "pointer", Is.EqualTo(opens));
+			if (opens)
+				allowed = index;
+			else
+				refused = index;
+		}
+		Assert.That(refused, Is.Not.Negative, "The first page must hold a record with nothing to open.");
+		Assert.That(allowed, Is.Not.Negative, "The first page must hold a record that opens.");
+
+		// A click selects the refused row, and neither it nor a double-click nor Enter opens anything.
+		await rows.Nth(refused).Locator("td").Nth(1).ClickAsync();
+		await Assertions.Expect(rows.Nth(refused)).ToHaveAttributeAsync("aria-selected", "true");
+		await rows.Nth(refused).Locator("td").Nth(1).DblClickAsync();
+		await rows.Nth(refused).FocusAsync();
+		await rows.Nth(refused).PressAsync("Enter");
+
+		// A row with a target then opens on its click, after the refused row's events, and the status never named the refused row.
+		var name = (await rows.Nth(allowed).Locator("td").Nth(1).InnerTextAsync()).Trim();
+		Assert.That(await status.InnerTextAsync(), Is.EqualTo("Opened: none."));
+		await rows.Nth(allowed).Locator("td").Nth(1).ClickAsync();
+		await Assertions.Expect(status).ToHaveTextAsync($"Opened: {name}.");
+		await Assertions.Expect(rows.Nth(allowed)).ToHaveAttributeAsync("aria-selected", "true");
+		Assert.That(errors, Is.Empty);
+	}
+
+	/// <summary>
 	/// Verifies row navigation in a browser: the Up and Down keys and the wheel move the selected row and keep the focus on it, Page Up
 	/// and Page Down turn the page, Home and End select the first and last row of the whole result, a single page moves by the rows
 	/// its viewport shows and scrolls the selected row into view, and the wheel scrolls as usual while no row is selected.

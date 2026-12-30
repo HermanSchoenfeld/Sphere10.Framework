@@ -52,15 +52,46 @@ public class ViewService {
 	public Task<bool> ConfirmDialogAsync(string title, string message, string confirmText = "OK")
 		=> ConfirmDialogAsync(title, message, confirmText, CancellationToken.None);
 
-	public async Task<bool> ConfirmDialogAsync(string title, string message, string confirmText, CancellationToken cancellationToken) {
+	public Task<bool> ConfirmDialogAsync(string title, string message, string confirmText, CancellationToken cancellationToken)
+		=> ConfirmDialogAsync(title, message, confirmText, "Cancel", cancellationToken);
+
+	/// <summary>
+	/// Show confirm dialog whose second button is named by the caller, and await user interaction result
+	/// </summary>
+	/// <param name="title"> dialog title</param>
+	/// <param name="message"></param>
+	/// <param name="confirmText"> the button that confirms, such as "Cancel Subscription"</param>
+	/// <param name="cancelText"> the button that declines, such as "Keep Subscription"; the other overloads name it "Cancel"</param>
+	/// <returns>a value indicating whether the user confirmed or declined/closed dialog.</returns>
+	public Task<bool> ConfirmDialogAsync(string title, string message, string confirmText, string cancelText)
+		=> ConfirmDialogAsync(title, message, confirmText, cancelText, CancellationToken.None);
+
+	public Task<bool> ConfirmDialogAsync(string title, string message, string confirmText, string cancelText, CancellationToken cancellationToken)
+		=> ConfirmDialogAsync(title, message, confirmText, cancelText, ConfirmAction.Normal, cancellationToken);
+
+	/// <summary>
+	/// Show confirm dialog whose buttons are named by the caller and whose confirming button is drawn for what it does, and await user interaction result
+	/// </summary>
+	/// <param name="title"> dialog title</param>
+	/// <param name="message"></param>
+	/// <param name="confirmText"> the button that confirms, such as "Cancel Subscription"</param>
+	/// <param name="cancelText"> the button that declines, such as "Keep Subscription"</param>
+	/// <param name="action"> what confirming does; <see cref="ConfirmAction.Destructive"/> draws the confirming button red, <see cref="ConfirmAction.Normal"/> green as the other overloads do</param>
+	/// <param name="cancellationToken">Cancels and closes the modal interaction.</param>
+	/// <returns>a value indicating whether the user confirmed or declined/closed dialog.</returns>
+	public async Task<bool> ConfirmDialogAsync(string title, string message, string confirmText, string cancelText, ConfirmAction action, CancellationToken cancellationToken = default) {
+		Guard.ArgumentNotNullOrWhitespace(cancelText, nameof(cancelText));
+		Guard.Argument(Enum.IsDefined(action), nameof(action), "Unknown confirm action");
 		Dictionary<string, object> parameters = new Dictionary<string, object> {
 			{ nameof(Confirm.Title), title },
 			{ nameof(Confirm.Message), message },
-			{ nameof(Confirm.ConfirmMessageText), confirmText }
+			{ nameof(Confirm.ConfirmMessageText), confirmText },
+			{ nameof(Confirm.CancelMessageText), cancelText },
+			{ nameof(Confirm.Action), action }
 		};
 
 		var result = await _modalService.ShowAsync<Confirm>(ParameterView.FromDictionary(parameters),
-			new ModalOptions { Size = ModalSize.Small }, cancellationToken);
+			new ModalOptions { Size = ModalSize.Medium }, cancellationToken);
 
 		return result.ResultType == ModalResultType.Ok;
 	}

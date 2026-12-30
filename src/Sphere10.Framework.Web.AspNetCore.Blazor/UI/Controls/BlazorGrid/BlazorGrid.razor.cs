@@ -531,7 +531,7 @@ public partial class BlazorGrid<TItem> : IAsyncDisposable {
 			await BeginInlineEditAsync(item);
 		else if (args.Key == "Escape" && Controller.IsEditing && !IsBusy)
 			CancelEdit();
-		else if (args.Key == "Enter" && ItemOpened.HasDelegate && !NavigationDisabled)
+		else if (args.Key == "Enter" && ItemOpened.HasDelegate && !NavigationDisabled && CanOpen(item))
 			await OpenItemAsync(item);
 		else if ((args.Key == "Enter" || args.Key == " ") && !NavigationDisabled && TryGetVisibleItem(item, out var row)) {
 			Controller.Select(row);

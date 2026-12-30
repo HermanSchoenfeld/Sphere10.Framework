@@ -133,6 +133,51 @@ public class ApplicationCommandStateTests {
 		});
 	}
 
+	/// <summary>
+	/// A menu hides entries by their state, which can leave a separator with no entry on one side. Such a separator stood loose at
+	/// the end of the menu (owner, 28 December 2026). A menu draws a separator only between two entries it shows.
+	/// </summary>
+	[TestCase("a|b", 1, TestName = "ASeparatorBetweenTwoEntriesIsDrawn")]
+	[TestCase("a|-b", 0, TestName = "ASeparatorBeforeHiddenEntriesAtTheEndIsNotDrawn")]
+	[TestCase("-a|b", 0, TestName = "ASeparatorAfterHiddenEntriesAtTheStartIsNotDrawn")]
+	[TestCase("|a", 0, TestName = "ASeparatorBeforeTheFirstEntryIsNotDrawn")]
+	[TestCase("a|", 0, TestName = "ASeparatorAfterTheLastEntryIsNotDrawn")]
+	[TestCase("a|-b|c", 1, TestName = "SeparatorsAroundAHiddenEntryAreDrawnOnce")]
+	[TestCase("a||b", 1, TestName = "TwoSeparatorsInARowAreDrawnOnce")]
+	[TestCase("a|b|-c|-d", 1, TestName = "OnlyTheSeparatorsWithEntriesOnBothSidesAreDrawn")]
+	public async Task MenuSeparatorsAreDrawnOnlyBetweenShownEntries(string layout, int expected) {
+		// A letter is an entry, a letter after a hyphen a hidden entry, and a bar a separator.
+		var menu = new ApplicationMenuBuilder().WithId("work").WithText("Work");
+		var index = 0;
+		for (var at = 0; at < layout.Length; at++) {
+			if (layout[at] == '|') {
+				menu.AddItem(new BlazorMenuSeparator { Id = "separator" + index++ });
+				continue;
+			}
+			var hidden = layout[at] == '-';
+			if (hidden)
+				at++;
+			menu.AddItem(new ApplicationMenuItemBuilder()
+				.WithId("entry-" + layout[at])
+				.WithText("Entry " + layout[at])
+				.WithAction((_, _) => Task.CompletedTask)
+				.WithVisibility(!hidden)
+				.Build());
+		}
+		var menus = new[] { menu.Build() };
+		await using var provider = Services().BuildServiceProvider();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		await renderer.Dispatcher.InvokeAsync(async () => {
+			ApplicationCommandBar bar = null;
+			var rendered = await renderer.RenderComponentAsync<CommandBarHarness>(BarParameters(menus, Array.Empty<BlazorUI.IApplicationMenuItem>(), component => bar = component));
+			Toggle(bar, "menu:work");
+			await bar.SetParametersAsync(ParameterView.Empty);
+			var html = rendered.ToHtmlString();
+			Assert.That(html, Does.Contain("role=\"group\" aria-label=\"Work\""), "The menu is open.");
+			Assert.That(System.Text.RegularExpressions.Regex.Matches(html, "<hr\\b").Count, Is.EqualTo(expected));
+		});
+	}
+
 	[Test]
 	public async Task HiddenScreenRemainsReachableThroughIncomingShellLocation() {
 		var services = Services();

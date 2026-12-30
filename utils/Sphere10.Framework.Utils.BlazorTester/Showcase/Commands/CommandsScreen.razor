@@ -111,6 +111,11 @@
 	private readonly List<string> _activity = new() { "Ready. Select a document and explore the host menus." };
 	private BlazorUI.ApplicationMenuItemBase _previewCommand;
 	private BlazorUI.ApplicationMenuItemBase _exportCommand;
+	private BlazorUI.ApplicationMenuItemBase _markReviewedCommand;
+	private BlazorUI.ApplicationMenuItemBase _clearReviewsCommand;
+	private BlazorUI.ApplicationMenuItemBase _reviewSummaryCommand;
+	private readonly BlazorMenuSeparator _reviewSeparator = new();
+	private readonly BlazorMenuSeparator _summarySeparator = new();
 	private BlazorUI.IApplicationMenu[] _menus;
 	private bool _menuDiagnosticsVisibility;
 	private int _selectedSample = -1;
@@ -145,20 +150,9 @@
 		new ApplicationMenuBuilder()
 			.WithId("tools")
 			.WithText("Tools")
-			.AddItem(item => item
-				.WithId("showcase-mark-reviewed")
-				.WithText("Mark reviewed")
-				.WithIcon("fas fa-check-circle")
-				.EnabledWhen(() => CanReview)
-				.WithAction((_, token) => RunAsync(MarkReviewed, token))
-			)
-			.AddItem(item => item
-				.WithId("showcase-clear-reviews")
-				.WithText("Clear review marks")
-				.WithIcon("fas fa-undo")
-				.EnabledWhen(() => _reviewedDocuments.Count > 0)
-				.WithAction((_, token) => RunAsync(ClearReviews, token))
-			)
+			.AddItem(MarkReviewedCommand)
+			.AddItem(ClearReviewsCommand)
+			.AddItem(ReviewSummaryCommand)
 			.AddItem(new BlazorMenuSeparator())
 			.AddItem(item => item
 				.WithId("showcase-inspect-context")
@@ -170,7 +164,11 @@
 			.Build()
 	};
 
-	public override BlazorUI.IApplicationMenuItem[] ToolBarItems => new BlazorUI.IApplicationMenuItem[] { PreviewCommand, ExportCommand };
+	// The review commands show their captions, so the toolbar wraps on a narrow window. The application trims the separator that
+	// would then start or end a row (WithTrimmedToolBarSeparators in Program).
+	public override BlazorUI.IApplicationMenuItem[] ToolBarItems => new BlazorUI.IApplicationMenuItem[] {
+		PreviewCommand, ExportCommand, _reviewSeparator, MarkReviewedCommand, ClearReviewsCommand, _summarySeparator, ReviewSummaryCommand
+	};
 
 	private bool HasSample => _selectedSample >= 0 && _selectedSample < _samples.Length;
 
@@ -207,6 +205,33 @@
 				.WithChildren(CreateExportCommand("csv", "CSV"))
 				.Build()
 		)
+		.Build();
+
+	private BlazorUI.ApplicationMenuItemBase MarkReviewedCommand => _markReviewedCommand ??= new ApplicationMenuItemBuilder()
+		.WithId("showcase-mark-reviewed")
+		.WithText("Mark reviewed")
+		.WithIcon("fas fa-check-circle")
+		.WithToolBarText()
+		.EnabledWhen(() => CanReview)
+		.WithAction((_, token) => RunAsync(MarkReviewed, token))
+		.Build();
+
+	private BlazorUI.ApplicationMenuItemBase ClearReviewsCommand => _clearReviewsCommand ??= new ApplicationMenuItemBuilder()
+		.WithId("showcase-clear-reviews")
+		.WithText("Clear review marks")
+		.WithIcon("fas fa-undo")
+		.WithToolBarText()
+		.EnabledWhen(() => _reviewedDocuments.Count > 0)
+		.WithAction((_, token) => RunAsync(ClearReviews, token))
+		.Build();
+
+	// The caption is longer than a menu of the fixed width holds on one line. The application sizes its menus to their longest
+	// entry (WithAutoSizedMenus in Program), so it does not wrap.
+	private BlazorUI.ApplicationMenuItemBase ReviewSummaryCommand => _reviewSummaryCommand ??= new ApplicationMenuItemBuilder()
+		.WithId("showcase-review-summary")
+		.WithText("Add the review summary to the activity list")
+		.WithIcon("fas fa-clipboard-list")
+		.WithAction((_, token) => RunAsync(SummarizeReviews, token))
 		.Build();
 
 	private BlazorUI.ApplicationMenuItemBase CreateExportCommand(string format, string title) => new ApplicationMenuItemBuilder()
@@ -268,6 +293,8 @@
 		_reviewedDocuments.Clear();
 		RecordActivity("Cleared all review marks.");
 	}
+
+	private void SummarizeReviews() => RecordActivity($"Reviewed {_reviewedDocuments.Count} of {_samples.Length} documents.");
 
 	private void SelectionChanged() {
 		_preparedContent = null;

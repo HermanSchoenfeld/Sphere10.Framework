@@ -28,7 +28,7 @@ This block demonstrates complete, generic application interactions composed from
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`CommandsScreen`](Commands/CommandsScreen.razor) | class | Razor screen that contributes File, Tools, nested Export and toolbar commands whose enabled and visible states follow the selected document |
+| [`CommandsScreen`](Commands/CommandsScreen.razor) | class | Razor screen that contributes File, Tools, nested Export and toolbar commands whose enabled and visible states follow the selected document. Its toolbar groups commands with separators and shows two captions, and its Tools menu holds a long entry, for the application's menu-width and separator options |
 
 ### Records
 
@@ -70,7 +70,7 @@ This block demonstrates complete, generic application interactions composed from
 ## Suggested tour
 
 1. **Cards & collections:** filter or search the nine creative collections, select a cover, switch to the native table, then open two different collections. Reopening one returns to its existing tab. Edit its name, try to leave with an unsaved draft, then use Save collection or Discard changes. Saving refreshes the shared catalogue.
-2. **Menus & commands:** choose a sample document and inspect the active File, Tools and toolbar commands. Export contains nested Documents and Structured data groups. Clear the document selection, disable review actions or reveal diagnostics to see enabled and hidden command states change. Prepared exports remain a readable local preview.
+2. **Menus & commands:** choose a sample document and inspect the active File, Tools and toolbar commands. Export contains nested Documents and Structured data groups. Clear the document selection, disable review actions or reveal diagnostics to see enabled and hidden command states change. Prepared exports remain a readable local preview. The tester turns on `WithAutoSizedMenus()` and `WithTrimmedToolBarSeparators()`: open Tools to see the menu grow to its longest entry, and narrow the window to see the toolbar wrap without a separator at the start or end of a row.
 3. **Power-user records:** the body shows only data. Select a product to fill the detail panel and enable Open, Retire and Delete in the toolbar and the Product menu; hover an icon for its name. New Product (the toolbar command that shows its text) opens a wizard of a Product step and a Review Product step, Retire and Delete ask for confirmation, and File holds the screen's New and Delete beside the application's commands. Use the row icons or double-click to open, the header icon to reload, and drag or arrow-key the splitter; its position is remembered.
 4. **Guided workflows:** start Workspace setup inline or in a dialog. Each step asks one thing in one group box: name, mode, team reviewers, starting preset, capacity, access, weekly digest and review. Required fields validate on Next. Choose Team to add Team Reviewers, go Back to change to Solo, and take the preset chooser detour from Starting Preset. Applying or backing out of a preset returns to Starting Preset. Review the values before creating a workspace; cancelling retains the last completed summary.
 5. **Theme studio:** browse every ThemeCatalog preset, filter by name or light/dark scheme, and inspect a complete release-board layout. Edit the note, select a chart bar by pointer or keyboard, then change the preset. The same components and draft remain in place. Open a preview dialog and compare the exhaustive color/component gallery through its link.

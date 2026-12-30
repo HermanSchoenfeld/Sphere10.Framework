@@ -516,6 +516,8 @@ Default editors support strings/chars, booleans (including nullable tri-state va
 
 `SelectedItem` reads the current selection and is also a parameter, so `@bind-SelectedItem="_selected"` drives a detail panel from the grid and the grid from the screen. A supplied value is applied when it changes: null clears the selection, and an item is selected once the displayed page holds it and no row edit is open, so assigning a just-created record after `RefreshAsync()` selects it. An unchanged value never takes back a selection the user made later. `ItemOpened` (`EventCallback<TItem>`) opens a row: with it, double-click and Enter select and open the row instead of starting an inline edit, and F2 still edits. `OpenItemAsync(item)` does the same from code.
 
+`CanOpenItem` (`Func<TItem, bool>`) decides for each row whether it has something to open. A row it refuses shows no Open command and no pointer, and a click, a double-click, Enter and `OpenItemAsync` do not open it; a click and Enter still select it, and its other row commands stay in their places. Without the rule (null, the default) every row opens. The grid asks for every displayed row on each render and again when a row is opened, so keep the rule to reading the row, for example `CanOpenItem="entry => entry.Target != null"`. Default nested grids inherit the rule.
+
 Row events (click, keys, Open, Edit, Delete and custom actions) carry the item their row was rendered with, and a read or source notification can replace the rows before the event is handled. The grid therefore finds the item among the displayed rows by the controller's `EntityComparer` and acts on that row, and ignores the event when the item is no longer displayed, instead of throwing out of the handler and ending the circuit. With the default comparer a row replaced by a new instance no longer matches, so set `Controller.EntityComparer` (for example `new ProjectionEqualityComparer<OrderDTO, int>(order => order.ID)`) when a click made during a replacement should still open its record.
 
 ### Paging and external refresh
@@ -599,6 +601,7 @@ Dense record screens put their commands in the shell's menus and toolbar and kee
 | `Caption` | `"Data grid"` | An empty caption renders no caption element. |
 | `EnableKeyNavigation` | `true` | On a focused row, **Up** and **Down** select the previous and next row, **Page Up** and **Page Down** turn the page (on a `Single` page they move the selection by the rows the viewport shows, less one), and **Home** and **End** select the first and last row of the whole result. The mouse wheel moves the selected row one row for each notch, and scrolls the viewport as usual while no row is selected. The selected row takes the focus and is scrolled into view. Keys pressed inside a control or an editor of a row stay with that control, and navigation is off while a row is edited. The grid's browser module reports each move to `NavigateRowsAsync(BlazorGridRowNavigation, rows)`, which code can also call. |
 | `SelectedItem`, `ItemOpened` | | Two-way selection for a detail panel, and opening by double-click (or a single click with `RowClick` Open), Enter or the Open command, as described under selection above. |
+| `CanOpenItem` (`Func<TItem, bool>`) | null | The rows that have something to open. A row the rule refuses shows no Open command, is not opened by a click, a double-click, Enter or `OpenItemAsync`, and is still selected. Null lets every row open. |
 
 The toolbar row is omitted when nothing remains in it: no search capability, reload not in the toolbar, no New button (no create capability or no `GridTypes.NewItem` trait), no Edit or Delete button and no bound `Preferences`. `GridAction<TItem>.Icon` is a custom action's icon class; an action without one shows its `IconURL` image, or its name.
 
@@ -1207,7 +1210,7 @@ EnabledWhen(Func<bool>) evaluates current command availability in both the rende
 
 Screen command state follows the screen. After each render an `ApplicationScreen` compares its title, unsaved state and the captions, icons, visibility, availability and checked state of its menus and toolbar items with the values it last published, and notifies its host only when they differ, so the shell's toolbar and menus refresh without the screen calling `NotifyScreenChanged`. Because values are compared rather than command objects, a screen may rebuild equivalent commands on each read without causing further renders. Call `NotifyScreenChanged()` only for a change that no render of the screen follows, such as one made by a service while the screen stays unchanged.
 
-Toolbars are icon-first. A command with an `Icon` shows only its icon on a toolbar, with its caption as tooltip and accessible name; `ApplicationMenuItemBuilder.WithToolBarText()` (or `ShowToolBarText = true` on a command object) shows the caption beside the icon for a command that needs it, and a command without an icon always shows its caption. `BuildBlazorApplication().WithToolBarText()` (`ApplicationOptions.ToolBarText`) captions every toolbar command of the application. A captioned button shows `ToolBarCaption` (`WithToolBarCaption`, the caption by default); screen commands show their plain name there and keep the name with its blocking reason as the tooltip. On a desktop width long command lists wrap within the toolbar while the toolbar content stays at the right of the first row. Menus show the icon and caption. Disabled toolbar commands are dimmed and their icons greyed. Group toolbar commands with `BlazorMenuSeparator`, which renders a vertical rule.
+Toolbars are icon-first. A command with an `Icon` shows only its icon on a toolbar, with its caption as tooltip and accessible name; `ApplicationMenuItemBuilder.WithToolBarText()` (or `ShowToolBarText = true` on a command object) shows the caption beside the icon for a command that needs it, and a command without an icon always shows its caption. `BuildBlazorApplication().WithToolBarText()` (`ApplicationOptions.ToolBarText`) captions every toolbar command of the application. A captioned button shows `ToolBarCaption` (`WithToolBarCaption`, the caption by default); screen commands show their plain name there and keep the name with its blocking reason as the tooltip. On a desktop width long command lists wrap within the toolbar while the toolbar content stays at the right of the first row. Menus show the icon and caption. Disabled toolbar commands are dimmed and their icons greyed. Group toolbar commands with `BlazorMenuSeparator`, which renders a vertical rule. [Menu width and wrapped toolbars](#menu-width-and-wrapped-toolbars) describes the options for menus with long entries and for separators in a toolbar that wraps.
 
 ```csharp
 public override BlazorUI.IApplicationMenu[] Menus => _menus;
@@ -1245,6 +1248,30 @@ protected override void OnInitialized() {
 ```
 
 Here `BlazorUI` aliases `Sphere10.Framework.Web.AspNetCore.Blazor`, `_selected` is bound to a grid's `SelectedItem`, and `NewPersonAsync` opens a one-step wizard. Selecting a row renders the screen, which enables Delete Person in the toolbar and the Person menu.
+
+### Menu width and wrapped toolbars
+
+Two layout options of the command bar are off unless an application turns them on, so an existing screen keeps its layout. They stay opt-in by decision (28 December 2026): an upgrade never changes the look of an existing application, and an application that wants a menu as wide as its entries or a toolbar without separators at a row's edge turns the option on itself.
+
+| Option | Builder method | Default | Effect when on |
+| --- | --- | --- | --- |
+| `ApplicationOptions.AutoSizeMenus` | `WithAutoSizedMenus()` | false | An open menu is as wide as its longest entry, between the fixed width (13rem, 208 pixels at the default font size) and the menu's limit (24rem, 384 pixels, and never more than 85% of the window's width), so that no entry within the limit wraps. A menu that would pass the window's edge is moved back inside it. Off, every menu is 13rem wide and a longer entry wraps. |
+| `ApplicationOptions.TrimToolBarSeparators` | `WithTrimmedToolBarSeparators()` | false | When the toolbar's commands wrap, a separator that would start or end a row is not drawn, and a row that began with one starts at the toolbar's edge. Off, every separator is drawn where it falls. |
+
+```csharp
+builder.Services
+	.BuildBlazorApplication()
+	.WithTitle("Records")
+	.WithAutoSizedMenus()
+	.WithTrimmedToolBarSeparators()
+	.Build();
+```
+
+`ApplicationShell` renders the command bar, which reads both options itself. A host that renders `ApplicationCommandBar` directly can set its `AutoSizeMenus` and `TrimToolBarSeparators` parameters; a value there overrides the application's, and null uses it.
+
+The stylesheet sizes the menu. The rest needs measuring, so a bar with either option imports its collocated `ApplicationCommandBar.razor.js` module once; a bar with neither makes no browser call. The module follows the bar's own changes and the window's size, and places menus and separators again after each. A trimmed separator keeps its room in the row, so trimming never changes where the commands wrap. On a narrow window (600 pixels or less) a menu is docked across the window as before, whatever the option.
+
+Two more rules hold for every command bar, with no option. A menu draws a separator only between two entries it shows: when the entries on one side of a separator are hidden by their state, the separator is not drawn, and two separators in a row are drawn once. When the toolbar row is too narrow for its commands and the `ToolBarContent` beside them, both give way in proportion to what each needs on one line and each wraps within its own area. Up to 3.3.0 the content kept its whole width, which left the commands about a third of the row at medium window widths.
 
 ### Screen commands
 
@@ -1503,6 +1530,20 @@ The `Modal.ViewService` API needs a rendered `UI.Dialogs.ModalHost` in the same 
 			? "Confirmed" : "Cancelled";
 	}
 }
+```
+
+`ConfirmDialogAsync(title, message, confirmText)` names the button that confirms; the other button says Cancel. When the action itself cancels or discards something, a second button called Cancel is ambiguous, so `ConfirmDialogAsync(title, message, confirmText, cancelText)` names that button too. Both overloads also take a `CancellationToken` as their last argument. Whatever it is called, the second button answers false, as do the close button and a click outside the dialog.
+
+```csharp
+if (await Views.ConfirmDialogAsync("Discard Draft", "Discard the draft and its changes?", "Discard Draft", "Keep Draft"))
+	await DiscardAsync();
+```
+
+The confirming button is green. When confirming deletes, cancels, refunds or discards something, pass `Modal.ConfirmAction.Destructive` after the two button names and the button is red. The overload takes a `CancellationToken` as an optional last argument.
+
+```csharp
+if (await Views.ConfirmDialogAsync("Delete Report", "Delete the report? This cannot be undone.", "Delete Report", "Keep Report", ConfirmAction.Destructive))
+	await DeleteAsync();
 ```
 
 `Views.DialogAsync(title, message)` displays an information dialog. `Views.WizardDialogAsync(wizard)` displays a wizard built with `Wizard.BlazorWizardBuilder<TModel>`. See the reusable [wizard demo](../../utils/Sphere10.Framework.Utils.BlazorTester/Demos/WizardsDemo.razor) for steps and finish callbacks, and the [table demo](../../utils/Sphere10.Framework.Utils.BlazorTester/Demos/TablesDemo.razor) for paged, virtual-paged and streaming examples.

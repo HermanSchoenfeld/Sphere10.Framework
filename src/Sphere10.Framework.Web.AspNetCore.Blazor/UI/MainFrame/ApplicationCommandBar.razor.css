@@ -4,12 +4,20 @@
 .sphere10-menu-button { padding: .4rem .7rem; cursor: pointer; border-radius: var(--sphere10-control-radius, .25rem); }
 .sphere10-command-menu { position: absolute; z-index: 42; min-width: 13rem; max-width: min(24rem, 85vw); max-height: min(32rem, 70vh); overflow-y: auto; overscroll-behavior: contain; padding: .35rem; background: var(--sphere10-surface, white); border: 1px solid var(--sphere10-border, #dce2eb); box-shadow: var(--sphere10-shadow, 0 .3rem 1rem #0002); }
 .sphere10-command-menu button { display: block; width: 100%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+/* Auto-sized menus (ApplicationOptions.AutoSizeMenus): a menu is as wide as its longest entry, from the fixed width up to the same
+   limit, so an entry wraps only past the limit. The bar's browser behavior moves a menu that would pass the window's edge back inside. */
+.sphere10-command-bar[data-auto-size-menus] .sphere10-command-menu { width: max-content; }
 .sphere10-command-bar button { border: 0; background: transparent; color: inherit; padding: .3rem .55rem; font-size: .85rem; border-radius: var(--sphere10-control-radius, .25rem); }
 .sphere10-command-bar button:hover:not(:disabled), .sphere10-menu-button:hover { background: var(--sphere10-hover, #e9eef6); }
 .sphere10-command-bar button:focus-visible, .sphere10-menu-button:focus-visible { outline: 2px solid var(--sphere10-focus, #2456a6); outline-offset: -2px; }
 .sphere10-command-bar button:disabled { opacity: .5; cursor: default; }
 .sphere10-tool-commands button:disabled > span[aria-hidden="true"] { filter: grayscale(1); }
 .sphere10-tool-commands > [role="separator"] { align-self: stretch; width: 1px; margin: .2rem .25rem; background: var(--sphere10-border-strong, #c7d1df); }
+/* Trimmed separators (ApplicationOptions.TrimToolBarSeparators): the bar's browser behavior marks a separator that starts or ends a
+   row of wrapped commands, which is then not drawn, and the commands of a row that began with one, which move back to the row's start
+   by the room that separator keeps. Neither changes where the commands wrap. */
+.sphere10-tool-commands > [role="separator"][data-tool-trimmed] { visibility: hidden; }
+.sphere10-tool-commands > [data-tool-shifted] { position: relative; inset-inline-start: var(--sphere10-tool-row-shift, 0); }
 .sphere10-menu-dismiss { position: fixed; inset: 0; z-index: 40; background: transparent !important; cursor: default; }
 .sphere10-top-menu { z-index: 41; }
 /* Raise the open wrapper above its toolbar siblings; a dropdown cannot escape its parent's stacking context. */
@@ -42,9 +50,11 @@
 }
 .sphere10-tool-content ::deep select, .sphere10-tool-content ::deep .form-select { height: auto; padding-top: .2rem; padding-bottom: .2rem; line-height: 1.4; }
 .sphere10-tool-content ::deep .btn, .sphere10-tool-content ::deep a { padding: .2rem .6rem; white-space: nowrap; }
-/* The content keeps its own width; the commands give way and wrap. */
+/* When the row is too narrow for both, the commands and the content give way in proportion to what each needs on one line, and
+   each wraps within its own area. Content that kept its whole width left the commands only what remained, a third of the row at
+   medium widths. */
 @media (min-width: 761px) {
-	.sphere10-tool-content { flex: 0 0 auto; }
+	.sphere10-tool-content { flex: 0 1 auto; }
 	.sphere10-tool-commands { min-width: 0; }
 }
 @media (max-width: 760px) {
@@ -61,4 +71,6 @@
 .sphere10-submenu-arrow { flex: 0 0 auto; }
 @media (max-width: 600px) {
 	.sphere10-command-menu { position: fixed; inset-inline: .5rem; top: 6rem; min-width: 0; max-width: none; max-height: calc(100dvh - 7rem); }
+	/* A menu docked to the window keeps the window's width. */
+	.sphere10-command-bar[data-auto-size-menus] .sphere10-command-menu { width: auto; }
 }

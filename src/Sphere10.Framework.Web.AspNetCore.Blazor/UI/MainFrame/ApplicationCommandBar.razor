@@ -8,13 +8,15 @@
 // This notice must not be removed when duplicating this file or its contents, in whole or in part.
 *@
 @using Microsoft.Extensions.DependencyInjection
+@using Microsoft.JSInterop
 @using Sphere10.Framework.Application.UI
+@implements IAsyncDisposable
 @using ApplicationMenuItemBase = Sphere10.Framework.Web.AspNetCore.Blazor.ApplicationMenuItemBase
 @using IApplicationMenu = Sphere10.Framework.Web.AspNetCore.Blazor.IApplicationMenu
 @using IApplicationMenuItem = Sphere10.Framework.Web.AspNetCore.Blazor.IApplicationMenuItem
 @using IApplicationCheckableMenuItem = Sphere10.Framework.Web.AspNetCore.Blazor.IApplicationCheckableMenuItem
 
-<div class="sphere10-command-bar" @onkeydown="KeyDown">
+<div @ref="_element" class="sphere10-command-bar" data-auto-size-menus="@(AutoSizesMenus ? "true" : null)" data-trim-separators="@(TrimsToolBarSeparators ? "true" : null)" @onkeydown="KeyDown">
 	@if (_openMenu != null) {
 		<button class="sphere10-menu-dismiss" type="button" aria-label="Dismiss application menu" tabindex="-1" @onclick="CloseMenu"></button>
 	}
@@ -75,6 +77,12 @@
 	private bool _executing;
 	private string _openMenu;
 	private string _focusMenu;
+	private ElementReference _element;
+	private IJSObjectReference _module;
+	private IJSObjectReference _behavior;
+	private Task _initializationTask;
+	private Task _disposalTask;
+	private bool _disposed;
 
 	[Inject] private IServiceProvider Services { get; set; }
 
@@ -88,6 +96,21 @@
 	[Parameter] public Func<IApplicationMenuItem, string> CommandKeySelector { get; set; }
 
 	[Parameter] public EventCallback<IApplicationMenuItem> OnSelect { get; set; }
+
+	/// <summary>
+	/// Makes an open menu as wide as its longest entry, between its fixed width and its limit, and keeps it inside the window. Null uses
+	/// the application's <see cref="ApplicationOptions.AutoSizeMenus"/>, which defaults to false, a menu of the fixed width.
+	/// </summary>
+	[Parameter] public bool? AutoSizeMenus { get; set; }
+
+	/// <summary>
+	/// Leaves out a toolbar separator that would start or end a row once the commands wrap. Null uses the application's
+	/// <see cref="ApplicationOptions.TrimToolBarSeparators"/>, which defaults to false, every separator drawn.
+	/// </summary>
+	[Parameter] public bool? TrimToolBarSeparators { get; set; }
+
+	/// <summary>Releases the browser behavior of the layout options after any pending initialization.</summary>
+	public ValueTask DisposeAsync() => new(_disposalTask ??= DisposeCoreAsync());
 
 	protected override void OnParametersSet() {
 		Guard.ArgumentNotNull(Menus, nameof(Menus));
@@ -117,6 +140,47 @@
 		_focusMenu = null;
 		if (focus != null && _menuButtons.TryGetValue(focus, out var button))
 			await button.FocusAsync();
+
+		// A layout option needs the browser, which measures the menus and the wrapped commands. The behavior is attached once and then
+		// follows the bar's own changes, so a bar with neither option makes no browser call.
+		if (_disposed || !AutoSizesMenus && !TrimsToolBarSeparators)
+			return;
+		var error = await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
+			_initializationTask ??= InitializeJavascriptAsync();
+			await _initializationTask;
+		}, exception => exception is JSDisconnectedException || exception is OperationCanceledException && _disposed);
+		if (error is JSDisconnectedException)
+			_initializationTask = null;
+	}
+
+	// Imports the module and attaches the layout behavior to the rendered bar.
+	private async Task InitializeJavascriptAsync() {
+		var runtime = Services?.GetService<IJSRuntime>();
+		if (runtime == null)
+			return;
+		_module ??= await runtime.InvokeAsync<IJSObjectReference>("import",
+			"./_content/Sphere10.Framework.Web.AspNetCore.Blazor/UI/MainFrame/ApplicationCommandBar.razor.js");
+		if (_disposed || _module == null)
+			return;
+		_behavior = await _module.InvokeAsync<IJSObjectReference>("Initialize", _element);
+	}
+
+	// Waits for initialization, then releases the behavior and the module.
+	private async Task DisposeCoreAsync() {
+		_disposed = true;
+		await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
+			if (_initializationTask != null)
+				await _initializationTask;
+		}, error => error is OperationCanceledException or JSDisconnectedException);
+		foreach (var reference in new[] { _behavior, _module }) {
+			if (reference == null)
+				continue;
+			await Tools.Exceptions.ExecuteCapturingExceptionAsync(async () => {
+				if (ReferenceEquals(reference, _behavior))
+					await reference.InvokeVoidAsync("Dispose");
+				await reference.DisposeAsync();
+			}, error => error is OperationCanceledException or JSDisconnectedException);
+		}
 	}
 
 	private void RegisterItems(IApplicationMenuItem[] items, string parentKey) {
@@ -130,7 +194,7 @@
 	}
 
 	private RenderFragment MenuItems(IApplicationMenuItem[] items, string parentKey, bool ancestorEnabled = true) => @<text>
-		@foreach (var item in items.Where(item => item.IsVisible)) {
+		@foreach (var item in DrawnMenuItems(items)) {
 			var key = ItemKey(parentKey, item);
 			@if (item is IApplicationMenuSeparator) {
 				<hr />
@@ -163,11 +227,36 @@
 		}
 	</text>;
 
+	// The visible entries of a menu, without a separator that has nothing to divide: one before the first entry or after the last, or
+	// one that follows another. Entries are hidden by their state, so a separator can lose the entries on one of its sides.
+	private static IEnumerable<IApplicationMenuItem> DrawnMenuItems(IApplicationMenuItem[] items) {
+		IApplicationMenuItem separator = null;
+		var hasEntry = false;
+		foreach (var item in items.Where(item => item.IsVisible)) {
+			if (item is IApplicationMenuSeparator) {
+				if (hasEntry)
+					separator = item;
+				continue;
+			}
+			if (separator != null) {
+				yield return separator;
+				separator = null;
+			}
+			hasEntry = true;
+			yield return item;
+		}
+	}
+
 	// An icon-bearing command shows only its icon, with the caption as its tooltip and accessible name, unless the command or the
 	// application (ApplicationOptions.ToolBarText) asks for text buttons.
 	private bool IsIconOnly(IApplicationMenuItem item) => !string.IsNullOrEmpty(item.Icon) && !item.ShowToolBarText && !(ApplicationOptions?.ToolBarText ?? false);
 
 	private ApplicationOptions ApplicationOptions => field ??= Services?.GetService<ApplicationOptions>();
+
+	// The bar's own choice, else the application's.
+	private bool AutoSizesMenus => AutoSizeMenus ?? ApplicationOptions?.AutoSizeMenus ?? false;
+
+	private bool TrimsToolBarSeparators => TrimToolBarSeparators ?? ApplicationOptions?.TrimToolBarSeparators ?? false;
 
 	private string ToolbarButtonClass(IApplicationMenuItem item) => IsIconOnly(item) ? "sphere10-tool-icon" : "sphere10-tool-text";
 
