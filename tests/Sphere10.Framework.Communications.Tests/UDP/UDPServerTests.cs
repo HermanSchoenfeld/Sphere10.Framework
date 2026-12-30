@@ -11,6 +11,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 
@@ -228,5 +229,31 @@ public class UDPServerTests {
 		Assert.That(first.State, Is.EqualTo(ProtocolChannelState.Closed));
 		Assert.That(server.Channels, Is.Empty);
 		Assert.That(server.Running, Is.False);
+	}
+
+	/// <summary>
+	/// A stop that reaches the socket while a receive is starting ends the run without a fault. The system then reports the cancelled receive as an
+	/// aborted operation instead of a cancellation.
+	/// </summary>
+	[Test]
+	public async Task StopWhileAReceiveStartsEndsTheRunWithoutAFault() {
+		// Many servers are stopped a varying moment after they start, on several threads at once, so that some stops meet the start of a receive
+		var faults = new SynchronizedList<Exception>();
+		await Task.WhenAll(Enumerable.Range(0, 32).Select(_ => Task.Run(async () => {
+			var spinner = new SpinWait();
+			for (var i = 0; i < 1500; i++) {
+				await using var server = new UDPServer(new IPEndPoint(IPAddress.Loopback, 0));
+				var run = server.RunAsync();
+				for (var spin = 0; spin < i % 40; spin++)
+					spinner.SpinOnce(-1);
+				server.Stop();
+				var fault = await Tools.Exceptions.ExecuteCapturingExceptionAsync(() => run);
+				if (fault is not null)
+					faults.Add(fault);
+			}
+		})));
+
+		// Every run ended as a stop
+		Assert.That(faults.Select(fault => fault.Message).Distinct(), Is.Empty, $"{faults.Count} of 48,000 runs failed");
 	}
 }

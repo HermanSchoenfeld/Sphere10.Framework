@@ -133,6 +133,9 @@ public class UDPServer : AsyncDisposable {
 						datagram = await run.Socket.ReceiveAsync(run.StopTrigger.Token);
 					} catch (OperationCanceledException) {
 						break;
+					} catch (SocketException error) when (error.SocketErrorCode is SocketError.OperationAborted && run.StopTrigger.IsCancellationRequested) {
+						// A stop that reaches the socket while a receive is starting is reported as an aborted operation instead of a cancellation
+						break;
 					} catch (SocketException error) when (error.SocketErrorCode is SocketError.ConnectionReset or SocketError.NetworkReset) {
 						// A peer that went away, or a datagram whose time to live ran out, is no reason to stop serving the others
 						continue;
@@ -181,6 +184,7 @@ public class UDPServer : AsyncDisposable {
 	}
 
 	/// <summary>Ends <see cref="RunAsync"/>, which then closes every channel and releases the socket.</summary>
+	/// <remarks>The run's task completes without a fault at whatever moment the stop arrives, also while the socket is starting a receive.</remarks>
 	public void Stop() {
 		// Only a running server stops, and its loop releases what it holds
 		var run = _run.Value;
