@@ -63,6 +63,10 @@ tries again by itself.
   written, the file may hold some of the commit's pages, so a refusal (a page file that cannot be read or removed) leaves the buffer
   unloaded with its markers. Calling `Commit()` again, `Load()`, or opening the file again finishes the commit. `Rollback()` throws
   `InvalidOperationException` until then, because a commit that began can only be finished.
+- **A process that ends.** Loading a file finishes a commit whose marker is beside it, and otherwise reads the file with the saved
+  pages and removed-page markers of a transaction that never reached its commit. When that transaction removed the file's last pages
+  and left the page before them unchanged, the loaded length ends on that whole page. Before 3.3.1 it took the length of the file's
+  own partial last page for it, so finishing the commit cut the file short.
 - **Markers.** The marker repository forgets a marker only when its file is gone, so what it knows always matches the folder.
 - **Dispose.** Disposing releases the file and the markers' folder also when its flush or rollback is refused, and throws the refusal
   afterwards. A failed constructor that loads the file releases it too. A `FileTransaction` delists and closes every file even when

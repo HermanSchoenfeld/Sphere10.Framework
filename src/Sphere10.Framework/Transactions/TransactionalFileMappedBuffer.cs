@@ -104,9 +104,12 @@ public sealed class TransactionalFileMappedBuffer : TransactionalFileMappedListB
 
 		var lastPageLength = 0L;
 		if (PageMarkerRepo.Contains(PageMarkerType.UncommittedPage, lastLogicalPageNumber)) {
-			lastPageLength = Tools.FileSystem.GetFileSize(PageMarkerRepo.GetMarkerFilename(highestChangedPageNumber, PageMarkerType.UncommittedPage));
+			lastPageLength = Tools.FileSystem.GetFileSize(PageMarkerRepo.GetMarkerFilename(lastLogicalPageNumber, PageMarkerType.UncommittedPage));
+		} else if (lastLogicalPageNumber < committedPageCount - 1) {
+			// The pages after it were removed and it is unchanged, so it is a whole page of the file and not the file's own, possibly partial, last page
+			lastPageLength = PageSize;
 		} else {
-			var remainder = (int)Stream.Length % PageSize;
+			var remainder = Stream.Length % PageSize;
 			lastPageLength = remainder == 0 ? PageSize : remainder;
 		}
 

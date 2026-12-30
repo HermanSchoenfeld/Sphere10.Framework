@@ -1033,6 +1033,72 @@ public class TransactionalFileMappedBufferTests {
 
 	#endregion
 
+	#region Reload after removed pages
+
+	/// <summary>
+	/// A commit that removed the file's last pages, and that a process ended after it recorded the commit and before it resized the file, is finished by
+	/// loading with every byte of the page that became the last one, which the transaction never changed.
+	/// </summary>
+	[Test]
+	public void ExistingFile_RemoveLastPage_UnchangedPageBefore_Resume_Commit([Values(2, 17, 7173)] int pageSize) {
+		// The file ends in a partial page, after two full ones
+		var RNG = new Random(RandomSeed);
+		var originalData = RNG.NextBytes(2 * pageSize + pageSize / 2);
+		var baseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var pagesDir = Path.Combine(baseDir, Sphere10FrameworkDefaults.TransactionalPageFolder);
+		var savedPagesDir = Path.Combine(baseDir, "saved");
+		var fileName = Path.Combine(baseDir, "File.dat");
+		Tools.FileSystem.AppendAllBytes(fileName, originalData);
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectory(baseDir))) {
+			// A transaction removes the partial page, which leaves the full page before it untouched, and saves
+			using (var file = new TransactionalFileMappedBuffer(TransactionalFileDescriptor.From(fileName, pageSize, 1 * pageSize))) {
+				file.Load();
+				file.RemoveRange(2 * pageSize, pageSize / 2);
+				file.Flush();
+				Assert.That(file.Count, Is.EqualTo(2 * pageSize));
+
+				// The process ends here: what it saved beside the file is kept, because closing the file rolls the transaction back
+				Tools.FileSystem.CopyDirectory(pagesDir, savedPagesDir);
+			}
+			Tools.FileSystem.CopyDirectory(savedPagesDir, pagesDir);
+			Tools.FileSystem.DeleteDirectory(savedPagesDir);
+			var fileID = TransactionalFileMappedBuffer.ComputeFileID(fileName);
+			Tools.FileSystem.CreateBlankFile(TransactionalFileMappedBuffer.MarkerRepository.GenerateFileMarkerFileName(pagesDir, fileID, TransactionalFileMappedBuffer.FileMarkerType.Committing), true);
+
+			// Loading finishes the commit
+			using (var file = new TransactionalFileMappedBuffer(TransactionalFileDescriptor.From(fileName, pageSize, 1 * pageSize))) {
+				file.Load();
+				Assert.That(file.Count, Is.EqualTo(2 * pageSize));
+			}
+			AssertSingleFile(baseDir, fileName);
+			Assert.That(File.ReadAllBytes(fileName), Is.EqualTo(originalData.Take(2 * pageSize).ToArray()));
+		}
+	}
+
+	/// <summary>A file whose uncommitted transaction removed its last pages loads at the transaction's length, when the page that became the last one is unchanged.</summary>
+	[Test]
+	public void ExistingFile_RemoveLastPage_UnchangedPageBefore_Reload([Values(2, 17, 7173)] int pageSize) {
+		// The marker of the removed partial page waits beside the file, as a process that ended before its commit leaves it
+		var RNG = new Random(RandomSeed);
+		var originalData = RNG.NextBytes(2 * pageSize + pageSize / 2);
+		var baseDir = Tools.FileSystem.GetTempEmptyDirectory(true);
+		var pagesDir = Path.Combine(baseDir, Sphere10FrameworkDefaults.TransactionalPageFolder);
+		var fileName = Path.Combine(baseDir, "File.dat");
+		Tools.FileSystem.AppendAllBytes(fileName, originalData);
+		using (Tools.Scope.ExecuteOnDispose(() => Tools.FileSystem.DeleteDirectory(baseDir))) {
+			var fileID = TransactionalFileMappedBuffer.ComputeFileID(fileName);
+			Tools.FileSystem.CreateBlankFile(TransactionalFileMappedBuffer.MarkerRepository.GeneratePageMarkerFileName(pagesDir, fileID, TransactionalFileMappedBuffer.PageMarkerType.DeletedMarker, 2), true);
+
+			// The two full pages read back whole
+			using var file = new TransactionalFileMappedBuffer(TransactionalFileDescriptor.From(fileName, pageSize, 1 * pageSize));
+			file.Load();
+			Assert.That(file.Count, Is.EqualTo(2 * pageSize));
+			Assert.That(file.ReadSpan(pageSize, pageSize).ToArray(), Is.EqualTo(originalData.Skip(pageSize).Take(pageSize).ToArray()));
+		}
+	}
+
+	#endregion
+
 
 }
 
