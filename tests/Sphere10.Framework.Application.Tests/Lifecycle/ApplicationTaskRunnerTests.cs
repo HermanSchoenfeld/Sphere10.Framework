@@ -42,7 +42,7 @@ public class ApplicationTaskRunnerTests {
 		};
 		Tools.Application.ExecuteInitializers(tasks, logger, (title, message, completed, total, percent) => progress.Add((title, message, completed, total, percent)));
 		Assert.That(progress, Has.Count.EqualTo(6));
-		Assert.That(progress.All(item => item.Title == "Initializing" && item.Message == nameof(RecordingInitializer) && item.Total == 3), Is.True);
+		Assert.That(progress.All(item => item.Title == "Initializing" && item.Message == "Recording" && item.Total == 3), Is.True);
 		Assert.That(progress.Select(item => item.Completed), Is.Ordered);
 		Assert.That(progress.First().Completed, Is.Zero);
 		Assert.That(progress.Last().Completed, Is.EqualTo(3));
@@ -87,7 +87,7 @@ public class ApplicationTaskRunnerTests {
 			new RecordingFinalizer(() => calls.Add("second"), -100)
 		};
 		Tools.Application.ExecuteFinalizers(tasks, logger, (_, message, completed, total, percent) => {
-			Assert.That(message, Is.EqualTo(nameof(RecordingFinalizer)));
+			Assert.That(message, Is.EqualTo("Recording"));
 			progress.Add((completed, total, percent));
 		});
 		Assert.That(calls, Is.EqualTo(new[] { "first", "second" }), "Finalizer priorities have never changed their registration order.");
@@ -160,6 +160,16 @@ public class ApplicationTaskRunnerTests {
 	}
 
 	[Test]
+	public void ATaskCaptionIsItsDescriptionOrItsTypeNameInWords() {
+		Assert.That(Tools.Application.GetLifecycleTaskCaption(new RecordingInitializer(() => { })), Is.EqualTo("Recording"));
+		Assert.That(Tools.Application.GetLifecycleTaskCaption(new RecordingFinalizer(() => { })), Is.EqualTo("Recording"));
+		Assert.That(Tools.Application.GetLifecycleTaskCaption(new UserDataFolderInitializer()), Is.EqualTo("User Data Folder"));
+		Assert.That(Tools.Application.GetLifecycleTaskCaption(new DescribedInitializer()), Is.EqualTo("Signing in"));
+		Assert.That(Tools.Application.GetLifecycleTaskCaption(new Initializer()), Is.EqualTo("Initializer"));
+		Assert.That(() => Tools.Application.GetLifecycleTaskCaption(null), Throws.ArgumentNullException);
+	}
+
+	[Test]
 	public void EmptyInventoriesDoNotEmitTaskProgressOrLogs() {
 		var logger = new RecordingLogger();
 		var progressCount = 0;
@@ -167,6 +177,22 @@ public class ApplicationTaskRunnerTests {
 		Tools.Application.ExecuteFinalizers(Array.Empty<IApplicationFinalizer>(), logger, (_, _, _, _, _) => progressCount++);
 		Assert.That(progressCount, Is.Zero);
 		Assert.That(logger.Messages, Is.Empty);
+	}
+
+	private sealed class UserDataFolderInitializer : SyncApplicationInitializerBase {
+		public override void Initialize() {
+		}
+	}
+
+	[System.ComponentModel.Description("Signing in")]
+	private sealed class DescribedInitializer : SyncApplicationInitializerBase {
+		public override void Initialize() {
+		}
+	}
+
+	private sealed class Initializer : SyncApplicationInitializerBase {
+		public override void Initialize() {
+		}
 	}
 
 	private sealed class RecordingInitializer : SyncApplicationInitializerBase {

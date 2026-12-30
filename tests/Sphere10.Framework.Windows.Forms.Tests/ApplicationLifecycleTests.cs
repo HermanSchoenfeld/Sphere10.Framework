@@ -117,7 +117,7 @@ public class ApplicationLifecycleTests {
 					if (showSplash) {
 						var splash = System.Windows.Forms.Application.OpenForms.OfType<SplashScreen>().Single(candidate => candidate.Visible);
 						Assert.That(GetLabel(splash, "_titleLabel").Text, Is.EqualTo("Initializing"));
-						Assert.That(GetLabel(splash, "_subTitleLabel").Text, Is.EqualTo(typeof(CallbackInitializer).ToStringCS()));
+						Assert.That(GetLabel(splash, "_subTitleLabel").Text, Is.EqualTo("Callback"), "The splash names the task in words, not by its type.");
 					}
 					root.Logger.Info("Global task uses the executing application logger");
 				}));
