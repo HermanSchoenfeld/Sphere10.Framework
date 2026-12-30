@@ -23,6 +23,9 @@ public interface IVisualGridColumn {
 	/// <summary>Optional image scaling; null retains the original image dimensions.</summary>
 	Sphere10.Framework.ResizeMethod? ImageResizeMethod => null;
 
+	/// <summary>Presentation flags of the column, such as <see cref="VisualGridColumnTraits.RightAligned"/>; none by default.</summary>
+	VisualGridColumnTraits Traits => VisualGridColumnTraits.None;
+
 	/// <summary>Stable preference identity; property and sort names provide the normal fallback.</summary>
 	string PreferenceKey => PropertyName ?? SortName;
 

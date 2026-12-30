@@ -339,12 +339,7 @@ public partial class BlockMainForm : MainForm, IBlockManager {
 			TextAlign = ContentAlignment.TopLeft,
 			UseVisualStyleBackColor = false
 		};
-		if (item is not IWinFormsScreenMenuItem) {
-			// The generated link owns only its underline font; the command retains its image.
-			var font = new Font(taskItem.Font, FontStyle.Underline);
-			taskItem.Font = font;
-			taskItem.Disposed += (_, _) => font.Dispose();
-		}
+		// A command reads like a screen item: neither is underlined.
 		taskItem.Click += (_, _) => ExecuteMenuItem(item);
 		return taskItem;
 	}

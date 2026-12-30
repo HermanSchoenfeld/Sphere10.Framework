@@ -45,6 +45,7 @@ its related state and operations.
 | [`IVisualGrid`](IVisualGrid.cs) | interface | Non-generic grid contract for title, capabilities, column bindings, data source assignment and entity refresh. |
 | [`IVisualGridArrayController`](IVisualGridArrayController.cs) | interface | Non-generic array controller contract with row count, refresh, default sort and row capture. |
 | [`IVisualGridColumn`](IVisualGridColumn.cs) | interface | Column binding contract for value access, display type, editing, drop-down items, buttons, sorting and image layout. |
+| [`VisualGridColumnTraits`](VisualGridColumnTraits.cs) | enum | Presentation flags of a column: `RightAligned` ends its cell text at the right edge of the cell. |
 | [`VisualGridArrayController<T>`](VisualGridArrayController.cs) | class | Publishes collected or projected typed rows to a grid through an array store and keeps selection by identity. |
 | [`VisualGridColumn<TEntity>`](VisualGridColumn.cs) | class | Configurable typed column binding with getters, setters, display type, sort name, references and button callbacks. |
 | [`VisualGridColumnsEditor`](VisualGridColumnsEditor.cs) | internal class | Collection editor for a grid's fixed columns that edits order, visibility, width and stretch without adding or removing columns. Options and the grid's Columns command both open it. |
@@ -71,9 +72,24 @@ its related state and operations.
 | [`VisualGridDetailBase`](VisualGridDetailBase.cs) | abstract class | Base for one owned detail surface that applies prepared values on the UI thread and keeps child selection. |
 | [`VisualGridDetailContext`](VisualGridDetailContext.cs) | class | Resolved node, payload and owned child-view context passed to the presentation factory. |
 
+## Column widths and alignment
+
+Natural sizing gives a column the width of its header and of the widest value among the rows shown, plus a gap of 6 logical pixels so that a value does not touch the next column. `MinimumWidth` and `MaximumWidth` bound that width, a width the user dragged or set in **Manual width** replaces it, and spare room is shared between the columns marked `ExpandsToFit`.
+
+Columns are sized again as other rows come into view, and then they only grow: a column keeps the width earlier rows gave it when the rows now shown need less, so widths do not jump from page to page. A grid of ordinary cells measures on every publication. A grid that prepares read-only cells in the background, which a live screen refreshes every second, measures again only for another page, search, order or page size, or when a column shows a longer text than it was sized for. Assigning other columns, a font or display-scale change and the internal `AutoSizeCells` start from the natural widths again.
+
+`Traits` holds a column's presentation flags (`VisualGridColumnTraits`). `RightAligned` ends the cell text at the right edge of the cell, as amounts and counts usually read; no column is right-aligned unless it says so, whatever its display type. The column's gap is then at its right, and its header stays at the left.
+
+```csharp
+new VisualGridColumn<Invoice> {
+	ColumnName = "Total", DisplayType = VisualGridCellDisplayType.Currency, DataType = typeof(decimal),
+	PropertyValue = invoice => invoice.Total, Traits = VisualGridColumnTraits.RightAligned
+}
+```
+
 ## Columns command
 
-`EnableColumnsCommand` (off by default) adds **Columns...** to the grid's right-click menus: on a column header, on a row and on the empty area below the rows. It opens the column editor that a screen's Options page shows for the grid's `Columns` setting: the members list with up and down buttons, and **Hidden**, **Manual width** and **Stretch to fit** for the selected column. Columns cannot be added or removed there.
+`EnableColumnsCommand` (off by default) adds **Columns...** to the grid's right-click menus: on a column header, on a row and on the empty area below the rows. It opens the column editor that a screen's Options page shows for the grid's `Columns` setting: the members list with up and down buttons, and **Hidden**, **Manual width** and **Stretch to fit** for the selected column. Columns cannot be added or removed there. The members list takes its row height from the font the dialog is shown with, so names fit their rows at every display scale.
 
 A row's menu lists **Columns...** after the row commands (`SetRowCommands`) or after Deselect, Edit and Delete. A `VisualGridConfigurationContextMenu` header menu lists it first, above Save configuration and Restore defaults; any other `HeaderContextMenuStrip` is left as it is, so its header offers only that menu's own commands. A grid that shows another grid's columns (`ColumnLayoutSource`), such as a child table, does not offer the command.
 

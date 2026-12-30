@@ -24,7 +24,7 @@ public static class FormMarkupSnippets {
 		new("Text Box", "<TextBox id=\"Text\" label=\"Text\" />") { Symbol = '\uE8AC' },
 		new("Email Box", "<EmailBox id=\"Email\" label=\"Email\" />") { Symbol = '\uE715' },
 		new("Phone Box", "<PhoneBox id=\"Phone\" label=\"Phone\" />") { Symbol = '\uE717' },
-		new("Url Box", "<UrlBox id=\"Website\" label=\"Website\" />") { Symbol = '\uE71B' },
+		new("URL Box","<UrlBox id=\"Website\" label=\"Website\" />") { Symbol = '\uE71B' },
 		new("Number Box", "<NumberBox id=\"Number\" label=\"Number\" />") { Symbol = '\uE8EF' },
 		new("Date Box", "<DateBox id=\"Date\" label=\"Date\" />") { Symbol = '\uE787' },
 		new("Time Box", "<TimeBox id=\"Time\" label=\"Time\" />") { Symbol = '\uE823' },

@@ -32,6 +32,8 @@ public partial class VisualGrid {
 
 	private readonly Dictionary<IVisualGridColumn, SourceGrid.Cells.Views.Cell> _imageCellViews = new();
 
+	private readonly Dictionary<IVisualGridColumn, SourceGrid.Cells.Views.Cell> _rightAlignedCellViews = new();
+
 	private ActionCache<StyledViewKey, StyledCellView> _rowCellViews;
 
 	#endregion
@@ -61,6 +63,7 @@ public partial class VisualGrid {
 				else
 					RestoreColumnPreferences(_preferences?.Columns);
 				_imageCellViews.Clear();
+				_rightAlignedCellViews.Clear();
 				ResetRowHeightMeasurements();
 				if (_sortColumnName == null)
 					return;
@@ -253,7 +256,8 @@ public partial class VisualGrid {
 		} else
 			cell = CreateEmptyCell();
 
-		if (column.DisplayType == VisualGridCellDisplayType.Image)
+		// A check box, button or other cell with a view of its own keeps it; only the standard text view and images follow the column.
+		if (column.DisplayType == VisualGridCellDisplayType.Image || ReferenceEquals(cell.View, SourceGrid.Cells.Views.Cell.Default))
 			cell.View = GetColumnCellView(column);
 		ConfigureCellInteraction(cell, column, entity);
 		return cell;
@@ -262,7 +266,7 @@ public partial class VisualGrid {
 	private SourceGrid.Cells.Views.Cell GetColumnCellView(IVisualGridColumn column) {
 		var standard = SourceGrid.Cells.Views.Cell.Default;
 		if (column.DisplayType != VisualGridCellDisplayType.Image)
-			return standard;
+			return column.Traits.HasFlag(VisualGridColumnTraits.RightAligned) ? GetRightAlignedCellView(column, standard) : standard;
 		Guard.Argument(Enum.IsDefined(column.ImageAlignment), nameof(column.ImageAlignment), "Select a supported image alignment.");
 		Guard.Argument(!column.ImageResizeMethod.HasValue || Enum.IsDefined(column.ImageResizeMethod.Value), nameof(column.ImageResizeMethod), "Select a supported image resize method.");
 		if (!_imageCellViews.TryGetValue(column, out var view) || view.ElementImage is not Sphere10.Framework.Windows.Forms.Drawing.VisualElements.Image) {
@@ -297,6 +301,29 @@ public partial class VisualGrid {
 		var image = (Sphere10.Framework.Windows.Forms.Drawing.VisualElements.Image)view.ElementImage;
 		image.ResizeMethod = column.ImageResizeMethod;
 		image.ResizeAlignment = column.ImageAlignment;
+		return view;
+	}
+
+	// One view per right-aligned column, like an image column's. Its right padding holds the column gap, so the text keeps off the
+	// next column; the gap of other columns is added to their measured width instead (see SizeBoundColumns).
+	private SourceGrid.Cells.Views.Cell GetRightAlignedCellView(IVisualGridColumn column, SourceGrid.Cells.Views.Cell standard) {
+		if (!_rightAlignedCellViews.TryGetValue(column, out var view)) {
+			view = new SourceGrid.Cells.Views.Cell {
+				Font = standard.Font,
+				ForeColor = standard.ForeColor,
+				BackColor = standard.BackColor,
+				Border = standard.Border,
+				WordWrap = standard.WordWrap,
+				TrimmingMode = standard.TrimmingMode,
+				TextAlignment = System.Drawing.ContentAlignment.MiddleRight,
+				ElementsDrawMode = standard.ElementsDrawMode,
+				ElementText = standard.ElementText
+			};
+			_rightAlignedCellViews[column] = view;
+		}
+		var padding = new Sphere10.Framework.Drawing.Padding(standard.Padding.Left, standard.Padding.Right + ColumnGapPixels, standard.Padding.Top, standard.Padding.Bottom);
+		if (!view.Padding.Equals(padding))
+			view.Padding = padding;
 		return view;
 	}
 

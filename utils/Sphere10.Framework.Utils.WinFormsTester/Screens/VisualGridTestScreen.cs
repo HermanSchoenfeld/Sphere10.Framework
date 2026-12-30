@@ -92,6 +92,7 @@ public partial class VisualGridTestScreen : ApplicationScreen {
 				DataType = typeof(decimal),
 				PropertyValue = e => e.Salary,
 				DisplayType = VisualGridCellDisplayType.Currency,
+				Traits = VisualGridColumnTraits.RightAligned,
 				CanEditCell = true,
 				SetPropertyValue = (e, o) => e.Salary = (decimal)o
 			},

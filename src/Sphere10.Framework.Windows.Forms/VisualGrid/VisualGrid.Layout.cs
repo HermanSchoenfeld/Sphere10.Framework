@@ -25,6 +25,15 @@ public partial class VisualGrid {
 
 	private const int _defaultRowHeight = 24;
 
+	// The room, in logical pixels, natural sizing leaves after a column's widest text, so that it does not touch the next column's.
+	private const int LogicalColumnGap = 6;
+
+	// The query whose rows the columns were last sized for, and the longest text each column then showed. Another page, search or order,
+	// or a longer text in a refreshed page, sizes the columns again, and they only grow.
+	private (string Search, int Page, int PageSize, string Sort, SortDirection Direction) _sizedQuery;
+
+	private int[] _sizedTextLengths = Array.Empty<int>();
+
 	private bool _layingOutPageBar;
 
 	private bool _sizingColumns;
@@ -326,7 +335,9 @@ public partial class VisualGrid {
 			RefreshAutoPageSize(true);
 	}
 
-	private void SizeBoundColumns() {
+	/// <summary>Gives the columns their natural widths for the rows shown. With <paramref name="growOnly"/> a column keeps the width
+	/// earlier rows gave it when the rows shown need less.</summary>
+	private void SizeBoundColumns(bool growOnly = false) {
 		if (ApplySharedColumnGeometry()) {
 			SizeBoundRows();
 			return;
@@ -336,6 +347,7 @@ public partial class VisualGrid {
 		_sizingColumns = true;
 		using (Tools.Scope.ExecuteOnDispose(() => _sizingColumns = false)) {
 			_grid.AutoStretchColumnsToFitWidth = false;
+			var earlier = growOnly && _sizedColumnBindings == _columnsBindings && _columnMinimumWidths.Length == _grid.ColumnsCount ? _columnMinimumWidths : null;
 			_sizedColumnBindings = _columnsBindings;
 			_columnsSizedFromData = _rowToEntityMap.Count > 0;
 			_columnMinimumWidths = new int[_grid.ColumnsCount];
@@ -345,13 +357,23 @@ public partial class VisualGrid {
 			for (var column = 0; column < _grid.ColumnsCount; column++) {
 				if (_columnWidthOverrides.TryGetValue(_columnsBindings[column], out var manual))
 					_grid.Columns[column].Width = manual;
-				else
-					_grid.Columns[column].Width = BoundNaturalWidth(_columnsBindings[column], _grid.Columns[column].Width);
+				else {
+					var natural = BoundNaturalWidth(_columnsBindings[column], _grid.Columns[column].Width + GetColumnGap(_columnsBindings[column]));
+					_grid.Columns[column].Width = earlier != null ? Math.Max(natural, earlier[column]) : natural;
+				}
 				_columnMinimumWidths[column] = _grid.Columns[column].Width;
 			}
 			StretchColumnsToViewport();
 		}
 	}
+
+	// The column gap at this control's DPI.
+	private int ColumnGapPixels => LogicalToDeviceUnits(LogicalColumnGap);
+
+	// The gap natural sizing adds to a column's measured width. A right-aligned column holds its gap in its view's padding, where it
+	// is already measured, and an image needs none.
+	private int GetColumnGap(IVisualGridColumn column)
+		=> column.DisplayType == VisualGridCellDisplayType.Image || column.Traits.HasFlag(VisualGridColumnTraits.RightAligned) ? 0 : ColumnGapPixels;
 
 	// A natural width within the column's declared minimum and maximum, in device pixels.
 	private int BoundNaturalWidth(IVisualGridColumn column, int width) {
@@ -403,14 +425,15 @@ public partial class VisualGrid {
 
 	/// <summary>Measures the published prepared cells natively, retrying while only their layout inputs change.</summary>
 	/// <returns>False when a superseding binding or query interrupted the measurement.</returns>
-	private async Task<bool> SettlePreparedGeometryAsync(BindingQuery query, PreparedPage page, int acceptedVersion, bool sizeColumns) {
+	private async Task<bool> SettlePreparedGeometryAsync(BindingQuery query, PreparedPage page, int acceptedVersion, ColumnSizing sizing) {
+		var sizeColumns = sizing != ColumnSizing.None;
 		bool AcceptedBindingIsCurrent()
 			=> !IsDisposed && !Disposing && query.IsCurrent(this) && _bindingVersion == acceptedVersion && PreparedFormatsAreCurrent(query.Columns, page.Formats);
 
 		// A resize or font change invalidates native measurements, not the accepted data.
 		// Retry geometry over those same cells; only a changed query may read and prepare another page.
 		while (AcceptedBindingIsCurrent()) {
-			var sized = sizeColumns ? await SizeBoundColumnsAsync(AcceptedBindingIsCurrent) : await SizeBoundRowsAsync(AcceptedBindingIsCurrent);
+			var sized = sizeColumns ? await SizeBoundColumnsAsync(AcceptedBindingIsCurrent, sizing == ColumnSizing.Grow) : await SizeBoundRowsAsync(AcceptedBindingIsCurrent);
 			if (sized)
 				break;
 		}
@@ -425,10 +448,11 @@ public partial class VisualGrid {
 
 	// Measure columns and rows in bounded UI batches, accepting only the captured native layout.
 	/// <summary>Measures native column batches while retaining the owner thread's dispatcher.</summary>
-	private async Task<bool> SizeBoundColumnsAsync(Func<bool> isCurrent) {
+	private async Task<bool> SizeBoundColumnsAsync(Func<bool> isCurrent, bool growOnly) {
 		if (ApplySharedColumnGeometry())
 			return await SizeBoundRowsAsync(isCurrent);
 		var columns = _columnsBindings;
+		var earlier = growOnly && _sizedColumnBindings == columns && _columnMinimumWidths.Length == _grid.ColumnsCount ? (int[])_columnMinimumWidths.Clone() : null;
 		var widths = Enumerable.Range(0, _grid.ColumnsCount).Select(column => _grid.Columns[column].Width).ToArray();
 		var geometryWidths = (int[])widths.Clone();
 		var rowCount = _grid.RowsCount;
@@ -471,10 +495,16 @@ public partial class VisualGrid {
 						continue;
 					if (_columnWidthOverrides.ContainsKey(columns[column]))
 						break;
-					width = Math.Max(width, _grid.Columns.MeasureColumnWidth(column, false, row, row));
+					width = Math.Max(width, _grid.Columns.MeasureColumnWidth(column, false, row, row) + GetColumnGap(columns[column]));
 					yield return true;
 				}
-				width = _columnWidthOverrides.TryGetValue(columns[column], out var manualWidth) ? manualWidth : BoundNaturalWidth(columns[column], width);
+				if (_columnWidthOverrides.TryGetValue(columns[column], out var manualWidth))
+					width = manualWidth;
+				else {
+					width = BoundNaturalWidth(columns[column], width);
+					if (earlier != null)
+						width = Math.Max(width, earlier[column]);
+				}
 				_grid.Columns.SetWidth(column, width);
 				widths[column] = geometryWidths[column] = _grid.Columns[column].Width;
 			}
@@ -691,7 +721,7 @@ public partial class VisualGrid {
 				return new VisualGridRowMeasurements.Signature(-1, false);
 			var cellView = cell.View is VisualGridDetailCellView detailView ? detailView.Prototype : (SourceGrid.Cells.Views.Cell)cell.View;
 			if (cellView != view && (cellView.WordWrap || !Equals(cellView.Font, view.Font) || !ReferenceEquals(cellView.Border, view.Border)
-				|| cellView.Padding.Left != view.Padding.Left || cellView.Padding.Right != view.Padding.Right
+				// Only the padding above and below changes a single-line row's height; a right-aligned column's view is wider at the right.
 				|| cellView.Padding.Top != view.Padding.Top || cellView.Padding.Bottom != view.Padding.Bottom
 				|| cellView.ElementsDrawMode != view.ElementsDrawMode || cellView.ElementText != view.ElementText))
 				return new VisualGridRowMeasurements.Signature(-1, false);

@@ -24,7 +24,7 @@ toolStrip.Items.Add(copy);
 | [`ButtonTextBox`](ButtonTextBox.cs) | class | Text box with an embedded right-hand button and a `ButtonClick` event |
 | [`CheckedGroupBox`](CheckedGroupBox.cs) | class | Group box with a check box in its caption that can disable its children while unchecked |
 | [`CheckedListBoxEx`](CheckedListBoxEx.cs) | class | Checked list box with an after-change `ItemChecked` event and `CheckItems` by item or predicate |
-| [`ColorPicker`](ColorPicker.cs) | class | Shows the selected color and opens the native color dialog to change it |
+| [`ColorPicker`](ColorPicker.cs) | class | Shows the selected color and opens the native color dialog to change it. The caption is the color's name, or its web notation such as `#FF0000` for a color without one (`GetColorCaption`) |
 | [`DecimalBox`](DecimalBox.cs) | class | `NumericBoxBase<decimal>` editor for decimal values |
 | [`EditableControl`](EditableControl.cs) | class | User control base that draws a themed edit border and lays out content beside an optional button |
 | [`FlagsCheckedListBox`](FlagsCheckedListBox.cs) | class | Checked list box bound to a flags `EnumType` whose checks combine into `SelectedEnum` |

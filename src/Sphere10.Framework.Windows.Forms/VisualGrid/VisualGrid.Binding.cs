@@ -515,8 +515,8 @@ public partial class VisualGrid {
 		// Publish the accepted rows, then settle prepared geometry over those same cells. Settling yields to the message loop between its
 		// sizing steps; the grid keeps showing its previous frame meanwhile and paints the settled page once.
 		using (_grid.SuspendPainting()) {
-			var sizeColumns = PublishPage(query, page);
-			if (page.Prepared != null && !await SettlePreparedGeometryAsync(query, page, _bindingVersion, sizeColumns))
+			var sizing = PublishPage(query, page);
+			if (page.Prepared != null && !await SettlePreparedGeometryAsync(query, page, _bindingVersion, sizing))
 				return !IsDisposed && !Disposing;
 			_bottomPanel.PerformLayout();
 		}
@@ -594,8 +594,8 @@ public partial class VisualGrid {
 	}
 
 	/// <summary>Publishes an accepted page's totals, rows and selection on the owner thread.</summary>
-	/// <returns>True when the published columns still need their natural sizing.</returns>
-	private bool PublishPage(BindingQuery query, PreparedPage page) {
+	/// <returns>The sizing the published columns still need.</returns>
+	private ColumnSizing PublishPage(BindingQuery query, PreparedPage page) {
 		var columns = query.Columns;
 		var pageSize = query.PageSize;
 		var data = page.Data ??= page.Read.Items.ToArray();
@@ -620,7 +620,26 @@ public partial class VisualGrid {
 
 		// Grid header
 		_titleLabel.Text = GridTitle;
-		var sizeColumns = _sizedColumnBindings != columns || !_columnsSizedFromData && data.Length > 0;
+		var sizing = _sizedColumnBindings != columns || !_columnsSizedFromData && data.Length > 0 ? ColumnSizing.Natural : ColumnSizing.None;
+
+		// Columns sized for earlier rows grow for the rows now shown. Ordinary cells are measured on every publication; prepared cells,
+		// which a live screen publishes every second, only for another page, search or order, or when a column's text became longer.
+		var sizedQuery = (query.SearchText, resultPage, pageSize, query.SortColumnName, query.SortDirection);
+		var textLengths = page.Prepared != null ? GetLongestTextLengths(page.Prepared, columns.Length) : Array.Empty<int>();
+		var sameColumns = textLengths.Length == _sizedTextLengths.Length;
+		var longerText = !sameColumns;
+		for (var column = 0; !longerText && column < textLengths.Length; column++)
+			longerText = textLengths[column] > _sizedTextLengths[column];
+		if (sizing == ColumnSizing.None && data.Length > 0 && (page.Prepared == null || sizedQuery != _sizedQuery || longerText))
+			sizing = ColumnSizing.Grow;
+		if (sizing != ColumnSizing.None) {
+			if (sizing == ColumnSizing.Grow && sameColumns)
+				for (var column = 0; column < textLengths.Length; column++)
+					textLengths[column] = Math.Max(textLengths[column], _sizedTextLengths[column]);
+			_sizedQuery = sizedQuery;
+			_sizedTextLengths = textLengths;
+		}
+		var sizeColumns = sizing != ColumnSizing.None;
 
 		// SourceGrid already buffers painting. WM_SETREDRAW would remove WS_VISIBLE and make native clicks miss these committed rows.
 		// Keep its HWND visible while synchronously publishing cells, and defer layout until the publication is complete.
@@ -665,7 +684,7 @@ public partial class VisualGrid {
 					InitializeGridSelectionMode();
 					HighlightSelectedEntity();
 					if (page.Prepared == null && sizeColumns) {
-						SizeBoundColumns();
+						SizeBoundColumns(sizing == ColumnSizing.Grow);
 						RememberRowHeightGeometry();
 					} else if (page.Prepared == null)
 						SizeBoundRows();
@@ -684,12 +703,33 @@ public partial class VisualGrid {
 					NotifyEntitySelected(publishedSelection);
 			}
 		}
-		return sizeColumns;
+		return sizing;
+	}
+
+	// The longest prepared text of each column in a page.
+	private static int[] GetLongestTextLengths(VisualGridPreparedValue[][] rows, int columns) {
+		var lengths = new int[columns];
+		foreach (var row in rows)
+			for (var column = 0; column < columns && column < row.Length; column++)
+				lengths[column] = Math.Max(lengths[column], row[column].DisplayText?.Length ?? 0);
+		return lengths;
 	}
 
 	#endregion
 
 	#region Inner Types
+
+	/// <summary>What a published page asks of the column widths.</summary>
+	private enum ColumnSizing {
+		/// <summary>The columns keep their widths.</summary>
+		None,
+
+		/// <summary>The columns take the widths their header and the rows shown need.</summary>
+		Natural,
+
+		/// <summary>As <see cref="Natural"/>, but a column keeps the width earlier rows gave it when the rows shown need less.</summary>
+		Grow
+	}
 
 	/// <summary>The query inputs captured before a page read. A later difference supersedes that read's result.</summary>
 	private sealed class BindingQuery {

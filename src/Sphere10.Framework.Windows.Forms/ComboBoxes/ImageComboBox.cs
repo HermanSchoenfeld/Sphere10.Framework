@@ -363,6 +363,10 @@ public class ImageComboBox : CustomComboBox {
 		// Applies the owner's current font to the native list after the owner's font or DPI changed.
 		public void FollowOwnerFont() => OnFontChanged(EventArgs.Empty);
 
+		// A tile's caption is one line cut with an ellipsis, so a choice without a tool tip of its own shows its whole caption as one.
+		private static string GetTileToolTip(ImageComboBoxItem choice)
+			=> !string.IsNullOrEmpty(choice.ToolTipText) ? choice.ToolTipText : choice.Text ?? string.Empty;
+
 		// Rebuilds the tiles, grouping them by caption in first-appearance order when any choice names a group.
 		public void SetTiles(ImageComboBoxItem[] choices) {
 			BeginUpdate();
@@ -373,7 +377,7 @@ public class ImageComboBox : CustomComboBox {
 			ShowGroups = Array.Exists(choices, choice => !string.IsNullOrEmpty(choice.Group));
 			var groups = new Dictionary<string, ListViewGroup>(StringComparer.Ordinal);
 			foreach (var choice in choices) {
-				var tile = new ListViewItem(choice.Text ?? string.Empty) { Tag = choice, ToolTipText = choice.ToolTipText ?? string.Empty };
+				var tile = new ListViewItem(choice.Text ?? string.Empty) { Tag = choice, ToolTipText = GetTileToolTip(choice) };
 				if (ShowGroups) {
 					var caption = choice.Group ?? string.Empty;
 					if (!groups.TryGetValue(caption, out var group)) {

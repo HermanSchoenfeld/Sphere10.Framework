@@ -2,7 +2,7 @@
 
 Combo box controls with placeholders and validation, custom drop-down content, enum binding and image tile choices.
 
-`ComboBoxEx` is the common base. It adds placeholder text, an optional `IValidator` and a typed `Value`. `CustomComboBox` replaces the native list with any `DropDownControl`, shown in a resizable popup from [DropDown](../DropDown/README.md). `EnumComboBox` fills itself from an enum type, with an optional empty option, filter and ignore list. `ImageComboBox` builds on `CustomComboBox` and shows `ImageComboBoxItem` choices as a tile picker.
+`ComboBoxEx` is the common base. It adds placeholder text, an optional `IValidator` and a typed `Value`. `CustomComboBox` replaces the native list with any `DropDownControl`, shown in a resizable popup from [DropDown](../DropDown/README.md). `EnumComboBox` fills itself from an enum type, with an optional empty option, filter and ignore list. `ImageComboBox` builds on `CustomComboBox` and shows `ImageComboBoxItem` choices as a tile picker. A tile's caption is one line, cut with an ellipsis when it is wider than the tile; a choice without a tool tip of its own shows its whole caption as the tool tip.
 
 Plain `ComboBox` helpers such as `TrySelectByText` live in `ComboBoxExtensions` in [Extensions](../Extensions/README.md).
 

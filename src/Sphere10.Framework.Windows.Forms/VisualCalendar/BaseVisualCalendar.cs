@@ -401,6 +401,9 @@ public partial class BaseVisualCalendar : UserControlEx {
 			if (minColumnWidth > 0)
 				_grid.Columns[index].MinimalWidth = minColumnWidth;
 			_grid.Columns[index].AutoSizeMode = SourceGrid.AutoSizeMode.EnableStretch;
+			// A column kept from the last binding starts again from its narrowest width, so the stretch shares the room evenly.
+			// Without this a column widened while a search showed few columns stays that wide when the search is cleared.
+			_grid.Columns[index].Width = minColumnWidth > 0 ? minColumnWidth : _grid.DefaultWidth;
 		}
 		var rowHeaders = (
 			from rowNumber in Enumerable.Range(0, dataSourceRowCount)
@@ -428,6 +431,14 @@ public partial class BaseVisualCalendar : UserControlEx {
 			var wholeHourSlots = ViewModel.TimeView != TimePeriodType.Monthly && rowHeaders.All(rowHeader => rowHeader.Count() == 1);
 			var rowIndex = rowIndexOffset;
 			foreach (var rowHeader in rowHeaders) {
+				if (ViewModel.TimeView == TimePeriodType.Monthly) {
+					// The caption above already names the month, so each row shows its day alone.
+					foreach (var day in rowHeader) {
+						_grid[rowIndex, 0] = new SourceGrid.Cells.RowHeader(day) { ColumnSpan = 2 };
+						rowIndex++;
+					}
+					continue;
+				}
 				if (wholeHourSlots) {
 					_grid[rowIndex, 0] = new SourceGrid.Cells.RowHeader($"{rowHeader.Key}:{rowHeader.Single()}") { ColumnSpan = 2 };
 					rowIndex++;
@@ -506,9 +517,13 @@ public partial class BaseVisualCalendar : UserControlEx {
 	protected virtual string GetPeriodCaption() {
 		var start = ViewModel.TimePeriodStart;
 		return ViewModel.TimeView == TimePeriodType.Monthly
-			? $"{start:MMMM}{Environment.NewLine}{start:yyyy}"
-			: $"{start.ToShortDateString()}{Environment.NewLine}{start:dddd}";
+			? $"{FitPeriodCaptionLine($"{start:MMMM}", $"{start:MMM}")}{Environment.NewLine}{start:yyyy}"
+			: $"{start.ToShortDateString()}{Environment.NewLine}{FitPeriodCaptionLine($"{start:dddd}", $"{start:ddd}")}";
 	}
+
+	/// <summary>A line of the period caption in full, or its short form when the full one is wider than the time column.</summary>
+	protected string FitPeriodCaptionLine(string full, string abbreviated)
+		=> TextRenderer.MeasureText(full, _grid.Font).Width <= 2 * RowHeaderPixels - CellTextPadding ? full : abbreviated;
 
 	#endregion
 

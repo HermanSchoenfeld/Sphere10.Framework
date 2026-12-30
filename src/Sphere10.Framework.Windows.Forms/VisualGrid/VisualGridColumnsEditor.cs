@@ -52,7 +52,23 @@ internal sealed class VisualGridColumnsEditor : ArrayEditor {
 		form.Text = "Columns";
 		form.Controls.Find("addButton", true).Single().Visible = false;
 		form.Controls.Find("removeButton", true).Single().Visible = false;
+
+		// The stock form sets the members' row height from the font it is built with. The font it is shown with can be larger, at
+		// another display scale or under an application font, and the names then overlap their rows.
+		var members = form.Controls.Find("listbox", true).OfType<ListBox>().SingleOrDefault();
+		if (members != null) {
+			form.Load += (_, _) => FitMemberRows(members);
+			members.FontChanged += (_, _) => FitMemberRows(members);
+		}
 		return form;
+	}
+
+	private static void FitMemberRows(ListBox members) {
+		if (members.DrawMode != DrawMode.OwnerDrawFixed)
+			return;
+		var height = members.Font.Height + 2 * SystemInformation.BorderSize.Height;
+		if (members.ItemHeight != height)
+			members.ItemHeight = height;
 	}
 
 	/// <summary>Column membership belongs to the screen's schema.</summary>

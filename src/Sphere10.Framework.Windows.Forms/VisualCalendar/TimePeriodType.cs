@@ -15,8 +15,8 @@ public enum TimePeriodType {
 
 	[Description("By Half Hour")] DailyHalfHourly,
 
-	[Description("By Quater Hour")] DailyQuaterHourly,
+	[Description("By Quarter Hour")] DailyQuaterHourly,
 
-	[Description("By Monthly")] Monthly
+	[Description("By Month")] Monthly
 }
 

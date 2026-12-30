@@ -46,12 +46,16 @@ public partial class ColorPicker : EditableControl {
 	}
 
 	private void PanelColorBackColorChanged(object sender, System.EventArgs args) {
-		_colorLabel.Text = _colorPanel.BackColor.Name;
+		_colorLabel.Text = GetColorCaption(_colorPanel.BackColor);
 
 		if (SelectedColorChanged != null)
 			SelectedColorChanged(this, args);
 		NotifyStateChanged();
 	}
+
+	/// <summary>A colour's name when it has one, otherwise its web notation: "#FF0000", with the opacity in front when it is not opaque.</summary>
+	public static string GetColorCaption(Color color)
+		=> color.IsNamedColor ? color.Name : color.A == 255 ? $"#{color.R:X2}{color.G:X2}{color.B:X2}" : $"#{color.A:X2}{color.R:X2}{color.G:X2}{color.B:X2}";
 
 	private void BrowseClick(object sender, System.EventArgs args) {
 		try {

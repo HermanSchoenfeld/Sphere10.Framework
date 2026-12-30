@@ -190,6 +190,11 @@ public partial class ApplicationSettingsDialog : Form {
 	}
 
 	// Do not dispose an editor while its explicitly accepted save is still running.
+	protected override void OnLoad(EventArgs e) {
+		base.OnLoad(e);
+		FitNavigationWidth();
+	}
+
 	protected override void OnFormClosing(FormClosingEventArgs e) {
 		if (_applying) {
 			e.Cancel = true;
@@ -532,6 +537,22 @@ public partial class ApplicationSettingsDialog : Form {
 		var pages = count == 1 ? "page" : "pages";
 		var editable = Policy.HasFlag(ApplicationSettingsScreenPolicy.IncludeNonEditableSettings) ? string.Empty : "editable ";
 		return $"Reset defaults for {level} “{name}”{descendants}? This affects {count} {editable}settings {pages}. Changes remain pending until Apply or OK.";
+	}
+
+	// Widens the navigation pane to its longest caption, up to half the dialog, so that the tree does not scroll sideways.
+	private void FitNavigationWidth() {
+		if (_navigation.Nodes.Count == 0)
+			return;
+		var firstLeft = _navigation.Nodes[0].Bounds.Left;
+		var widest = 0;
+		foreach (var node in EnumerateNodes(_navigation.Nodes))
+			widest = Math.Max(widest, firstLeft + node.Level * _navigation.Indent + TextRenderer.MeasureText(node.Text, _navigation.Font).Width);
+		// The tree is narrower than its panel by its borders and margins, so the room it lacks is added to the panel.
+		PerformLayout();
+		var lacking = widest + SystemInformation.VerticalScrollBarWidth + 2 * SystemInformation.Border3DSize.Width + LogicalToDeviceUnits(8) - _navigation.Width;
+		var limit = Math.Min(_split.Width / 2, _split.Width - _split.Panel2MinSize - _split.SplitterWidth);
+		if (lacking > 0 && limit > _split.SplitterDistance)
+			_split.SplitterDistance = Math.Min(_split.SplitterDistance + lacking, limit);
 	}
 
 	// Walk the existing tree directly rather than retaining a second owner hierarchy.

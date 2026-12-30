@@ -101,25 +101,17 @@ public class DataSourceToViewModelConverter {
 		var location2 = (viewModel.AppointmentDataObject.LocationPart2 ?? string.Empty).Replace(Environment.NewLine, string.Empty);
 		var notesString = (viewModel.AppointmentDataObject.Notes ?? string.Empty).Replace(Environment.NewLine, string.Empty);
 
-		bool bold = false;
-		var string1 = string.Empty;
-		var string2 = string.Empty;
-		if (!string.IsNullOrEmpty(subjectString)) {
-			string1 = subjectString;
-			bold = true;
-		} else if (!string.IsNullOrEmpty(location1)) {
-			string1 = location1;
-			string2 = location2;
-		} else {
-			string1 = notesString;
-		}
+		// The same order as the taller layouts, cut to the rows the block has: a block of two or three rows shows its location
+		// or notes under the subject.
+		var stringStack = new List<string>();
+		foreach (var text in new[] { subjectString, location1, location2, notesString })
+			if (!string.IsNullOrEmpty(text))
+				stringStack.Add(text);
 
-		cells[0].Text = string1;
-		if (bold)
+		for (var i = 0; i < stringStack.Count && i < cells.Length; i++)
+			cells[i].Text = stringStack[i];
+		if (!string.IsNullOrEmpty(subjectString))
 			cells[0].FontStyle = FontStyle.Bold;
-
-		if (cells.Length > 1)
-			cells[1].Text = string2;
 
 		ColorCells(cells, viewModel.Color);
 	}

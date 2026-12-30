@@ -26,6 +26,9 @@ public class VisualGridColumn<TEntity> : IVisualGridColumn {
 	public VisualGridCellDisplayType DisplayType { get; set; }
 	public Sphere10.Framework.ResizeAlignment ImageAlignment { get; set; } = Sphere10.Framework.ResizeAlignment.CenterCenter;
 	public Sphere10.Framework.ResizeMethod? ImageResizeMethod { get; set; }
+
+	/// <summary>Presentation flags of the column, such as <see cref="VisualGridColumnTraits.RightAligned"/> for amounts and counts.</summary>
+	public VisualGridColumnTraits Traits { get; set; }
 	public Type DataType { get; set; }
 	public string SortName { get; set; }
 	public string PropertyName { get; set; }
