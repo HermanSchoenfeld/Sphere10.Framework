@@ -274,6 +274,17 @@ public abstract class PagedListBase<TItem> : RangedListBase<TItem>, IPagedList<T
 		NotifyAccessed();
 	}
 
+	/// <summary>
+	/// Forgets every page without deleting it: no page is notified as deleted and nothing in the store changes. The list is empty afterwards, and
+	/// a list over a store is loaded again before it is used.
+	/// </summary>
+	protected virtual void ForgetPages() {
+		UpdateVersion();
+		_pages.Clear();
+		_lastFoundPage = -1;
+		_count = 0;
+	}
+
 	public override IEnumerator<TItem> GetEnumerator() {
 		var currentVersion = Version;
 		return

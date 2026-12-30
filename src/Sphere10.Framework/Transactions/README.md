@@ -41,6 +41,38 @@ Commit and rollback contracts, nested call-context transactional scopes, and fil
 | [`TransactionalStream`](TransactionalStream.cs) | class | Loadable stream over a `TransactionalFileMappedBuffer` for a `TransactionalFileDescriptor`, which a `FileTransaction` can enlist. A rollback that shortens the file moves its position back to the end. |
 | [`TransactionalStream<TInnerStream>`](TransactionalStream.cs) | class | Stream decorator whose commit and rollback go to a supplied `ITransactionalObject`. |
 
+## Other programs and the page files
+
+A virus scanner, a search indexer or a backup may open an uncommitted page file or a marker file for a moment. The transactional file is
+built so that such a reader is either not noticed or makes the operation fail at once. It never waits for the other program and never
+tries again by itself.
+
+- **Open modes.** The buffer opens a page file for writing with `FileShare.Read`, when it first saves a page, saves it again and truncates
+  the last page. A reader that itself lets others write and delete, which is how scanners open files, therefore refuses nothing, and a
+  second writer is still refused. A reader can see a half-written page file, which means nothing without the markers and the buffer
+  that owns it.
+- **A refused save.** A reader that shares nothing refuses the open, and the save throws `IOException`. The page stays cached and dirty,
+  so `Flush()`, `Commit()` or `Rollback()` can be called again. A refused truncate also leaves the page dirty, so its file is cut to
+  size before a commit can copy it.
+- **A refused rollback.** On Windows a reader that does not share deletion stops a page file from being deleted, whatever the buffer
+  asks for. `Rollback()` then throws `AggregateException` with the refusals. The file itself was not written, the rollback's marker and
+  the page files that remain stay beside it, and the buffer is left unloaded: every other call throws `InvalidOperationException`
+  until `Rollback()` is called again and succeeds, `Load()` is called, or the file is opened again. A page file that was left is
+  therefore never taken for the uncommitted data of a later transaction.
+- **A refused commit.** A save that is refused before the commit begins leaves the buffer as it was. Once the commit's marker is
+  written, the file may hold some of the commit's pages, so a refusal (a page file that cannot be read or removed) leaves the buffer
+  unloaded with its markers. Calling `Commit()` again, `Load()`, or opening the file again finishes the commit. `Rollback()` throws
+  `InvalidOperationException` until then, because a commit that began can only be finished.
+- **Markers.** The marker repository forgets a marker only when its file is gone, so what it knows always matches the folder.
+- **Dispose.** Disposing releases the file and the markers' folder also when its flush or rollback is refused, and throws the refusal
+  afterwards. A failed constructor that loads the file releases it too. A `FileTransaction` delists and closes every file even when
+  closing one of them is refused.
+
+A caller that gets such an exception decides what to do: report it, call the same method again later, or dispose and open the file
+again. The collections, streams and [object spaces](../ObjectSpaces/README.md) over a transactional file keep their own state in
+memory, so after a refused commit or rollback dispose them and open the file again. None of this changes the file format or the
+marker files.
+
 ## Encrypted collections
 
 `EncryptedTransactionalList<T>`, `EncryptedTransactionalDictionary<TKey, TValue>` and `EncryptedTransactionalHashSet<TItem>` take the same

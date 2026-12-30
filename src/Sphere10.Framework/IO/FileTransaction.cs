@@ -251,9 +251,13 @@ public class FileTransaction : IDisposable {
 		SaveHeader();
 	}
 
+	// Every file is delisted and released, also when closing one of them is refused. The first refusal is thrown afterwards
 	private void DelistAll() {
-		foreach (var file in _enlistedFiles.Keys.ToArray())
-			DelistFile(file);
+		var exceptions = new List<Exception>();
+		foreach (var file in _enlistedFiles.Values.Select(file => file.Buffer).ToArray())
+			Tools.Exceptions.ExecuteCapturingException(() => DelistFile(file), exceptions);
+		if (exceptions.Count > 0)
+			System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
 	}
 
 	// Throws while any enlisted file has an open view, which would make that file refuse to commit or roll back

@@ -665,6 +665,73 @@ public class FlatStorageObjectSpaceTests {
 		}
 	}
 
+	/// <summary>
+	/// Another program reads the uncommitted pages without sharing deletion while the space commits, so a commit is refused once its pages
+	/// are in the file. Disposing the space releases the file, and opening it again finishes that commit: the object is there.
+	/// </summary>
+	[Test]
+	[Platform("Win")]
+	public void ACommitRefusedByAnotherProgramIsFinishedWhenTheFileIsOpenedAgain() {
+		var folder = Tools.FileSystem.GetTempEmptyDirectory(true);
+		using var cleanup = Tools.Scope.DeleteDirOnDispose(folder);
+		var path = Path.Combine(folder, "store.dat");
+		var pages = Path.Combine(folder, "pages");
+		Directory.CreateDirectory(pages);
+		var builder = CreateBuilder(null, Endianness.LittleEndian, false)
+			.UseFile(path)
+			.KeepUncommittedPagesAt(pages)
+			.WithPageSize(4096)
+			.WithMaxMemory(8192)
+			.AutoLoad();
+		using (var created = (FileObjectSpace)builder.Build()) {
+			created.Save(new Record { Id = 0, Code = "code-0" });
+			created.Commit();
+		}
+
+		using var stop = new System.Threading.CancellationTokenSource();
+		var reader = System.Threading.Tasks.Task.Run(() => {
+			while (!stop.IsCancellationRequested) {
+				foreach (var pageFile in Directory.GetFiles(pages)) {
+					try {
+						using var stream = new FileStream(pageFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+						stream.ReadByte();
+					} catch (IOException) {
+						// The file went away
+					} catch (UnauthorizedAccessException) {
+						// A file that is being deleted
+					}
+				}
+			}
+		});
+		var committed = 0L;
+		var refusedAfterItBegan = false;
+		var file = (FileObjectSpace)builder.Build();
+		try {
+			for (var id = 1L; id <= 2000 && !refusedAfterItBegan; id++) {
+				try {
+					file.Save(new Record { Id = id, Code = $"code-{id}" });
+					file.Commit();
+					committed = id;
+				} catch (AggregateException) {
+					// The pages were written and their files could not be removed, so this commit is finished by the next open
+					refusedAfterItBegan = true;
+					committed = id;
+				}
+			}
+		} finally {
+			stop.Cancel();
+			reader.Wait();
+			Tools.Exceptions.ExecuteIgnoringException(file.Dispose);
+		}
+		if (!refusedAfterItBegan)
+			Assert.Ignore("The reader never held a page file while it was removed.");
+		Assert.That(() => File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose(), Throws.Nothing, "Disposing must release the file.");
+		using var reopened = (FileObjectSpace)builder.Build();
+		Assert.That(reopened.Get((Record item) => item.Id, committed).Code, Is.EqualTo($"code-{committed}"));
+		Assert.That(reopened.TryGet((Record item) => item.Id, committed + 1, out _), Is.False);
+		Assert.That(Directory.GetFiles(pages), Is.Empty);
+	}
+
 	/// <summary>Verifies metadata-backed file loading through an interrupted commit recovery.</summary>
 	[Test]
 	public void DeferredMetadataFileRecoversPendingCommitOnLoad([Values] Endianness endianness) {

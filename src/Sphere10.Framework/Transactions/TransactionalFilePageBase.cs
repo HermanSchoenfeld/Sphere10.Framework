@@ -40,7 +40,7 @@ public abstract class TransactionalFilePageBase<TItem> : FilePageBase<TItem>, IT
 		// This marker is also the store for Uncommitted data.
 		// When created, it contains the original source data.
 		using (var readStream = OpenSourceReadStream())
-		using (var uncommittedPageStream = File.Open(UncommittedPageFileName, FileMode.Truncate, FileAccess.Write))
+		using (var uncommittedPageStream = OpenUncommittedPageFile(UncommittedPageFileName, FileMode.Truncate))
 			Tools.Streams.RouteStream(readStream, uncommittedPageStream, readStream.Length, blockSizeInBytes: StreamCopyDefaultBlockSize);
 
 		HasUncommittedData = true;
@@ -54,7 +54,15 @@ public abstract class TransactionalFilePageBase<TItem> : FilePageBase<TItem>, IT
 		if (!HasUncommittedData)
 			CreateUncommittedStream();
 		Debug.Assert(HasUncommittedData);
-		return File.OpenWrite(UncommittedPageFileName);
+		return OpenUncommittedPageFile(UncommittedPageFileName, FileMode.OpenOrCreate);
 	}
+
+	/// <summary>
+	/// Opens a file of uncommitted page bytes for writing while letting other programs read it. A scanner, an indexer or a backup that reads the
+	/// file for a moment then does not refuse the open, and a second writer is still refused. Nothing but the owning list reads a page file as
+	/// data, so a reader that sees it half written sees nothing it can use.
+	/// </summary>
+	internal static FileStream OpenUncommittedPageFile(string path, FileMode mode)
+		=> new(path, mode, FileAccess.Write, FileShare.Read);
 }
 

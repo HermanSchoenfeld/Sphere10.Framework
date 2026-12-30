@@ -178,6 +178,18 @@ public abstract class MemoryPagedListBase<TItem> : PagedListBase<TItem>, IMemory
 		base.RemoveRange(index, count);
 	}
 
+	/// <inheritdoc />
+	/// <remarks>The cached pages leave the cache unsaved, so what they held beyond the store is dropped.</remarks>
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open, and forgetting would drop its page.</exception>
+	protected override void ForgetPages() {
+		CheckNoOpenViews();
+		// A page that is not dirty leaves the cache without being saved
+		foreach (var item in _loadedPages.CachedItems)
+			item.Value.Dirty = false;
+		_loadedPages.Purge();
+		base.ForgetPages();
+	}
+
 	/// <summary>Throws while a view of the list's bytes is open, before an operation moves or drops the viewed bytes.</summary>
 	internal void CheckNoOpenViews() {
 		if (OpenViews > 0)

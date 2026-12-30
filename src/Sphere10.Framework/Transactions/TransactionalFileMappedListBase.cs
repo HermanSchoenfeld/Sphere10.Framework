@@ -38,7 +38,13 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 
 		if (RequiresLoad && accessMode.HasFlag(FileAccessMode.AutoLoad)) {
 			AccessMode |= FileAccessMode.AutoLoad;
-			Load();
+			try {
+				Load();
+			} catch {
+				// Loading resumes a commit or rollback that began, which can be refused again. Its markers stay for the next open, and the file is released
+				Stream.Dispose();
+				throw;
+			}
 		}
 	}
 
@@ -58,34 +64,55 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 	public override bool Dirty => base.Dirty || PageMarkerRepo.PageMarkers.Any() || PageMarkerRepo.FileMarkers.Any();
 
 	/// <summary>Writes the uncommitted pages into the file and reloads it.</summary>
-	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is committed.</exception>
+	/// <remarks>
+	/// A save that is refused before the commit begins leaves the list as it was, so the commit can be called again. Once the commit has begun, the file may
+	/// hold some of its pages, and a refusal (a page file that another program holds and cannot be read or deleted) leaves the list unloaded with its markers
+	/// beside the file. Nothing is waited for or tried again. Calling <see cref="Commit"/> again, loading the list or opening the file again finishes the
+	/// commit, and until then the list refuses other work and cannot be rolled back.
+	/// </remarks>
+	/// <exception cref="InvalidOperationException">A view of the list's bytes is open, or a rollback began and was refused. Nothing is committed.</exception>
+	/// <exception cref="IOException">A page file was refused. See the remarks for the state that is left.</exception>
+	/// <exception cref="AggregateException">Page or marker files could not be removed after the pages were written. The commit is finished as the remarks describe.</exception>
 	public void Commit() {
+		// A commit that was refused after it began is finished by loading, which resumes it from its marker
+		if (RequiresLoad && PageMarkerRepo.Contains(FileMarkerType.Committing)) {
+			CheckScopeInStatusIfExists(FileTransactionState.Committing);
+			Load();
+			return;
+		}
+		if (PageMarkerRepo.Contains(FileMarkerType.RollingBack))
+			throw new InvalidOperationException("A rollback of this file began and was refused. Call Rollback again, or open the file again, to finish it.");
 		CheckLoaded();
 		CheckScopeInStatusIfExists(FileTransactionState.Committing);
 		CheckNoOpenViews();
 		NotifyCommitting();
 		Flush(); // flushing after notification ensures any mutations by handlers are captured
 		PageMarkerRepo.Add(FileMarkerType.Committing);
-		// All page files are manually copied
-		Stream.SetLength(Count);
-		foreach (var pageMarkers in PageMarkerRepo.PageMarkers) {
-			var pageNumber = pageMarkers.Key;
-			foreach (var marker in pageMarkers) {
-				if (marker == PageMarkerType.UncommittedPage) {
-					var pageFile = PageMarkerRepo.GetMarkerFilename(pageNumber, PageMarkerType.UncommittedPage);
-					using var pageFileStream = File.OpenRead(pageFile);
-					if (pageFileStream.Length <= 0)
-						continue;
-					var page = InternalPages[pageMarkers.Key];
-					Stream.Seek(page.StartIndex, SeekOrigin.Begin);
-					Tools.Streams.RouteStream(pageFileStream, Stream, pageFileStream.Length, blockSizeInBytes: Sphere10FrameworkDefaults.TransactionalPageBufferOperationBlockSize);
+		try {
+			// All page files are manually copied
+			Stream.SetLength(Count);
+			foreach (var pageMarkers in PageMarkerRepo.PageMarkers) {
+				var pageNumber = pageMarkers.Key;
+				foreach (var marker in pageMarkers) {
+					if (marker == PageMarkerType.UncommittedPage) {
+						var pageFile = PageMarkerRepo.GetMarkerFilename(pageNumber, PageMarkerType.UncommittedPage);
+						using var pageFileStream = File.OpenRead(pageFile);
+						if (pageFileStream.Length <= 0)
+							continue;
+						var page = InternalPages[pageMarkers.Key];
+						Stream.Seek(page.StartIndex, SeekOrigin.Begin);
+						Tools.Streams.RouteStream(pageFileStream, Stream, pageFileStream.Length, blockSizeInBytes: Sphere10FrameworkDefaults.TransactionalPageBufferOperationBlockSize);
+					}
 				}
 			}
+		} finally {
+			// The pages are forgotten and not deleted, so nothing beside the file changes here. From this point only finishing the commit makes the file
+			// whole, so the list stays unloaded until the markers are gone
+			ForgetPages();
+			RequiresLoad = true;
 		}
-		Clear();
 		PageMarkerRepo.RemoveAllPageMarkers();
 		PageMarkerRepo.RemoveAllFileMarkers();
-		RequiresLoad = true;
 		Load();
 		NotifyCommitted();
 	}
@@ -103,20 +130,38 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 	}
 
 	/// <summary>Discards the uncommitted pages and reloads the file.</summary>
-	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is rolled back.</exception>
+	/// <remarks>
+	/// The file itself is never written by a rollback. When a page file cannot be deleted because another program holds it, the rollback is refused: the
+	/// list is left unloaded, and the marker of the rollback and the page files that remain stay beside the file. Nothing is waited for or tried again.
+	/// Calling <see cref="Rollback"/> again, loading the list or opening the file again finishes the rollback, and until then the list refuses other work,
+	/// so a page file that was left never becomes part of a later transaction.
+	/// </remarks>
+	/// <exception cref="InvalidOperationException">
+	/// A view of the list's bytes is open, or a commit began and was refused, which may have written some of its pages and can only be finished. Nothing is
+	/// rolled back.
+	/// </exception>
+	/// <exception cref="AggregateException">Page or marker files could not be removed. The rollback is finished as the remarks describe.</exception>
 	public void Rollback() {
+		if (PageMarkerRepo.Contains(FileMarkerType.Committing))
+			throw new InvalidOperationException("A commit of this file began and may have written some of its pages, so it cannot be rolled back. Call Commit again, or open the file again, to finish it.");
+		// A rollback that was refused after it began is finished by loading, which resumes it from its marker
+		if (RequiresLoad && PageMarkerRepo.Contains(FileMarkerType.RollingBack)) {
+			CheckScopeInStatusIfExists(FileTransactionState.RollingBack);
+			Load();
+			return;
+		}
 		CheckLoaded();
 		CheckScopeInStatusIfExists(FileTransactionState.RollingBack);
 		CheckNoOpenViews();
 		// Flush(); // 2024-03-11: removed since not needed theoretically
 		NotifyRollingBack();
 		PageMarkerRepo.Add(FileMarkerType.RollingBack);
-		foreach (ITransactionalFilePage<TItem> page in InternalPages)
-			page.HasUncommittedData = false;
-		Clear();
+		// The pages are forgotten and not deleted, so nothing beside the file changes before the page files are removed, and the list stays unloaded
+		// until they and the markers are gone
+		ForgetPages();
+		RequiresLoad = true;
 		PageMarkerRepo.RemoveAllPageMarkers();
 		PageMarkerRepo.RemoveAllFileMarkers();
-		RequiresLoad = true;
 		Load();
 		NotifyRolledBack();
 	}
@@ -127,24 +172,34 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 	/// Flushes when <see cref="MemoryPagedListBase{TItem}.FlushOnDispose"/> is set, rolls back what remains uncommitted, then releases the files. A commit that began
 	/// but failed is kept beside the file instead, since it may have written some of its pages into the file, and loading the file again finishes it.
 	/// </summary>
+	/// <remarks>
+	/// The files are released also when the flush or the rollback is refused, and the refusal is then thrown after they are released. A rollback that was
+	/// refused keeps its marker beside the file, so opening the file again finishes it.
+	/// </remarks>
 	/// <exception cref="InvalidOperationException">A view of the list's bytes is open. Nothing is disposed.</exception>
 	public override void Dispose() {
 		CheckNoOpenViews();
-		// Need to flush before disposing to ensure all data is written to disk and no page markers get left dangling
-		if (FlushOnDispose) {
-			Flush();
+		try {
+			// Need to flush before disposing to ensure all data is written to disk and no page markers get left dangling
+			if (FlushOnDispose)
+				Flush();
+		} finally {
+			// A flush that was refused is not repeated by the base class, and the rollback below drops what it could not save
 			FlushOnDispose = false;
+			try {
+				// Rolling back a commit that began would leave the file with some new pages and some old ones
+				if (!Disposing && !Disposed && RollbackOnDispose && !PageMarkerRepo.Contains(FileMarkerType.Committing)) {
+					if (PageMarkerRepo.FileMarkers.Any() || PageMarkerRepo.PageMarkers.Any())
+						Rollback();
+				}
+			} finally {
+				try {
+					PageMarkerRepo.Dispose();
+				} finally {
+					base.Dispose();
+				}
+			}
 		}
-
-		// Rolling back a commit that began would leave the file with some new pages and some old ones
-		if (!Disposing && !Disposed && RollbackOnDispose && !PageMarkerRepo.Contains(FileMarkerType.Committing)) {
-			if (PageMarkerRepo.FileMarkers.Any() || PageMarkerRepo.PageMarkers.Any())
-				Rollback();
-		}
-
-		PageMarkerRepo.Dispose();
-
-		base.Dispose();
 	}
 
 	public static Guid ComputeFileID(string caseCorrectFilePath) {
@@ -222,9 +277,17 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 		if (Disposing)
 			return;
 
-		// Truncate last page
+		// Truncate last page, through the open that lets other programs read the file
 		if (page.Number == InternalPages.Count - 1) {
-			Tools.FileSystem.TruncateFile(PageMarkerRepo.GetMarkerFilename(page.Number, PageMarkerType.UncommittedPage), page.Size);
+			try {
+				using var pageFile = TransactionalFilePageBase<TItem>.OpenUncommittedPageFile(PageMarkerRepo.GetMarkerFilename(page.Number, PageMarkerType.UncommittedPage), FileMode.OpenOrCreate);
+				if (pageFile.Length != page.Size)
+					pageFile.SetLength(page.Size);
+			} catch {
+				// The page file may still be longer than the page. The page stays dirty, so the next save truncates the file before a commit can copy it
+				page.Dirty = true;
+				throw;
+			}
 		}
 	}
 
@@ -408,26 +471,42 @@ public abstract class TransactionalFileMappedListBase<TItem> : FilePagedListBase
 			}
 		}
 
+		/// <summary>
+		/// Deletes every page marker's file. A marker is forgotten only when its file is gone, so the markers whose files another program holds stay
+		/// known here as they stay on disk.
+		/// </summary>
+		/// <exception cref="AggregateException">Some files could not be deleted. Their markers remain.</exception>
 		public void RemoveAllPageMarkers() {
 			var exceptions = new List<Exception>();
-			foreach (var pageMarkers in _pageMarkers) {
-				foreach (var marker in pageMarkers) {
-					var path = GetMarkerFilename(pageMarkers.Key, marker);
-					Tools.Exceptions.ExecuteCapturingException(() => File.Delete(path), exceptions);
-				}
+			foreach (var (pageNumber, marker) in _pageMarkers.SelectMany(pageMarkers => pageMarkers.Select(marker => (pageMarkers.Key, marker))).ToArray()) {
+				var path = GetMarkerFilename(pageNumber, marker);
+				Tools.Exceptions.ExecuteCapturingException(
+					() => {
+						File.Delete(path);
+						_pageMarkers.Remove(pageNumber, marker);
+					},
+					exceptions
+				);
 			}
-			_pageMarkers.Clear();
 			if (exceptions.Any())
 				throw new AggregateException(exceptions);
+			_pageMarkers.Clear();
 		}
 
+		/// <summary>Deletes every file marker's file. A marker is forgotten only when its file is gone.</summary>
+		/// <exception cref="AggregateException">Some files could not be deleted. Their markers remain.</exception>
 		public void RemoveAllFileMarkers() {
 			var exceptions = new List<Exception>();
-			foreach (var marker in _fileMarkers) {
+			foreach (var marker in _fileMarkers.ToArray()) {
 				var path = GetMarkerFilename(marker);
-				Tools.Exceptions.ExecuteCapturingException(() => File.Delete(path), exceptions);
+				Tools.Exceptions.ExecuteCapturingException(
+					() => {
+						File.Delete(path);
+						_fileMarkers.Remove(marker);
+					},
+					exceptions
+				);
 			}
-			_fileMarkers.Clear();
 			if (exceptions.Any())
 				throw new AggregateException(exceptions);
 		}
