@@ -58,6 +58,7 @@ Fixtures for the core data-access library and its providers.
 | [DataAccessScopeDisposalTests](DataAccessScopeDisposalTests.cs) | NHibernate `DataAccessScope` asynchronous disposal and close or flush failures. |
 | [DecimalColumnTypeTests](DecimalColumnTypeTests.cs) | NHibernate's `DecimalColumnConvention` leaves existing decimal column definitions unchanged, and `DecimalColumnType` reads SQLite `NUMERIC` values back exactly. |
 | [ExtractedDataSetTests](ExtractedDataSetTests.cs) | Binary and XML `DataSet` stream formats, legacy namespace reading, subset schemas, truncation errors and `BoundDataView` editing. |
+| [JsonColumnTypeTests](JsonColumnTypeTests.cs) | NHibernate JSON column types read a NULL column as null and a blank one as an empty string or array, a new or uninitialized object, or null for an interface, plain and encrypted. |
 | [MSSQLInsertTests](MSSQLInsertTests.cs) | `InsertMany` beyond 1,000 rows, `BulkInsert` with ordinary, sub-second and maximum timeouts, and a temporary `DropTable` that leaves the persistent table of the same name, against a live SQL Server (explicit). |
 | [MSSQLProviderCompatibilityTests](MSSQLProviderCompatibilityTests.cs) | SQL Server connection strings, Entra authentication providers, encryption defaults, application intent and network library prefixes, without opening a connection. |
 | [MSSQLToolTest](MSSQLToolTest.cs) | `Tools.MSSQL` database existence, creation and drop against a live server (ignored by default). |

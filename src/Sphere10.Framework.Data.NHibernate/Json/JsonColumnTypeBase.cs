@@ -70,17 +70,30 @@ public abstract class JsonColumnTypeBase<T> : IUserType where T : class {
 
 	public object Replace(object original, object target, object owner) => original;
 
+	/// <summary>
+	/// Reads <paramref name="jsonString"/> as a <typeparamref name="T"/>. A blank value reads as an empty <typeparamref name="T"/>: an
+	/// empty string or array, a new object, or null for an abstract type or interface, which has nothing to construct.
+	/// </summary>
 	public T Deserialize(string jsonString)
-		=> string.IsNullOrWhiteSpace(jsonString) ? CreateObject(typeof(T)) : Serializer.Deserialize<T>(jsonString);
+		=> string.IsNullOrWhiteSpace(jsonString) ? CreateEmpty() : Serializer.Deserialize<T>(jsonString);
 
 	public string Serialize(T obj) => Serializer.Serialize(obj); //obj == null ? "{}" : JsonWorker.Serialize(obj);
 
-	private static T CreateObject(Type jsonType) {
+	private static T CreateEmpty() {
+		var type = typeof(T);
+		// A string and an array have no constructor without arguments and cannot exist uninitialized, so they read as empty
+		if (type == typeof(string))
+			return (T)(object)string.Empty;
+		if (type.IsArray)
+			return (T)(object)Array.CreateInstance(type.GetElementType()!, new int[type.GetArrayRank()]);
+		if (type.IsAbstract || type.IsInterface)
+			return null;
+
 		object result;
 		try {
-			result = Activator.CreateInstance(jsonType, true);
+			result = Activator.CreateInstance(type, true);
 		} catch (Exception) {
-			result = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(jsonType);
+			result = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
 		}
 
 		return (T)result;
