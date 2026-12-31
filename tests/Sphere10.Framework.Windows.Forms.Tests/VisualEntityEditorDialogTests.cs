@@ -120,7 +120,51 @@ public class VisualEntityEditorDialogTests {
 		Assert.That(record.PropertyDescriptor.ShouldSerializeValue(holder), Is.EqualTo(!readOnly), "Bold marks a value set while editing, and nothing in a read-only view.");
 	}
 
+	/// <summary>
+	/// The title names the entity by the dialog's own display name, otherwise by the display name its class declares, otherwise by its class name in
+	/// spaced words.
+	/// </summary>
+	[TestCase(null, false, "Sample Record")]
+	[TestCase("", false, "Sample Record")]
+	[TestCase(null, true, "Allocation")]
+	[TestCase("Asset", true, "Asset")]
+	[TestCase("Asset", false, "Asset")]
+	public void TitleNamesTheEntityByItsDisplayName(string dialogName, bool declared, string expected) {
+		// The title is set with the editor, so the dialog need not be shown
+		object entity = declared ? new NamedRecord() : new SampleRecord();
+		using var dialog = new VisualEntityEditorDialog { EntityDisplayName = dialogName };
+		dialog.SetEntityEditor(null, new VisualEntityEditorAdapter<object>(new VisualEntityEditor()), DataSourceCapabilities.Default, entity, false);
+
+		// Copy carries the same title
+		Assert.That(dialog.Text, Is.EqualTo($"Edit {expected}"));
+		Assert.That(((ObjectTextCopyButton)dialog.Controls.Find("_copyButton", true).Single()).Title, Is.EqualTo($"Edit {expected}"));
+	}
+
+	/// <summary>The display name follows each of the three actions the title can name.</summary>
+	[TestCase(DataSourceCapabilities.Default, true, "Create Asset")]
+	[TestCase(DataSourceCapabilities.Default, false, "Edit Asset")]
+	[TestCase(DataSourceCapabilities.CanRead, false, "View Asset")]
+	public void TitleKeepsItsActionBeforeTheDisplayName(DataSourceCapabilities capabilities, bool isNew, string expected) {
+		using var dialog = new VisualEntityEditorDialog { EntityDisplayName = "Asset" };
+		dialog.SetEntityEditor(null, new VisualEntityEditorAdapter<object>(new VisualEntityEditor()), capabilities, new SampleRecord(), isNew);
+		Assert.That(dialog.Text, Is.EqualTo(expected));
+	}
+
+	/// <summary>A grid has no display name of its own until its owner gives one.</summary>
+	[Test]
+	public void GridHasNoEntityDisplayNameByDefault() {
+		using var grid = new VisualGrid();
+		Assert.That(grid.EntityDisplayName, Is.Null);
+	}
+
 	#region Inner Types
+
+	/// <summary>A record whose class declares the name it is shown by.</summary>
+	[DisplayName("Allocation")]
+	public sealed class NamedRecord {
+		/// <summary>A value to edit.</summary>
+		public int Amount { get; set; }
+	}
 
 	/// <summary>A record that holds another.</summary>
 	public sealed class Holder {

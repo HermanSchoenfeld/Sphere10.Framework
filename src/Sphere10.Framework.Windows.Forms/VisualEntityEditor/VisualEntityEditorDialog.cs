@@ -53,6 +53,13 @@ public partial class VisualEntityEditorDialog : Form {
 	[DefaultValue(true)]
 	public bool AllowCopy { get; set; } = true;
 
+	/// <summary>
+	/// What the title calls the entity, as in "Edit Asset". When null or empty, the title uses the <see cref="DisplayNameAttribute"/> of the entity's
+	/// class, and without one its class name in Title Case words. Set it before <see cref="SetEntityEditor"/>.
+	/// </summary>
+	[DefaultValue(null)]
+	public string EntityDisplayName { get; set; }
+
 	/// <summary>Shows an object's members in a read-only property grid, with a Copy button that copies or saves it in any text format.</summary>
 	/// <remarks>
 	/// The grid groups the members by category when the type declares categories and otherwise lists them in declared order, with
@@ -100,8 +107,7 @@ public partial class VisualEntityEditorDialog : Form {
 		editorControl.Dock = DockStyle.Fill;
 		var canSave = (isNewEntity && _capabilities.HasFlag(DataSourceCapabilities.CanCreate)) || (!isNewEntity && _capabilities.HasFlag(DataSourceCapabilities.CanUpdate));
 		var actionName = isNewEntity ? "Create" : canSave ? "Edit" : "View";
-		var typeName = entity.GetType().Name;
-		Text = $"{actionName} {Tools.Text.ToTitleCaseWords(typeName.Contains('`') ? typeName[..typeName.IndexOf('`')] : typeName)}";
+		Text = $"{actionName} {ResolveEntityDisplayName(entity)}";
 		_entityEditorControlPanel.Controls.Add(editorControl);
 		var canDelete = _capabilities.HasFlag(DataSourceCapabilities.CanDelete) && !isNewEntity;
 		_deleteButton.Visible = canDelete;
@@ -169,6 +175,18 @@ public partial class VisualEntityEditorDialog : Form {
 			return false;
 		}
 		return true;
+	}
+
+	private string ResolveEntityDisplayName(object entity) {
+		// The owner's wording comes first, then the name the entity's class declares, and last the class name without its generic arity
+		if (!string.IsNullOrEmpty(EntityDisplayName))
+			return EntityDisplayName;
+		var type = entity.GetType();
+		var declared = type.GetCustomAttributes(typeof(DisplayNameAttribute), true).OfType<DisplayNameAttribute>().FirstOrDefault()?.DisplayName;
+		if (!string.IsNullOrEmpty(declared))
+			return declared;
+		var typeName = type.Name;
+		return Tools.Text.ToTitleCaseWords(typeName.Contains('`') ? typeName[..typeName.IndexOf('`')] : typeName);
 	}
 
 	#region Event Handler

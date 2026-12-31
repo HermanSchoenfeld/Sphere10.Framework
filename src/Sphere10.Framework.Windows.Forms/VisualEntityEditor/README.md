@@ -22,6 +22,19 @@ create/update/delete operations and commits through that source. It accepts the
 edit baseline only after persistence succeeds; cancellation undoes changes.
 Without a Save command, as when an object is inspected read-only, the dialog
 only closes, so its OK button keeps the right-hand corner and answers Enter.
+Its title is the action and the entity's name, as in "Edit Asset". The name is
+the dialog's `EntityDisplayName` when the owner set one, otherwise the
+`[DisplayName]` the entity's class declares, otherwise the class name in Title
+Case words. A grid passes its own `VisualGrid.EntityDisplayName` to the dialog it
+opens, so a product words the title without changing its model:
+
+```csharp
+grid.EntityDisplayName = "Invoice";        // "Create Invoice", "Edit Invoice", "View Invoice"
+
+[DisplayName("Invoice")]                   // or on the model, for every grid and dialog that shows it
+public class InvoiceRecord { }
+```
+
 `VisualEntityEditorAdapter<TEntity>` supplies the existing typed-to-object bridge
 when a caller hosts a typed editor directly. The source remains caller-owned;
 the dialog owns its child editor control.

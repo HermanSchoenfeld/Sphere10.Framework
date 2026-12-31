@@ -108,6 +108,11 @@ public partial class VisualGrid {
 	[DefaultValue(true)]
 	public bool AllowEntityCopy { get; set; } = true;
 
+	[Description("What the entity editor dialog's title calls a record, as in \"Edit Asset\". When empty, the title uses the display name the record's class declares, or else its class name.")]
+	[Category("Appearance")]
+	[DefaultValue(null)]
+	public string EntityDisplayName { get; set; }
+
 	[DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
 	public Type EntityEditorDisplay { get; set; }
 
@@ -343,7 +348,7 @@ public partial class VisualGrid {
 
 	private async Task<CrudAction?> ShowEntityEditor(object entity, bool isNewEntity) {
 		using (EnterSourceNotificationEdit()) {
-			using (var entityEditorDialog = new VisualEntityEditorDialog { AllowCopy = AllowEntityCopy }) {
+			using (var entityEditorDialog = new VisualEntityEditorDialog { AllowCopy = AllowEntityCopy, EntityDisplayName = EntityDisplayName }) {
 				var entityEditor = Tools.Object.Create(_entityEditorType);
 				if (entityEditor is VisualEntityEditor defaultEditor)
 					ConfigureReferenceBindings(defaultEditor, entity);
