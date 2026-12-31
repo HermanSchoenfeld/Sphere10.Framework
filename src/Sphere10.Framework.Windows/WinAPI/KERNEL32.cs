@@ -73,6 +73,9 @@ public static partial class WinAPI {
 		public const uint ES_SYSTEM_REQUIRED = 0x00000001;
 		public const uint ES_USER_PRESENT = 0x00000004;
 
+		public const uint GENERIC_READ = 0x80000000;
+		public const uint GENERIC_WRITE = 0x40000000;
+
 		public const uint CTRL_C_EVENT = 0;
 		public const uint CTRL_BREAK_EVENT = 1;
 
@@ -87,6 +90,29 @@ public static partial class WinAPI {
 			public uint DateTimeHigh;
 		}
 
+
+		[StructLayout(LayoutKind.Sequential)]
+		public struct COORD {
+			public short X;
+			public short Y;
+		}
+
+		[StructLayout(LayoutKind.Sequential)]
+		public struct SMALL_RECT {
+			public short Left;
+			public short Top;
+			public short Right;
+			public short Bottom;
+		}
+
+		[StructLayout(LayoutKind.Sequential)]
+		public struct CONSOLE_SCREEN_BUFFER_INFO {
+			public COORD dwSize;
+			public COORD dwCursorPosition;
+			public ushort wAttributes;
+			public SMALL_RECT srWindow;
+			public COORD dwMaximumWindowSize;
+		}
 
 		[Serializable]
 		[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
@@ -143,6 +169,23 @@ public static partial class WinAPI {
 
 		[DllImport("kernel32", SetLastError = true)]
 		public static extern bool AttachConsole(int dwProcessId);
+
+		/// <summary>Opens a file or device with native access rights, such as the attached console's screen buffer <c>CONOUT$</c>.</summary>
+		[DllImport("kernel32.dll", EntryPoint = "CreateFileW", ExactSpelling = true, SetLastError = true, CharSet = CharSet.Unicode)]
+		public static extern SafeFileHandle CreateFile(string lpFileName, uint dwDesiredAccess, [MarshalAs(UnmanagedType.U4)] FileShare dwShareMode, IntPtr lpSecurityAttributes,
+		                                               [MarshalAs(UnmanagedType.U4)] FileMode dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+		[DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		public static extern bool GetConsoleScreenBufferInfo(SafeFileHandle hConsoleOutput, out CONSOLE_SCREEN_BUFFER_INFO lpConsoleScreenBufferInfo);
+
+		[DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		public static extern bool SetConsoleCursorPosition(SafeFileHandle hConsoleOutput, COORD dwCursorPosition);
+
+		[DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true, CharSet = CharSet.Unicode)]
+		[return: MarshalAs(UnmanagedType.Bool)]
+		public static extern bool FillConsoleOutputCharacterW(SafeFileHandle hConsoleOutput, char cCharacter, uint nLength, COORD dwWriteCoord, out uint lpNumberOfCharsWritten);
 
 		[DllImport("kernel32.dll", SetLastError = true)]
 		public static extern IntPtr GetModuleHandle(string lpModuleName);

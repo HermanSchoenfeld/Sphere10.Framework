@@ -14,7 +14,7 @@ For a persistent request/response helper, set `WindowsProcessWorkerSessionOption
 
 | Type | Kind | Purpose |
 |---|---|---|
-| [`AttachToCommandPromptScope`](AttachToCommandPromptScope.cs) | struct | Scope that attaches the process to the foreground `cmd` or PowerShell console and frees it on disposal, posting Enter to restore the prompt |
+| [`AttachToCommandPromptScope`](AttachToCommandPromptScope.cs) | struct | Scope that attaches the process to the foreground `cmd` or PowerShell console, or to a given shell's, and frees it on disposal, posting Enter to restore the prompt. It stays unattached, without a fault, when the console cannot be attached, and clears the prompt on the console's own screen buffer, so a redirected standard output does not affect it |
 | [`ProcessCommandService`](ProcessCommandService.cs) | static class | Runs an action against a `Process` only after rechecking that the PID still has the expected start time |
 | [`ProcessIdentity`](ProcessIdentity.cs) | struct | Record struct of a PID and its start time, captured through an owned handle to detect PID reuse |
 | [`ProcessSchedulingService`](ProcessSchedulingService.cs) | static class | Reads and sets process affinity masks and default CPU Sets on a verified retained handle |
