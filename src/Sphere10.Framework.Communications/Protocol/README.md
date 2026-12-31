@@ -15,6 +15,12 @@ if (channel.TryRetire())
 	await channel.CloseAsync();
 ```
 
+Three points of this mechanism are design decisions, accepted by the Framework's owner on 31 December 2026, and not gaps to close:
+
+- **It lives on `ProtocolChannel`.** Every transport therefore has use scopes and retirement, although only `KademliaNode` retires its channels today. The TCP, WebSocket and pipe channels close as before, and nothing there closes idle ones.
+- **`CloseAsync` and `UDPServer.CloseChannelAsync` close a channel whatever uses it.** A close is an order, and the answers in progress are cut off. Only code that asks with `TryRetire` first is protected from that.
+- **An orchestrator that is never started keeps its channel in use.** The messages it received wait in its queue, and each holds a use until a handler takes it, so such a channel is never retired. Its owner starts the orchestrator or closes the channel.
+
 A request needs a response handler only when something must happen for every response, whoever sent the request. `OnRequest`, `AddRequest(IRequestHandler)` and an `AddRequest` whose child builder sets no response handler register the request handler alone. Its response type declares the exchange, `Build()` requires a serializer for it, and the sender takes the response from `SendRequestAsync`. A response to such a request that nobody awaits, as after `SendMessage`, raises `MessageError`. `OnRequestResponse` and `HandleResponseWith` add a response handler, which runs before an awaited request returns. Both ends run an orchestrator of the same protocol over their channels, here the channels of two `UDPServer`s:
 
 ```csharp
