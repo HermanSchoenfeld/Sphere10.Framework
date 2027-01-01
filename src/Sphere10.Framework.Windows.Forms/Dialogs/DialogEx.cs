@@ -20,6 +20,7 @@ public partial class DialogEx : FormEx {
 	public const int MaxTextLength = 5000;
 	private const int ButtonEdge = 12;
 	private const int ButtonGap = 6;
+	private static readonly Color DestructiveColor = Color.FromArgb(196, 43, 28);
 	private readonly Button[] _buttons;
 	
 	public DialogEx()
@@ -132,9 +133,16 @@ public partial class DialogEx : FormEx {
 		=> ShowAsync(owner, iconType, title, text, CancellationToken.None, buttonNames);
 
 	/// <summary>Awaitably shows an owned modal dialog and disposes it if the request is cancelled.</summary>
-	public static async Task<DialogExResult> ShowAsync(IWin32Window owner, SystemIconType iconType, string title, string text, CancellationToken cancellationToken, params string[] buttonNames) {
+	public static Task<DialogExResult> ShowAsync(IWin32Window owner, SystemIconType iconType, string title, string text, CancellationToken cancellationToken, params string[] buttonNames)
+		=> ShowAsync(owner, iconType, title, text, null, cancellationToken, buttonNames);
+
+	/// <summary>Awaitably shows an owned modal dialog whose <paramref name="destructiveButton"/> is red, and disposes it if the request is cancelled.</summary>
+	/// <param name="destructiveButton">The answer that deletes, ends, stops, disables or discards something, or null when none does. Only its colour changes.</param>
+	public static async Task<DialogExResult> ShowAsync(IWin32Window owner, SystemIconType iconType, string title, string text, DialogExResult? destructiveButton, CancellationToken cancellationToken, params string[] buttonNames) {
 		cancellationToken.ThrowIfCancellationRequested();
 		using var dialog = new DialogEx(iconType, title, text, false, buttonNames);
+		if (destructiveButton.HasValue)
+			dialog.MarkDestructive(destructiveButton.Value);
 		dialog.InitializeModalOwner(owner);
 		dialog.StartPosition = FormStartPosition.CenterParent;
 		var modal = dialog.ShowDialogAsync(owner);
@@ -224,6 +232,23 @@ public partial class DialogEx : FormEx {
 		if (!DesignMode && !Tools.Runtime.IsDesignMode)
 			FitMessageToWorkingArea();
 		base.OnLoad(e);
+	}
+
+	/// <summary>Draws the button that gives <paramref name="answer"/> red. Its place, its answer and the default button stay as they are.</summary>
+	protected void MarkDestructive(DialogExResult answer) {
+		var index = answer - DialogExResult.Button1;
+		Guard.ArgumentInRange(index, 0, _buttons.Length - 1, nameof(answer));
+		// A high contrast theme keeps the user's own button colours.
+		if (SystemInformation.HighContrast)
+			return;
+		var button = _buttons[index];
+		button.UseVisualStyleBackColor = false;
+		button.FlatStyle = FlatStyle.Flat;
+		button.BackColor = DestructiveColor;
+		button.ForeColor = Color.White;
+		button.FlatAppearance.BorderColor = ControlPaint.Dark(DestructiveColor, 0.1f);
+		button.FlatAppearance.MouseOverBackColor = ControlPaint.Light(DestructiveColor, 0.2f);
+		button.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(DestructiveColor, 0.1f);
 	}
 
 	protected void InitializeModalOwner(IWin32Window owner) {

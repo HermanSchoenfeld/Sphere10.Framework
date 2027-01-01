@@ -7,11 +7,13 @@ Awaitable message, question and exception dialogs with up to five custom buttons
 Every helper creates, awaits and disposes its own dialog. Override `OnProcessButtonAsync` to customize a derived dialog's button handling. The project [README](../README.md) describes async modal rules for WinForms.
 
 ```csharp
-var answer = await DialogEx.ShowAsync(this, SystemIconType.Question, "Delete", "Delete the selected rows?", "&Delete", "&Cancel");
-if (answer == DialogExResult.Button1) {
+var answer = await DialogEx.ShowAsync(this, SystemIconType.Question, "Delete", "Delete the selected rows?", DialogExResult.Button2, cancellationToken, "&Cancel", "&Delete");
+if (answer == DialogExResult.Button2) {
 	// Delete the rows.
 }
 ```
+
+The first caption is the rightmost button and the one Enter presses, so the harmless answer comes first. The `DialogExResult` before the token names the answer that deletes, ends, stops, disables or discards something, and that button is red. Pass `null`, or use an overload without it, when no answer does. The mark changes the colour alone: the buttons keep their order and their answers, and a high contrast theme keeps its own colours. The delete and discard questions of `VisualGrid`, `VisualEntityEditorDialog`, `HexEditorForm` and `ApplicationScreen` are marked.
 
 ## Contents
 
