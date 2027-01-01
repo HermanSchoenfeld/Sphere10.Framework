@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Sphere10.Framework.Windows.Forms.SourceGrid;
@@ -176,7 +177,7 @@ public partial class VisualGrid {
 
 	/// <summary>Confirms and deletes an entity through the bound source, then updates the visible grid.</summary>
 	public virtual async Task DeleteEntity(object entity) {
-		if (await DialogEx.ShowAsync(this, SystemIconType.Question, "Confirm Delete", "Are you sure you want to delete this record?", "&No", "&Yes") == DialogExResult.Button2) {
+		if (await DialogEx.ShowAsync(this, SystemIconType.Question, "Confirm Delete", "Are you sure you want to delete this record?", DialogExResult.Button2, CancellationToken.None, "&No", "&Yes") == DialogExResult.Button2) {
 			var deleted = false;
 			using (EnterVisualState(VisualState.Loading))
 			using (EnterLoadingIndicator()) {

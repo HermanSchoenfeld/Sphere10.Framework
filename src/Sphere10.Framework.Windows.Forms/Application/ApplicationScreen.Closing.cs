@@ -59,7 +59,7 @@ public partial class ApplicationScreen {
 	protected virtual async Task<UnsavedChangesAnswer> AskUnsavedChangesAsync(CancellationToken cancellationToken) {
 		// A screen its host keeps off screen has no window of its own, so the host's window owns the question.
 		var owner = FindForm() ?? (Host as Control)?.FindForm() ?? Form.ActiveForm;
-		return await DialogEx.ShowAsync(owner, SystemIconType.Question, "Unsaved Changes", UnsavedChangesText, cancellationToken, "&Save", "&Discard", "Cancel") switch {
+		return await DialogEx.ShowAsync(owner, SystemIconType.Question, "Unsaved Changes", UnsavedChangesText, DialogExResult.Button2, cancellationToken, "&Save", "&Discard", "Cancel") switch {
 			DialogExResult.Button1 => UnsavedChangesAnswer.Save,
 			DialogExResult.Button2 => UnsavedChangesAnswer.Discard,
 			_ => UnsavedChangesAnswer.Cancel

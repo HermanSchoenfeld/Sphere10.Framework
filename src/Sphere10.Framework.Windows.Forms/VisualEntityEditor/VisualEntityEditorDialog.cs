@@ -11,6 +11,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Sphere10.Framework.Data;
@@ -149,7 +150,7 @@ public partial class VisualEntityEditorDialog : Form {
 	}
 
 	public async Task<bool> DeleteEntity() {
-		if (await DialogEx.ShowAsync(this, SystemIconType.Question, "Confirm Delete", "Are you sure you want to delete this record?", "&No", "&Yes") == DialogExResult.Button2) {
+		if (await DialogEx.ShowAsync(this, SystemIconType.Question, "Confirm Delete", "Are you sure you want to delete this record?", DialogExResult.Button2, CancellationToken.None, "&No", "&Yes") == DialogExResult.Button2) {
 			if (HasChanges)
 				CancelChanges();
 			if (await Validate(CrudAction.Delete)) {
@@ -204,7 +205,7 @@ public partial class VisualEntityEditorDialog : Form {
 			try {
 				// Leave the closing callback before constructing another modal form.
 				await Task.Yield();
-				if (await DialogEx.ShowAsync(this, SystemIconType.Question, "Close", "Are you sure you want to cancel your changes?", "&No", "&Yes") != DialogExResult.Button2)
+				if (await DialogEx.ShowAsync(this, SystemIconType.Question, "Close", "Are you sure you want to cancel your changes?", DialogExResult.Button2, CancellationToken.None, "&No", "&Yes") != DialogExResult.Button2)
 					return;
 				CancelChanges();
 				_closeConfirmed = true;

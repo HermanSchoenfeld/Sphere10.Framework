@@ -116,7 +116,7 @@ public partial class HexEditorForm : Form {
 	public async Task<bool> ConfirmDiscardChangesAsync() {
 		if (!_editor.HasChanges)
 			return true;
-		var answer = await DialogEx.ShowAsync(this, SystemIconType.Question, DefaultTitle, $"Save changes to '{_documentTitle}'?", "&Save", "&Discard", "Cancel");
+		var answer = await DialogEx.ShowAsync(this, SystemIconType.Question, DefaultTitle, $"Save changes to '{_documentTitle}'?", DialogExResult.Button2, CancellationToken.None, "&Save", "&Discard", "Cancel");
 		if (IsDisposed)
 			return false;
 		switch (answer) {
