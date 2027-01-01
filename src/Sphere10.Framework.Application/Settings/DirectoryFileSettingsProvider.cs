@@ -73,7 +73,7 @@ public class DirectoryFileSettingsProvider : SyncSettingsProviderBase {
 		if (Tools.Xml.IsXmlFile(file))
 			return Tools.Xml.DeepReadFromFile<SettingsObject>(file);
 
-		using var stream = new FileStream(file, FileMode.Open);
+		using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
 		using var reader = new StreamReader(stream, Encoding.UTF8);
 		return (SettingsObject)new SettingsObjectJsonSerializer().Deserialize(reader, settingsObjectType);
 	}
@@ -85,7 +85,7 @@ public class DirectoryFileSettingsProvider : SyncSettingsProviderBase {
 		if (Tools.Xml.IsXmlFile(file))
 			return LoadInternal(defaults.GetType(), defaults.ID);
 
-		using var stream = new FileStream(file, FileMode.Open);
+		using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
 		using var reader = new StreamReader(stream, Encoding.UTF8);
 		using var jsonReader = new Newtonsoft.Json.JsonTextReader(reader);
 		new SettingsObjectJsonSerializer().Populate(jsonReader, defaults);
