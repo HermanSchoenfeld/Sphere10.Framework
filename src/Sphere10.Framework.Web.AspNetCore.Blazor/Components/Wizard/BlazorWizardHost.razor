@@ -31,7 +31,7 @@
 			@if (ViewModel.Wizard.HasNext) {
 				<button type="button" class="@(NextButtonClass ?? "btn btn-primary")" disabled="@ViewModel.IsBusy" @onclick="ViewModel.NextAsync">@ViewModel.CurrentStepInstance.NextButtonText</button>
 			} else {
-				<button type="button" class="@(FinishButtonClass ?? "btn btn-primary")" disabled="@ViewModel.IsBusy" @onclick="ViewModel.FinishAsync">@ViewModel.CurrentStepInstance.FinishButtonText</button>
+				<button type="button" class="@(FinishButtonClass ?? (ViewModel.Wizard.IsFinishDestructive ? "btn btn-danger" : "btn btn-primary"))" disabled="@ViewModel.IsBusy" @onclick="ViewModel.FinishAsync">@ViewModel.CurrentStepInstance.FinishButtonText</button>
 			}
 		</div>
 	</footer>

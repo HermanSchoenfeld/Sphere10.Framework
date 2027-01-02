@@ -21,6 +21,12 @@ public interface IWizardBuilder<TSelf, TModel, TStep, out TWizard> : IApplicatio
 
 	TSelf WithCancellation(bool isCancellable);
 
+	/// <summary>
+	/// Says that finishing the wizard removes something or cannot be undone, which draws its finish button in the host's danger colour.
+	/// A wizard's finish is not destructive unless this says so.
+	/// </summary>
+	TSelf WithDestructiveFinish(bool isDestructive = true);
+
 	TSelf AddStep(TStep step);
 
 	TSelf OnFinished(Func<TModel, Task<Result<bool>>> onFinished);

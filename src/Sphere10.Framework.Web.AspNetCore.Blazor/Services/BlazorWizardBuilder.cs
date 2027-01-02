@@ -21,7 +21,7 @@ public class BlazorWizardBuilder<TModel> : WizardBuilderBase<IBlazorWizardBuilde
 	public IBlazorWizardBuilder<TModel> AddStep<TWizardStep>() where TWizardStep : BlazorWizardStepBase => AddStep(typeof(TWizardStep));
 
 	protected override IBlazorWizard<TModel> CreateWizard(Type[] steps) =>
-		new BlazorWizard<TModel>(Title, steps, Model, FinishCallback, CancelCallback) { IsCancellable = IsCancellable };
+		new BlazorWizard<TModel>(Title, steps, Model, FinishCallback, CancelCallback) { IsCancellable = IsCancellable, IsFinishDestructive = IsFinishDestructive };
 
 	protected override void ValidateStep(Type step) =>
 		Guard.Argument(typeof(BlazorWizardStepBase).IsAssignableFrom(step) && !step.IsAbstract && !step.ContainsGenericParameters,

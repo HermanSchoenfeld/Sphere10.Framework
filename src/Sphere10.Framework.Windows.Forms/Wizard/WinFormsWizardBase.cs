@@ -34,6 +34,7 @@ public abstract class WinFormsWizardBase<T> : WinFormsSyncDisposableBase, IWinFo
 	private bool _started;
 	private bool _navigating;
 	private string _finishText;
+	private bool _isFinishDestructive;
 	private string _title;
 
 	protected WinFormsWizardBase(string title, T model, string finishText = null) {
@@ -92,6 +93,18 @@ public abstract class WinFormsWizardBase<T> : WinFormsSyncDisposableBase, IWinFo
 		set {
 			Guard.Argument(!string.IsNullOrWhiteSpace(value), nameof(value), "A wizard's finish text names what its last button does.");
 			_finishText = value;
+			RefreshNavigationButtons();
+		}
+	}
+
+	/// <summary>
+	/// True when finishing removes something or cannot be undone. The last step's button is then drawn red, and the Next of the steps before
+	/// it is not.
+	/// </summary>
+	public bool IsFinishDestructive {
+		get => _isFinishDestructive;
+		set {
+			_isFinishDestructive = value;
 			RefreshNavigationButtons();
 		}
 	}
@@ -217,7 +230,7 @@ public abstract class WinFormsWizardBase<T> : WinFormsSyncDisposableBase, IWinFo
 		await InitializeScreen(screen);
 		_ownedScreens.Add(screen);
 		Workflow.UpdateSteps(WizardStepUpdateType.Inject, new[] { screen });
-		NextText = Workflow.HasNext ? "Next" : _finishText;
+		RefreshNextButton();
 	}
 
 	public void RemoveScreen(WinFormsWizardScreen<T> screen) {
@@ -345,7 +358,13 @@ public abstract class WinFormsWizardBase<T> : WinFormsSyncDisposableBase, IWinFo
 		if (_dialog == null)
 			return;
 		HidePrevious = !Workflow.HasPrevious;
+		RefreshNextButton();
+	}
+
+	// One button serves both acts: it moves to the next step, and on the last one it finishes the wizard.
+	private void RefreshNextButton() {
 		NextText = Workflow.HasNext ? "Next" : _finishText;
+		_dialog._nextButton.SetDestructive(_isFinishDestructive && !Workflow.HasNext);
 	}
 
 	private async Task InitializeScreen(WinFormsWizardScreen<T> screen) {

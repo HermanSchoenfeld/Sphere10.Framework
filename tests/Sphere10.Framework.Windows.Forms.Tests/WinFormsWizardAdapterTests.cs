@@ -118,6 +118,33 @@ public class WinFormsWizardAdapterTests {
 	});
 
 	[Test]
+	public void OnlyTheFinishButtonOfADestructiveWizardIsRed() => RunWithMessageLoop(async owner => {
+		using var wizard = new WinFormsWizardBuilder<object>()
+			.WithTitle("Destructive finish")
+			.WithDestructiveFinish()
+			.AddScreen(new WinFormsWizardScreen<object>())
+			.AddScreen(new WinFormsWizardScreen<object>())
+			.OnFinished(_ => Task.FromResult(Result.Success))
+			.Build();
+		var pending = wizard.Start(owner);
+		var dialog = await WaitForDialog(owner);
+		var next = FindControl<Button>(dialog, "_nextButton");
+		var danger = SystemInformation.HighContrast ? next.BackColor : System.Drawing.Color.FromArgb(196, 43, 28);
+
+		// Next only navigates, so the button is red on the last step alone, going forward and coming back
+		Assert.That(next.UseVisualStyleBackColor, Is.True);
+		await wizard.Next();
+		Assert.That(next.BackColor, Is.EqualTo(danger));
+		await wizard.Previous();
+		Assert.That(next.UseVisualStyleBackColor, Is.True);
+		await wizard.Next();
+		wizard.IsFinishDestructive = false;
+		Assert.That(next.UseVisualStyleBackColor, Is.True);
+		await wizard.Next();
+		Assert.That(await pending, Is.EqualTo(WizardResult.Success));
+	});
+
+	[Test]
 	public void AWizardFinishesWithFinishUnlessItIsToldOtherwise() {
 		using var plain = new WinFormsWizardBuilder<object>()
 			.WithTitle("Finish text")

@@ -167,6 +167,30 @@ public class WizardCancellationTests {
 		});
 	}
 
+	[Test]
+	public async Task OnlyTheFinishButtonOfADestructiveWizardIsDrawnAsDanger([Values] bool modern, [Values] bool destructive) {
+		object wizard = modern
+			? new Modern.BlazorWizardBuilder<ProbeModel>().NewWizard("Probe").WithModel(new ProbeModel()).WithDestructiveFinish(destructive).AddStep<ModernStep>().AddStep<ModernFinalStep>().Build()
+			: new Services.BlazorWizardBuilder<ProbeModel>().NewWizard("Probe").WithModel(new ProbeModel()).WithDestructiveFinish(destructive).AddStep<LegacyStep>().AddStep<LegacyFinalStep>().Build();
+		await using var provider = CreateServices();
+		var capture = provider.GetRequiredService<CapturingActivator>();
+		await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+		await renderer.Dispatcher.InvokeAsync(async () => {
+			var rendered = await renderer.RenderComponentAsync(modern ? typeof(ModernUI.BlazorWizardModal) : typeof(LegacyModal), ModalParameters(wizard, modern));
+			Assert.That(ButtonClass(rendered.ToHtmlString(), "Next"), Is.EqualTo("btn btn-primary"), "Next only navigates.");
+			if (modern) {
+				await capture.Get<ModernUI.BlazorWizardHost>().NextAsync();
+			} else {
+				var host = capture.Get<Legacy.BlazorWizardHost>();
+				await host.ViewModel.NextAsync();
+				host.ViewModel.StateHasChangedDelegate();
+			}
+			var html = rendered.ToHtmlString();
+			Assert.That(ButtonClass(html, "Finish"), Is.EqualTo(destructive ? "btn btn-danger" : "btn btn-primary"));
+			Assert.That(ButtonClass(html, "Cancel"), Is.EqualTo("btn btn-secondary"));
+		});
+	}
+
 	[TestCase(false, false)]
 	[TestCase(false, true)]
 	[TestCase(true, false)]
@@ -310,6 +334,9 @@ public class WizardCancellationTests {
 		Assert.That(wizard.CurrentStep, Is.EqualTo(typeof(NewWidgetSummaryStep)));
 		Assert.That(wizard.HasNext, Is.False, "Revisiting Details must not duplicate dimension steps.");
 	}
+
+	private static string ButtonClass(string html, string label) =>
+		Regex.Match(html, $"<button[^>]*class=\"(?<class>[^\"]*)\"[^>]*>{label}</button>").Groups["class"].Value;
 
 	private static object CreateWizard(bool modern, bool cancellable, ProbeModel model, Func<ProbeModel, Task<Result<bool>>> cancel) => modern
 		? new Modern.BlazorWizard<ProbeModel>("Probe", new List<Type> { typeof(ModernStep), typeof(ModernFinalStep) }, model, onCancel: cancel) { IsCancellable = cancellable }

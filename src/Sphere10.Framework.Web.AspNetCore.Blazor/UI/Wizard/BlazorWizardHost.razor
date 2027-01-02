@@ -29,7 +29,7 @@
 			@if (Wizard.HasNext) {
 				<button type="button" class="@(Wizard.Options.NextButtonClass ?? "btn btn-primary")" disabled="@IsBusy" @onclick="NextAsync">@CurrentStepInstance.NextButtonText</button>
 			} else {
-				<button type="button" class="@(Wizard.Options.NextButtonClass ?? "btn btn-primary")" disabled="@IsBusy" @onclick="FinishAsync">@CurrentStepInstance.FinishButtonText</button>
+				<button type="button" class="@(Wizard.Options.NextButtonClass ?? (Wizard.IsFinishDestructive ? "btn btn-danger" : "btn btn-primary"))" disabled="@IsBusy" @onclick="FinishAsync">@CurrentStepInstance.FinishButtonText</button>
 			}
 		</div>
 	</footer>

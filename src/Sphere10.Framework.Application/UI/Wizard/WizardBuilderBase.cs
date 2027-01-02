@@ -19,6 +19,7 @@ public abstract class WizardBuilderBase<TModel, TStep, TWizard> : IApplicationUI
 	protected string Title { get; private set; }
 	protected TModel Model { get; private set; }
 	protected bool IsCancellable { get; private set; } = true;
+	protected bool IsFinishDestructive { get; private set; }
 	protected Func<TModel, Task<Result<bool>>> FinishCallback { get; private set; }
 	protected Func<TModel, Task<Result<bool>>> CancelCallback { get; private set; }
 
@@ -32,6 +33,7 @@ public abstract class WizardBuilderBase<TModel, TStep, TWizard> : IApplicationUI
 		SetTitle(title);
 		Model = default;
 		IsCancellable = true;
+		IsFinishDestructive = false;
 		FinishCallback = null;
 		CancelCallback = null;
 		_steps.Clear();
@@ -44,6 +46,7 @@ public abstract class WizardBuilderBase<TModel, TStep, TWizard> : IApplicationUI
 
 	protected void SetModel(TModel model) => Model = model;
 	protected void SetCancellation(bool isCancellable) => IsCancellable = isCancellable;
+	protected void SetDestructiveFinish(bool isDestructive) => IsFinishDestructive = isDestructive;
 
 	protected void AddStepDefinition(TStep step) {
 		Guard.ArgumentNotNull(step, nameof(step));
@@ -107,6 +110,12 @@ public abstract class WizardBuilderBase<TSelf, TModel, TStep, TWizard> : WizardB
 	public TSelf WithCancellation(bool isCancellable) {
 		EnsureStarted();
 		SetCancellation(isCancellable);
+		return (TSelf)(object)this;
+	}
+
+	public TSelf WithDestructiveFinish(bool isDestructive = true) {
+		EnsureStarted();
+		SetDestructiveFinish(isDestructive);
 		return (TSelf)(object)this;
 	}
 

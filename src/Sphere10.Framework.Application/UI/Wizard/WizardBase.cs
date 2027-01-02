@@ -24,6 +24,7 @@ public abstract class WizardBase<TModel, TStep> : IWizard<TModel, TStep> {
 	public abstract bool HasNext { get; }
 	public abstract bool HasPrevious { get; }
 	public abstract bool IsCancellable { get; set; }
+	public virtual bool IsFinishDestructive { get; set; }
 	public abstract bool IsBusy { get; }
 	public abstract WizardState State { get; }
 	public abstract Task<Result<bool>> MoveNextAsync();

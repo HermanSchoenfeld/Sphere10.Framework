@@ -38,5 +38,5 @@ public class WinFormsWizardBuilder<T> : WizardBuilderBase<WinFormsWizardBuilder<
 	}
 
 	protected override WinFormsActionWizard<T> CreateWizard(WinFormsWizardScreen<T>[] steps) =>
-		new(Title, Model, steps, FinishCallback, CancelCallback, SynchronousCancelCallback) { IsCancellable = IsCancellable, StepSizing = _stepSizing, FinishText = _finishText };
+		new(Title, Model, steps, FinishCallback, CancelCallback, SynchronousCancelCallback) { IsCancellable = IsCancellable, IsFinishDestructive = IsFinishDestructive, StepSizing = _stepSizing, FinishText = _finishText };
 }

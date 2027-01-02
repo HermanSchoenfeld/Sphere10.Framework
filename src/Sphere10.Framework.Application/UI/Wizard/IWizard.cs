@@ -25,6 +25,11 @@ public interface IWizard<TStep> {
 	bool HasNext { get; }
 	bool HasPrevious { get; }
 	bool IsCancellable { get; }
+	/// <summary>
+	/// True when finishing removes something or cannot be undone, such as a refund. The host draws the button that finishes the wizard in
+	/// its danger colour. The buttons of the steps before the last keep their look, because they only navigate.
+	/// </summary>
+	bool IsFinishDestructive => false;
 	bool IsBusy { get; }
 	WizardState State { get; }
 	Task<Result<bool>> MoveNextAsync();

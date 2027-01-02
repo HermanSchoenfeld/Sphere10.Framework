@@ -288,6 +288,7 @@ public class SharedFluentBuilderTests {
 		var first = builder
 			.WithModel(new object())
 			.WithCancellation(false)
+			.WithDestructiveFinish()
 			.AddStep("First")
 			.OnFinished(_ => Task.FromResult(new Result<bool>(true)))
 			.Build();
@@ -300,6 +301,8 @@ public class SharedFluentBuilderTests {
 
 		Assert.That(first.IsCancellable, Is.False);
 		Assert.That(second.IsCancellable, Is.True);
+		Assert.That(first.IsFinishDestructive, Is.True);
+		Assert.That(second.IsFinishDestructive, Is.False);
 		Assert.That(first.Steps, Is.EqualTo(new[] { "First" }));
 		Assert.That(second.Steps, Is.EqualTo(new[] { "Other" }));
 		Assert.That((await second.FinishAsync()).Value, Is.True);
@@ -419,6 +422,9 @@ public class SharedFluentBuilderTests {
 		/// <summary>Sets whether the configured wizard permits cancellation.</summary>
 		ITestWizardBuilder WithCancellation(bool isCancellable);
 
+		/// <summary>Sets whether finishing the configured wizard is destructive.</summary>
+		ITestWizardBuilder WithDestructiveFinish(bool isDestructive = true);
+
 		/// <summary>Adds one step to the configured wizard.</summary>
 		ITestWizardBuilder AddStep(string step);
 
@@ -435,7 +441,7 @@ public class SharedFluentBuilderTests {
 
 		/// <inheritdoc />
 		protected override Wizard<object, string> CreateWizard(string[] steps)
-			=> new(Title, Model, steps, FinishCallback, CancelCallback) { IsCancellable = IsCancellable };
+			=> new(Title, Model, steps, FinishCallback, CancelCallback) { IsCancellable = IsCancellable, IsFinishDestructive = IsFinishDestructive };
 	}
 
 	#endregion
