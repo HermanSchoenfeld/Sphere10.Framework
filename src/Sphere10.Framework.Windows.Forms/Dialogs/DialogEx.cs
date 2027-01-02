@@ -20,7 +20,6 @@ public partial class DialogEx : FormEx {
 	public const int MaxTextLength = 5000;
 	private const int ButtonEdge = 12;
 	private const int ButtonGap = 6;
-	private static readonly Color DestructiveColor = Color.FromArgb(196, 43, 28);
 	private readonly Button[] _buttons;
 	
 	public DialogEx()
@@ -238,17 +237,7 @@ public partial class DialogEx : FormEx {
 	protected void MarkDestructive(DialogExResult answer) {
 		var index = answer - DialogExResult.Button1;
 		Guard.ArgumentInRange(index, 0, _buttons.Length - 1, nameof(answer));
-		// A high contrast theme keeps the user's own button colours.
-		if (SystemInformation.HighContrast)
-			return;
-		var button = _buttons[index];
-		button.UseVisualStyleBackColor = false;
-		button.FlatStyle = FlatStyle.Flat;
-		button.BackColor = DestructiveColor;
-		button.ForeColor = Color.White;
-		button.FlatAppearance.BorderColor = ControlPaint.Dark(DestructiveColor, 0.1f);
-		button.FlatAppearance.MouseOverBackColor = ControlPaint.Light(DestructiveColor, 0.2f);
-		button.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(DestructiveColor, 0.1f);
+		_buttons[index].SetDestructive(true);
 	}
 
 	protected void InitializeModalOwner(IWin32Window owner) {
